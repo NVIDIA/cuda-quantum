@@ -49,6 +49,9 @@ struct CompileTarget {
   /// Code generation configuration, running after all compilation stages.
   config::Codegen codegen{};
 
+  /// Pass pipeline to run after inserting observable-basis rotations.
+  std::string postObservePasses;
+
   /// Whether branching on measurement results is supported.
   bool supportConditionalsOnMeasureResults = true;
 
