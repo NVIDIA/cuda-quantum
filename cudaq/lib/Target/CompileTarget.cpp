@@ -128,7 +128,7 @@ bool cudaq::CompileTarget::hasPassPipeline() const {
 std::size_t std::hash<cudaq::CompileTarget>::operator()(
     const cudaq::CompileTarget &t) const noexcept {
   return cudaq::detail::hashVal(
-      t.overrideAOTCompilation, t.stages, t.codegen,
+      t.overrideAOTCompilation, t.stages, t.codegen, t.postObservePasses,
       t.supportConditionalsOnMeasureResults, t.supportDeviceCalls,
       t.supportResourceCounts, t.supportExplicitMeasurements,
       t.supportObservableMeasurements, t.supportSampleWithoutMeasurements,
