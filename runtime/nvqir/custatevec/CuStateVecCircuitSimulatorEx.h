@@ -475,14 +475,15 @@ protected:
   // Shot-based term-by-term observe must simulate each noisy term from the
   // base ansatz independently. Reusing a post-measurement state would correlate
   // trajectories, while reversing basis changes could introduce extra noise.
-  cudaq::SpinMeasureResult measureSpinOp(const cudaq::spin_op &op) override {
+  cudaq::SpinMeasureResult measureSpinOp(const cudaq::spin_op &op,
+                                         bool canHandleObserve) override {
     flushPendingQubits();
     if (!isNoisySimulation())
       return Base::measureSpinOp(op);
 
     flushGateQueue();
     auto *const context = cudaq::getExecutionContext();
-    if (context->canHandleObserve) {
+    if (canHandleObserve) {
       auto result = observe(context->spin.value());
       return cudaq::SpinMeasureResult(result.expectation(), result.raw_data());
     }

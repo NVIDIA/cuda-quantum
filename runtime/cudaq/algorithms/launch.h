@@ -13,11 +13,10 @@
 #include "common/BaseRemoteRESTQPU.h"
 #include "common/CompileOptions.h"
 #include "common/CompiledModule.h"
-#include "common/ExecutionContext.h"
-#include "common/InvocationContext.h"
 #include "common/KernelArgs.h"
 #include "cudaq/algorithms/msm/policy.h"
 #include "cudaq/algorithms/policy_cpos.h"
+#include "cudaq/nvqir_launch.h"
 #include "cudaq/platform.h"
 #include "cudaq/platform/qpu.h"
 #include "cudaq/qis/execution_manager.h"
@@ -39,9 +38,13 @@ cudaq::CompiledModule compileModule(cudaq::CompileTarget target,
 namespace cudaq {
 namespace detail {
 
-/// @brief Execute the given function within the given \p policy.
+/// @brief Call \p f, which launches a kernel, under \p policy.
+///
+/// The kernel's launch entry point claims the invocation context handed over
+/// here. It compiles the kernel if needed and runs it on QPU \p qpu_id.
+/// In library mode, \p f runs the kernel directly on the simulator.
 template <typename Policy, typename Callable, typename... Args>
-auto launch(const Policy &policy, std::size_t qpu_id, ExecutionContext &ctx,
+auto launch(const Policy &policy, std::size_t qpu_id,
             quantum_platform &platform, Callable &&f, Args &&...args)
     -> Policy::result_type {
 
@@ -61,10 +64,8 @@ auto launch(const Policy &policy, std::size_t qpu_id, ExecutionContext &ctx,
     else {
       CUDAQ_INFO("Launching kernel in library mode with policy {}",
                  policy.name);
-      return detail::with_policy_and_ctx(policy, ctx, [&]() {
-        return cudaq::ExecutionManager::with_default_em(
-            policy, [&]() { f(std::forward<Args>(args)...); });
-      });
+      return nvqir::launch(policy, {.qpuId = qpu_id},
+                           [&] { f(std::forward<Args>(args)...); });
     }
   }
 
@@ -72,7 +73,6 @@ auto launch(const Policy &policy, std::size_t qpu_id, ExecutionContext &ctx,
   InvocationContext invocation =
       platform.makeInvocationContext(policy, cudaq::get_random_seed(), qpu_id);
   invocation.launchOptions.result = &result;
-  invocation.launchOptions.executionContext = &ctx;
 #ifndef CUDAQ_DISABLE_JIT_COMPILER
   invocation.compileModule = &cudaq_internal::compiler::compileModule;
 #endif
@@ -100,30 +100,22 @@ auto launch(const Policy &policy, std::size_t qpu_id, ExecutionContext &ctx,
 template <typename Callable, typename... Args>
 msm_dimensions launch(msm_size_policy policy, Callable &&f, Args &&...args) {
   auto &platform = get_platform();
-  ExecutionContext ctx(msm_size_policy::name);
   const size_t qpu_id = 0;
-  ctx.qpuId = qpu_id;
   policy.kernelName = cudaq::getKernelName(f);
-  ctx.kernelName = policy.kernelName;
   policy.noiseModel = platform.get_noise(qpu_id);
-  ctx.noiseModel = policy.noiseModel;
-  return detail::launch(policy, qpu_id, ctx, platform,
-                        std::forward<Callable>(f), std::forward<Args>(args)...);
+  return detail::launch(policy, qpu_id, platform, std::forward<Callable>(f),
+                        std::forward<Args>(args)...);
 }
 
 /// @brief Execute the given function with an MSM policy.
 template <typename Callable, typename... Args>
 msm_result launch(msm_policy policy, Callable &&f, Args &&...args) {
   auto &platform = get_platform();
-  ExecutionContext ctx(msm_policy::name);
   const size_t qpu_id = 0;
-  ctx.qpuId = qpu_id;
   policy.kernelName = cudaq::getKernelName(f);
-  ctx.kernelName = policy.kernelName;
   policy.noiseModel = platform.get_noise(qpu_id);
-  ctx.noiseModel = policy.noiseModel;
-  return detail::launch(policy, qpu_id, ctx, platform,
-                        std::forward<Callable>(f), std::forward<Args>(args)...);
+  return detail::launch(policy, qpu_id, platform, std::forward<Callable>(f),
+                        std::forward<Args>(args)...);
 }
 
 } // namespace cudaq
