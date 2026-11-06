@@ -8,6 +8,7 @@
 
 #include "CUDAQTestUtils.h"
 #include "CustabilizerCircuitSimulator.cpp"
+#include "cudaq/platform/platform_iface.h"
 #include <cstdint>
 #include <random>
 #include <set>
@@ -285,7 +286,7 @@ CUDAQ_TEST(CustabilizerSimulator, MultiShotSamplingExecutesOnGpu) {
 
   constexpr int shots = 65;
   cudaq::ExecutionContext context("sample", shots);
-  cudaq::detail::with_policy_and_ctx(cudaq::sample_policy{}, context, [&] {
+  cudaq::platform::with_execution_context(context, [&] {
     Simulator sim;
     sim.configureExecutionContext(context);
     sim.setRandomSeed(13);
