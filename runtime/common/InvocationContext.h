@@ -18,7 +18,6 @@
 
 namespace cudaq {
 
-class ExecutionContext;
 struct RuntimeEndpoint;
 
 /// The options that the runtime needs to launch a compiled kernel.
@@ -32,10 +31,6 @@ struct LaunchOptions {
   /// The result produced by the policy launch. Points to the result type
   /// associated with `policy`.
   void *result = nullptr;
-
-  /// The execution context in which to launch the kernel.
-  // TODO: Remove this once the execution context is constructed by the QPU.
-  ExecutionContext *executionContext = nullptr;
 };
 
 /// Compile a source module for a policy launch. Empty when compilation is
