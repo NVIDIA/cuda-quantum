@@ -38,6 +38,24 @@ enum class LoopUnrolling {
   index_use,
 };
 
+/// A custom decomposition of `u3(theta, phi, lambda)` into Clifford+T, up to
+/// global phase, within approximation error `epsilon`.
+struct U3SynthesisFn {
+  /// The result of synthesizing one `u3`.
+  struct Result {
+    /// Clifford+T word in chronological order (first gate is applied first).
+    /// Valid gate names are `h`, `s`, `sdg`, `t`, `tdg`, `x`, `y` and `z`.
+    std::vector<std::string> gates;
+    /// Non-empty when synthesis failed.
+    std::string error;
+  };
+  using Fn = std::function<Result(double theta, double phi, double lambda,
+                                  double epsilon)>;
+  std::shared_ptr<const Fn> fn;
+
+  bool operator==(const U3SynthesisFn &other) const { return fn == other.fn; }
+};
+
 /// IR profile for Quake before qubit mapping. Qubits come from allocations
 /// rather than a device's wire set, and any two may interact. Wires and
 /// references are both allowed.
@@ -86,6 +104,12 @@ struct QuakeUnmappedProfile {
   /// The most iterations of a loop that the stage unrolls. A selected loop
   /// with more iterations stays rolled.
   unsigned maxUnrollIterations = 1024;
+
+  /// A custom callable to decompose `u3` into Clifford+T gates
+  ///
+  /// Only supported by the `t_count` cost model. When set, every `u3` gate is
+  /// replaced by the Clifford+T decomposition returned by `u3Synthesis`.
+  std::optional<U3SynthesisFn> u3Synthesis = std::nullopt;
 
   bool operator==(const QuakeUnmappedProfile &other) const = default;
 };
