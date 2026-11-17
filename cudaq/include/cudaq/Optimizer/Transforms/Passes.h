@@ -12,6 +12,7 @@
 // These transforms can generally be thought of as "optimizations" or "rewrites"
 // on the IR.
 
+#include "cudaq/Target/Profile/QuakeUnmappedProfile.h"
 #include "mlir/Dialect/Arith/IR/Arith.h"
 #include "mlir/Dialect/Complex/IR/Complex.h"
 #include "mlir/Dialect/ControlFlow/IR/ControlFlow.h"
@@ -20,6 +21,7 @@
 #include "mlir/Pass/Pass.h"
 #include "mlir/Pass/PassManager.h"
 #include "mlir/Pass/PassRegistry.h"
+#include <optional>
 
 namespace cudaq::opt {
 
@@ -112,6 +114,13 @@ createArgumentSynthesisPass(mlir::ArrayRef<mlir::StringRef> funcNames,
 #define GEN_PASS_REGISTRATION
 #include "cudaq/Optimizer/Transforms/Passes.h.inc"
 
+/// Create `u3-synthesis`, a pass that replaces each uncontrolled
+/// constant-angle `u3` by the Clifford+T decomposition returned by \p fn.
+/// p fn is called once per distinct angle triple, approximation precision is
+/// `epsilon`, and the global phase of is dropped.
+std::unique_ptr<mlir::Pass>
+createU3Synthesis(double epsilon, const cudaq::config::U3SynthesisFn &fn);
+
 /// Helper to run the memory to register pass on classical values. Does not
 /// convert the quantum code to register (wire) form.
 inline std::unique_ptr<mlir::Pass> createClassicalMemToReg() {
@@ -187,11 +196,13 @@ void addCliffordTOptimizationPipeline(mlir::OpPassManager &pm, unsigned level,
 /// rotations that \p basis cannot express exactly as Clifford+T gates within
 /// \p approximationTolerance, using random seed \p seed. From \p level 2, it
 /// also cleans up the Clifford+T words it emits.
-void addCliffordTSynthesisPipeline(mlir::OpPassManager &pm,
-                                   mlir::ArrayRef<std::string> basis,
-                                   unsigned level,
-                                   double approximationTolerance,
-                                   std::uint64_t seed);
+///
+/// If `u3Synthesis` is passed, uses it to decompose `u3` gates into Clifford+T,
+/// otherwise uses CUDA-Q's built-in rotation synthesis.
+void addCliffordTSynthesisPipeline(
+    mlir::OpPassManager &pm, mlir::ArrayRef<std::string> basis, unsigned level,
+    double approximationTolerance, std::uint64_t seed,
+    std::optional<cudaq::config::U3SynthesisFn> u3Synthesis = std::nullopt);
 
 //===================== CX optimization pipelines =======================
 
