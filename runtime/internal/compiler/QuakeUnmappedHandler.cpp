@@ -16,6 +16,7 @@
 #include "mlir/Dialect/Func/IR/FuncOps.h"
 #include "mlir/Pass/PassManager.h"
 #include "mlir/Transforms/Passes.h"
+#include <llvm/ADT/ArrayRef.h>
 #include <optional>
 
 /// Whether a stage lowering to \p profile schedules
@@ -26,6 +27,19 @@ static bool schedulesCliffordTSynthesis(
       profile.costModel != cudaq::config::CostModel::t_count)
     return false;
   return cudaq::opt::needsCliffordTSynthesis(profile.basisGates);
+}
+
+static void extendBasis(std::vector<std::string> &basis,
+                        llvm::ArrayRef<std::string> gates) {
+  for (llvm::StringRef g : gates)
+    if (!llvm::is_contained(basis, g))
+      basis.emplace_back(g);
+}
+static void extendBasisWithRotations(std::vector<std::string> &basis) {
+  extendBasis(basis, cudaq::opt::cliffordTRotations);
+}
+static void extendBasisWithU3(std::vector<std::string> &basis) {
+  extendBasis(basis, {"u3"});
 }
 
 /// Add the passes that fuse each one-qubit gate sequence into a single `u3`.
@@ -42,10 +56,14 @@ static bool addFusePasses(mlir::OpPassManager &pm,
   // Define the set of allowed gates. The presence of gates outside of the
   // basis forces fusion no matter the cost model. If rotation synthesis will
   // run, allow rotation gates. An empty basis allows all gates.
-  const std::vector<std::string> basis =
-      tCount && schedulesCliffordTSynthesis(profile)
-          ? cudaq::opt::cliffordTDecompositionBasis(profile.basisGates)
-          : profile.basisGates;
+  std::vector<std::string> basis = profile.basisGates;
+  // Admit rotations/u3 when gate synthesis is scheduled to run later
+  if (tCount && schedulesCliffordTSynthesis(profile)) {
+    if (profile.u3Synthesis)
+      extendBasisWithU3(basis);
+    else
+      extendBasisWithRotations(basis);
+  }
   if (!cudaq::opt::canFuseToU3(basis)) {
     CUDAQ_WARN("Single-qubit gate fusion skipped: no known decomposition "
                "lowers u3 to the basis gates [{}]. Is the basis complete? "
@@ -91,10 +109,14 @@ addCostModelPasses(mlir::OpPassManager &pm,
       cudaq_internal::compiler::compilesForSimulator(profile);
   const double tolerance = profile.approximationTolerance;
   if (!profile.basisGates.empty()) {
-    auto basis =
-        tCount && schedulesCliffordTSynthesis(profile)
-            ? cudaq::opt::cliffordTDecompositionBasis(profile.basisGates)
-            : profile.basisGates;
+    std::vector<std::string> basis = profile.basisGates;
+    // Admit rotations/u3 when gate synthesis is scheduled to run later
+    if (tCount && schedulesCliffordTSynthesis(profile)) {
+      if (profile.u3Synthesis)
+        extendBasisWithU3(basis);
+      else
+        extendBasisWithRotations(basis);
+    }
     if (!tCount && !gateCount && !llvm::is_contained(basis, "x(1)"))
       basis.emplace_back("x(1)");
     cudaq::opt::DecompositionOptions decompositionOptions;
@@ -136,12 +158,12 @@ addCostModelPasses(mlir::OpPassManager &pm,
   }
   // The synthesis pipeline adds no passes when the basis can express one of
   // the rotations it synthesizes exactly. Otherwise it needs the rotations
-  // that each fused `u3` stands for.
+  // that each fused `u3` stands for, unless a u3 synthesizer takes the u3s.
   if (schedulesCliffordTSynthesis(profile)) {
-    if (fused)
+    if (fused && !profile.u3Synthesis)
       cudaq::opt::addDecomposition(pm, {"U3ToRotations"});
-    cudaq::opt::addCliffordTSynthesisPipeline(pm, profile.basisGates, level,
-                                              tolerance, seed);
+    cudaq::opt::addCliffordTSynthesisPipeline(
+        pm, profile.basisGates, level, tolerance, seed, profile.u3Synthesis);
   }
 }
 
@@ -171,6 +193,10 @@ public:
     // can't express one.
     if (profile.costModel == cudaq::config::CostModel::two_qubit_gate_count &&
         !cudaq::opt::canOptimizeTwoQubitGateCount(basis))
+      return std::nullopt;
+    // u3 synthesis is only supported for `t-count` optimization.
+    if (profile.u3Synthesis &&
+        profile.costModel != cudaq::config::CostModel::t_count)
       return std::nullopt;
     cudaq_internal::compiler::StagePasses stagePasses;
     stagePasses.normalizesKernel = static_cast<bool>(profile.costModel);

@@ -161,6 +161,7 @@ template <typename E>
 std::string cxxValue(E value) {
   return cxxTypeName<E>() + "::" + rfl::enum_to_string(value);
 }
+std::string cxxValue(const cudaq::config::U3SynthesisFn &) { return "{}"; }
 template <typename T>
 std::string cxxValue(const std::optional<T> &value) {
   return value ? cxxValue(*value) : "std::nullopt";

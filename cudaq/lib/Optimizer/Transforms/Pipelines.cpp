@@ -352,21 +352,6 @@ static void addCliffordTCleanup(OpPassManager &funcPM,
   funcPM.addPass(cudaq::opt::createDeadQuantumElimination());
 }
 
-/// The rotations that `clifford-t-optimization-pipeline` merges and snaps and
-/// `clifford-t-synthesis-pipeline` replaces with Clifford+T gates, when they
-/// are uncontrolled and have constant angles.
-static constexpr llvm::StringLiteral cliffordTRotations[] = {"r1", "rx", "ry",
-                                                             "rz"};
-
-std::vector<std::string>
-cudaq::opt::cliffordTDecompositionBasis(std::span<const std::string> basis) {
-  std::vector<std::string> withRotations(basis.begin(), basis.end());
-  for (StringRef rotation : cliffordTRotations)
-    if (!llvm::is_contained(withRotations, rotation))
-      withRotations.emplace_back(rotation);
-  return withRotations;
-}
-
 bool cudaq::opt::needsCliffordTSynthesis(std::span<const std::string> basis) {
   if (llvm::is_contained(basis, "u3") || llvm::is_contained(basis, "u3(n)"))
     return false;
@@ -380,11 +365,10 @@ bool cudaq::opt::needsCliffordTSynthesis(std::span<const std::string> basis) {
 /// as Clifford+T gates within `approximation-tolerance`, on references or
 /// wires. From level 2,
 /// also simplify and normalize the emitted Clifford+T words.
-void cudaq::opt::addCliffordTSynthesisPipeline(OpPassManager &pm,
-                                               ArrayRef<std::string> basis,
-                                               unsigned level,
-                                               double approximationTolerance,
-                                               std::uint64_t seed) {
+void cudaq::opt::addCliffordTSynthesisPipeline(
+    OpPassManager &pm, ArrayRef<std::string> basis, unsigned level,
+    double approximationTolerance, std::uint64_t seed,
+    std::optional<cudaq::config::U3SynthesisFn> u3Synthesis) {
   // A target basis that expresses any of these rotations exactly keeps that
   // rotation exact rather than approximating it. For example, `r1` in a basis
   // without `rz` stays exact, although synthesis would lower it to `rz` first.
@@ -392,18 +376,23 @@ void cudaq::opt::addCliffordTSynthesisPipeline(OpPassManager &pm,
   // either way.
   if (!cudaq::opt::needsCliffordTSynthesis(basis))
     return;
-  cudaq::opt::addDecomposition(pm, {"RxToRz", "RyToRz", "R1ToRz"});
-  cudaq::opt::CliffordTSynthesisOptions synthesisOpts;
-  synthesisOpts.epsilon = approximationTolerance;
-  synthesisOpts.seed = seed;
-  // The optimizer erases small rotations, bounded by the same tolerance.
-  synthesisOpts.skipBelow = 0;
-  // TODO: Synthesize controlled rotations once controlled Clifford+T synthesis
-  // preserves the synthesis global phase.
-  synthesisOpts.failOnControlledRotation = true;
-  pm.addPass(cudaq::opt::createCliffordTSynthesis(synthesisOpts));
-  // Synthesis outlines one helper per distinct angle.
-  pm.addPass(createInlinerPass());
+  if (u3Synthesis) {
+    pm.addPass(createU3Synthesis(approximationTolerance, *u3Synthesis));
+  } else {
+    cudaq::opt::addDecomposition(pm, {"RxToRz", "RyToRz", "R1ToRz"});
+    cudaq::opt::CliffordTSynthesisOptions synthesisOpts;
+    synthesisOpts.epsilon = approximationTolerance;
+    synthesisOpts.seed = seed;
+    // The optimizer erases small rotations, bounded by the same tolerance.
+    synthesisOpts.skipBelow = 0;
+    // TODO: Synthesize controlled rotations once controlled Clifford+T
+    // synthesis preserves the synthesis global phase.
+    synthesisOpts.failOnControlledRotation = true;
+    pm.addPass(cudaq::opt::createCliffordTSynthesis(synthesisOpts));
+    // Synthesis outlines one helper per distinct angle.
+    pm.addPass(createInlinerPass());
+  }
+
   // Erase the uncontrolled omega phase of each Clifford+T word.
   pm.addNestedPass<func::FuncOp>(cudaq::opt::createLowerPhase());
   pm.addNestedPass<func::FuncOp>(createCanonicalizerPass());
