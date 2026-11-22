@@ -460,6 +460,58 @@ Clifford projection first when you need instruction sites or record indices.
 same code presentation, meaning the same code and stabilizer ordering. Call
 `project_DEM` only once every encoded boundary is closed.
 
+### Emit a decoder configuration
+
+The same chain can be compiled for the CUDA-Q QEC decoding server.
+`cql.decoding.emit_task_graph` takes the contracts and noise arguments of
+`derive_edem_chain` and writes a directory:
+
+<!--
+% invisible-code-block: python
+%
+% memory_faults = load_ql_example(
+%     "preview/logical/examples/gadgets/03_custom_noise.py", "memory_faults")
+-->
+
+```python
+import tempfile
+
+plan = cql.decoding.emit_task_graph(profiles,
+                                    tempfile.mkdtemp(),
+                                    fault_factory=memory_faults,
+                                    decoder="single_error_lut")
+task, = plan.tasks
+assert len(task.detectors) == len(task.checks) == 20
+assert (plan.measurement_count, task.measurement_count) == (25, 24)
+assert plan.observables == ((24,),)
+```
+
+- `decoders.yaml` is a configuration for `decoding_server --config`. It holds
+  one `single_window` task-graph node around the named decoder plugin, with
+  the projected model as flat matrices: each fault's detector and observable
+  responses, its probability, and the measurements that form each detector.
+- `program.json` and one packed EDEM per distinct gadget describe the program
+  independently of how decoding is split: the occurrences in order, their
+  measurements, and their detector rows. They suffice to regenerate the
+  configuration.
+
+The model is factorized exactly and its equal columns are merged, as for
+sampling. Choose a decoder that accepts the result. A matching decoder needs
+every fault to flip at most two detectors; some faults in this chain flip
+four.
+
+Send each shot's measurements in the order of the exported Stim circuit's
+measurement record: by occurrence, then by measurement within the gadget. The
+server reads the first `task.measurement_count` of them. Here that is 24 of
+25, because the final logical readout belongs to no detector. Each row of
+`plan.observables` lists the measurements whose parity is a raw observable
+value; XOR it with the server's correction. If `plan.constant_measurement` is
+set, the stream carries a constant one at that index, like `MPAD 1` in the
+Stim export.
+
+`cql.decoding.monolithic` returns the same plan without writing files, and
+`cql.decoding.to_qec_config` formats its configuration text.
+
 ### Contract checks during derivation
 
 `edem_from_gadget` checks the contract against the realization before deriving a
