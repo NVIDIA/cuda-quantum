@@ -144,7 +144,7 @@ cudaq::cc::AddressOfOp::verifySymbolUses(SymbolTableCollection &symbolTable) {
   Operation *op = symbolTable.lookupSymbolIn(
       getParentOfType<ModuleOp>(getOperation()), getGlobalNameAttr());
 
-  if (!isa_and_nonnull<func::FuncOp, GlobalOp, LLVM::GlobalOp>(op))
+  if (!isa_and_nonnull<func::FuncOp, GlobalOp>(op))
     return emitOpError("must reference a global");
   return success();
 }
@@ -1250,12 +1250,12 @@ ParseResult cudaq::cc::GlobalOp::parse(OpAsmParser &parser,
                         parser.getBuilder().getUnitAttr());
 
   // Check for the visibility optional keyword third.
+  // A public global prints without a keyword, so the visibility is optional.
   StringRef visibility;
-  if (parser.parseOptionalKeyword(&visibility, {"public", "private", "nested"}))
-    return failure();
-
-  StringAttr visibilityAttr = parser.getBuilder().getStringAttr(visibility);
-  result.addAttribute(SymbolTable::getVisibilityAttrName(), visibilityAttr);
+  if (succeeded(parser.parseOptionalKeyword(&visibility,
+                                            {"public", "private", "nested"})))
+    result.addAttribute(SymbolTable::getVisibilityAttrName(),
+                        parser.getBuilder().getStringAttr(visibility));
 
   // Parse the rest of the global.
   //   @<symbol> ( <initializer-attr> ) : <result-type>

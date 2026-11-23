@@ -197,18 +197,13 @@ public:
         strOut << *op << '\n';
       strOut << "\n}\n" << '\0';
 
-      auto devCode = LLVM::GlobalOp::create(
-          builder, loc,
-          cudaq::opt::factory::getStringType(ctx, funcCode.size()),
-          /*isConstant=*/true, LLVM::Linkage::Private,
-          className.str() + "CodeHolder.extract_device_code",
-          builder.getStringAttr(funcCode), /*alignment=*/0);
-      auto devName = LLVM::GlobalOp::create(
-          builder, loc,
-          cudaq::opt::factory::getStringType(ctx, className.size() + 1),
-          /*isConstant=*/true, LLVM::Linkage::Private,
-          className.str() + "CodeHolder.extract_device_name",
-          builder.getStringAttr(className.str() + '\0'), /*alignment=*/0);
+      cudaq::IRBuilder irBuilder(builder);
+      auto devCode = irBuilder.genStringGlobal(
+          loc, className.str() + "CodeHolder.extract_device_code", funcCode,
+          /*isPublic=*/false);
+      auto devName = irBuilder.genStringGlobal(
+          loc, className.str() + "CodeHolder.extract_device_name",
+          className.str() + '\0', /*isPublic=*/false);
       auto initFun = LLVM::LLVMFuncOp::create(
           builder, loc, className.str() + ".init_func",
           LLVM::LLVMFunctionType::get(cudaq::opt::factory::getVoidType(ctx),
@@ -217,11 +212,9 @@ public:
       auto *initFunEntry = initFun.addEntryBlock(builder);
       builder.setInsertionPointToStart(initFunEntry);
       auto devRef = cudaq::cc::AddressOfOp::create(
-          builder, loc, cudaq::cc::PointerType::get(devName.getType()),
-          devName.getSymName());
+          builder, loc, devName.getType(), devName.getSymName());
       auto codeRef = cudaq::cc::AddressOfOp::create(
-          builder, loc, cudaq::cc::PointerType::get(devCode.getType()),
-          devCode.getSymName());
+          builder, loc, devCode.getType(), devCode.getSymName());
       // The callee is an `llvm.func`, so its operands are `!llvm.ptr`.
       auto castDevRef = cudaq::cc::CastOp::create(
           builder, loc, cudaq::opt::factory::getPointerType(ctx), devRef);
@@ -267,11 +260,11 @@ public:
         if (kernName.ends_with(".run")) {
           kernName = className.str();
           kernName.resize(kernName.size() - 4);
-          auto nameTy =
-              cudaq::opt::factory::getStringType(ctx, kernName.size() + 1);
           // The original kernel's name was already created.
           auto devRef = cudaq::cc::AddressOfOp::create(
-              builder, loc, cudaq::cc::PointerType::get(nameTy),
+              builder, loc,
+              cudaq::cc::PointerType::get(cudaq::cc::ArrayType::get(
+                  ctx, builder.getI8Type(), kernName.size() + 1)),
               kernName + "CodeHolder.extract_device_name");
           auto ccPtr = cudaq::cc::CastOp::create(builder, loc, ptrTy, devRef);
           func::CallOp::create(builder, loc, TypeRange{},
