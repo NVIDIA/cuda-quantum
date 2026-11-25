@@ -9,8 +9,9 @@
 
 from pathlib import Path
 
-from .plan import PROGRAM_SCHEMA, DecodingPlan, Occurrence, Task
-from .policies import monolithic
+from .plan import (PROGRAM_GRID_SCHEMA, PROGRAM_SCHEMA, DecodingPlan,
+                   Occurrence, Task)
+from .policies import monolithic, program_only
 from .qec import to_qec_config
 
 
@@ -41,12 +42,38 @@ def emit_task_graph(contracts,
     return plan
 
 
+def emit_program(calls,
+                 directory,
+                 *,
+                 noise=None,
+                 depolarizations=None,
+                 fault_factory=None) -> DecodingPlan:
+    """Write the program bundle of a closed program on several code blocks.
+
+    Writes ``program.json`` and the packed gadget EDEMs it names: the
+    measurement stream, and per occurrence its gadget model, detector rows,
+    code blocks and layer. This is data only. No decoder problem is composed
+    and no decoder configuration is written; a composer builds the model of
+    any decoding window from these files. ``calls`` and the noise arguments
+    are those of ``program_only``. Returns the plan that was written.
+    """
+    plan = program_only(calls,
+                        noise=noise,
+                        depolarizations=depolarizations,
+                        fault_factory=fault_factory)
+    plan.write_program(directory)
+    return plan
+
+
 __all__ = [
+    "PROGRAM_GRID_SCHEMA",
     "PROGRAM_SCHEMA",
     "DecodingPlan",
     "Occurrence",
     "Task",
+    "emit_program",
     "emit_task_graph",
     "monolithic",
+    "program_only",
     "to_qec_config",
 ]

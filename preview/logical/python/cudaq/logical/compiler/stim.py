@@ -5,13 +5,13 @@
 # This source code and the accompanying materials are made available under     #
 # the terms of the Apache License 2.0 which accompanies this distribution.     #
 # ============================================================================ #
-"""Annotated Stim export for closed, sequential single-block profile chains."""
+"""Annotated Stim export for closed profile chains and multi-block programs."""
 
 from __future__ import annotations
 
 from typing import Mapping, Sequence
 
-from .chain import resolve_chain
+from .chain import resolve_chain, resolve_program
 from .noise import (Depolarize1Placement, StandardDepolarizingNoise,
                     _standard_noise_placement)
 
@@ -30,6 +30,11 @@ def emit_stim(
     next occurrence's detector rows. Only the last occurrence may declare
     observables; postselection is unsupported. Construction checks structure,
     not ideal detector-contract correctness.
+
+    A program on several code blocks is given as pairs ``(contract, blocks)``
+    in stream order, with the rules of ``resolve_program``: a block passes
+    from the occurrence that last produced it to the next that consumes it,
+    and observables are numbered by occurrence.
 
     ``depolarizations`` maps occurrence indices to explicit one-qubit noise
     placements, with realization-local sites and carriers. Gate, reset and
@@ -52,7 +57,9 @@ def emit_stim(
     if any(not isinstance(i, int) or isinstance(i, bool) or
            not 0 <= i < len(profiles) for i in placements):
         raise ValueError("depolarization occurrence index is out of range")
-    chain = resolve_chain(profiles)
+    chain = (resolve_program(profiles) if any(
+        isinstance(profile, tuple) for profile in profiles) else
+             resolve_chain(profiles))
 
     lines = []
 

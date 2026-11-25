@@ -16,6 +16,9 @@ from pathlib import Path
 import cudaq_edem as edem
 
 PROGRAM_SCHEMA = "cudaq.logical.decoding-program/v1"
+# A program on several code blocks: each occurrence also names its blocks and
+# its layer.
+PROGRAM_GRID_SCHEMA = "cudaq.logical.decoding-program/v1+grid"
 
 # One sparse GF(2) row: its sorted nonzero column indices.
 Row = tuple[int, ...]
@@ -98,6 +101,11 @@ class Occurrence:
     ``model`` indexes ``DecodingPlan.models``. Local measurement ``i`` is
     stream measurement ``measurement_offset + i``. ``detectors`` lists the
     stream measurements of each detector, in the model's detector order.
+
+    In a program on several code blocks, ``blocks`` names the blocks of the
+    occurrence's code bundles, in bundle order, and ``layer`` is its depth.
+    A block is wired from the occurrence that last produced it to the next
+    that consumes it. Both are ``None`` in a single-block chain.
     """
 
     gadget: str
@@ -105,6 +113,8 @@ class Occurrence:
     measurement_offset: int
     measurement_count: int
     detectors: tuple[Row, ...]
+    layer: int | None = None
+    blocks: tuple[int, ...] | None = None
 
 
 @dataclass(frozen=True, slots=True)
@@ -113,7 +123,8 @@ class DecodingPlan:
 
     The program part (``models``, ``occurrences``, ``observables`` and the
     measurement layout) is independent of how decoding is split. ``tasks`` is
-    one such split; it can be regenerated from the program part.
+    one such split; it can be regenerated from the program part. A plan may
+    hold the program part alone, with no task.
 
     The measurement stream orders physical measurements by occurrence, then by
     realization-local index. If ``constant_measurement`` is set, the stream
@@ -139,24 +150,50 @@ class DecodingPlan:
         if any(len(task.observables) != len(self.observables)
                for task in self.tasks):
             raise ValueError("every task must respond to every observable")
+        grid = [o.blocks is not None for o in self.occurrences]
+        if any(grid) and not all(
+                o.blocks and o.layer is not None for o in self.occurrences):
+            raise ValueError(
+                "every occurrence of a multi-block program names its blocks "
+                "and its layer")
 
     def program(self) -> dict:
-        """The program part as JSON data; models are named by file."""
-        return {
-            "schema":
-                PROGRAM_SCHEMA,
-            "measurement_count":
-                self.measurement_count,
-            "constant_measurement":
-                self.constant_measurement,
-            "models": [f"gadget-{i}.edemb" for i in range(len(self.models))],
-            "occurrences": [{
+        """The program part as JSON data; models are named by file.
+
+        A program whose occurrences name their blocks is written in the grid
+        form: each occurrence carries ``layer`` and ``blocks``, and the
+        numbers of layers and of blocks are given once.
+        """
+        grid = any(o.blocks is not None for o in self.occurrences)
+
+        def occurrence_data(occurrence):
+            data = {
                 "gadget": occurrence.gadget,
                 "model": occurrence.model,
                 "measurement_offset": occurrence.measurement_offset,
                 "measurement_count": occurrence.measurement_count,
                 "detectors": occurrence.detectors,
-            } for occurrence in self.occurrences],
+            }
+            if grid:
+                data.update(layer=occurrence.layer, blocks=occurrence.blocks)
+            return data
+
+        shape = {
+            "layers": 1 + max(o.layer for o in self.occurrences),
+            "blocks": 1 + max(b for o in self.occurrences for b in o.blocks),
+        } if grid else {}
+        return {
+            "schema":
+                PROGRAM_GRID_SCHEMA if grid else PROGRAM_SCHEMA,
+            "measurement_count":
+                self.measurement_count,
+            "constant_measurement":
+                self.constant_measurement,
+            **shape,
+            "models": [f"gadget-{i}.edemb" for i in range(len(self.models))],
+            "occurrences": [
+                occurrence_data(occurrence) for occurrence in self.occurrences
+            ],
             "observables":
                 self.observables,
         }
@@ -173,4 +210,7 @@ class DecodingPlan:
         return path
 
 
-__all__ = ["PROGRAM_SCHEMA", "DecodingPlan", "Occurrence", "Row", "Task"]
+__all__ = [
+    "PROGRAM_GRID_SCHEMA", "PROGRAM_SCHEMA", "DecodingPlan", "Occurrence",
+    "Row", "Task"
+]

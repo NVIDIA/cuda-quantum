@@ -512,6 +512,43 @@ Stim export.
 `cql.decoding.monolithic` returns the same plan without writing files, and
 `cql.decoding.to_qec_config` formats its configuration text.
 
+#### Describe a program on several code blocks
+
+A chain acts on one code block. A program on several blocks lists its
+occurrences in stream order as pairs of a contract and the blocks it acts on.
+A block passes from the occurrence that last produced it to the next that
+consumes it; a gadget with no input port prepares its blocks, and one with no
+output port destroys them. Here two surface patches are prepared, extracted
+once, coupled by a transversal CX and read out:
+
+```python
+from cudaq.logical.architectures import surface
+
+recipe = surface.interleaved_nz_definitions(3)
+prepare, extract, read = map(
+    surface.gadget_contract,
+    (recipe.prepare_zero, recipe.syndrome_extraction,
+     recipe.measure_z_with_syndrome))
+gate = surface.gadget_contract(surface.definitions(3).transversal_cx)
+calls = [(prepare, (0,)), (prepare, (1,)), (extract, (0,)), (extract, (1,)),
+         (gate, (0, 1)), (read, (0,)), (read, (1,))]
+
+program = cql.decoding.emit_program(calls, tempfile.mkdtemp())
+assert [(o.layer, o.blocks) for o in program.occurrences
+       ] == [(0, (0,)), (0, (1,)), (1, (0,)), (1, (1,)), (2, (0, 1)),
+             (3, (0,)), (3, (1,))]
+assert program.tasks == () and len(program.observables) == 2
+```
+
+`cql.decoding.emit_program` writes `program.json` and the packed gadget EDEMs
+only. Each occurrence carries its blocks and its layer, which is one more
+than the latest layer on its blocks. No decoder problem is composed and no
+decoder configuration is written: a composer builds the model of any decoding
+window from these files. `cql.compiler.emit_stim` exports the matching Stim
+circuit from the same pairs, with observables numbered by occurrence, and
+`cql.compiler.resolve_program` returns the carrier and measurement layout
+both share.
+
 ### Contract checks during derivation
 
 `edem_from_gadget` checks the contract against the realization before deriving a

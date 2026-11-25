@@ -5,14 +5,15 @@
 # This source code and the accompanying materials are made available under     #
 # the terms of the Apache License 2.0 which accompanies this distribution.     #
 # ============================================================================ #
-"""Policies that split a closed gadget chain into decoder problems."""
+"""Policies that split a closed gadget chain into decoder problems, and the
+program part of a plan on its own."""
 
 from __future__ import annotations
 
 import cudaq_edem as edem
 
 from cudaq.logical.analysis.chain import _derive_occurrences
-from cudaq.logical.compiler.chain import resolve_chain
+from cudaq.logical.compiler.chain import resolve_chain, resolve_program
 from .plan import DecodingPlan, Occurrence, Task
 
 
@@ -59,4 +60,44 @@ def monolithic(contracts,
                       for row in occurrence.detectors)),))
 
 
-__all__ = ["monolithic"]
+def program_only(calls,
+                 *,
+                 noise=None,
+                 depolarizations=None,
+                 fault_factory=None) -> DecodingPlan:
+    """Describe a closed program on several code blocks, with no task.
+
+    ``calls`` lists the occurrences in stream order as pairs ``(contract,
+    blocks)``, with the rules of ``compiler.resolve_program``. The noise
+    arguments are those of ``analysis.derive_edem_chain`` and are indexed by
+    occurrence. The plan holds one gadget model per distinct contract and
+    fault set, and each occurrence's measurements, detector rows, blocks and
+    layer: what a composer needs to build the model of any decoding window.
+    No model of the whole program is composed here.
+    """
+    calls = tuple(calls)
+    program = resolve_program(calls)
+    models = _derive_occurrences(
+        [resolved.contract for resolved in program.occurrences],
+        noise=noise,
+        depolarizations=depolarizations,
+        fault_factory=fault_factory)
+    distinct = {id(model): model for model in models}
+    position = {identity: i for i, identity in enumerate(distinct)}
+    constant = program.constant_index
+    return DecodingPlan(
+        models=tuple(distinct.values()),
+        occurrences=tuple(
+            Occurrence(resolved.contract.gadget.name, position[id(model)],
+                       resolved.measurement_offset, resolved.measurement_count,
+                       tuple(map(program.measurements, resolved.detectors)),
+                       resolved.layer, resolved.blocks)
+            for resolved, model in zip(program.occurrences, models)),
+        observables=tuple(
+            program.measurements(row) for _, row in program.observables),
+        measurement_count=program.measurement_count + (constant is not None),
+        constant_measurement=constant,
+        tasks=())
+
+
+__all__ = ["monolithic", "program_only"]
