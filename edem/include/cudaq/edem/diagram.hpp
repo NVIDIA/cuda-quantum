@@ -24,15 +24,16 @@ inline namespace v0 {
 /// C++17 convenience over cudaq_edem_contract, with the same move-only,
 /// consumer-local owner as construction and serial composition. nodes holds
 /// strictly increasing node indices; nullptr with a zero count contracts the
-/// whole diagram. Failure preserves result.
+/// whole diagram. A null boundary keeps everything. Failure preserves result.
 [[nodiscard]] CUDAQ_EDEM_DIAGRAM_CPP_LOCAL inline cudaq_edem_status
 contract(const cudaq_edem_diagram &diagram, const std::uint32_t *nodes,
-         std::uint32_t count, PackedEDEM &result,
+         std::uint32_t count, const cudaq_gf2_boundary *boundary,
+         PackedEDEM &result,
          const cudaq_gf2_memory *memory = nullptr) noexcept {
   cudaq_gf2_owned_buffer owner{};
   cudaq_edem_view view{};
-  auto status =
-      cudaq_edem_contract(&diagram, nodes, count, memory, &owner, &view);
+  auto status = cudaq_edem_contract(&diagram, nodes, count, boundary, memory,
+                                    &owner, &view);
   if (status == CUDAQ_EDEM_OK)
     status = PackedEDEM::adopt(owner, result, memory);
   cudaq_gf2_owned_buffer_release(&owner);

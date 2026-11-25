@@ -346,6 +346,290 @@ class DiagramTest(unittest.TestCase):
         self.assertEqual(diagram.exposed_inputs([1]), [(1, 0)])
         self.assertEqual(diagram.exposed_outputs([0, 1]), [(1, 0)])
 
+    def test_a_registry_is_indexed_by_nodes(self):
+        rng = random.Random(13)
+        first, step, last = (gadget(rng, 0, 1), gadget(rng, 1, 1),
+                             gadget(rng, 1, 0))
+        diagram = edem.Diagram([first, step, last])
+        self.assertEqual([diagram.add(0), diagram.add(1), diagram.add(1),
+                          diagram.add(2)], [0, 1, 2, 3])
+        for node in range(1, 4):
+            diagram.connect(node - 1, 0, node, 0)
+        self.assertEqual(diagram.nodes, [0, 1, 1, 2])
+        self.assertEqual([value.to_bytes() for value in diagram.definitions],
+                         [value.to_bytes() for value in (first, step, last)])
+        self.assertEqual(
+            diagram.contract().to_bytes(),
+            edem.compose_chain([first, step, step, last]).to_bytes())
+        # A value is registered once, however often it is added.
+        named = edem.Diagram()
+        for value in (first, step, step, last):
+            named.add(value)
+        self.assertEqual(named.nodes, [0, 1, 1, 2])
+        self.assertEqual(len(named.definitions), 3)
+        self.assertEqual(named.define(step), 3)
+        self.assertEqual(named.add(3), 4)
+        for bad in (4, -1):
+            with self.assertRaises(IndexError):
+                named.add(bad)
+        with self.assertRaises(TypeError):
+            edem.Diagram([b"not a model"])
+
+    def test_a_boundary_chooses_and_orders_the_ports(self):
+        rng = random.Random(17)
+        checked = 0
+        for seed in range(4):
+            diagram, models, wires = random_diagram(seed)
+            for chosen in ([0, 1, 2], [2, 3, 4, 5], list(range(len(models)))):
+                if not diagram.is_convex(chosen):
+                    continue
+                whole = diagram.contract_window(chosen)
+                inputs, outputs = diagram.boundary(chosen)
+                self.assertEqual(
+                    diagram.contract(chosen, inputs=inputs,
+                                     outputs=outputs).to_bytes(),
+                    whole.to_bytes())
+                # A side that is not given keeps everything.
+                self.assertEqual(
+                    diagram.contract(chosen, inputs=inputs).to_bytes(),
+                    whole.to_bytes())
+                kept_in = rng.sample(inputs, rng.randint(0, len(inputs)))
+                kept_out = rng.sample(outputs, rng.randint(0, len(outputs)))
+                result = diagram.contract(chosen, inputs=kept_in,
+                                          outputs=kept_out)
+
+                # Name every port of both results by its endpoints.
+                def endpoints(listed, side, direction):
+                    names, counts = {}, collections.Counter()
+                    for node, bundle in listed:
+                        model = models[node]
+                        free = len(model.faults) if side == "inputs" else len(
+                            model.detectors) + len(model.observables) + len(
+                                model.successes)
+                        if bundle >= free:
+                            kinds = CODE
+                        elif side == "inputs":
+                            kinds = (P.FAULT,)
+                        elif bundle < len(model.detectors):
+                            kinds = (P.DETECTOR,)
+                        elif bundle < len(model.detectors) + len(
+                                model.observables):
+                            kinds = (P.OBSERVABLE,)
+                        else:
+                            kinds = (P.SUCCESS,)
+                        names[node, bundle] = [
+                            edem.Endpoint(kind, counts[kinds[0]])
+                            for kind in kinds]
+                        counts[kinds[0]] += 1
+                        # The port is where the model says it is.
+                        self.assertEqual(
+                            model.bundle(edem.Endpoint(
+                                kinds[0], self.local(model, bundle, side)),
+                                direction=direction), bundle)
+                    return names
+
+                I, O = (edem.EndpointDirection.INPUT,
+                        edem.EndpointDirection.OUTPUT)
+                all_in, all_out = (endpoints(inputs, "inputs", I),
+                                   endpoints(outputs, "outputs", O))
+                # Kinds are grouped; within a kind the listed order stays.
+                group = lambda port, names: names[port][0].kind.value
+                new_in = endpoints(
+                    sorted(kept_in, key=lambda p: group(p, all_in)),
+                    "inputs", I)
+                new_out = endpoints(
+                    sorted(kept_out, key=lambda p: group(p, all_out)),
+                    "outputs", O)
+                for out_port in kept_out:
+                    for in_port in kept_in:
+                        for new_o, old_o in zip(new_out[out_port],
+                                                all_out[out_port]):
+                            for new_i, old_i in zip(new_in[in_port],
+                                                    all_in[in_port]):
+                                self.assertEqual(
+                                    result.block(new_o, new_i).entries,
+                                    whole.block(old_o, old_i).entries)
+                kept_faults = [port for port in sorted(
+                    kept_in, key=lambda p: group(p, all_in))
+                    if all_in[port][0].kind == P.FAULT]
+                self.assertEqual(
+                    [laws(fault) for fault in result.faults],
+                    [laws(whole.faults[all_in[port][0].index])
+                     for port in kept_faults])
+                self.assertEqual(
+                    sum(len(block.matrix.entries) for block in result.blocks),
+                    sum(len(result.block(o, i).entries)
+                        for out_port in kept_out for in_port in kept_in
+                        for o in new_out[out_port] for i in new_in[in_port]))
+                checked += 1
+        self.assertGreater(checked, 6)
+
+    @staticmethod
+    def local(model, bundle, side):
+        """The ordinal of a bundle among the bundles of its kind."""
+        if side == "inputs":
+            free = len(model.faults)
+            return bundle if bundle < free else bundle - free
+        sizes = (len(model.detectors), len(model.observables),
+                 len(model.successes))
+        for size in sizes:
+            if bundle < size:
+                return bundle
+            bundle -= size
+        return bundle
+
+    def test_boundaries_that_are_refused(self):
+        rng = random.Random(19)
+        diagram = edem.Diagram()
+        diagram.add(gadget(rng, 0, 1))
+        diagram.add(gadget(rng, 1, 1))
+        diagram.add(gadget(rng, 1, 0))
+        diagram.connect(0, 0, 1, 0)
+        diagram.connect(1, 0, 2, 0)
+        middle = diagram.definitions[1]
+        code_in = middle.bundle(edem.Endpoint(P.VIRTUAL))
+        code_out = middle.bundle(edem.Endpoint(P.VIRTUAL),
+                                 direction=edem.EndpointDirection.OUTPUT)
+        # The wire between two nodes of the set can be listed as an output,
+        # but not as an input.
+        both = diagram.contract([1, 2], inputs=[(1, code_in)],
+                                outputs=[(1, code_out)])
+        alone = diagram.contract([1], inputs=[(1, code_in)],
+                                 outputs=[(1, code_out)])
+        self.assertEqual(both.to_bytes(), alone.to_bytes())
+        last_in = diagram.definitions[2].bundle(edem.Endpoint(P.VIRTUAL))
+        for inputs in ([(2, last_in)], [(1, code_in), (1, code_in)],
+                       [(0, 0)], [(1, 99)], [(9, 0)]):
+            with self.subTest(inputs=inputs), self.assertRaises(ValueError):
+                diagram.contract([1, 2], inputs=inputs)
+        with self.assertRaises(ValueError):
+            diagram.contract([1, 2], outputs=[(1, code_out), (1, code_out)])
+        self.assertEqual(diagram.boundary([]), ([], []))
+        # Nothing listed is a model with no port at all.
+        nothing = diagram.contract(inputs=[], outputs=[])
+        self.assertEqual((nothing.faults, nothing.blocks, nothing.is_dem),
+                         ([], [], True))
+
+    def test_blocks_and_their_index_buffers(self):
+        rng = random.Random(23)
+        model = gadget(rng, 2, 2)
+        inputs, outputs = ports(model)
+        stored = {((b.output.kind, b.output.index),
+                   (b.input.kind, b.input.index)): b.matrix
+                  for b in model.blocks}
+        self.assertGreater(len(stored), 3)
+        for out, rows in outputs.items():
+            for into, columns in inputs.items():
+                found = model.block(edem.Endpoint(*out), edem.Endpoint(*into))
+                self.assertEqual(found.shape, (rows, columns))
+                expected = stored.get((out, into))
+                self.assertEqual(found.entries,
+                                 expected.entries if expected else [])
+                offsets, indices = found.column_offsets, found.row_indices
+                self.assertEqual((offsets.format, offsets.itemsize,
+                                  indices.format, indices.itemsize),
+                                 ("Q", 8, "I", 4))
+                self.assertTrue(offsets.readonly and indices.readonly)
+                self.assertEqual(len(offsets), columns + 1)
+                self.assertEqual(
+                    [(row, column) for column in range(columns)
+                     for row in indices[offsets[column]:offsets[column + 1]]],
+                    found.entries)
+        with self.assertRaises(ValueError):
+            model.block(edem.Endpoint(P.DETECTOR, 9), edem.Endpoint(P.FAULT))
+        # A view keeps its matrix alive.
+        matrix = edem.SparseMatrix(3, 2, [(2, 0), (0, 1), (1, 1)])
+        offsets, indices = matrix.column_offsets, matrix.row_indices
+        del matrix
+        gc.collect()
+        self.assertEqual((list(offsets), list(indices)),
+                         ([0, 1, 3], [2, 0, 1]))
+        with self.assertRaises(TypeError):
+            indices[0] = 1
+
+    def test_opening_input_bundles(self):
+        rng = random.Random(29)
+        model = gadget(rng, 1, 1)
+        opened = edem.open_inputs(model, [(0, .25)])
+        self.assertEqual((len(opened.inputs), len(opened.outputs)), (0, 1))
+        self.assertEqual([laws(fault) for fault in opened.faults[:-1]],
+                         [laws(fault) for fault in model.faults])
+        width = (CODE_A.virtual_outcome_count + CODE_A.syndrome_count +
+                 2 * CODE_A.logical_qubit_count)
+        self.assertEqual(laws(opened.faults[-1]),
+                         (width, [(edem.GroupKind.INDEPENDENT,
+                                   list(range(width)), [.25] * width)]))
+        # With one input bundle the input vector keeps its layout.
+        size = model.vector_sizes[0]
+        self.assertEqual(opened.vector_sizes, model.vector_sizes)
+        for bit in range(size):
+            vector = [int(i == bit) for i in range(size)]
+            self.assertEqual(opened.apply(vector), model.apply(vector))
+        self.assertEqual(edem.open_inputs(model, []).to_bytes(),
+                         model.to_bytes())
+        for bad in ([(1, .5)], [(0, .5), (0, .5)], [(0, 1.5)],
+                    [(0, float("nan"))]):
+            with self.subTest(bad=bad), self.assertRaises(ValueError):
+                edem.open_inputs(model, bad)
+
+        # A window becomes a decoder-facing model without leaving the library.
+        diagram, models, wires = random_diagram(2)
+        chosen = [node for node in range(len(models)) if node >= 3]
+        self.assertTrue(diagram.is_convex(chosen))
+        inputs, outputs = diagram.boundary(chosen)
+        codes = {(node, models[node].bundle(
+            edem.Endpoint(P.VIRTUAL, bundle),
+            direction=edem.EndpointDirection.OUTPUT))
+                 for node, bundle in diagram.exposed_outputs(chosen)}
+        window = diagram.contract(
+            chosen, outputs=[port for port in outputs if port not in codes])
+        self.assertEqual(len(window.outputs), 0)
+        closed = edem.open_inputs(
+            window, [(bundle, .5) for bundle in range(len(window.inputs))])
+        dem = edem.project_DEM(closed)
+        self.assertEqual(len(dem.faults),
+                         len(window.faults) + len(window.inputs))
+        with self.assertRaises(ValueError):
+            edem.project_DEM(window) if window.inputs else edem.open_inputs(
+                window, [(0, .5)])
+
+    def test_a_packed_diagram_names_its_registry(self):
+        diagram, models, wires = random_diagram(4)
+        data = diagram.to_bytes()
+        read = edem.Diagram.from_bytes(data, diagram.definitions)
+        self.assertEqual(read.nodes, diagram.nodes)
+        self.assertEqual(sorted(read.wires), sorted(diagram.wires))
+        self.assertEqual(read.to_bytes(), data)
+        self.assertEqual(read.contract().to_bytes(),
+                         diagram.contract().to_bytes())
+        self.assertEqual(read.registry_fingerprint,
+                         diagram.registry_fingerprint)
+        # The same wires in another order pack to the same bytes.
+        again = edem.Diagram(diagram.definitions)
+        for definition in diagram.nodes:
+            again.add(definition)
+        for wire in reversed(wires):
+            again.connect(*wire)
+        self.assertEqual(again.to_bytes(), data)
+        # Another registry is refused, and neither value reads as the other.
+        others = list(diagram.definitions)
+        others[0], others[1] = others[1], others[0]
+        self.assertNotEqual(edem.Diagram(others).registry_fingerprint,
+                            diagram.registry_fingerprint)
+        for registry in (others, diagram.definitions[:-1], []):
+            with self.subTest(size=len(registry)), self.assertRaises(
+                    ValueError):
+                edem.Diagram.from_bytes(data, registry)
+        with self.assertRaises(ValueError):
+            edem.EDEM.from_bytes(data)
+        with self.assertRaises(ValueError):
+            edem.Diagram.from_bytes(models[0].to_bytes(), diagram.definitions)
+        with self.assertRaises(ValueError):
+            edem.Diagram.from_bytes(data[:-8], diagram.definitions)
+        empty = edem.Diagram()
+        self.assertEqual(
+            edem.Diagram.from_bytes(empty.to_bytes(), []).node_count, 0)
+
 
 if __name__ == "__main__":
     unittest.main()

@@ -24,11 +24,13 @@
 #include <algorithm>
 #include <cstdint>
 #include <cstring>
+#include <iterator>
 #include <limits>
 #include <new>
 #include <numeric>
 #include <optional>
 #include <string>
+#include <tuple>
 #include <utility>
 #include <vector>
 
@@ -111,6 +113,51 @@ struct SparseMatrix {
                                   offset ? offset->data() : nullptr,
                                   output.data(), output.size()));
     return output;
+  }
+};
+
+// A read-only view of an index array of a matrix, exported through the buffer
+// protocol. It keeps the matrix alive, so a memoryview of it copies nothing.
+struct IndexBuffer {
+  nb::object owner;
+  const void *data;
+  Py_ssize_t count, item;
+  const char *format;
+
+  static int get(PyObject *self, Py_buffer *view, int flags) {
+    auto *buffer = nb::inst_ptr<IndexBuffer>(self);
+    if (flags & PyBUF_WRITABLE) {
+      view->obj = nullptr;
+      PyErr_SetString(PyExc_BufferError, "matrix indices are read-only");
+      return -1;
+    }
+    view->buf = const_cast<void *>(buffer->data);
+    view->len = buffer->count * buffer->item;
+    view->itemsize = buffer->item;
+    view->readonly = 1;
+    view->ndim = 1;
+    view->format =
+        (flags & PyBUF_FORMAT) ? const_cast<char *>(buffer->format) : nullptr;
+    view->shape = (flags & PyBUF_ND) ? &buffer->count : nullptr;
+    view->strides = (flags & PyBUF_STRIDES) ? &buffer->item : nullptr;
+    view->suboffsets = nullptr;
+    view->internal = nullptr;
+    view->obj = self;
+    Py_INCREF(self);
+    return 0;
+  }
+
+  template <class T>
+  static nb::object view(nb::handle matrix, const std::vector<T> &values,
+                         const char *format) {
+    nb::object exporter =
+        nb::cast(IndexBuffer{nb::borrow(matrix), values.data(),
+                             static_cast<Py_ssize_t>(values.size()),
+                             static_cast<Py_ssize_t>(sizeof(T)), format});
+    PyObject *result = PyMemoryView_FromObject(exporter.ptr());
+    if (!result)
+      throw nb::python_error();
+    return nb::steal(result);
   }
 };
 
@@ -449,6 +496,69 @@ public:
     return result;
   }
 
+  // The block between two endpoints; a zero matrix of its shape if the value
+  // stores none. Packed blocks are sorted by output wire, then input wire.
+  SparseMatrix block(Endpoint output, Endpoint input) const {
+    auto value = view();
+    cudaq_gf2_wire to, from;
+    std::uint32_t rows, columns;
+    std::uint64_t ignored;
+    check(cudaq_edem_resolve_endpoint(&value, CUDAQ_EDEM_OUTPUT, output.view(),
+                                      &to));
+    check(cudaq_edem_resolve_endpoint(&value, CUDAQ_EDEM_INPUT, input.view(),
+                                      &from));
+    check_gf2(cudaq_gf2_map_get_wire(&value.map, CUDAQ_EDEM_OUTPUT, to, &rows,
+                                     &ignored));
+    check_gf2(cudaq_gf2_map_get_wire(&value.map, CUDAQ_EDEM_INPUT, from,
+                                     &columns, &ignored));
+    cudaq_gf2_map_shape map;
+    check_gf2(cudaq_gf2_map_get_shape(&value.map, &map));
+    const std::uint32_t key[] = {to.bundle, to.wire, from.bundle, from.wire};
+    std::uint64_t low = 0, high = map.block_count;
+    while (low < high) {
+      const std::uint64_t middle = low + (high - low) / 2;
+      cudaq_gf2_map_matrix_block found;
+      check_gf2(cudaq_gf2_map_get_matrix_block(&value.map, middle, &found));
+      const std::uint32_t here[] = {found.output.bundle, found.output.wire,
+                                    found.input.bundle, found.input.wire};
+      if (std::equal(std::begin(key), std::end(key), std::begin(here)))
+        return SparseMatrix(found.matrix);
+      if (std::lexicographical_compare(std::begin(here), std::end(here),
+                                       std::begin(key), std::end(key)))
+        low = middle + 1;
+      else
+        high = middle;
+    }
+    SparseMatrix zero;
+    zero.rows = rows;
+    zero.columns = columns;
+    zero.offsets.assign(static_cast<size_t>(columns) + 1, 0);
+    return zero;
+  }
+
+  std::uint32_t bundle(Endpoint endpoint, EndpointDirection direction) const {
+    auto value = view();
+    cudaq_gf2_wire wire;
+    check(cudaq_edem_resolve_endpoint(
+        &value, static_cast<cudaq_edem_endpoint_direction>(direction),
+        endpoint.view(), &wire));
+    return wire.bundle;
+  }
+
+  static EDEM
+  open_inputs(const EDEM &source,
+              const std::vector<std::pair<std::uint32_t, double>> &openings) {
+    std::vector<cudaq_edem_opening> list;
+    list.reserve(openings.size());
+    for (auto [input, prior] : openings)
+      list.push_back({input, 0, prior});
+    auto input = source.view();
+    EDEM result;
+    check(cudaq_edem_open_inputs(&input, list.data(), count(list.size()),
+                                 nullptr, &result.storage, &result.checked));
+    return result;
+  }
+
   std::pair<std::uint32_t, std::uint64_t>
   port(Endpoint endpoint, EndpointDirection direction) const {
     auto value = view();
@@ -586,6 +696,22 @@ static void bind_value(nb::class_<Value> &type) {
       .def_prop_ro("vector_sizes",
                    [](const Value &v) { return v.model().vector_sizes(); })
       .def(
+          "block",
+          [](const Value &v, Endpoint output, Endpoint input) {
+            return v.model().block(output, input);
+          },
+          "output"_a, "input"_a,
+          "The matrix from an input endpoint to an output endpoint; a zero "
+          "matrix of that shape where the value stores no block.")
+      .def(
+          "bundle",
+          [](const Value &v, Endpoint endpoint, EndpointDirection direction) {
+            return v.model().bundle(endpoint, direction);
+          },
+          "endpoint"_a, nb::kw_only(), "direction"_a = EndpointDirection::INPUT,
+          "The index of an endpoint's bundle on its side of the map. A "
+          "diagram names ports by (node, bundle).")
+      .def(
           "port",
           [](const Value &v, Endpoint endpoint, EndpointDirection direction) {
             return v.model().port(endpoint, direction);
@@ -599,23 +725,30 @@ static void bind_value(nb::class_<Value> &type) {
           "input"_a);
 }
 
-// A diagram of EDEM occurrences. It keeps its values alive and lends their
-// views to the native operations; node ids are the order of insertion.
+// A diagram of EDEM occurrences: a registry of definitions, the definition of
+// each node, and the wires. It keeps the definitions alive and lends their
+// views to the native operations, which do all the work.
 class Diagram {
+  using Port = std::pair<std::uint32_t, std::uint32_t>; // (node, bundle)
   std::vector<nb::object> owners;
-  std::vector<cudaq_edem_view> views;
-  std::vector<cudaq_edem_diagram_wire> connections;
+  std::vector<cudaq_edem_view> registry;
+  std::vector<std::uint32_t> occurrences;
+  std::vector<cudaq_gf2_diagram_wire> connections;
 
   cudaq_edem_diagram view() const {
-    return {static_cast<std::uint32_t>(views.size()), 0, views.data(),
-            connections.size(), connections.data()};
+    return {static_cast<std::uint32_t>(registry.size()),
+            static_cast<std::uint32_t>(occurrences.size()),
+            registry.data(),
+            occurrences.data(),
+            connections.size(),
+            connections.data()};
   }
 
   std::vector<std::uint32_t>
   selection(const std::optional<std::vector<std::uint32_t>> &nodes) const {
     std::vector<std::uint32_t> result;
     if (!nodes) {
-      result.resize(views.size());
+      result.resize(occurrences.size());
       std::iota(result.begin(), result.end(), 0);
       return result;
     }
@@ -623,53 +756,119 @@ class Diagram {
     std::sort(result.begin(), result.end());
     if (std::adjacent_find(result.begin(), result.end()) != result.end())
       throw nb::value_error("a node set names each node once");
-    if (!result.empty() && result.back() >= views.size())
+    if (!result.empty() && result.back() >= occurrences.size())
       throw nb::index_error("no such diagram node");
     return result;
   }
 
+  static std::vector<cudaq_gf2_diagram_port>
+  ports(const std::vector<Port> &given) {
+    std::vector<cudaq_gf2_diagram_port> result;
+    result.reserve(given.size());
+    for (auto [node, bundle] : given)
+      result.push_back({node, bundle});
+    return result;
+  }
+
+  // The boundary that keeps everything, in the order of the contracted EDEM.
+  std::pair<std::vector<cudaq_gf2_diagram_port>,
+            std::vector<cudaq_gf2_diagram_port>>
+  everything(const std::vector<std::uint32_t> &chosen) const {
+    auto diagram = view();
+    auto size = static_cast<std::uint32_t>(chosen.size());
+    cudaq_gf2_boundary counted;
+    check(cudaq_edem_diagram_boundary(&diagram, chosen.data(), size, nullptr,
+                                      nullptr, 0, nullptr, 0, &counted));
+    std::vector<cudaq_gf2_diagram_port> inputs(counted.input_count),
+        outputs(counted.output_count);
+    check(cudaq_edem_diagram_boundary(
+        &diagram, chosen.data(), size, nullptr, inputs.data(), inputs.size(),
+        outputs.data(), outputs.size(), &counted));
+    return {std::move(inputs), std::move(outputs)};
+  }
+
+  // The code bundles of that boundary on one side, as (node, code ordinal).
   nb::list exposed(const std::optional<std::vector<std::uint32_t>> &nodes,
-                   bool inputs) const {
-    auto chosen = selection(nodes);
-    std::vector<char> inside(views.size());
-    for (auto node : chosen)
-      inside[node] = 1;
+                   cudaq_edem_endpoint_direction direction) const {
     nb::list result;
-    for (auto node : chosen) {
-      cudaq_edem_shape shape;
-      check(cudaq_edem_get_shape(&views[node], &shape));
-      auto count = inputs ? shape.input_code_count : shape.output_code_count;
-      for (std::uint32_t bundle = 0; bundle < count; ++bundle) {
-        bool stitched = false;
-        for (const auto &wire : connections)
-          stitched = stitched ||
-                     (inputs ? wire.target == node && wire.input == bundle &&
-                                   inside[wire.source]
-                             : wire.source == node && wire.output == bundle &&
-                                   inside[wire.target]);
-        if (!stitched)
-          result.append(nb::make_tuple(node, bundle));
-      }
+    auto chosen = selection(nodes);
+    if (chosen.empty())
+      return result;
+    auto all = everything(chosen);
+    for (auto port : direction == CUDAQ_EDEM_INPUT ? all.first : all.second) {
+      cudaq_edem_endpoint endpoint;
+      check(cudaq_edem_describe_wire(&registry[occurrences[port.node]],
+                                     direction, {port.bundle, 0}, &endpoint));
+      if (endpoint.kind == CUDAQ_EDEM_VIRTUAL)
+        result.append(nb::make_tuple(port.node, endpoint.index));
     }
     return result;
   }
 
+  std::uint32_t code_bundle(std::uint32_t node,
+                            cudaq_edem_endpoint_direction direction,
+                            std::uint32_t ordinal) const {
+    cudaq_gf2_wire wire;
+    if (node >= occurrences.size() ||
+        cudaq_edem_resolve_endpoint(&registry[occurrences[node]], direction,
+                                    {CUDAQ_EDEM_VIRTUAL, ordinal},
+                                    &wire) != CUDAQ_EDEM_OK)
+      throw nb::value_error(
+          "a wire runs from an output code bundle of an earlier node to an "
+          "unused input bundle of a later node with the same code");
+    return wire.bundle;
+  }
+
 public:
-  std::uint32_t add(nb::handle value) {
+  Diagram() = default;
+  explicit Diagram(nb::sequence definitions) {
+    for (nb::handle value : definitions)
+      define(value);
+  }
+
+  std::uint32_t define(nb::handle value) {
     if (!nb::isinstance<EDEM>(value))
-      throw nb::type_error("a diagram node is an EDEM value");
-    if (views.size() >= UINT32_MAX)
-      throw nb::value_error("too many diagram nodes");
-    views.push_back(nb::cast<const EDEM &>(value).view());
+      throw nb::type_error("a definition is an EDEM value");
+    if (registry.size() >= UINT32_MAX)
+      throw nb::value_error("too many definitions");
+    registry.push_back(nb::cast<const EDEM &>(value).view());
     owners.push_back(nb::borrow(value));
-    return static_cast<std::uint32_t>(views.size() - 1);
+    return static_cast<std::uint32_t>(registry.size() - 1);
+  }
+
+  // A node of a definition: its index in the registry, or a value, which is
+  // registered the first time it is used.
+  std::uint32_t add(nb::handle definition) {
+    std::uint32_t index;
+    if (nb::isinstance<EDEM>(definition)) {
+      const auto *data = nb::cast<const EDEM &>(definition).view().map.data;
+      index = 0;
+      while (index < registry.size() && registry[index].map.data != data)
+        ++index;
+      if (index == registry.size())
+        define(definition);
+    } else if (nb::isinstance<nb::int_>(definition)) {
+      auto given = nb::cast<std::int64_t>(definition);
+      if (given < 0 || static_cast<std::uint64_t>(given) >= registry.size())
+        throw nb::index_error("no such definition");
+      index = static_cast<std::uint32_t>(given);
+    } else {
+      throw nb::type_error(
+          "a diagram node is a definition index or an EDEM value");
+    }
+    if (occurrences.size() >= UINT32_MAX)
+      throw nb::value_error("too many diagram nodes");
+    occurrences.push_back(index);
+    return static_cast<std::uint32_t>(occurrences.size() - 1);
   }
 
   void connect(std::uint32_t source, std::uint32_t output, std::uint32_t target,
                std::uint32_t input) {
-    connections.push_back({source, output, target, input});
+    connections.push_back(
+        {{source, code_bundle(source, CUDAQ_EDEM_OUTPUT, output)},
+         {target, code_bundle(target, CUDAQ_EDEM_INPUT, input)}});
     auto diagram = view();
-    auto status = cudaq_edem_diagram_check(&diagram, nullptr);
+    auto status = cudaq_edem_diagram_validate(&diagram, nullptr);
     if (status != CUDAQ_EDEM_OK) {
       connections.pop_back();
       if (status == CUDAQ_EDEM_INVALID_CONTENT)
@@ -680,13 +879,28 @@ public:
     }
   }
 
-  size_t node_count() const { return views.size(); }
+  size_t node_count() const { return occurrences.size(); }
+  const std::vector<std::uint32_t> &nodes() const { return occurrences; }
+  nb::list definitions() const {
+    nb::list result;
+    for (const auto &owner : owners)
+      result.append(owner);
+    return result;
+  }
 
   nb::list wires() const {
     nb::list result;
-    for (const auto &wire : connections)
-      result.append(
-          nb::make_tuple(wire.source, wire.output, wire.target, wire.input));
+    for (const auto &wire : connections) {
+      cudaq_edem_endpoint from, to;
+      check(cudaq_edem_describe_wire(&registry[occurrences[wire.source.node]],
+                                     CUDAQ_EDEM_OUTPUT, {wire.source.bundle, 0},
+                                     &from));
+      check(cudaq_edem_describe_wire(&registry[occurrences[wire.target.node]],
+                                     CUDAQ_EDEM_INPUT, {wire.target.bundle, 0},
+                                     &to));
+      result.append(nb::make_tuple(wire.source.node, from.index,
+                                   wire.target.node, to.index));
+    }
     return result;
   }
 
@@ -700,37 +914,115 @@ public:
     return result != 0;
   }
 
-  EDEM contract_nodes(const std::optional<std::vector<std::uint32_t>> &nodes) {
+  std::pair<std::vector<Port>, std::vector<Port>>
+  boundary(const std::optional<std::vector<std::uint32_t>> &nodes) const {
+    auto chosen = selection(nodes);
+    std::pair<std::vector<Port>, std::vector<Port>> result;
+    if (chosen.empty())
+      return result;
+    auto all = everything(chosen);
+    for (auto port : all.first)
+      result.first.emplace_back(port.node, port.bundle);
+    for (auto port : all.second)
+      result.second.emplace_back(port.node, port.bundle);
+    return result;
+  }
+
+  EDEM contract(const std::optional<std::vector<std::uint32_t>> &nodes,
+                const std::optional<std::vector<Port>> &inputs,
+                const std::optional<std::vector<Port>> &outputs) const {
     auto chosen = selection(nodes);
     if (chosen.empty())
       throw nb::value_error("contraction needs at least one node");
     auto diagram = view();
+    auto size = static_cast<std::uint32_t>(chosen.size());
     std::uint32_t convex;
-    check(cudaq_edem_diagram_is_convex(
-        &diagram, chosen.data(), static_cast<std::uint32_t>(chosen.size()),
-        nullptr, &convex));
+    check(cudaq_edem_diagram_is_convex(&diagram, chosen.data(), size, nullptr,
+                                       &convex));
     if (!convex)
       throw nb::value_error("the node set is not convex: a path leaves it "
                             "and comes back");
+    // A side that is not given keeps everything.
+    std::vector<cudaq_gf2_diagram_port> in, out;
+    if (inputs && outputs) {
+      in = ports(*inputs);
+      out = ports(*outputs);
+    } else if (inputs || outputs) {
+      std::tie(in, out) = everything(chosen);
+      if (inputs)
+        in = ports(*inputs);
+      else
+        out = ports(*outputs);
+    }
+    const cudaq_gf2_boundary boundary{in.size(), out.size(), in.data(),
+                                      out.data()};
     EDEM result;
-    check(cudaq_edem_contract(&diagram, chosen.data(),
-                              static_cast<std::uint32_t>(chosen.size()),
-                              nullptr, &result.storage, &result.checked));
+    auto status = cudaq_edem_contract(
+        &diagram, chosen.data(), size, inputs || outputs ? &boundary : nullptr,
+        nullptr, &result.storage, &result.checked);
+    if (status == CUDAQ_EDEM_INVALID_CONTENT)
+      throw nb::value_error(
+          "a boundary lists each port once: input bundles of the node set "
+          "that no node of it drives, and output bundles of the node set");
+    check(status);
     return result;
   }
 
-  EDEM contract() { return contract_nodes(std::nullopt); }
-  EDEM contract_window(const std::vector<std::uint32_t> &nodes) {
-    return contract_nodes(nodes);
+  EDEM contract_window(const std::vector<std::uint32_t> &nodes,
+                       const std::optional<std::vector<Port>> &inputs,
+                       const std::optional<std::vector<Port>> &outputs) const {
+    return contract(nodes, inputs, outputs);
   }
 
   nb::list
   exposed_inputs(const std::optional<std::vector<std::uint32_t>> &nodes) const {
-    return exposed(nodes, true);
+    return exposed(nodes, CUDAQ_EDEM_INPUT);
   }
   nb::list exposed_outputs(
       const std::optional<std::vector<std::uint32_t>> &nodes) const {
-    return exposed(nodes, false);
+    return exposed(nodes, CUDAQ_EDEM_OUTPUT);
+  }
+
+  std::uint64_t registry_fingerprint() const {
+    std::uint64_t result;
+    check(cudaq_edem_registry_fingerprint(
+        registry.data(), static_cast<std::uint32_t>(registry.size()), &result));
+    return result;
+  }
+
+  nb::bytes to_bytes() const {
+    struct Owner {
+      cudaq_gf2_owned_buffer storage{};
+      ~Owner() { cudaq_gf2_owned_buffer_release(&storage); }
+    } packed;
+    auto diagram = view();
+    check(cudaq_edem_diagram_pack(&diagram, nullptr, &packed.storage));
+    return nb::bytes(packed.storage.data, packed.storage.size);
+  }
+
+  static Diagram from_bytes(nb::bytes bytes, nb::sequence definitions) {
+    Diagram result(definitions);
+    size_t size = bytes.size();
+    if (!size)
+      throw nb::value_error("empty packed diagram");
+    struct Owner {
+      cudaq_gf2_owned_buffer storage{};
+      ~Owner() { cudaq_gf2_owned_buffer_release(&storage); }
+    } copy;
+    auto resource = cudaq_gf2_default_allocator();
+    void *data =
+        resource.allocate(resource.context, size, CUDAQ_EDEM_PACKED_ALIGNMENT);
+    if (!data)
+      throw std::bad_alloc();
+    copy.storage = {data, size, resource.deallocate, resource.context};
+    std::memcpy(data, bytes.c_str(), size);
+    cudaq_edem_diagram read;
+    check(cudaq_edem_diagram_read(
+        data, size, result.registry.data(),
+        static_cast<std::uint32_t>(result.registry.size()), nullptr, &read));
+    result.occurrences.assign(read.nodes, read.nodes + read.node_count);
+    result.connections.assign(read.wires, read.wires + read.wire_count);
+    return result;
   }
 };
 
@@ -784,6 +1076,11 @@ NB_MODULE(_core, m) {
                   "probabilities"_a)
       .def_ro("size", &FaultDistribution::size)
       .def_ro("groups", &FaultDistribution::groups);
+  static PyType_Slot index_buffer_slots[] = {
+      {Py_bf_getbuffer, reinterpret_cast<void *>(&IndexBuffer::get)},
+      {0, nullptr}};
+  nb::class_<IndexBuffer>(m, "_IndexBuffer",
+                          nb::type_slots(index_buffer_slots));
   nb::class_<SparseMatrix>(m, "SparseMatrix")
       .def(nb::init<
                std::uint32_t, std::uint32_t,
@@ -795,6 +1092,23 @@ NB_MODULE(_core, m) {
                      return std::make_pair(v.rows, v.columns);
                    })
       .def_prop_ro("entries", &SparseMatrix::entries)
+      .def_prop_ro(
+          "column_offsets",
+          [](nb::handle self) {
+            return IndexBuffer::view(
+                self, nb::cast<const SparseMatrix &>(self).offsets, "Q");
+          },
+          "The start of each column in row_indices, and their number: a "
+          "read-only memoryview of columns + 1 unsigned 64-bit integers "
+          "that copies nothing.")
+      .def_prop_ro(
+          "row_indices",
+          [](nb::handle self) {
+            return IndexBuffer::view(
+                self, nb::cast<const SparseMatrix &>(self).indices, "I");
+          },
+          "The sorted row indices of the nonzeros, column by column: a "
+          "read-only memoryview of unsigned 32-bit integers.")
       .def("apply", &SparseMatrix::apply, "input"_a, "offset"_a = nb::none());
   nb::class_<MatrixBlock>(m, "MatrixBlock")
       .def(nb::init<Endpoint, Endpoint, SparseMatrix>(), "output"_a, "input"_a,
@@ -831,38 +1145,71 @@ NB_MODULE(_core, m) {
   bind_value(dem);
   nb::class_<Diagram>(m, "Diagram")
       .def(nb::init<>())
-      .def("add", &Diagram::add, "value"_a,
-           "Add one occurrence of an EDEM and return its node id. Adding the "
-           "same value again creates another occurrence with fault "
-           "indicators of its own.")
+      .def(nb::init<nb::sequence>(), "definitions"_a,
+           "A diagram over a registry of EDEM definitions.")
+      .def("define", &Diagram::define, "value"_a,
+           "Append an EDEM to the registry and return its index.")
+      .def("add", &Diagram::add, "definition"_a,
+           "Add one occurrence of a definition and return its node id. The "
+           "definition is an index into the registry, or an EDEM value, which "
+           "is registered the first time it is used. Every occurrence has "
+           "fault indicators of its own.")
       .def("connect", &Diagram::connect, "source"_a, "output"_a, "target"_a,
            "input"_a,
            "Wire output code bundle `output` of node `source` to input code "
            "bundle `input` of the later node `target`. A bundle takes one "
            "wire; the codes must match.")
       .def_prop_ro("node_count", &Diagram::node_count)
+      .def_prop_ro("nodes", &Diagram::nodes,
+                   "The definition index of each node.")
+      .def_prop_ro("definitions", &Diagram::definitions,
+                   "The registry: the EDEM values that nodes index.")
       .def_prop_ro("wires", &Diagram::wires,
-                   "(source, output, target, input) per wire.")
+                   "(source, output, target, input) per wire, with code "
+                   "bundle ordinals as in connect.")
+      .def_prop_ro("registry_fingerprint", &Diagram::registry_fingerprint,
+                   "A fingerprint of the registry's packed bytes, in order.")
       .def("is_convex", &Diagram::is_convex, "nodes"_a,
            "Whether no path leaves the node set and comes back to it.")
-      .def("contract", &Diagram::contract,
-           "Contract the whole diagram into one EDEM. Bundles with no wire "
-           "stay exposed.")
+      .def("boundary", &Diagram::boundary, "nodes"_a = nb::none(),
+           "(inputs, outputs) of the contraction of `nodes` that keeps "
+           "everything, as (node, bundle) ports in the order of its result: "
+           "fault ports, then open input code bundles; detector, observable "
+           "and success ports, then open output code bundles. A bundle is "
+           "an index on its side of the node's EDEM; see EDEM.bundle.")
+      .def("contract", &Diagram::contract, "nodes"_a = nb::none(),
+           nb::kw_only(), "inputs"_a = nb::none(), "outputs"_a = nb::none(),
+           "Contract a convex node set, or the whole diagram, into one EDEM. "
+           "`inputs` and `outputs` list the (node, bundle) ports the result "
+           "keeps; a side that is not given keeps everything, as boundary "
+           "returns it. A fault port that is not listed is left out, an "
+           "input code bundle that is not listed is closed with zero, and "
+           "an output that is not listed is dropped. Ports are grouped by "
+           "kind and keep the listed order within a kind.")
       .def("contract_window", &Diagram::contract_window, "nodes"_a,
-           "Contract a convex node set into one EDEM. Wires inside the set "
-           "are stitched; bundles whose wire crosses it stay exposed. Ports "
-           "follow node order, then local order; see exposed_inputs and "
-           "exposed_outputs for the code bundles.")
+           nb::kw_only(), "inputs"_a = nb::none(), "outputs"_a = nb::none(),
+           "contract for a node set that must be given.")
       .def("exposed_inputs", &Diagram::exposed_inputs, "nodes"_a = nb::none(),
-           "(node, input bundle) of each input code bundle of the "
-           "contraction of `nodes`, in its order.")
-      .def("exposed_outputs", &Diagram::exposed_outputs,
-           "nodes"_a = nb::none(),
-           "(node, output bundle) of each output code bundle of the "
-           "contraction of `nodes`, in its order.");
+           "(node, input code bundle) of each input code bundle of "
+           "boundary(nodes), in its order.")
+      .def("exposed_outputs", &Diagram::exposed_outputs, "nodes"_a = nb::none(),
+           "(node, output code bundle) of each output code bundle of "
+           "boundary(nodes), in its order.")
+      .def("to_bytes", &Diagram::to_bytes,
+           "Pack the nodes and wires with the registry's fingerprint. The "
+           "definitions are not packed.")
+      .def_static("from_bytes", &Diagram::from_bytes, "data"_a, "definitions"_a,
+                  "Read a packed diagram against its registry. Another "
+                  "registry raises ValueError.");
+  m.def("open_inputs", &EDEM::open_inputs, "value"_a, "openings"_a,
+        "Replace input code bundles by fault ports. `openings` lists "
+        "(input code bundle, prior) pairs: the bundle's V, S and L "
+        "coordinates become independent mechanisms with that probability, "
+        "in a new fault port after the existing ones.");
   m.def("compose_chain", &EDEM::compose_chain, "occurrences"_a,
         "Compose a nonempty serial chain, retaining each occurrence's fault "
-        "indicators and exact laws. The exposed endpoint boundaries remain.");
+        "indicators and exact laws. The exposed endpoint boundaries remain. "
+        "This is a reference operation; compose with Diagram.contract.");
   m.def("project_DEM", &DEM::project, "value"_a,
         "Require closed code boundaries and return an independently owned "
         "DEM with original fault columns and exact laws. Success outputs are "
