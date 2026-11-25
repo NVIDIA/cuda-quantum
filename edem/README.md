@@ -74,8 +74,9 @@ Python requires no NumPy or Stim dependency. Dependent packages can link to the
 standalone wheel's native libraries and use its ownership protocol to exchange
 packed EDEM values without bundling another copy of the libraries.
 
-Python exposes EDEM values, sparse matrices, serial composition, and checked
-DEM projection. Generic typed-map construction and section access are available
+Python exposes EDEM values, sparse matrices, serial composition, diagrams of
+EDEM occurrences with contraction of convex node sets, and checked DEM
+projection. Generic typed-map construction and section access are available
 through the C interface.
 
 From the repository root, build the source distribution and its wheel:

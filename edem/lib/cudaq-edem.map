@@ -13,7 +13,10 @@ CUDAQ_EDEM_0.1 {
     cudaq_edem_coalesce_dem_columns;
     cudaq_edem_compose_chain;
     cudaq_edem_construct;
+    cudaq_edem_contract;
     cudaq_edem_describe_wire;
+    cudaq_edem_diagram_check;
+    cudaq_edem_diagram_is_convex;
     cudaq_edem_get_code;
     cudaq_edem_get_code_count;
     cudaq_edem_get_fault;
