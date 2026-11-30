@@ -29,7 +29,7 @@ FROM scratch AS test-wheelhouse
 # Build the optional SDK separately so CUDA-Q uses only its installed C interface.
 FROM ${base_image} AS build-mqt-core
 RUN apt-get update && apt-get install -y --no-install-recommends curl
-ARG mqt_core_revision=ce1845175698ae6d02400eed056dcdecfd33b6f7
+ARG mqt_core_revision=5637612fcea88f24a510f43006fff8b5f55a2499
 RUN git clone --filter=blob:none --no-checkout https://github.com/munich-quantum-toolkit/core.git /tmp/mqt-core && \
     git -C /tmp/mqt-core checkout --detach "$mqt_core_revision" && \
     cmake -S /tmp/mqt-core -B /tmp/mqt-build -G Ninja -DCMAKE_BUILD_TYPE=Release -DDEPLOY=ON \

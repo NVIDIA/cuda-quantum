@@ -103,7 +103,7 @@ installed manifest.
 
 .. code-block:: bash
 
-   export MQT_CORE_QDMI_CONFIG_FILE=/path/to/lib/amazon-braket-qdmi-device.qdmi.json
+   export MQT_CORE_QDMI_CONFIG_FILE="$(python3 -m amazon.braket.qdmi --catalog_path)"
 
 For example, ``amazon.braket.ionq.forte-1`` selects IonQ Forte. MQT Core
 emits physical OpenQASM 3 using the gate set advertised by the device.
