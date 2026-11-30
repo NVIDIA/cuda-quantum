@@ -1240,6 +1240,11 @@ latest
                 .internal}
 -   [Integration](integration.html){.reference .internal}
     -   [Downstream CMake Integration](#){.current .reference .internal}
+        -   [Linking objects compiled with [`nvq++`{.code .docutils
+            .literal .notranslate}]{.pre}` `{.code .docutils .literal
+            .notranslate}[`-c`{.code .docutils .literal
+            .notranslate}]{.pre}](#linking-objects-compiled-with-nvq-c){.reference
+            .internal}
     -   [Combining CUDA with CUDA-Q](cuda_gpu.html){.reference
         .internal}
     -   [Integrating with Third-Party
@@ -2111,6 +2116,30 @@ Notice that by running the [`ninja`{.code .docutils .literal
 .notranslate}]{.pre} command with [`--verbose`{.code .docutils .literal
 .notranslate}]{.pre}, you'll see that [`nvq++`{.code .docutils .literal
 .notranslate}]{.pre} was used to compile and link the executable.
+
+::: {#linking-objects-compiled-with-nvq-c .section}
+## Linking objects compiled with [`nvq++`{.code .docutils .literal .notranslate}]{.pre}` `{.code .docutils .literal .notranslate}[`-c`{.code .docutils .literal .notranslate}]{.pre}[¶](#linking-objects-compiled-with-nvq-c "Permalink to this heading"){.headerlink}
+
+When [`nvq++`{.code .docutils .literal .notranslate}]{.pre} is used to
+compile and link CUDA-Q source code, all required CUDA-Q runtime
+libraries are automatically linked in. If you choose instead to compile
+CUDA-Q sources using [`nvq++`{.code .docutils .literal
+.notranslate}]{.pre}` `{.code .docutils .literal
+.notranslate}[`-c`{.code .docutils .literal .notranslate}]{.pre} and
+link the resulting objects with standard C++ tooling, you must ensure
+that all required CUDA-Q runtime libraries are included. The CMake
+target [`cudaq::nvqpp`{.code .docutils .literal .notranslate}]{.pre}
+target is provided by [`find_package(CUDAQ)`{.code .docutils .literal
+.notranslate}]{.pre} for this purpose.
+
+::: {.highlight-cmake .notranslate}
+::: highlight
+    find_package(CUDAQ REQUIRED)
+    add_library(my_kernels SHARED kernels.o)
+    target_link_libraries(my_kernels PRIVATE cudaq::nvqpp)
+:::
+:::
+:::
 :::
 :::
 :::

@@ -1241,6 +1241,11 @@ latest
     -   [Downstream CMake
         Integration](../../using/integration/cmake_app.html){.reference
         .internal}
+        -   [Linking objects compiled with [`nvq++`{.code .docutils
+            .literal .notranslate}]{.pre}` `{.code .docutils .literal
+            .notranslate}[`-c`{.code .docutils .literal
+            .notranslate}]{.pre}](../../using/integration/cmake_app.html#linking-objects-compiled-with-nvq-c){.reference
+            .internal}
     -   [Combining CUDA with
         CUDA-Q](../../using/integration/cuda_gpu.html){.reference
         .internal}
@@ -2632,7 +2637,7 @@ scales exponentially with k. For higher k values, GPU acceleration
 transforms previously intractable postprocessing into feasible
 computation times.
 
-![19dcb9e80f4e46588f099b09b268a721](../../_images/speedup.png){.no-scaled-link
+![dc8597ab72524824b1155b40f74773b8](../../_images/speedup.png){.no-scaled-link
 style="width: 500px;"}
 :::
 
@@ -2646,9 +2651,9 @@ behavior on a problem with a much larger computational subspace than the
 22-qubit demo above.
 
 ::: {style="display: flex; gap: 10px;"}
-![19abd7c2457c4a74b0a7e4d1cf4b2192](../../_images/strong_scaling_timing.jpeg){.no-scaled-link
+![00d25a726b47443d93b99aa65b081d86](../../_images/strong_scaling_timing.jpeg){.no-scaled-link
 style="width: 450px;"}
-![32ac6200b5dd4742845b7bddfbcb1537](../../_images/efficiency.jpeg){.no-scaled-link
+![f905d904009d40eba800df0878aaefbc](../../_images/efficiency.jpeg){.no-scaled-link
 style="width: 450px;"}
 :::
 

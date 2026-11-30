@@ -1241,6 +1241,11 @@ latest
     -   [Downstream CMake
         Integration](../../using/integration/cmake_app.html){.reference
         .internal}
+        -   [Linking objects compiled with [`nvq++`{.code .docutils
+            .literal .notranslate}]{.pre}` `{.code .docutils .literal
+            .notranslate}[`-c`{.code .docutils .literal
+            .notranslate}]{.pre}](../../using/integration/cmake_app.html#linking-objects-compiled-with-nvq-c){.reference
+            .internal}
     -   [Combining CUDA with
         CUDA-Q](../../using/integration/cuda_gpu.html){.reference
         .internal}

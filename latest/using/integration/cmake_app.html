@@ -758,7 +758,10 @@
 </ul>
 </li>
 <li class="toctree-l1 current"><a class="reference internal" href="integration.html">   Integration</a><ul class="current">
-<li class="toctree-l2 current"><a class="current reference internal" href="#">Downstream CMake Integration</a></li>
+<li class="toctree-l2 current"><a class="current reference internal" href="#">Downstream CMake Integration</a><ul>
+<li class="toctree-l3"><a class="reference internal" href="#linking-objects-compiled-with-nvq-c">Linking objects compiled with <code class="code docutils literal notranslate"><span class="pre">nvq++</span> <span class="pre">-c</span></code></a></li>
+</ul>
+</li>
 <li class="toctree-l2"><a class="reference internal" href="cuda_gpu.html">Combining CUDA with CUDA-Q</a></li>
 <li class="toctree-l2"><a class="reference internal" href="libraries.html">Integrating with Third-Party Libraries</a><ul>
 <li class="toctree-l3"><a class="reference internal" href="libraries.html#calling-a-cuda-q-library-from-c">Calling a CUDA-Q library from C++</a></li>
@@ -1190,6 +1193,20 @@ ninja
 </div>
 <p>Notice that by running the <code class="code docutils literal notranslate"><span class="pre">ninja</span></code> command with <code class="code docutils literal notranslate"><span class="pre">--verbose</span></code>, you’ll see that
 <code class="code docutils literal notranslate"><span class="pre">nvq++</span></code> was used to compile and link the executable.</p>
+<section id="linking-objects-compiled-with-nvq-c">
+<h2>Linking objects compiled with <code class="code docutils literal notranslate"><span class="pre">nvq++</span> <span class="pre">-c</span></code><a class="headerlink" href="#linking-objects-compiled-with-nvq-c" title="Permalink to this heading">¶</a></h2>
+<p>When <code class="code docutils literal notranslate"><span class="pre">nvq++</span></code> is used to compile and link CUDA-Q source code, all required CUDA-Q
+runtime libraries are automatically linked in. If you choose instead to compile
+CUDA-Q sources using <code class="code docutils literal notranslate"><span class="pre">nvq++</span> <span class="pre">-c</span></code> and link the resulting objects with standard
+C++ tooling, you must ensure that all required CUDA-Q runtime libraries are
+included. The CMake target <code class="code docutils literal notranslate"><span class="pre">cudaq::nvqpp</span></code> target is provided by
+<code class="code docutils literal notranslate"><span class="pre">find_package(CUDAQ)</span></code> for this purpose.</p>
+<div class="highlight-cmake notranslate"><div class="highlight"><pre><span></span><span class="nb">find_package</span><span class="p">(</span><span class="s">CUDAQ</span><span class="w"> </span><span class="s">REQUIRED</span><span class="p">)</span>
+<span class="nb">add_library</span><span class="p">(</span><span class="s">my_kernels</span><span class="w"> </span><span class="s">SHARED</span><span class="w"> </span><span class="s">kernels.o</span><span class="p">)</span>
+<span class="nb">target_link_libraries</span><span class="p">(</span><span class="s">my_kernels</span><span class="w"> </span><span class="s">PRIVATE</span><span class="w"> </span><span class="s">cudaq::nvqpp</span><span class="p">)</span>
+</pre></div>
+</div>
+</section>
 </section>
 
 
