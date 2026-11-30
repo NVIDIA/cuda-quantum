@@ -52,6 +52,18 @@ struct TargetPrepPipelineOptions
       llvm::cl::desc("Optimize the classical code. A target turns this off "
                      "when its stages normalize the kernel."),
       llvm::cl::init(true)};
+
+  /// Get `this` as a `JITPrepPipelineOptions` object
+  cudaq::opt::JITPrepPipelineOptions getJITPrepPipelineOptions() const {
+    return {.eraseNoise = eraseNoise,
+            .rejectNoise = rejectNoise,
+            .eraseQEC = eraseQEC,
+            .applyConstProp = applyConstProp,
+            .allowEarlyExit = allowEarlyExit,
+            .disableLoopUnrolling = disableLoopUnrolling,
+            .lowerGates = lowerGates,
+            .normalize = normalize};
+  }
 };
 
 struct TargetDeployPipelineOptions
@@ -222,15 +234,7 @@ void cudaq::opt::addJITPrepPipeline(OpPassManager &pm,
 /// the `.yml` file. The two differ only in the options the compiler passes.
 static void registerTargetPrepPipelines() {
   auto build = [](OpPassManager &pm, const TargetPrepPipelineOptions &opts) {
-    cudaq::opt::addJITPrepPipeline(
-        pm, {.eraseNoise = opts.eraseNoise,
-             .rejectNoise = opts.rejectNoise,
-             .eraseQEC = opts.eraseQEC,
-             .applyConstProp = opts.applyConstProp,
-             .allowEarlyExit = opts.allowEarlyExit,
-             .disableLoopUnrolling = opts.disableLoopUnrolling,
-             .lowerGates = opts.lowerGates,
-             .normalize = opts.normalize});
+    cudaq::opt::addJITPrepPipeline(pm, opts.getJITPrepPipelineOptions());
   };
   PassPipelineRegistration<TargetPrepPipelineOptions>(
       "hw-jit-prep-pipeline", "Prep for any hardware target.", build);
@@ -488,7 +492,7 @@ static void registerTargetFinalizePipeline() {
          const TargetFinalizationJitPipelineOptions &options) {
         cudaq::opt::addJITFinalizePipeline(
             pm, {.lowerDeviceCalls = options.lowerDeviceCalls,
-                  .normalize = options.normalize});
+                 .normalize = options.normalize});
       });
 }
 

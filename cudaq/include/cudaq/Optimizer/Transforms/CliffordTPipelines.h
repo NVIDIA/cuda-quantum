@@ -9,9 +9,7 @@
 #pragma once
 
 // What a lowering handler needs to know to schedule
-// `clifford-t-optimization-pipeline` and `clifford-t-synthesis-pipeline`.The
-// functions are defined in `OptTransforms`, because their answers come from the
-// decomposition-pattern graph.
+// `clifford-t-optimization-pipeline` and `clifford-t-synthesis-pipeline`.
 
 #include <span>
 #include <string>

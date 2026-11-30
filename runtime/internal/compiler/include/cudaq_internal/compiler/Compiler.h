@@ -106,11 +106,13 @@ class Compiler {
   /// result.
   void generateHostFunctions(mlir::ModuleOp moduleOp, bool isFullySpecialized);
 
-  /// Run the main pass pipeline built from \p resolvedOptions, the options
-  /// resolved for this compile, and return it. When emulating or measuring an
-  /// observable, the pipeline leaves out `combine-measurements`, which
-  /// `assembleCompiledModule` runs after building the JIT code. The pipeline
-  /// is empty when the target has none or the options skip it.
+  /// Resolve the compilation pipeline based on the compile options and
+  /// the compiler target and run it on the module op.
+  ///
+  /// When emulating or measuring an observable, the pipeline leaves out
+  /// `combine-measurements` and sets
+  /// `JITPassPipeline::deferCombineMeasurements = true`. In that case, the pass
+  /// `assembleCompiledModule` runs after building the JIT code.
   JITPassPipeline
   executeMainPipeline(mlir::ModuleOp moduleOp, const std::string &kernelName,
                       const cudaq::CompileOptions &resolvedOptions);

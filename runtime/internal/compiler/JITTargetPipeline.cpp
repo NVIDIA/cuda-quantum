@@ -8,6 +8,7 @@
 
 #include "cudaq_internal/compiler/JITTargetPipeline.h"
 #include "cudaq_internal/compiler/Compiler.h"
+#include "cudaq_internal/compiler/LoweringHandler.h"
 #include "cudaq/Optimizer/Transforms/Passes.h"
 #include "cudaq/Target/CompilationStage.h"
 #include "cudaq/runtime/logger/logger.h"
@@ -55,8 +56,8 @@ static std::string removeCombineMeasurements(const std::string &pipeline) {
 
 /// Prepare (and adjust) the string pipeline \p text for MLIR parsing.
 ///
-/// Records metadata into \p layout, defers combine-measurements if required and
-/// verify that the pipeline is valid.
+/// Records metadata into \p layout, defers `combine-measurements` if required
+/// and verifies that the pipeline is valid.
 ///
 /// Returns the validated pipeline text, or `nullopt` and a \p diagnostic.
 static std::optional<std::string>
@@ -89,10 +90,10 @@ preprocessTextPipeline(const std::string &text,
   llvm::StringRef(pipeline).split(elements, ',');
   for (auto element : elements) {
     element = element.trim();
-    if (element.ends_with("-gate-set-mapping") &&
-        mlir::failed(mlir::parsePassPipeline(
-            element, layout.gateSetMappingPasses, errors)))
-      return fail();
+    if (element.ends_with("-gate-set-mapping")) {
+      layout.gateSetMappingPasses = element;
+      break;
+    }
   }
 
   // 4. Check that the pipeline parses, so that adding it later cannot fail
@@ -177,11 +178,12 @@ static bool collectStages(
     } else {
       const auto *handler =
           selectLoweringHandler(handlers, inputProfile, stage.irOutputProfile);
-      if (!handler ||
-          mlir::failed(handler->addStagePasses(
-              inputProfile,
-              getInferredOutputProfile(stage.irOutputProfile, target), options,
-              passes)))
+      std::optional<StagePasses> inferredPasses;
+      if (handler)
+        inferredPasses = handler->getStagePasses(
+            inputProfile,
+            getInferredOutputProfile(stage.irOutputProfile, target), options);
+      if (!inferredPasses)
         return failStage(
             std::string(handler ? "the selected lowering handler failed to "
                                   "construct a pipeline from "
@@ -189,6 +191,7 @@ static bool collectStages(
                                   "from ") +
             std::string(getProfileName(inputProfile)) + " to " +
             std::string(getProfileName(stage.irOutputProfile)));
+      passes = std::move(*inferredPasses);
     }
 
     // A later stage's passes before deploy would run before the earlier
@@ -259,12 +262,12 @@ std::optional<JITPipelineLayout> cudaq_internal::compiler::getPipelineLayout(
       });
   const auto noiseSupport =
       forSimulator ? cudaq::NoiseSupport::supported : target.noiseSupport;
-  layout.prep = {
-      .eraseNoise = noiseSupport == cudaq::NoiseSupport::erase,
-      .rejectNoise = noiseSupport == cudaq::NoiseSupport::unsupported,
-      .eraseQEC = target.eraseQEC && !forSimulator,
-      .allowEarlyExit = emissionFormat.starts_with("qir-adaptive"),
-      .disableLoopUnrolling = !unrollLoops};
+  layout.prep = {.eraseNoise = noiseSupport == cudaq::NoiseSupport::erase,
+                 .rejectNoise =
+                     noiseSupport == cudaq::NoiseSupport::unsupported,
+                 .eraseQEC = target.eraseQEC && !forSimulator,
+                 .allowEarlyExit = emissionFormat.starts_with("qir-adaptive"),
+                 .disableLoopUnrolling = !unrollLoops};
   layout.deploy = {.disableLoopUnrolling = !unrollLoops};
   layout.finalize = {.lowerDeviceCalls =
                          emissionFormat != "nop" || options.emulate};
@@ -283,8 +286,8 @@ std::optional<JITPipelineLayout> cudaq_internal::compiler::getPipelineLayout(
   // because gate lowering runs on the optimized code.
   // TODO: Remove these switches once prep and finalize are composed from
   // separately scheduled steps.
-  layout.prep.normalize = !(layout.everyStageNormalizesKernel &&
-                           !layout.anyStageNeedsGateLowering);
+  layout.prep.normalize =
+      !(layout.everyStageNormalizesKernel && !layout.anyStageNeedsGateLowering);
   layout.finalize.normalize = layout.prep.normalize;
   return layout;
 }
@@ -307,7 +310,11 @@ std::optional<JITPassPipeline> cudaq_internal::compiler::getPassPipeline(
       diagnostic = "compile target stage 1: " + diagnostic;
       return std::nullopt;
     }
-    createAddPassesFn(std::move(*pipeline))(result.passes);
+    if (mlir::failed(
+            mlir::parsePassPipeline(std::move(*pipeline), result.passes))) {
+      // Shouldn't happen, `preprocessTextPipeline` above handles verification
+      CUDAQ_ERROR("Unexpected invalid MLIR pipeline");
+    }
   } else {
     auto inferred = getPipelineLayout(target, options, handlers, diagnostic);
     if (!inferred)
@@ -317,7 +324,11 @@ std::optional<JITPassPipeline> cudaq_internal::compiler::getPassPipeline(
   }
 
   result.deferCombineMeasurements = layout.deferCombineMeasurements;
-  result.gateSetMappingPasses = std::move(layout.gateSetMappingPasses);
+  if (mlir::failed(mlir::parsePassPipeline(layout.gateSetMappingPasses,
+                                           result.gateSetMappingPasses))) {
+    // Shouldn't happen, `preprocessTextPipeline` above handles verification
+    CUDAQ_ERROR("Unexpected invalid MLIR pipeline");
+  }
   result.everyStageNormalizesKernel = layout.everyStageNormalizesKernel;
   return result;
 }

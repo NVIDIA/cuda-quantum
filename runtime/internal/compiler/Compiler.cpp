@@ -321,7 +321,7 @@ cudaq_internal::compiler::Compiler::executeMainPipeline(
 }
 
 /// A pass manager that runs `combine-measurements` on every function.
-static mlir::OpPassManager combineMeasurementsPipeline() {
+static mlir::OpPassManager combineMeasurementsPassManager() {
   mlir::OpPassManager pm(mlir::ModuleOp::getOperationName());
   pm.addNestedPass<mlir::func::FuncOp>(cudaq::opt::createCombineMeasurements());
   return pm;
@@ -390,7 +390,7 @@ cudaq_internal::compiler::Compiler::assembleCompiledModule(
 
   if (request.combineMeasurements)
     for (auto &[name, module] : modules)
-      applyPipeline(combineMeasurementsPipeline(), module, kernelName);
+      applyPipeline(combineMeasurementsPassManager(), module, kernelName);
 
   const bool emitCode =
       options.emitTargetCode && !target.codegen.emissionFormat.empty();
@@ -520,7 +520,7 @@ cudaq::CompiledModule cudaq_internal::compiler::Compiler::compile(
     }
   }
 
-  const auto mainPipeline =
+  const auto executedPipeline =
       executeMainPipeline(moduleOp, kernelName, resolvedOptions);
 
   // We need to run resource counting preprocessing after the pass pipeline as
@@ -596,10 +596,11 @@ cudaq::CompiledModule cudaq_internal::compiler::Compiler::compile(
               pm, tmpModuleOp.getOperation())))
         throw std::runtime_error("Could not apply measurements to ansatz.");
       // The full pass pipeline was run above, but the ansatz pass can
-      // introduce gates that aren't supported by the backend, so re-run the
-      // gate set mapping of the original pass pipeline.
-      if (mainPipeline.gateSetMappingPasses.size() > 0)
-        applyPipeline(mainPipeline.gateSetMappingPasses, tmpModuleOp,
+      // introduce gates that aren't supported by the backend, so we need to
+      // re-run the gate set mapping if that existed in the original pass
+      // pipeline.
+      if (executedPipeline.gateSetMappingPasses.size() > 0)
+        applyPipeline(executedPipeline.gateSetMappingPasses, tmpModuleOp,
                       kernelName);
       modules.emplace_back(term.get_term_id(), tmpModuleOp);
     }
@@ -613,12 +614,13 @@ cudaq::CompiledModule cudaq_internal::compiler::Compiler::compile(
        .needsHostFunctions = needsHostFunctions,
        .isFullySpecialized = isFullySpecialized,
        .isEntryPoint = isEntryPoint,
-       .combineMeasurements = mainPipeline.deferCombineMeasurements},
+       .combineMeasurements = executedPipeline.deferCombineMeasurements},
       std::move(resourceCounts),
       {.reorderIdx = mapping_reorder_idx,
        .hasConditionalsOnMeasureResults = hasConditionalsOnMeasRes,
        .optimizationLevel = resolvedOptions.optimizationLevel,
-       .everyStageNormalizedKernel = mainPipeline.everyStageNormalizesKernel},
+       .everyStageNormalizedKernel =
+           executedPipeline.everyStageNormalizesKernel},
       context);
 }
 

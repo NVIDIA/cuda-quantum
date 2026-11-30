@@ -9,7 +9,6 @@
 #pragma once
 
 #include "cudaq/Target/Profile/AllProfiles.h"
-#include "mlir/Support/LogicalResult.h"
 #include <functional>
 #include <memory>
 #include <optional>
@@ -26,14 +25,12 @@ class OpPassManager;
 
 namespace cudaq_internal::compiler {
 
-/// Appends a stage's passes to the pipeline at one of the places in
-/// `StagePasses`.
+/// Append a selection of passes to the pass manager.
 using AddPassesFn = std::function<void(mlir::OpPassManager &)>;
 
-/// The compilation phases that each successive compilation stage appends to.
-///
-/// The pipeline runs `canonicalize`, prep, deploy, and finalize once for the
-/// whole target, and each field says where a stage's passes go:
+/// The passes one compilation stage adds to the JIT pipeline. The pipeline
+/// runs `canonicalize`, prep, deploy, and finalize once for the whole target,
+/// and each field says where a stage's passes go:
 ///
 /// \code
 ///   canonicalize
@@ -50,18 +47,12 @@ using AddPassesFn = std::function<void(mlir::OpPassManager &)>;
 /// deploy would run ahead of the first stage's passes after deploy.
 /// `getPassPipeline` checks each stage and rejects a target that breaks either
 /// limit.
-///
-/// Each field appends the stage's passes at its place, to a pass manager
-/// anchored on `builtin.module`, and is empty when the stage adds nothing
-/// there. MLIR cannot move passes between pass managers, so a stage gives
-/// functions that add its passes rather than the passes themselves, and
-/// `getPassPipeline` calls each one where its passes belong.
 struct StagePasses {
-  /// Adds the passes that run after prep and before deploy.
+  /// Passes that run after prep and before deploy.
   AddPassesFn preDeployPasses;
-  /// Adds the passes that run after deploy and before finalize.
+  /// Passes that run after deploy and before finalize.
   AddPassesFn postDeployPasses;
-  /// Adds the passes that run after finalize.
+  /// Passes that run after finalize.
   AddPassesFn postFinalizePasses;
   /// The stage's output is limited to a basis, so prep and deploy lower the
   /// gates that hardware lacks: custom unitaries, state initialization, `u3`,
@@ -74,7 +65,6 @@ struct StagePasses {
   /// `prepare-for-wireset` and applies the requested level. When every stage
   /// does, `codegen` only emits.
   bool normalizesKernel = false;
-
 };
 
 /// Interface for lowering between IR profiles.
@@ -94,17 +84,16 @@ public:
   /// handler. `specializesArguments` looks handlers up before a launch's
   /// options exist, and it must find the same handler that the compiler
   /// uses. A handler can still choose its passes from the options in
-  /// `addStagePasses`.
+  /// `getStagePasses`.
   virtual bool supports(const cudaq::config::Profile &input,
                         const cudaq::config::Profile &output) const = 0;
 
-  /// Set the fields of \p passes to add the passes that lower \p input into
-  /// \p output. Fail if this handler cannot perform that lowering. The
-  /// functions may run after this returns, so they capture what they need by
-  /// value.
-  virtual mlir::LogicalResult addStagePasses(
-      const cudaq::config::Profile &input, const cudaq::config::Profile &output,
-      const cudaq::CompileOptions &options, StagePasses &passes) const = 0;
+  /// Return the passes this handler adds to lower \p input into \p output, or
+  /// `nullopt` if this handler cannot perform that lowering.
+  virtual std::optional<StagePasses>
+  getStagePasses(const cudaq::config::Profile &input,
+                 const cudaq::config::Profile &output,
+                 const cudaq::CompileOptions &options) const = 0;
 
   /// Whether this stage needs the values of the kernel's arguments. If it
   /// does, the compiler replaces each argument with its value before the
@@ -132,18 +121,18 @@ compilesForSimulator(const cudaq::config::QuakeUnmappedProfile &profile) {
   return profile.costModel == cudaq::config::CostModel::gate_count;
 }
 
-/// Append `prepare-for-wireset`, which unrolls the loops that
-/// \p profile selects, up to its limit, and moves the kernel's qubits onto
-/// wires. A qubit picked by a longer loop or a run-time index stays a
-/// reference. Stages run it at every optimization level, since the level only
-/// changes how much we optimize, not the representation. With \p addWireSet,
-/// it also borrows every qubit from a new wire set, which `qubit-mapping`
-/// needs. With \p decomposeExpPauli, it decomposes each `exp_pauli` whose
-/// Pauli word is known. Otherwise `exp_pauli` and its qubits stay on
-/// references. When \p profile compiles for a simulator, the kernel keeps the
-/// implicit output that holds every qubit, so that `dqe` removes no idle
-/// qubit. The kernel also keeps its register names, so that a register measured
-/// as several bits stays one register.
+/// Append `prepare-for-wireset`, which unrolls the loops that \p profile
+/// selects, up to its limit, and moves the kernel's qubits onto wires. A qubit
+/// picked by a longer loop or a run-time index stays a reference. Stages run it
+/// at every optimization level, since the level only changes how much we
+/// optimize, not the representation. With \p addWireSet, it also borrows every
+/// qubit from a new wire set, which `qubit-mapping` needs. With \p
+/// decomposeExpPauli, it decomposes each `exp_pauli` whose Pauli word is known.
+/// Otherwise `exp_pauli` and its qubits stay on references. When \p profile
+/// compiles for a simulator, the kernel keeps the implicit output that holds
+/// every qubit, so that `dqe` removes no idle qubit. The kernel also keeps its
+/// register names, so that a register measured as several bits stays one
+/// register.
 void addConvertToWires(mlir::OpPassManager &pm,
                        const cudaq::config::QuakeUnmappedProfile &profile,
                        bool addWireSet = false, bool decomposeExpPauli = true);

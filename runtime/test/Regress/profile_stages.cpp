@@ -42,26 +42,27 @@ public:
   TestHandler(bool supported_ = true, bool forceSupports_ = false)
       : supported(supported_), forceSupports(forceSupports_) {}
 
-  /// `forceSupports` claims the lowering even when `addStagePasses` will fail.
+  /// `forceSupports` claims the lowering even when `getStagePasses` will fail.
   bool supports(const cudaq::config::Profile &,
                 const cudaq::config::Profile &) const override {
     ++calls;
     return forceSupports || supported;
   }
 
-  mlir::LogicalResult addStagePasses(const cudaq::config::Profile &input,
-                                     const cudaq::config::Profile &output,
-                                     const cudaq::CompileOptions &options,
-                                     StagePasses &passes) const override {
+  std::optional<StagePasses>
+  getStagePasses(const cudaq::config::Profile &input,
+                 const cudaq::config::Profile &output,
+                 const cudaq::CompileOptions &options) const override {
     ++calls;
     if (!supported)
-      return mlir::failure();
-    passes.postDeployPasses =
-        [pattern = "handler_" + profileKind(input) + "_to_" +
-                   profileKind(output)](mlir::OpPassManager &pm) {
-          cudaq::opt::addDecomposition(pm, {pattern});
-        };
-    return mlir::success();
+      return std::nullopt;
+    std::string pattern =
+        "handler_" + profileKind(input) + "_to_" + profileKind(output);
+    auto postDeployPasses = [pattern =
+                                 std::move(pattern)](mlir::OpPassManager &pm) {
+      cudaq::opt::addDecomposition(pm, {pattern});
+    };
+    return StagePasses{.postDeployPasses = postDeployPasses};
   }
 
   static std::string profileKind(const cudaq::config::Profile &profile) {
@@ -73,17 +74,16 @@ public:
 /// Handler whose stages need no gate lowering and normalize the kernel.
 class AnyGateHandler : public TestHandler {
 public:
-  mlir::LogicalResult addStagePasses(
-      const cudaq::config::Profile &input,
-      const cudaq::config::Profile &output,
-      const cudaq::CompileOptions &options,
-      StagePasses &passes) const override {
-    if (mlir::failed(
-            TestHandler::addStagePasses(input, output, options, passes)))
-      return mlir::failure();
-    passes.needsGateLowering = false;
-    passes.normalizesKernel = true;
-    return mlir::success();
+  std::optional<StagePasses>
+  getStagePasses(const cudaq::config::Profile &input,
+                 const cudaq::config::Profile &output,
+                 const cudaq::CompileOptions &options) const override {
+    auto stagePasses = TestHandler::getStagePasses(input, output, options);
+    if (!stagePasses)
+      return std::nullopt;
+    stagePasses->needsGateLowering = false;
+    stagePasses->normalizesKernel = true;
+    return stagePasses;
   }
 };
 

@@ -96,7 +96,7 @@ struct JITPipelineLayout {
 
   /// As in `JITPassPipeline`.
   bool deferCombineMeasurements = false;
-  mlir::OpPassManager gateSetMappingPasses{"builtin.module"};
+  std::string gateSetMappingPasses;
 
   /// Whether any stage has `StagePasses::needsGateLowering` set, so that the
   /// target does not apply custom unitaries and state initialization
@@ -106,10 +106,16 @@ struct JITPipelineLayout {
   /// and finalize skip the normalization that the stages repeat.
   bool everyStageNormalizesKernel = false;
 
-  /// Append the JIT pass pipeline to \p pm: `canonicalize`, prep, the stages'
-  /// passes before deploy, deploy, their passes after deploy, finalize, and
-  /// their passes after finalize. Deploy only lowers gates and cleans up
-  /// after that, so it is left out when no stage needs gate lowering.
+  /// Append the JIT pass pipeline to \p pm:
+  ///  1. `canonicalize` and prep,
+  ///  2. the stages' passes before deploy,
+  ///  3. deploy,
+  ///  4. the stages' passes after deploy,
+  ///  5. finalize,
+  ///  6. the stages' passes after finalize.
+  ///
+  /// Deploy only lowers gates and cleans up after that, so it is left out when
+  /// no stage needs gate lowering.
   void addPasses(mlir::OpPassManager &pm) const;
 
   /// Append the passes that every stage adds at \p place to \p pm, in stage
@@ -119,10 +125,10 @@ struct JITPipelineLayout {
 };
 
 /// Collect the inferred pipelines from the compilation stages of \p target.
-/// Custom pipeline text is checked here, so a stage whose text does not parse
-/// fails with its stage number. A target without stages, or with an override
-/// pipeline, has no layout; for those, set \p diagnostic and return
-/// `nullopt`.
+///
+/// All pipelines are parsed and checked. If successful, returns a
+/// `JITPipelineLayout` that describes the full JIT pipeline to execute. Returns
+/// `std::nullopt` in case of failure and populates `diagnostic`.
 std::optional<JITPipelineLayout>
 getPipelineLayout(const cudaq::CompileTarget &target,
                   const cudaq::CompileOptions &options,

@@ -46,16 +46,16 @@ public:
     return true;
   }
 
-  mlir::LogicalResult
-  addStagePasses(const cudaq::config::Profile &input,
+  std::optional<cudaq_internal::compiler::StagePasses>
+  getStagePasses(const cudaq::config::Profile &input,
                  const cudaq::config::Profile &output,
-                 const cudaq::CompileOptions &options,
-                 cudaq_internal::compiler::StagePasses &passes) const override {
+                 const cudaq::CompileOptions &options) const override {
     if (!supports(input, output))
-      return mlir::failure();
+      return std::nullopt;
     const auto &referenceProfile =
         std::get<cudaq::config::QuakeReferenceSemanticsProfile>(output);
 
+    cudaq_internal::compiler::StagePasses passes;
     // Single-qubit measurements and `reset-after-measure` both need
     // `expand-measurements`.
     if (referenceProfile.measurementType ==
@@ -65,13 +65,14 @@ public:
         pm.addPass(cudaq::opt::createExpandMeasurementsPass());
       };
 
-    if (!referenceProfile.basisGates.empty())
+    if (!referenceProfile.basisGates.empty()) {
       passes.postDeployPasses =
           [basis = referenceProfile.basisGates](mlir::OpPassManager &pm) {
             cudaq::opt::BasisConversionOptions basisOptions;
             basisOptions.basis.assign(basis.begin(), basis.end());
             pm.addPass(cudaq::opt::createBasisConversion(basisOptions));
           };
+    }
 
     if (referenceProfile.resetAfterMeasure)
       passes.postFinalizePasses = [](mlir::OpPassManager &pm) {
@@ -80,7 +81,7 @@ public:
         funcPM.addPass(cudaq::opt::createQubitResetBeforeReuse());
       };
 
-    return mlir::success();
+    return passes;
   }
 };
 

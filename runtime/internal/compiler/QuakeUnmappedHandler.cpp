@@ -1,4 +1,4 @@
-/****************************************************************-*- C++ -*-****
+/*****************************************************************- C++ -*-****
  * Copyright (c) 2026 NVIDIA Corporation & Affiliates.                         *
  * All rights reserved.                                                        *
  *                                                                             *
@@ -106,7 +106,8 @@ addCostModelPasses(mlir::OpPassManager &pm,
       profile.basisGates.empty() ||
       llvm::is_contained(profile.basisGates, "exp_pauli");
   cudaq_internal::compiler::addConvertToWires(
-      pm, profile, /*addWireSet=*/false, /*decomposeExpPauli=*/!acceptsExpPauli);
+      pm, profile, /*addWireSet=*/false,
+      /*decomposeExpPauli=*/!acceptsExpPauli);
   // Handle any new phases the t-count decomposition may have introduced.
   if (tCount) {
     auto &funcPM = pm.nest<mlir::func::FuncOp>();
@@ -115,12 +116,12 @@ addCostModelPasses(mlir::OpPassManager &pm,
   }
   bool fused = false;
   if (level >= 1 && gateCount) {
-    // Like `two-qubit-gate-count`, `gate-count` only removes a rotation that
-    // is exactly the identity. `quake-simplify` adds two constant angles
-    // exactly, so a merged pair that cancels already gives 0, and a nonzero
-    // threshold would only erase small rotations the kernel asked for. A
-    // simulator applies noise by gate name, so `gate-count` does not fuse
-    // gates into `u3`.
+    // Like `two-qubit-gate-count`, `gate-count` only removes a rotation that is
+    // exactly the identity. `quake-simplify` adds two constant angles exactly,
+    // so a merged pair that cancels already gives 0, and a nonzero threshold
+    // would only erase small rotations the kernel asked for. A simulator
+    // applies noise by gate name, so `gate-count` does not fuse gates into
+    // `u3`.
     auto &funcPM = pm.nest<mlir::func::FuncOp>();
     cudaq::opt::QuakeSimplifyOptions simplify;
     simplify.threshold = 0;
@@ -157,13 +158,12 @@ public:
            std::holds_alternative<cudaq::config::QuakeUnmappedProfile>(output);
   }
 
-  mlir::LogicalResult
-  addStagePasses(const cudaq::config::Profile &input,
+  std::optional<cudaq_internal::compiler::StagePasses>
+  getStagePasses(const cudaq::config::Profile &input,
                  const cudaq::config::Profile &output,
-                 const cudaq::CompileOptions &options,
-                 cudaq_internal::compiler::StagePasses &passes) const override {
+                 const cudaq::CompileOptions &options) const override {
     if (!supports(input, output))
-      return mlir::failure();
+      return std::nullopt;
     const auto &profile = std::get<cudaq::config::QuakeUnmappedProfile>(output);
     const auto &basis = profile.basisGates;
     // The two-qubit-gate-count optimization works on controlled `x` gates, so
@@ -171,11 +171,12 @@ public:
     // can't express one.
     if (profile.costModel == cudaq::config::CostModel::two_qubit_gate_count &&
         !cudaq::opt::canOptimizeTwoQubitGateCount(basis))
-      return mlir::failure();
+      return std::nullopt;
+    cudaq_internal::compiler::StagePasses stagePasses;
+    stagePasses.normalizesKernel = static_cast<bool>(profile.costModel);
+    stagePasses.needsGateLowering = !basis.empty();
     // Every cost model converts to wires and applies the level.
-    passes.normalizesKernel = static_cast<bool>(profile.costModel);
-    passes.needsGateLowering = !basis.empty();
-    passes.postDeployPasses =
+    stagePasses.postDeployPasses =
         [profile, level = static_cast<unsigned>(options.optimizationLevel),
          seed = options.seed.value_or(0)](mlir::OpPassManager &pm) {
           if (profile.costModel)
@@ -187,7 +188,7 @@ public:
             pm.addPass(cudaq::opt::createBasisConversion(basisOptions));
           }
         };
-    return mlir::success();
+    return stagePasses;
   }
 
   /// Synthesis needs the value of every rotation angle, and angles often

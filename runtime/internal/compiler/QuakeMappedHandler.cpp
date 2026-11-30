@@ -24,19 +24,20 @@ public:
            std::holds_alternative<cudaq::config::QuakeMappedProfile>(output);
   }
 
-  mlir::LogicalResult
-  addStagePasses(const cudaq::config::Profile &input,
+  std::optional<cudaq_internal::compiler::StagePasses>
+  getStagePasses(const cudaq::config::Profile &input,
                  const cudaq::config::Profile &output,
-                 const cudaq::CompileOptions &options,
-                 cudaq_internal::compiler::StagePasses &passes) const override {
+                 const cudaq::CompileOptions &options) const override {
     if (!supports(input, output))
-      return mlir::failure();
-    passes.normalizesKernel = true;
-    passes.postDeployPasses =
-        [profile = std::get<cudaq::config::QuakeMappedProfile>(output),
-         level = static_cast<unsigned>(options.optimizationLevel)](
-            mlir::OpPassManager &pm) { addPasses(pm, profile, level); };
-    return mlir::success();
+      return std::nullopt;
+    const auto &profile = std::get<cudaq::config::QuakeMappedProfile>(output);
+    const auto level = static_cast<unsigned>(options.optimizationLevel);
+    cudaq_internal::compiler::StagePasses stagePasses;
+    stagePasses.normalizesKernel = true;
+    stagePasses.postDeployPasses = [profile, level](mlir::OpPassManager &pm) {
+      addPasses(pm, profile, level);
+    };
+    return stagePasses;
   }
 
   /// Borrowing every qubit needs each register's size, which often depends on

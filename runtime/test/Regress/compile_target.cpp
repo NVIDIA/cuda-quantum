@@ -26,6 +26,7 @@
 #include "mlir/Pass/PassManager.h"
 #include <cstdint>
 #include <memory>
+#include <optional>
 #include <span>
 
 using namespace cudaq_internal::compiler;
@@ -276,17 +277,18 @@ public:
         cudaq::config::QuakeReferenceSemanticsProfile>(output);
   }
 
-  mlir::LogicalResult addStagePasses(const cudaq::config::Profile &,
-                                     const cudaq::config::Profile &output,
-                                     const cudaq::CompileOptions &options,
-                                     StagePasses &passes) const override {
+  std::optional<StagePasses>
+  getStagePasses(const cudaq::config::Profile &,
+                 const cudaq::config::Profile &output,
+                 const cudaq::CompileOptions &options) const override {
     if (!std::holds_alternative<cudaq::config::QuakeReferenceSemanticsProfile>(
             output))
-      return mlir::failure();
-    passes.preDeployPasses = [](mlir::OpPassManager &pm) {
+      return std::nullopt;
+    StagePasses stagePasses;
+    stagePasses.preDeployPasses = [](mlir::OpPassManager &pm) {
       pm.addNestedPass<mlir::func::FuncOp>(cudaq::opt::createAddMeasurements());
     };
-    return mlir::success();
+    return stagePasses;
   }
 };
 
