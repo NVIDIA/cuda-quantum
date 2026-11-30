@@ -204,20 +204,21 @@ public:
   /// \cond
   /// Resolve the invocation context of a kernel launch under \p policy on QPU
   /// \p qpuId: its compile target, compile options, launch options and
-  /// runtime endpoint. The policy is left empty for the caller to set.
+  /// runtime endpoint.
   template <typename Policy>
   [[nodiscard]] InvocationContext
   makeInvocationContext(Policy policy, std::uint64_t randomSeed,
                         std::size_t qpuId) {
     validateQpuId(qpuId);
+    auto compileOptions = getCompileOptions(policy, randomSeed, qpuId);
     std::optional<AnyPolicy> optPolicy;
     if constexpr (!std::is_same_v<Policy, other_policies>) {
       optPolicy = std::move(policy);
     }
     return InvocationContext{
         .target = compileTargets[qpuId],
-        .compileOptions = getCompileOptions(policy, randomSeed, qpuId),
-        .launchOptions = {.qpuId = qpuId, .policy = optPolicy},
+        .compileOptions = std::move(compileOptions),
+        .launchOptions = {.qpuId = qpuId, .policy = std::move(optPolicy)},
         .endpoint = &runtimeEndpoints[qpuId]};
   }
 
