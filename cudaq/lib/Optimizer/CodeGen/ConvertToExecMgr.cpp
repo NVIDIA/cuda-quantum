@@ -79,6 +79,8 @@ struct QuakeToCCPrepPass
     auto *context = &getContext();
     RewritePatternSet patterns(context);
     cudaq::opt::populateQuakeToCCPrepPatterns(patterns);
+    ConversionTarget target(*context);
+    cudaq::opt::setQuakeToCCPrepLegality(target);
 
     LLVM_DEBUG(llvm::dbgs() << "Module before prep:\n"; op.dump());
     // Preload all our intrinsics.
@@ -95,7 +97,7 @@ struct QuakeToCCPrepPass
       return;
     }
 
-    if (failed(applyPatternsGreedily(op, std::move(patterns))))
+    if (failed(applyPartialConversion(op, target, std::move(patterns))))
       signalPassFailure();
     LLVM_DEBUG(llvm::dbgs() << "Module after prep:\n"; op->dump());
   }

@@ -12,7 +12,7 @@
 #include "common/FmtCore.h"
 #include "common/KernelExecution.h"
 #include "common/RuntimeTarget.h"
-#include "cudaq_internal/compiler/Compiler.h"
+#include "cudaq_internal/compiler/CompiledModuleHelper.h"
 #include "nlohmann/json.hpp"
 #include "qdmi/Client.hpp"
 #include "cudaq/platform.h"
@@ -130,7 +130,7 @@ std::optional<std::string> getValue(const BackendConfig &config,
   return std::nullopt;
 }
 
-std::pair<std::string, BackendConfig> parseBackend(const std::string &backend) {
+BackendConfig parseBackend(const std::string &backend) {
   auto fields = cudaq::split(backend, ';');
   if (fields.empty() || fields.size() % 2 == 0)
     throw std::runtime_error(
@@ -143,8 +143,8 @@ std::pair<std::string, BackendConfig> parseBackend(const std::string &backend) {
       value = cudaq::detail::decodeBase64(value.substr(7));
     config.insert_or_assign(fields[index], std::move(value));
   }
-  config.erase("__yml_path");
-  return {std::move(fields.front()), std::move(config)};
+  config.erase("__target_config_path");
+  return config;
 }
 
 qdmi::DeviceSessionConfig
@@ -544,19 +544,11 @@ std::size_t resolveShots(const std::optional<int> configuredShots,
   return 1000;
 }
 
-std::vector<cudaq::KernelExecution>
-runCodegen(const cudaq::CompiledModule &module,
-           const cudaq::CompileTarget &target) {
-  if (module.getMlirArtifacts().empty())
-    throw std::runtime_error("QDMI does not support launching a CompiledModule "
-                             "without MLIR artifacts.");
-  cudaq_internal::compiler::Compiler compiler(target, {});
-  return compiler.emitKernelExecutions(module);
-}
-
 } // namespace
 
 namespace cudaq {
+
+using cudaq_internal::compiler::CompiledModuleHelper;
 
 class QDMIState {
 public:
@@ -842,18 +834,12 @@ void QDMIQPU::endExecution() {
 }
 
 void QDMIQPU::setTargetBackend(const std::string &backend) {
-  auto [targetName, config] = parseBackend(backend);
-  backendConfig = std::move(config);
-
-  const std::filesystem::path cudaqLibPath{cudaq::getCUDAQLibraryPath()};
-  const auto configFilePath = cudaq::detail::getTargetConfigPath(
-      backend, cudaqLibPath.parent_path().parent_path() / "targets" /
-                   (targetName + ".yml"));
-  targetConfig = cudaq::config::loadTargetConfig(configFilePath);
+  backendConfig = parseBackend(backend);
+  targetConfig = detail::resolveTargetConfig(backend).config;
   if (!targetConfig.BackendConfig)
     throw std::runtime_error("QDMI backend configuration is unavailable.");
 
-  auto targetBackend = *targetConfig.BackendConfig;
+  auto &compileTarget = targetConfig.BackendConfig->CompileTarget;
   if (getValue(backendConfig, "emulate") == "true")
     throw std::runtime_error("QDMI does not support CUDA-Q emulation mode.");
 
@@ -887,18 +873,20 @@ void QDMIQPU::setTargetBackend(const std::string &backend) {
   backendConfig["qdmi_basis"] = newState->basis;
   backendConfig["qdmi_connectivity"] =
       serializeConnectivity(newState->connectivityFile);
-  targetBackend.CodegenEmission = std::string(format.codegen);
+  compileTarget.codegen.emissionFormat = format.codegen;
+  auto &pipeline = std::get<config::CustomPipelineLowering>(
+      compileTarget.stages.at(0).lowering);
   if (format.qdmi == QDMI_PROGRAM_FORMAT_IQMJSON)
-    targetBackend.JITMidLevelPipeline = std::string(iqmPipeline);
+    pipeline.midLevelPipeline = iqmPipeline;
   else if (format.qdmi == QDMI_PROGRAM_FORMAT_QASM2 ||
            format.qdmi == QDMI_PROGRAM_FORMAT_QASM3)
     // Normalize X/Y measurements and inverse rotations for OpenQASM.
-    targetBackend.JITMidLevelPipeline =
-        "quake-to-cc-prep," + targetBackend.JITMidLevelPipeline +
+    pipeline.midLevelPipeline =
+        "quake-to-cc-prep," + pipeline.midLevelPipeline +
         ",decomposition{enable-patterns=R1AdjToR1,RxAdjToRx,RyAdjToRy,"
         "RzAdjToRz},func.func(canonicalize)";
-  targetConfig.BackendConfig = std::move(targetBackend);
   state = std::move(newState);
+  detail::registerPlatformCleanup();
 
   CUDAQ_INFO("Opened QDMI device '{}' ({} qubits) through '{}' transport.",
              state->device.getName(), qubitCount, format.name);
@@ -912,17 +900,16 @@ CompileTarget QDMIQPU::getCompileTarget(const RuntimeTarget *) {
   target.supportExplicitMeasurements = false;
   target.supportObservableMeasurements = false;
   target.supportSampleWithoutMeasurements = false;
-  target.pipelineConfig.replaceStateWithKernel = true;
+  target.replaceStateWithKernel = true;
   target.overrideAOTCompilation = true;
   if (state->format.qdmi != QDMI_PROGRAM_FORMAT_IQMJSON)
-    target.pipelineConfig.postObservePasses =
-        "basis-conversion{basis=" + state->basis + "}";
+    target.postObservePasses = "basis-conversion{basis=" + state->basis + "}";
   return target;
 }
 
 sample_result QDMIQPU::launchKernel(const sample_policy &policy,
                                     const CompiledModule &module, KernelArgs) {
-  const auto codes = runCodegen(module, getCompileTarget());
+  const auto codes = CompiledModuleHelper::toKernelExecutions(module);
   return executeJobs(*state, codes, detail::ExecutionContextType::sample,
                      resolveShots(nShots, policy.options.shots));
 }
@@ -930,7 +917,7 @@ sample_result QDMIQPU::launchKernel(const sample_policy &policy,
 async_sample_result QDMIQPU::launchKernel(const async_sample_policy &policy,
                                           const CompiledModule &module,
                                           KernelArgs) {
-  auto codes = runCodegen(module, getCompileTarget());
+  auto codes = CompiledModuleHelper::toKernelExecutions(module);
   return async_sample_result(submitJobsAsync(
       *this, *state, std::move(codes), detail::ExecutionContextType::sample,
       resolveShots(nShots, policy.inner.options.shots)));
@@ -938,7 +925,7 @@ async_sample_result QDMIQPU::launchKernel(const async_sample_policy &policy,
 
 observe_result QDMIQPU::launchKernel(const observe_policy &policy,
                                      const CompiledModule &module, KernelArgs) {
-  const auto codes = runCodegen(module, getCompileTarget());
+  const auto codes = CompiledModuleHelper::toKernelExecutions(module);
   return makeObserveResult(
       policy, executeJobs(*state, codes, detail::ExecutionContextType::observe,
                           resolveShots(nShots, policy.options.shots)));
@@ -947,7 +934,7 @@ observe_result QDMIQPU::launchKernel(const observe_policy &policy,
 async_observe_result QDMIQPU::launchKernel(const async_observe_policy &policy,
                                            const CompiledModule &module,
                                            KernelArgs) {
-  auto codes = runCodegen(module, getCompileTarget());
+  auto codes = CompiledModuleHelper::toKernelExecutions(module);
   return async_observe_result(
       submitJobsAsync(*this, *state, std::move(codes),
                       detail::ExecutionContextType::observe,

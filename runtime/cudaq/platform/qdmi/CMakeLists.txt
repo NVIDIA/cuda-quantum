@@ -62,7 +62,6 @@ target_link_libraries(${LIBRARY_NAME}
     fmt::fmt-header-only
     cudaq
     cudaq-platform-default
-    CUDAQTargetConfigYaml
     MQT::CoreQDMI
     LLVMBitReader
     LLVMBitWriter
