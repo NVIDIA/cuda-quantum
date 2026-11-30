@@ -10,7 +10,6 @@
 #include "PassDetails.h"
 #include "cudaq/Optimizer/Transforms/Passes.h"
 #include "mlir/IR/Dominance.h"
-#include "mlir/Transforms/CSE.h"
 #include "mlir/Transforms/GreedyPatternRewriteDriver.h"
 #include "mlir/Transforms/Passes.h"
 #include "mlir/Transforms/RegionUtils.h"
@@ -89,19 +88,9 @@ public:
     }
     // The additional patterns only match classical control flow or memory, so
     // a gate list needs nothing beyond the canonicalization that precedes this
-    // pass in every pipeline. CSE still runs when requested and may expose new
-    // canonicalizations.
+    // pass in every pipeline.
     auto kernel = dyn_cast<func::FuncOp>(op);
     bool changed = !(kernel && isGateList(kernel)) && optimize(op);
-    if (cseAndRepeat) {
-      DominanceInfo dominance(op);
-      IRRewriter rewriter(&getContext());
-      bool cseChanged = false;
-      eliminateCommonSubExpressions(rewriter, dominance, op, &cseChanged);
-      changed |= cseChanged;
-      if (changed)
-        optimize(op);
-    }
     if (!changed)
       markAllAnalysesPreserved();
   }
@@ -218,9 +207,11 @@ static void createClassicalOptPipeline(
   pm.addNestedPass<func::FuncOp>(createCSEPass());
   pm.addNestedPass<func::FuncOp>(cudaq::opt::createClassicalMemToReg());
 
-  // CSE can expose a second round of classical optimizations.
+  // Run classical optimization twice with a cse in between to optimize more
+  // code.
+  // TODO: run cse as a part of classical-optimization when we update the llvm
+  // version.
   cudaq::opt::ClassicalOptimizationOptions opts;
-  opts.cseAndRepeat = true;
   opts.threshold = options.threshold;
   opts.allowClosedInterval = options.allowClosedInterval;
   opts.allowBreak = options.allowBreak;
@@ -228,6 +219,8 @@ static void createClassicalOptPipeline(
   opts.unrollOnlyAliasingQuantumAccessLoops =
       options.unrollOnlyAliasingQuantumAccessLoops;
   opts.unrollOnlyIndexUseLoops = options.unrollOnlyIndexUseLoops;
+  pm.addNestedPass<func::FuncOp>(cudaq::opt::createClassicalOptimization(opts));
+  pm.addNestedPass<func::FuncOp>(createCSEPass());
   pm.addNestedPass<func::FuncOp>(cudaq::opt::createClassicalOptimization(opts));
   if (options.uniqueRegisterNames)
     pm.addNestedPass<func::FuncOp>(cudaq::opt::createUpdateRegisterNames());
