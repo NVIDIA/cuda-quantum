@@ -8,7 +8,7 @@
 
 # The Runtime component exposes the QDMI C ABI and keeps MQT Core's LLVM
 # and MLIR libraries outside CUDA-Q's compiler and link dependencies.
-find_package(mqt-core REQUIRED CONFIG COMPONENTS QDMICompiler)
+find_package(mqt-core REQUIRED CONFIG COMPONENTS Runtime)
 
 set(LIBRARY_NAME cudaq-qdmi-qpu)
 add_library(${LIBRARY_NAME} SHARED QDMIQPU.cpp)

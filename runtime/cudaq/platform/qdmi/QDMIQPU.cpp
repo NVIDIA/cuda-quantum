@@ -14,7 +14,6 @@
 #include "cudaq_internal/compiler/CompiledModuleHelper.h"
 #include "nlohmann/json.hpp"
 #include "qdmi/Compiler.h"
-#include "qdmi/driver/Session.h"
 #include "cudaq/platform.h"
 #include "cudaq/platform/qpu_utils.h"
 #include "cudaq/runtime/logger/logger.h"
@@ -23,6 +22,7 @@
 #include <algorithm>
 #include <array>
 #include <future>
+#include <memory>
 #include <optional>
 #include <span>
 #include <vector>
@@ -32,29 +32,18 @@ namespace {
 using detail::ExecutionContextType;
 using qdmi::check;
 using qdmi::query;
-using Job = std::unique_ptr<QDMI_Job_impl_d, decltype(&QDMI_job_free)>;
+using Job = std::shared_ptr<QDMI_Job_impl_d>;
 
 struct Device {
   std::string id;
-  std::unique_ptr<QDMI_Session_impl_d, decltype(&QDMI_session_free)> session{
-      nullptr, QDMI_session_free};
-  QDMI_Device handle = nullptr;
+  std::unique_ptr<MQT_CompilerImpl, decltype(&MQT_compiler_free)> compiler{
+      nullptr, MQT_compiler_free};
 
   explicit Device(std::string deviceId) : id(std::move(deviceId)) {
-    QDMI_Session raw = nullptr;
-    auto status = MQT_CORE_QDMI_driver_session_alloc_for_device_v1(
-        id.c_str(), 0, nullptr, &raw);
-    session.reset(raw);
+    MQT_Compiler raw = nullptr;
+    auto status = MQT_compiler_create(id.c_str(), &raw);
+    compiler.reset(raw);
     check(status, "Opening QDMI device '" + id + "'");
-    check(QDMI_session_init(raw), "Initializing QDMI device '" + id + "'");
-    std::size_t size = 0;
-    check(QDMI_session_query_session_property(raw,
-                                              QDMI_SESSION_PROPERTY_DEVICES,
-                                              sizeof(handle), &handle, &size),
-          "Reading selected QDMI device");
-    if (size != sizeof(handle) || !handle)
-      throw std::runtime_error(
-          "The selected QDMI session must contain one device.");
   }
 };
 
@@ -286,8 +275,9 @@ public:
       pending.shots = std::stoull(config.at("shots"));
     for (const auto &[jobId, name] : jobs) {
       QDMI_Job raw = nullptr;
-      auto status = QDMI_session_retrieve_job_by_id(pending.device->handle,
-                                                    jobId.c_str(), &raw);
+      auto status = QDMI_session_retrieve_job_by_id(
+          MQT_compiler_get_device(pending.device->compiler.get()),
+          jobId.c_str(), &raw);
       Job job(raw, QDMI_job_free);
       if (status == QDMI_ERROR_NOTSUPPORTED)
         throw std::runtime_error(
@@ -367,28 +357,38 @@ public:
     if (codes.empty())
       return pending;
 
-    std::vector<const MQT_CORE_QDMI_Compiled_Program_v1 *> programs;
+    std::vector<MQT_Program> programs;
     programs.reserve(codes.size());
     llvm::scope_exit freePrograms([&] {
       for (auto *program : programs)
-        MQT_CORE_QDMI_free_compiled_program_v1(program);
+        MQT_program_free(program);
     });
     std::vector<Readout> outputs;
     for (const auto &code : codes) {
       auto &raw = programs.emplace_back(nullptr);
-      auto status = MQT_CORE_QDMI_compile_openqasm_v1(
-          device->handle, code.code.size(), code.code.data(),
-          format ? &*format : nullptr, &raw);
-      if (status != QDMI_SUCCESS && raw && raw->error)
-        throw std::runtime_error(raw->error);
+      std::string diagnostic;
+      auto status = MQT_compiler_compile_openqasm(
+          device->compiler.get(), code.code.data(), code.code.size(),
+          format ? &*format : nullptr, &raw,
+          [](const char *message, void *data) noexcept {
+            try {
+              *static_cast<std::string *>(data) = message;
+            } catch (...) {
+              // The compiler still returns the error status.
+            }
+          },
+          &diagnostic);
+      if (status != QDMI_SUCCESS && !diagnostic.empty())
+        throw std::runtime_error(diagnostic);
       check(status, "Compiling a QDMI program");
+      const auto view = MQT_program_get_view(raw);
       auto output = readoutFor(code, type);
-      output.rawWidth = raw->rawWidth;
-      if (raw->rawBits) {
+      output.rawWidth = view.rawWidth;
+      if (view.rawBits) {
         if (output.slots.empty()) {
-          output.slots.assign(raw->rawBits, raw->rawBits + raw->width);
+          output.slots.assign(view.rawBits, view.rawBits + view.width);
         } else {
-          const std::span slots(raw->rawBits, raw->width);
+          const std::span slots(view.rawBits, view.width);
           for (auto &slot : output.slots) {
             if (slot >= slots.size())
               throw std::runtime_error("Invalid CUDA-Q measurement slot.");
@@ -398,19 +398,20 @@ public:
       }
       outputs.push_back(std::move(output));
     }
-    std::array<MQT_CORE_QDMI_Bytes_v1, 5> custom{};
+    std::array<MQT_Bytes, 5> custom{};
     for (std::size_t i = 0; i < custom.size(); ++i)
       if (const auto &value = jobParameters[i])
         custom[i] = {value->c_str(), value->size() + 1};
-    std::vector<QDMI_Job> handles(programs.size());
-    std::size_t count = 0;
-    pending.jobs.reserve(handles.size());
-    check(MQT_CORE_QDMI_prepare_compiled_jobs_v1(
-              device->handle, programs.size(), programs.data(), &shots,
-              custom.data(), handles.data(), &count),
+    MQT_Jobs rawJobs = nullptr;
+    check(MQT_compiler_prepare_jobs(device->compiler.get(), programs.size(),
+                                    programs.data(), shots, custom.data(),
+                                    &rawJobs),
           "Preparing QDMI jobs");
-    for (auto job : std::span(handles).first(count))
-      pending.jobs.push_back({Job(job, QDMI_job_free), {}});
+    const std::shared_ptr<MQT_JobsImpl> jobs(rawJobs, MQT_jobs_free);
+    const auto count = MQT_jobs_size(jobs.get());
+    pending.jobs.reserve(count);
+    for (std::size_t i = 0; i < count; ++i)
+      pending.jobs.push_back({Job(jobs, MQT_jobs_get(jobs.get(), i)), {}});
     if (count == 1)
       pending.jobs.front().outputs = std::move(outputs);
     else

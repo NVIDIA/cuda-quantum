@@ -11,16 +11,18 @@ authentication and communication with the service.
 Enable the target
 `````````````````
 
-The target requires the MQT Core QDMI compiler component. Build the
-`MQT Core prototype <https://github.com/munich-quantum-toolkit/core/pull/3223>`__
-with ``BUILD_MQT_CORE_QDMI_COMPILER=ON``. Install the
-``mqt-core_Runtime`` and ``qdmi_Development`` components into the same
-prefix, then configure CUDA-Q with that prefix.
+The target requires the QDMI compiler from the MQT Core Runtime. Build
+`MQT Core <https://github.com/munich-quantum-toolkit/core/pull/3223>`__ and
+install its ``mqt-core_Runtime`` and ``qdmi_Development`` components into
+the same prefix, then configure CUDA-Q with that prefix.
 
 .. code-block:: bash
 
    cmake -S . -B build -DCUDAQ_ENABLE_QDMI_BACKEND=ON \
      -DCMAKE_PREFIX_PATH=/path/to/mqt-core
+
+For a wheel built from the prototype, set ``CMAKE_PREFIX_PATH`` to the path
+printed by ``python -m mqt.core --cmake-dir``.
 
 See the `CUDA-Q build guide <https://github.com/NVIDIA/cuda-quantum/blob/main/Building.md>`__
 for the remaining build settings and prerequisites. When building the CUDA-Q
