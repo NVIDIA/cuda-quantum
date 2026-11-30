@@ -1,0 +1,56 @@
+# ============================================================================ #
+# Copyright (c) 2022 - 2026 NVIDIA Corporation & Affiliates.                   #
+# All rights reserved.                                                         #
+#                                                                              #
+# This source code and the accompanying materials are made available under     #
+# the terms of the Apache License 2.0 which accompanies this distribution.     #
+# ============================================================================ #
+
+version: 1
+name: qdmi
+description: "CUDA-Q target for registered QDMI devices."
+config:
+  platform-qpu: qdmi
+  plugin-libraries: ["libcudaq-qdmi-qpu"]
+  gen-target-backend: true
+  preprocessor-defines: ["-D CUDAQ_QUANTUM_DEVICE"]
+  jit-high-level-pipeline: "expand-measurements"
+  jit-mid-level-pipeline: "quake-to-cc-prep,func.func(expand-control-veqs,combine-quantum-alloc,canonicalize,combine-measurements),decomposition{basis=h,h(1),s,s<adj>,t,t<adj>,r1,r1(1),rx,rx(1),ry,ry(1),rz,rz(1),u3,u3(1),x,x(1),x(2),y,y(1),z,z(1),swap,swap(1)},func.func(canonicalize)"
+  codegen-emission: qasm2
+
+target-arguments:
+  - key: device
+    required: true
+    type: string
+    platform-arg: device
+    help-string: "QDMI device ID from the registry."
+  - key: program-format
+    required: false
+    type: string
+    platform-arg: program_format
+    help-string: "Program transport: auto, qir-adaptive-module, qir-adaptive-string, qir-base-module, qir-base-string, iqm-json, qasm2, or qasm3."
+  - key: result-order
+    required: false
+    type: string
+    platform-arg: result_order
+    help-string: "Device result bit order: bit0-right (default) or bit0-left."
+  - key: job-custom1
+    type: string
+    platform-arg: job_custom1
+    help-string: "Device-defined string for QDMI job custom parameter 1."
+  - key: job-custom2
+    type: string
+    platform-arg: job_custom2
+    help-string: "Device-defined string for QDMI job custom parameter 2."
+  - key: job-custom3
+    type: string
+    platform-arg: job_custom3
+    help-string: "Device-defined string for QDMI job custom parameter 3."
+  - key: job-custom4
+    type: string
+    platform-arg: job_custom4
+    help-string: "Device-defined string for QDMI job custom parameter 4."
+  - key: job-custom5
+    type: string
+    platform-arg: job_custom5
+    help-string: "Device-defined string for QDMI job custom parameter 5."

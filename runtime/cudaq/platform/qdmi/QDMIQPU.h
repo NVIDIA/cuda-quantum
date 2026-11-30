@@ -8,12 +8,10 @@
 
 #pragma once
 
-#include "cudaq/Target/TargetConfig.h"
 #include "cudaq/platform/qpu.h"
 
-#include <map>
+#include <cstddef>
 #include <memory>
-#include <optional>
 #include <string>
 
 namespace cudaq {
@@ -30,12 +28,7 @@ public:
   void setShots(int shots) override;
   void clearShots() override;
   bool isRemote() override { return true; }
-  bool isEmulated() override { return false; }
   void setNoiseModel(const noise_model *model) override;
-  void configureExecutionContext(ExecutionContext &context) const override;
-  void finalizeExecutionContext(ExecutionContext &context) const override;
-  void beginExecution() override;
-  void endExecution() override;
   void setTargetBackend(const std::string &backend) override;
 
   [[nodiscard]] CompileTarget
@@ -56,10 +49,8 @@ public:
                                     KernelArgs args) override;
 
 private:
-  std::optional<int> nShots;
+  std::size_t nShots = 1000;
   std::unique_ptr<QDMIState> state;
-  std::map<std::string, std::string> backendConfig;
-  config::TargetConfig targetConfig;
 };
 
 } // namespace cudaq

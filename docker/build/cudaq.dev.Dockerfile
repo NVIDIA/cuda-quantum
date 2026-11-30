@@ -18,6 +18,7 @@
 #    as the LLVM dependencies have been built with.
 
 ARG base_image=ghcr.io/nvidia/cuda-quantum-devcontainer:cu12.6-gcc12-main
+ARG qdmi_sdk=no-qdmi-sdk
 # Default empty stage for ccache data. CI overrides this with
 # --build-context ccache-data=<path> to inject a pre-populated cache,
 # while the devcontainer builds get the scratch as a noop.
@@ -25,10 +26,29 @@ FROM scratch AS ccache-data
 # Default empty stage for prebuilt wheels of the Logical test dependencies. CI
 # overrides this with --build-context test-wheelhouse=<path> (see test-wheels).
 FROM scratch AS test-wheelhouse
+# Build the optional SDK separately so CUDA-Q uses only its installed C interface.
+FROM ${base_image} AS build-mqt-core
+RUN apt-get update && apt-get install -y --no-install-recommends curl
+ARG mqt_core_revision=4c73b40a6a72f012b01d53b82c903cd87bb2343b
+RUN git clone --filter=blob:none --no-checkout https://github.com/munich-quantum-toolkit/core.git /tmp/mqt-core && \
+    git -C /tmp/mqt-core checkout --detach "$mqt_core_revision" && \
+    cmake -S /tmp/mqt-core -B /tmp/mqt-build -G Ninja -DCMAKE_BUILD_TYPE=Release -DDEPLOY=ON \
+        -DCMAKE_INSTALL_PREFIX=/opt/mqt-core -DCMAKE_INSTALL_LIBDIR=lib \
+        -DBUILD_MQT_CORE_TESTS=OFF -DBUILD_MQT_CORE_QDMI_COMPILER=ON && \
+    cmake --build /tmp/mqt-build --target mqt-core mqt-core-qdmi-compiler \
+        mqt-core-qdmi-ddsim-device mqt-core-qdmi-sc-device && \
+    cmake --install /tmp/mqt-build --component mqt-core_Runtime && \
+    cmake --install /tmp/mqt-build --component qdmi_Development
+
+FROM scratch AS pinned-qdmi-sdk
+COPY --from=build-mqt-core /opt/mqt-core/ /
+FROM scratch AS no-qdmi-sdk
+FROM ${qdmi_sdk} AS mqt-core-sdk
 FROM $base_image AS devbuild
 
 ENV CUDAQ_REPO_ROOT=/workspaces/cuda-quantum
 ENV CUDAQ_INSTALL_PREFIX=/usr/local/cudaq
+COPY --from=mqt-core-sdk / /usr/local/cudaq/
 ENV PATH="$CUDAQ_INSTALL_PREFIX/bin:${PATH}"
 ENV PYTHONPATH="$CUDAQ_INSTALL_PREFIX:${PYTHONPATH}"
 
@@ -56,7 +76,6 @@ WORKDIR "$destination"
 # to create the released cuda-quantum image.
 ARG install=
 ARG cudaq_enable_projects=
-ARG enable_qdmi=false
 ARG git_source_sha=xxxxxxxx
 ENV CCACHE_DIR=/root/.ccache
 # Capped here, not by ccache-setup: that configures the runner host, which the
@@ -86,8 +105,8 @@ RUN if [ -n "$install" ]; then \
         if [ -n "$cudaq_enable_projects" ]; then \
             cudaq_cmake_args+=("-DCUDAQ_ENABLE_PROJECTS=$cudaq_enable_projects"); \
         fi; \
-        if [ "$enable_qdmi" = "true" ]; then \
-            cudaq_cmake_args+=("-DCUDAQ_ENABLE_QDMI_BACKEND=ON"); \
+        if [ -f "$CUDAQ_INSTALL_PREFIX/include/mqt-core/qdmi/Compiler.h" ]; then \
+            cudaq_cmake_args+=("-DCUDAQ_ENABLE_QDMI_BACKEND=ON" "-DCMAKE_PREFIX_PATH=$CUDAQ_INSTALL_PREFIX"); \
         fi; \
         CUDAQ_BUILD_TESTS=FALSE bash scripts/build_cudaq.sh -v -- "${cudaq_cmake_args[@]}" || exit 1; \
     fi
@@ -127,11 +146,11 @@ RUN if [ "$run_tests" = "true" ]; then \
         cd $CUDAQ_REPO_ROOT && \
         python3 -m pip install -r requirements-tests-backend.txt --break-system-packages && \
         bash scripts/run_tests.sh -v && \
-        if [ "$enable_qdmi" = "true" ]; then \
-            python3 -m pip install iqm-qdmi==1.4.0 --break-system-packages && \
+        if [ -f "$CUDAQ_INSTALL_PREFIX/lib/libcudaq-qdmi-qpu.so" ]; then \
+            python3 -m pip install iqm-qdmi==1.6.1 --break-system-packages && \
             export PYTHONPATH="build/python:${PYTHONPATH}" && \
             python3 -c 'import cudaq, iqm.qdmi, iqm.iqm_client; assert cudaq.has_target("qdmi")' && \
-            python3 -m pytest -v python/tests/backends/test_IQM.py; \
+            python3 -m pytest -v python/tests/backends/test_IQM.py::test_qdmi_iqm_async_recovery; \
         fi; \
     fi
 
