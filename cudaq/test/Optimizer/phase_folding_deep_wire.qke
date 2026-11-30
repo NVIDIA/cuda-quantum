@@ -6,7 +6,7 @@
 // the terms of the Apache License 2.0 which accompanies this distribution.   //
 // ========================================================================== //
 
-// RUN: sh -c "ulimit -s 256 && cudaq-opt --pass-pipeline='builtin.module(cc-loop-unroll{maximum-iterations=8000},func.func(canonicalize,memtoreg,phase-folding))' %s" | FileCheck %s
+// RUN: ulimit -s 256 && cudaq-opt --pass-pipeline='builtin.module(cc-loop-unroll{maximum-iterations=8000},func.func(canonicalize,memtoreg,phase-folding))' %s | FileCheck %s
 
 // Deep wires must not recurse: the 256 KB stack limit overflows a recursive
 // walk at this depth. Unrolling each loop puts 8000 S gates on one wire. The
