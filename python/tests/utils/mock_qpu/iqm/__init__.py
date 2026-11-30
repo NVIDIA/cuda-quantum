@@ -16,7 +16,7 @@ from os import environ
 import iqm.iqm_client as iqm_client
 from fastapi import FastAPI, HTTPException, Request
 from contextlib import asynccontextmanager
-from pydantic import BaseModel
+from pydantic import AliasChoices, BaseModel, Field, StrictStr, model_validator
 import numpy as np
 
 # Testing constants
@@ -174,6 +174,38 @@ def _generate_quantum_architecture(qpu: str) -> bool:
     return True
 
 
+class MockInstruction(iqm_client.Instruction):
+    # IQM QDMI uses "locus" and the older IQM client model expects "qubits".
+    qubits: tuple[StrictStr,
+                  ...] = Field(validation_alias=AliasChoices("qubits", "locus"))
+
+    @model_validator(mode="before")
+    @classmethod
+    def convert_prx_for_legacy_model(cls, instruction):
+        if (not isinstance(instruction, dict) or "locus" not in instruction or
+                instruction.get("name") != "prx"):
+            return instruction
+        args = instruction.get("args")
+        if not isinstance(args, dict) or set(args) != {"angle", "phase"}:
+            raise ValueError("IQM PRX requires angle and phase in radians")
+        if not all(isinstance(value, (float, int)) for value in args.values()):
+            raise ValueError("IQM PRX angles must be numeric")
+        return {
+            **instruction, "args": {
+                "angle_t": args["angle"] / math.tau,
+                "phase_t": args["phase"] / math.tau
+            }
+        }
+
+
+class MockCircuit(iqm_client.Circuit):
+    instructions: tuple[MockInstruction, ...]
+
+
+class MockRunRequest(iqm_client.RunRequest):
+    circuits: list[MockCircuit]
+
+
 class Counts(BaseModel):
     """State histogram"""
 
@@ -190,6 +222,7 @@ class Job(BaseModel):
     result: Optional[iqm_client.RunResult] = None
     counts_batch: Optional[list[Counts]] = None
     metadata: iqm_client.Metadata
+    payload: dict
 
 
 # New job created response
@@ -221,15 +254,6 @@ def _contract_einsum(A: np.ndarray, U: np.ndarray, indices: list[int],
     return np.einsum(A, a_inds, U, u_inds, out_inds)
 
 
-def _generate_measurement_strings(n, bs=""):
-    if n - 1:
-        yield from _generate_measurement_strings(n - 1, bs + "0")
-        yield from _generate_measurement_strings(n - 1, bs + "1")
-    else:
-        yield bs + "0"
-        yield bs + "1"
-
-
 def _make_phased_rx_unitary_matrix(theta: float, phi: float) -> np.ndarray:
     """Return the unitary matrix for a phased RX gate."""
     cos = math.cos(theta / 2)
@@ -244,29 +268,6 @@ def _make_cz_unitary_matrix() -> np.ndarray:
     """Return the unitary matrix for a CZ gate."""
     CZ = np.array([[1, 0, 0, 0], [0, 1, 0, 0], [0, 0, 1, 0], [0, 0, 0, -1]])
     return CZ
-
-
-def _extract_qubit_position_from_qubit_name(qubit_name: str) -> int:
-    """Extract the qubit position from the qubit name."""
-    return int(qubit_name[2:]) - 1
-
-
-def _partial_trace(N, rho, keep):
-    """Calculate the partial trace of a density matrix"""
-    trace_out = sorted(set(range(N)) - set(keep), reverse=True)
-
-    if len(trace_out):
-
-        # Reshape into tensor with shape (2,2,...,2,2,...,2), 2N times
-        rho = rho.reshape([2] * 2 * N)
-
-        # Trace over the unwanted qubits
-        for q in trace_out:
-            rho = np.trace(rho, axis1=q, axis2=q + N)
-            N -= 1  # Adjust N as one qubit is traced out
-
-    # Return the reshaped matrix
-    return rho.reshape(2**N, 2**N)
 
 
 def _validate_measurements(job: Job, circuit: iqm_client.Circuit) -> bool:
@@ -298,7 +299,7 @@ def _validate_connectivity(job: Job, circuit: iqm_client.Circuit) -> bool:
             qubit_mapping[sqm.logical_name] = sqm.physical_name
 
     for instruction in circuit.instructions:
-        if len(instruction.qubits) == 2:
+        if instruction.name == "cz":
             qubit_pair = list(instruction.qubits)
             if qubit_mapping is not None:
                 qubit_pair[0] = qubit_mapping[qubit_pair[0]]
@@ -321,32 +322,12 @@ def _validate_connectivity(job: Job, circuit: iqm_client.Circuit) -> bool:
     return True
 
 
-def _gather_circuit_information(
-    instructions: list[iqm_client.Instruction],
-) -> tuple[set[int], dict[int, str], int]:
-    """Gather qubits from the circuit"""
-    measurement_qubits: set[int] = set()
-    measurement_keys: dict[int, str] = dict()
-    all_qubits: set[int] = set()
-    for instruction in instructions:
-        all_qubits.update(
-            _extract_qubit_position_from_qubit_name(qb)
-            for qb in list(instruction.qubits))
-        if instruction.name == "measure":
-            measurement_qubits.update(
-                _extract_qubit_position_from_qubit_name(qb)
-                for qb in list(instruction.qubits))
-            measurement_keys[_extract_qubit_position_from_qubit_name(
-                instruction.qubits[0])] = instruction.args["key"]
-    return measurement_qubits, measurement_keys, len(all_qubits)
-
-
 def _simulate_circuit(instructions: list[iqm_client.Instruction],
-                      shots: int) -> tuple[dict[str, int], dict[int, str]]:
-    """Simulate the circuit"""
-    # extract qubits information from measurements
-    measurement_qubits_positions, measurement_keys, number_of_qubits = \
-        _gather_circuit_information(instructions)
+                      shots: int) -> Counts:
+    """Simulate the circuit and return bits in each measurement's locus order."""
+    sites = sorted({site for inst in instructions for site in inst.qubits})
+    positions = {site: axis for axis, site in enumerate(sites)}
+    number_of_qubits = len(sites)
 
     # calculate circuit operator and measure qubits
     dims = [2] * number_of_qubits
@@ -356,8 +337,7 @@ def _simulate_circuit(instructions: list[iqm_client.Instruction],
 
     for instruction in instructions:
         if instruction.name == "prx":
-            qubit_position = _extract_qubit_position_from_qubit_name(
-                instruction.qubits[0])
+            qubit_position = positions[instruction.qubits[0]]
             r_gate = _make_phased_rx_unitary_matrix(
                 float(instruction.args["angle_t"]) * (2.0 * np.pi),
                 float(instruction.args["phase_t"]) * (2.0 * np.pi),
@@ -367,10 +347,8 @@ def _simulate_circuit(instructions: list[iqm_client.Instruction],
             operator = _contract_einsum(r_gate, operator, [qubit_position],
                                         [2] * 1, number_of_qubits)
         elif instruction.name == "cz":
-            control_qubit_position = _extract_qubit_position_from_qubit_name(
-                instruction.qubits[0])
-            target_qubit_position = _extract_qubit_position_from_qubit_name(
-                instruction.qubits[1])
+            control_qubit_position, target_qubit_position = (
+                positions[qubit] for qubit in instruction.qubits)
             cz_gate = _make_cz_unitary_matrix()
 
             # arity here is `number_of_qubits` because `operator` is an operation over all the qubits
@@ -386,24 +364,20 @@ def _simulate_circuit(instructions: list[iqm_client.Instruction],
 
     operator = operator.reshape((D, D))
 
-    # apply the constructed operator to the initial state
-    initial_state = np.array([0] * 2**number_of_qubits, dtype=complex)
-    initial_state[0] = 1
-    final_state = np.matmul(operator, initial_state)
+    # The initial state is |0...0>, so the final state is the first column.
+    measurements = [inst for inst in instructions if inst.name == "measure"]
+    columns = [positions[site] for inst in measurements for site in inst.qubits]
+    probabilities = {}
+    for state, probability in enumerate(np.abs(operator[:, 0])**2):
+        bits = format(state, f"0{number_of_qubits}b")
+        outcome = "".join(bits[col] for col in columns)
+        probabilities[outcome] = probabilities.get(outcome, 0.) + probability
 
-    # density matrix
-    density_matrix = np.outer(final_state, np.conj(final_state))
-
-    # make partial density matrix for the measured subset of qubits
-    partial_trace = _partial_trace(number_of_qubits, density_matrix,
-                                   measurement_qubits_positions)
-    probabilities = np.diag(partial_trace)
-    return {
-        ms: int(np.round(np.real(prob * shots))) for ms, prob in zip(
-            _generate_measurement_strings(len(measurement_qubits_positions)),
-            probabilities,
-        )  # if np.real(prob * shots) >= 1  # to suppress < 1 shots occurrences
-    }, measurement_keys
+    # Cumulative rounding preserves the requested shot count.
+    ends = np.rint(np.cumsum(list(probabilities.values())) * shots).astype(int)
+    counts = dict(zip(probabilities, np.diff(ends, prepend=0)))
+    return Counts(counts=counts,
+                  measurement_keys=[inst.args["key"] for inst in measurements])
 
 
 async def compile_and_submit_job(job: Job):
@@ -419,13 +393,8 @@ async def compile_and_submit_job(job: Job):
         if not _validate_connectivity(job, circuit):
             return
 
-        # Simulate the circuit
-        counts, mkeys = _simulate_circuit(circuit.instructions, request.shots)
-
-        # {"counts":{"0":504,"1":496},"measurement_keys":["m_QB1"]}
         job.counts_batch.append(
-            Counts(counts=counts,
-                   measurement_keys=[mkeys[key] for key in sorted(mkeys)]))
+            _simulate_circuit(circuit.instructions, request.shots))
 
     job.status = iqm_client.Status.READY
     job.result = iqm_client.RunResult(status=job.status, metadata=job.metadata)
@@ -517,7 +486,7 @@ async def get_dynamic_quantum_architecture(
 
 
 @app.post("/api/v1/jobs/{qc}/circuit")
-async def post_job(job_request: iqm_client.RunRequest,
+async def post_job(job_request: MockRunRequest,
                    request: Request) -> PostJobsResponse:
     """Register a new job and start execution"""
 
@@ -530,8 +499,8 @@ async def post_job(job_request: iqm_client.RunRequest,
     new_job = Job(
         id=new_job_id,
         status=iqm_client.Status.COMPILATION_STARTED,
-        request=job_request,
         metadata=metadata,
+        payload=await request.json(),
     )
     createdJobs[new_job_id] = new_job
 
@@ -597,7 +566,7 @@ async def get_job_payload(job_id: str, request: Request):
         raise HTTPException(404)
 
     job = createdJobs[job_id]
-    return job.metadata.request
+    return job.payload
 
 
 @app.get("/api/v1/jobs/{job_id}/artifacts/measurement_counts")
@@ -613,6 +582,35 @@ async def get_job_counts(job_id: str, request: Request):
     job = createdJobs[job_id]
 
     return job.counts_batch
+
+
+@app.get("/api/v1/jobs/{job_id}/artifacts/measurements")
+async def get_job_measurements(job_id: str, request: Request):
+    if request.headers.get("Authorization") != good_access_token:
+        raise HTTPException(401)
+    if job_id not in createdJobs:
+        raise HTTPException(404)
+
+    job = createdJobs[job_id]
+    measurements = []
+    for circuit, histogram in zip(job.metadata.request.circuits,
+                                  job.counts_batch):
+        widths = {
+            instruction.args["key"]: len(instruction.qubits)
+            for instruction in circuit.instructions
+            if instruction.name == "measure"
+        }
+        rows = {}
+        offset = 0
+        for key in histogram.measurement_keys:
+            width = widths[key]
+            rows[key] = [[int(bit)
+                          for bit in outcome[offset:offset + width]]
+                         for outcome, count in histogram.counts.items()
+                         for _ in range(count)]
+            offset += width
+        measurements.append(rows)
+    return measurements
 
 
 @app.get("/config/qa/qpu")

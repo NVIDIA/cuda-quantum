@@ -73,7 +73,7 @@ static llvm::cl::opt<std::string> convertTo(
     llvm::cl::value_desc(
         "Target transport layer format, <name[:version[:suboptions]]>. Valid "
         "names: \"qir\", \"qir-full\", \"qir-adaptive\", \"qir-base\", "
-        "\"openqasm2\", \"openqasm2-braket\", \"iqm\"."),
+        "\"openqasm2\", \"iqm\"."),
     llvm::cl::init("qir:0.1"));
 
 static llvm::cl::opt<bool> emitLLVM(
@@ -165,8 +165,6 @@ int main(int argc, char **argv) {
   bool targetUsesLlvm = emitLLVM;
   auto *modOp = module->getOperation();
   auto modLoc = module->getLoc();
-  StringRef convertValue = convertTo.getValue();
-  auto convertPair = convertValue.split(':');
   // Declare actions here to avoid outer closure going out of scope below.
   auto iqmAction = [&]() {
     if (failed(cudaq::translateToIQMJson(modOp, out.os()))) {
@@ -175,15 +173,14 @@ int main(int argc, char **argv) {
     }
   };
   auto qasmAction = [&]() {
-    const auto profile = convertPair.first == "openqasm2-braket"
-                             ? cudaq::OpenQASMProfile::Braket
-                             : cudaq::OpenQASMProfile::Standard;
-    if (failed(cudaq::translateToOpenQASM(modOp, out.os(), profile))) {
+    if (failed(cudaq::translateToOpenQASM(modOp, out.os()))) {
       cudaq::emitFatalError(modLoc, "translation failed");
       std::exit(1);
     }
   };
 
+  StringRef convertValue = convertTo.getValue();
+  auto convertPair = convertValue.split(':');
   llvm::StringSwitch<std::function<void()>>(convertPair.first)
       .Cases({"qir", "qir-full", "qir-adaptive", "qir-base"},
              [&]() {
@@ -200,13 +197,13 @@ int main(int argc, char **argv) {
                cudaq::opt::createTargetFinalizePipeline(pm);
                cudaq::opt::addAOTPipelineConvertToQIR(pm, convertValue, mode);
              })
-      .Cases({"openqasm2", "openqasm2-braket"},
-             [&]() {
-               targetUsesLlvm = false;
-               cudaq::opt::createTargetFinalizePipeline(pm);
-               cudaq::opt::addPipelineTranslateToOpenQASM(pm);
-               targetAction = qasmAction;
-             })
+      .Case("openqasm2",
+            [&]() {
+              targetUsesLlvm = false;
+              cudaq::opt::createTargetFinalizePipeline(pm);
+              cudaq::opt::addPipelineTranslateToOpenQASM(pm);
+              targetAction = qasmAction;
+            })
       .Case("iqm",
             [&]() {
               targetUsesLlvm = false;

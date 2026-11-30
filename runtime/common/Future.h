@@ -8,7 +8,6 @@
 
 #pragma once
 #include "ObserveResult.h"
-#include "Registry.h"
 #include "SampleResult.h"
 #include <functional>
 #include <future>
@@ -32,19 +31,6 @@ namespace detail {
 // Depending on the type, we may process the return data from the server
 // differently when propagating it back to the runtime.
 enum class ExecutionContextType : int { other = 0, sample = 1, observe, run };
-
-/// Provider-neutral extension point for reopening serialized asynchronous
-/// jobs that are not served through the CUDA-Q REST helper interface.
-class JobResultRetriever : public registry::RegisteredType<JobResultRetriever> {
-public:
-  using Job = std::pair<std::string, std::string>;
-
-  virtual ~JobResultRetriever() = default;
-  virtual sample_result
-  retrieve(const std::vector<Job> &jobs,
-           const std::map<std::string, std::string> &config,
-           ExecutionContextType resultType) = 0;
-};
 
 /// @brief The future type models the expected result of a
 /// CUDA-Q kernel execution under a specific execution context.

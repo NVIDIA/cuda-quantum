@@ -673,13 +673,12 @@ static void registerToQIRTranslation() {
   CREATE_QIR_REGISTRATION(regAdaptive, "qir-adaptive");
 }
 
-static void registerToOpenQASMTranslation(StringRef name,
-                                          cudaq::OpenQASMProfile profile) {
+static void registerToOpenQASMTranslation() {
   cudaq_internal::compiler::TranslateFromMLIRRegistration reg(
-      name, "translate from quake to openQASM 2.0",
-      [profile](Operation *op, llvm::raw_string_ostream &output,
-                const std::string &additionalPasses, bool printIR,
-                bool printIntermediateMLIR, bool printStats) {
+      "qasm2", "translate from quake to openQASM 2.0",
+      [](Operation *op, llvm::raw_string_ostream &output,
+         const std::string &additionalPasses, bool printIR,
+         bool printIntermediateMLIR, bool printStats) {
         ScopedTraceWithContext(cudaq::TIMING_JIT, "qasm2 translation");
         PassManager pm(op->getContext());
         if (printIntermediateMLIR)
@@ -694,7 +693,7 @@ static void registerToOpenQASMTranslation(StringRef name,
         if (failed(cudaq_internal::compiler::runPassManager(pm, op)))
           throw std::runtime_error("code generation failed.");
         timingScope.stop();
-        auto passed = cudaq::translateToOpenQASM(op, output, profile);
+        auto passed = cudaq::translateToOpenQASM(op, output);
         if (printIR) {
           if (succeeded(passed))
             llvm::errs() << output.str();
@@ -757,9 +756,7 @@ void cudaq_internal::compiler::initializeMLIR() {
   std::call_once(mlir_init_flag, []() {
     initializeLangMLIR();
     registerToQIRTranslation();
-    registerToOpenQASMTranslation("qasm2", cudaq::OpenQASMProfile::Standard);
-    registerToOpenQASMTranslation("qasm2-braket",
-                                  cudaq::OpenQASMProfile::Braket);
+    registerToOpenQASMTranslation();
     registerToIQMJsonTranslation();
     registerToQuakeTranslation();
 
