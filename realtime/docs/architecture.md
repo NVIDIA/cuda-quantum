@@ -10,10 +10,11 @@ microseconds, and the response goes back the same way.
 | Term | Meaning | In the code |
 |------|---------|-------------|
 | Data path | Where a request lands and which processor dispatches it: the CPU path or the GPU path | `CUDAQ_DISPATCH_PATH_HOST`, `CUDAQ_DISPATCH_PATH_DEVICE` |
-| Dispatcher | The loop that reads a request, finds its handler, runs it and writes the response. A CPU dispatcher is a thread, a GPU dispatcher a persistent kernel | `cudaq_dispatcher_t` |
-| Handler | The function that serves one RPC, registered in the function table under the hash of its name | `cudaq_function_entry_t` |
+| Application | The program that links with the Realtime library and registers the handlers that implement its RPCs in the dispatcher's function table | `cudaq_function_table_t`, `cudaq_dispatcher_set_function_table` |
+| Dispatcher | The worker that polls the RX ring for requests, looks up each request's handler in the function table, runs it and writes the response back on the TX ring. On the CPU it is a thread; on the GPU, a persistent kernel. | `cudaq_dispatcher_t` |
+| Handler | The function that serves one RPC, registered by the application in the function table under the hash of its name | `cudaq_function_entry_t` |
 | Dispatch mode | How the dispatcher calls a handler | `CUDAQ_DISPATCH_DEVICE_CALL`, `CUDAQ_DISPATCH_HOST_CALL`, `CUDAQ_DISPATCH_GRAPH_LAUNCH` |
-| Bridge | A plug-in library that implements the bridge API | `cudaq_realtime_bridge_interface_t` |
+| Bridge | A plug-in library that adapts a transport provider to the bridge API, keeping the dispatcher transport-agnostic | `cudaq_realtime_bridge_interface_t` |
 | Transport provider | The networking stack under a bridge: DOCA `GPUNetIO`, `libibverbs`, sockets, or a partner's stack | |
 | Rings | The RX and TX slot arrays requests and responses live in | `cudaq_ringbuffer_t` |
 | Three-worker model | An RX worker, the dispatcher and a TX worker loop independently and share only the rings | `CUDAQ_KERNEL_REGULAR` |
@@ -33,14 +34,15 @@ there.
 
 ## Two data paths
 
-Requests take one of two paths, chosen by where the rings live:
+RPC requests take one of two paths:
 
 - **GPU path**: the NIC writes into rings in GPU memory, and a persistent
 dispatcher kernel runs `DEVICE_CALL` handlers on the GPU. The CPU launches
 that kernel once and stays off the data path. Served by the GPU RoCE bridge.
 - **CPU path**: the NIC writes into rings in host memory, and a dispatcher
 thread runs `HOST_CALL` handlers on the CPU. Served by the CPU RoCE and `UDP`
-bridges.
+bridges. (The `UDP` bridge, however, does not transfer data over RDMA. It is
+used mostly for testing in the absence of specialized networking hardware.)
 
 ```mermaid
 flowchart LR
@@ -87,16 +89,30 @@ its own table, but neither hands a request to the other.
 
 ### From the CPU path to the GPU
 
-A request that reaches the CPU can still use the GPU: its `HOST_CALL` handler
-can copy the data to GPU memory and launch a kernel, or hand the request to a
-kernel that is already running, which may do its own dispatch.
+An application is free to route a request that reaches the CPU to a GPU.
+Its `HOST_CALL` handler can copy the data to GPU memory and launch a
+kernel, or hand the request to a kernel that is already running,
+which may do its own dispatch. This is really up to the application.
 
-## Two layers, two roles
+## The two Realtime layers and their roles
 
 Realtime has two layers: the **dispatcher**, which runs handlers, and the
-**transport**, which moves bytes. The bridge API between them makes realtime
-transport-agnostic: every transport is a plug-in behind the same API, and any
-application on top works with any of them.
+**transport**, which moves bytes.
+Applications can work with networking devices from different vendors,
+and vendors need only integrate once with the core API to make their devices
+available to all applications.
+
+- **Transport providers:** Implement the bridge API in
+[`bridge_interface.h`](../include/cudaq/realtime/daemon/bridge/bridge_interface.h)
+and ship it as a plug-in library. The bridge API provides the
+transport-agnostic layer to applications. Existing applications, such as the CUDA-Q
+QEC decoding server, then run over it unchanged. See
+[the network interface page](cudaq_realtime_network_interface.md) for the
+walkthrough.
+- **Application developers:** Program against the Host API in
+[`cudaq_realtime.h`](../include/cudaq/realtime/daemon/dispatcher/cudaq_realtime.h):
+register a function table of handlers and run a dispatcher. Choosing the
+bridge library and wiring it to the dispatcher is the application's job.
 
 ```mermaid
 flowchart TB
@@ -139,21 +155,6 @@ flowchart TB
     style transportLayer fill:#FEF3C7,stroke:#B45309,color:#1F2933
 ```
 
-The two APIs give two roles:
-
-- **Transport provider: bring your own transport.** Implement the bridge API in
-[`bridge_interface.h`](../include/cudaq/realtime/daemon/bridge/bridge_interface.h)
-and ship it as a plug-in library. The bridge API provides the
-transport agnostic layer to applications. Existing applications, such as the CUDA-Q
-QEC decoding server, then run over it unchanged. See
-[the network interface page](cudaq_realtime_network_interface.md) for the
-walkthrough.
-- **Application developer: bring your own handlers.** Program against the
-Host API in
-[`cudaq_realtime.h`](../include/cudaq/realtime/daemon/dispatcher/cudaq_realtime.h):
-register a function table of handlers and run a dispatcher. Choosing the
-bridge library and wiring it to the dispatcher is the application's job.
-
 ### RPC protocol and handler convention
 
 In addition to the bridge and host APIs, CUDA-Q Realtime defines two
@@ -171,28 +172,40 @@ All four contracts are summarized in the table below.
 | RPC protocol | `QSC` and handler, through the ring slots | [`dispatch_kernel_launch.h`](../include/cudaq/realtime/daemon/dispatcher/dispatch_kernel_launch.h) | [Message protocol](cudaq_realtime_message_protocol.md) |
 | Handler calling convention | dispatcher and handler | `DeviceRPCFunction` in [`dispatch_kernel_launch.h`](../include/cudaq/realtime/daemon/dispatcher/dispatch_kernel_launch.h), `cudaq_host_rpc_fn_t` in [`cudaq_realtime.h`](../include/cudaq/realtime/daemon/dispatcher/cudaq_realtime.h) | [Calling convention](cudaq_realtime_host_api.md#handler-calling-convention), [host handlers](cudaq_realtime_host_api.md#host-dispatch-path-host_call), [device code](device_code_contract.md) |
 
-## Three workers or one
+## Worker modes
 
 Historically, the dispatcher met the bridge only through the rings. Three
-independent loops spin, the bridge's RX worker, the dispatcher and the bridge's
-TX worker, and pass each request on through flags in shared memory. Those
+independent loops spin: the bridge's RX worker, the dispatcher and the bridge's
+TX worker to pass each request through flags in memory. Those
 hand-offs between loops have proven to cost more latency than the unified
 worker, where the dispatcher is the only loop and calls into the transport
 itself. The three-worker model is still supported, but for lower latency,
 applications are encouraged to switch to the unified worker
 (`CUDAQ_KERNEL_UNIFIED` in the dispatcher configuration).
 
-What the bridge has to provide differs between the two:
+### When to use which
 
-- **Three-worker model:** the rings, and the RX and TX worker loops that fill
-  and drain them and set their flags.
-- **Unified worker:** the rings, and the `rx_poll` and `tx_publish` callbacks
-  the dispatcher calls in place of those loops.
+**Unified worker** (`CUDAQ_KERNEL_UNIFIED`):
+
+- The default. Applications are encouraged to use it in most cases.
+- Lowest latency: one loop, with calls instead of flag hand-offs.
+- Served by every in-tree bridge, on both data paths.
+
+**Three-worker model** (`CUDAQ_KERNEL_REGULAR`):
+
+- May still be needed for GPU dispatch with a dispatcher that relaunches
+  itself. Its dispatch kernel can end its run with a CUDA graph tail launch of
+  itself, which lets it fire any number of follow-up graphs. Meanwhile the RX
+  and TX workers keep running and requests wait in the rings.
+- The unified kernel sets up its transport once, through
+  `cudaq_dev_enter_kernel`, when it starts. So each relaunch would repeat that
+  setup and pause the transport. Until it is clear whether a unified kernel
+  can relaunch itself efficiently, the three-worker model stays.
 
 ### Three-worker model
 
 None of the three loops calls another. Each tells the next that a slot is
-ready by setting a per-slot flag in shared memory. The three loops run at the
+ready by setting a per-slot flag in memory. The three loops run at the
 same time. The diagram follows one request through each in turn. Compare it
 with the unified worker below, where one loop does all three with calls
 instead of flags.
@@ -228,10 +241,11 @@ flag hand-offs between loops.
 
 ### Unified worker
 
-The faster alternative runs one loop instead of three. The bridge also hands
-the dispatcher two hooks into its transport, and the dispatcher calls them
-itself: `rx_poll` claims the next ready request, `tx_publish` puts a response
-on the wire.
+The faster alternative runs one loop instead of three. In addition to the rings,
+the bridge hands the dispatcher two hooks into its transport. The dispatcher
+calls them itself: `rx_poll` claims the next ready request, `tx_publish` puts a
+response on the wire. The bridge hands them over (rings + callbacks) with
+`get_cpu_dataplane` or `get_gpu_dataplane`.
 
 ```mermaid
 sequenceDiagram
@@ -258,7 +272,7 @@ flag traffic between loops:
 | | Three-worker model | Unified worker |
 |--|--------------------|----------------|
 | Loops | three: RX worker, dispatcher, TX worker | one: the dispatcher |
-| Hand-off between them | per-slot flags in shared memory | function calls |
+| Hand-off between them | per-slot flags in memory | function calls |
 | What the bridge provides | the rings (`get_ring_buffer`) and its RX and TX worker loops (started by `cudaq_bridge_launch`) | the rings and the `rx_poll` / `tx_publish` callbacks: `get_cpu_dataplane` on the CPU path, `get_gpu_dataplane` on the GPU path |
 | Dispatcher configuration | `CUDAQ_KERNEL_REGULAR` | `CUDAQ_KERNEL_UNIFIED` |
 
@@ -279,22 +293,3 @@ the other model. All three in-tree bridges serve both:
 | GPU RoCE | GPU | yes | GPU data plane |
 | CPU RoCE | CPU | yes | CPU data plane |
 | `UDP` | CPU | yes | CPU data plane |
-
-### When to use which
-
-**Unified worker** (`CUDAQ_KERNEL_UNIFIED`):
-
-- The default. Applications are encouraged to use it in most cases.
-- Lowest latency: one loop, with calls instead of flag hand-offs.
-- Served by every in-tree bridge, on both data paths.
-
-**Three-worker model** (`CUDAQ_KERNEL_REGULAR`):
-
-- May still be needed for GPU dispatch with a dispatcher that relaunches
-  itself. Its dispatch kernel can end its run with a CUDA graph tail launch of
-  itself, which lets it fire any number of follow-up graphs. Meanwhile the RX
-  and TX workers keep running and requests wait in the rings.
-- The unified kernel sets up its transport once, through
-  `cudaq_dev_enter_kernel`, when it starts. So each relaunch would repeat that
-  setup and pause the transport. Until it is clear whether a unified kernel
-  can relaunch itself efficiently, the three-worker model stays.

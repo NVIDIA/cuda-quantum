@@ -4,7 +4,7 @@ This document explains the C host API for realtime dispatch, the RPC wire
 protocol, and complete wiring examples. It is written for external partners
 integrating CUDA-QX decoders with their own transport mechanisms. The API and
 protocol are **transport-agnostic** and support multiple data transport options,
-including the NVIDIA GpuRoceTransceiver (RDMA via ConnectX NIC's, from the
+including the NVIDIA GpuRoceTransceiver (RDMA via ConnectX NIC, from the
 Holoscan Sensor Bridge project), `libibverbs`, and proprietary transport layers.
 Handlers can execute on GPU (via CUDA kernels) or CPU (via host threads).
 
@@ -54,7 +54,7 @@ flowchart TB
 
 ## Wiring bridge and dispatcher
 
-Wiring a dispatcher to a bridge takes the same few calls for every transport,
+Wiring a dispatcher to a bridge requires the same calls for every transport,
 data path and worker model:
 
 ```c
