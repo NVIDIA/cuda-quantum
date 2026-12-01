@@ -22,6 +22,10 @@ class Input(BaseModel, extra="forbid"):
     data: str
 
 
+Noise = dict[Literal["model"], str]
+Settings = dict[Literal["error_mitigation"], dict[Literal["debiasing"], bool]]
+
+
 # Jobs look like the following type. The real API silently drops unknown
 # fields, so reject them here to catch a stale or misplaced one.
 class Job(BaseModel, extra="forbid"):
@@ -30,8 +34,8 @@ class Job(BaseModel, extra="forbid"):
     backend: str
     shots: int
     input: Input
-    noise: Union[dict, None] = None
-    settings: Union[dict, None] = None
+    noise: Union[Noise, None] = None
+    settings: Union[Settings, None] = None
 
 
 # Keep track of Job Ids to their Names
@@ -141,11 +145,14 @@ async def getJob(jobId: str):
 
 
 @app.get("/v0.4/jobs/{jobId}/results/probabilities")
-async def getResults(jobId: str):
+async def getResults(jobId: str, sharpen: bool = False):
     global countJobGetRequests, createdJobs
 
     counts = createdJobs[jobId]
     counts.dump()
+    # Stand-in for sharpening: keep only the most likely outcome.
+    if sharpen:
+        counts = {counts.most_probable(): 1}
     retData = {}
     N = 0
     for bits, count in counts.items():
