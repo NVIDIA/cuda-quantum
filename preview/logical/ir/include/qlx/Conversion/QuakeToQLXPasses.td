@@ -50,7 +50,7 @@ def ConvertQuakeToQLX : Pass<"convert-quake-to-qlx", "mlir::ModuleOp"> {
     `llvm.mlir.global_ctors`. P0 has no host side, so the conversion drops
     the registration when the constructor only passes the constant
     `<kernel>.kernelName` string and the kernel's `.argsCreator` to
-    `cudaqRegisterKernelName` and `cudaqRegisterArgsCreator`. Any other
+    `__cudaq_registerKernelName` and `__cudaq_registerArgsCreator`. Any other
     constructor is rejected.
 
     All quantum operands/results must already have type `!quake.wire`; reference,
@@ -65,6 +65,10 @@ def ConvertQuakeToQLX : Pass<"convert-quake-to-qlx", "mlir::ModuleOp"> {
     specialization, quantum-call inlining, control expansion, and gate
     decomposition. Neither this conversion pass nor QLX's
     `prepare-quake-for-qlx` boundary-cleanup pipeline runs that CUDA-Q pipeline.
+
+    This pass expects `prepare-quake-for-qlx` to have run first. Callers should
+    use the `quake-to-qlx-pipeline` named pipeline, which runs both and forwards
+    `entry-point`. This pass stays registered alone for tests of one stage.
   }];
   let options = [
     Option<"entryPoint", "entry-point", "std::string",

@@ -13,7 +13,6 @@
 #include "qlx/Dialect/QLX/IR/QLXAttrs.h"
 #include "qlx/Dialect/QLX/IR/QLXOps.h"
 #include "qlx/Dialect/QLX/IR/QLXTypes.h"
-
 #include "llvm/ADT/DenseMap.h"
 #include "llvm/ADT/DenseSet.h"
 #include "llvm/ADT/StringMap.h"
@@ -22,20 +21,17 @@
 #include "mlir/IR/BuiltinOps.h"
 #include "mlir/IR/SymbolTable.h"
 #include "mlir/Transforms/DialectConversion.h"
-
 #include <cmath>
 #include <cstdint>
 #include <functional>
 #include <string>
 
-#ifdef QLX_HAS_CUDAQ_QUAKE
 #include "cudaq/Optimizer/Builder/RuntimeNames.h"
 #include "cudaq/Optimizer/Dialect/CC/CCOps.h"
 #include "cudaq/Optimizer/Dialect/Quake/QuakeDialect.h"
 #include "cudaq/Optimizer/Dialect/Quake/QuakeOps.h"
 #include "cudaq/Optimizer/Dialect/Quake/QuakeTypes.h"
 #include "mlir/Dialect/Arith/IR/Arith.h"
-#endif
 
 namespace qlx {
 #define GEN_PASS_DEF_CONVERTQUAKETOQLX
@@ -45,8 +41,6 @@ namespace qlx {
 using namespace mlir;
 
 namespace {
-
-#ifdef QLX_HAS_CUDAQ_QUAKE
 
 // Mutable per-region conversion state threaded through importOperation so that
 // structured bodies (cflow.repeat / cflow.if) can be imported recursively.
@@ -283,11 +277,8 @@ static bool namesKernelSymbol(StringRef symbol, StringRef kernel,
 /// passes it to a runtime registration function, or returns.
 static bool isRegistrationStep(Operation &op, StringRef kernel) {
   StringRef name = op.getName().getStringRef();
-  if (name == "llvm.mlir.addressof") {
-    auto global = op.getAttrOfType<FlatSymbolRefAttr>("global_name");
-    return global &&
-           namesKernelSymbol(global.getValue(), kernel, ".kernelName");
-  }
+  if (auto addr = dyn_cast<cudaq::cc::AddressOfOp>(op))
+    return namesKernelSymbol(addr.getGlobalName(), kernel, ".kernelName");
   if (auto constant = dyn_cast<func::ConstantOp>(op))
     return namesKernelSymbol(constant.getValue(), kernel, ".argsCreator");
   if (auto call = dyn_cast<func::CallOp>(op))
@@ -1784,21 +1775,5 @@ private:
     return success();
   }
 };
-
-#else
-
-class ConvertQuakeToQLXPass
-    : public qlx::impl::ConvertQuakeToQLXBase<ConvertQuakeToQLXPass> {
-public:
-  using ConvertQuakeToQLXBase::ConvertQuakeToQLXBase;
-
-  void runOnOperation() override {
-    getOperation().emitError(
-        "Quake-to-P0 support was not enabled; enable QLX_USE_CUDAQ_SDK");
-    signalPassFailure();
-  }
-};
-
-#endif
 
 } // namespace

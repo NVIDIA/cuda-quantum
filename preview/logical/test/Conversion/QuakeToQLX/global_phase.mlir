@@ -9,7 +9,7 @@
 // REQUIRES: qlx-opt, cudaq-quake
 // RUN: qlx-opt --prepare-quake-for-qlx --split-input-file %s | \
 // RUN:   FileCheck %s --check-prefix=PREP --implicit-check-not=quake.phase
-// RUN: qlx-opt --prepare-quake-for-qlx --convert-quake-to-qlx \
+// RUN: qlx-opt --quake-to-qlx-pipeline \
 // RUN:   --split-input-file %s | \
 // RUN:   FileCheck %s --check-prefix=P0 --implicit-check-not=quake. \
 // RUN:   --implicit-check-not=pauli_rotation
@@ -24,7 +24,7 @@ module {
     %p = quake.phase (%a) %q : (f64, !quake.wire) -> !quake.wire
     %h = quake.h %p : (!quake.wire) -> !quake.wire
     %adj = quake.phase<adj> (%a) %h : (f64, !quake.wire) -> !quake.wire
-    %m, %w = quake.mz %adj : (!quake.wire) -> (!cc.measure_handle, !quake.wire)
+    %m, %w = quake.mz %adj : (!quake.wire) -> (!quake.measure, !quake.wire)
     %post = quake.phase (%a) %w : (f64, !quake.wire) -> !quake.wire
     quake.sink %post : !quake.wire
     return
