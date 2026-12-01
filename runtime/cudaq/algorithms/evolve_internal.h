@@ -17,7 +17,6 @@
 #include "cudaq/platform.h"
 #include "cudaq/platform/QuantumExecutionQueue.h"
 #include "cudaq/schedule.h"
-#include <cstddef>
 #include <exception>
 
 namespace cudaq {

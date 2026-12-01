@@ -25,11 +25,11 @@
 // Kernel launch
 //===----------------------------------------------------------------------===//
 
-cudaq::KernelThunkResultType
-__cudaq_launchKernel(const char *kernelName, cudaq::KernelThunkType thunk,
-                     void *packedArgs, std::uint64_t argsSize,
-                     std::uint64_t resultOffset,
-                     const std::vector<void *> *rawArgs) {
+static cudaq::KernelThunkResultType
+launchKernelImpl(const char *kernelName, cudaq::KernelThunkType thunk,
+                 void *packedArgs, std::uint64_t argsSize,
+                 std::uint64_t resultOffset,
+                 const std::vector<void *> *rawArgs) {
   const cudaq::InvocationContext ctx = cudaq::claimInvocationContext();
   std::span<void *const> rawArgsSpan =
       rawArgs ? *rawArgs : std::span<void *const>{};
@@ -39,6 +39,29 @@ __cudaq_launchKernel(const char *kernelName, cudaq::KernelThunkType thunk,
                       : cudaq::SourceModule{kernelName};
   // TODO: if required JIT compile here before launching
   return cudaq::launchKernel(module, args, ctx);
+}
+
+cudaq::KernelThunkResultType
+__cudaq_altLaunchKernel(const char *kernelName, cudaq::KernelThunkType kernel,
+                        void *args, std::uint64_t argsSize,
+                        std::uint64_t resultOffset) {
+  return launchKernelImpl(kernelName, kernel, args, argsSize, resultOffset,
+                          nullptr);
+}
+
+cudaq::KernelThunkResultType
+__cudaq_streamlinedLaunchKernel(const char *kernelName,
+                                const std::vector<void *> &rawArgs) {
+  return launchKernelImpl(kernelName, nullptr, nullptr, 0, 0, &rawArgs);
+}
+
+cudaq::KernelThunkResultType
+__cudaq_hybridLaunchKernel(const char *kernelName,
+                           cudaq::KernelThunkType kernel, void *args,
+                           std::uint64_t argsSize, std::uint64_t resultOffset,
+                           const std::vector<void *> &rawArgs) {
+  return launchKernelImpl(kernelName, kernel, args, argsSize, resultOffset,
+                          &rawArgs);
 }
 
 //===----------------------------------------------------------------------===//

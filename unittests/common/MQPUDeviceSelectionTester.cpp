@@ -47,7 +47,7 @@ cudaq::KernelThunkResultType kernelThunk(void *, bool) {
   return {};
 }
 
-// Launch the kernel as `__cudaq_launchKernel` does, from an already compiled
+// Launch the kernel as the nvq++ C API does, from an already compiled
 // module so no JIT is needed. Without a launch policy (library mode,
 // `get_state`), run the kernel body directly.
 void launchKernel(const cudaq::InvocationContext &ctx) {

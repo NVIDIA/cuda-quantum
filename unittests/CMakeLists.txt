@@ -137,7 +137,7 @@ endif()
 set(CUDAQ_GTEST_MAIN "${CMAKE_CURRENT_SOURCE_DIR}/main.cpp")
 
 # Create an executable for SpinOp UnitTests
-set(CUDAQ_SPIN_TEST_SOURCES
+set(CUDAQ_SPIN_TEST_SOURCES 
    spin_op/SpinOpTester.cpp
    operators/utils.cpp
 )
@@ -220,7 +220,7 @@ target_link_libraries(test_utils
   cudaq-platform-default
   cudaq-em-photonics
   nvqir
-  nvqir-qpp
+  nvqir-qpp 
   gtest_main)
 cudaq_gtest_discover_tests(test_utils PROPERTIES PROCESSORS ${CUDAQ_TEST_OMP_SLOTS} DISCOVERY_TIMEOUT 120)
 
@@ -293,3 +293,4 @@ add_subdirectory(target_config)
 add_subdirectory(logger)
 add_subdirectory(backends)
 add_subdirectory(ptsbe)
+

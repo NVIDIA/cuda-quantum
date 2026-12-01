@@ -1106,7 +1106,7 @@ void invokeCode(ImplicitLocOpBuilder &builder, ExecutionEngine *jit,
   std::string properName = name(kernelName);
 
   // Incoming Args... have been converted to void **, now we convert to void *
-  // packed launch args.
+  // altLaunchKernel args.
   auto argCreatorName = properName + ".argsCreator";
   auto expectedPtr = jit->lookup(argCreatorName);
   if (!expectedPtr) {
