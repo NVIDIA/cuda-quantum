@@ -50,7 +50,7 @@ add_cudaq_hybrid_test(resource_count_wireset)
 # handlers build pass managers from the CUDA-Q passes and pipelines, and custom
 # pipeline text is parsed against the registered passes.
 add_executable(profile_stages Regress/profile_stages.cpp
-               ${CMAKE_SOURCE_DIR}/runtime/internal/compiler/JITTargetPipeline.cpp
+               ${CMAKE_SOURCE_DIR}/runtime/internal/compiler/PassPipeline.cpp
                ${CMAKE_SOURCE_DIR}/runtime/internal/compiler/LoweringHandler.cpp
                ${CMAKE_SOURCE_DIR}/runtime/internal/compiler/QuakeMappedHandler.cpp
                ${CMAKE_SOURCE_DIR}/runtime/internal/compiler/QuakeReferenceSemanticsHandler.cpp
@@ -71,7 +71,7 @@ set_target_properties(profile_stages PROPERTIES
 # entries, through the production lowering handlers, are exactly the expected
 # pipelines. It links cudaqMLIR for the same reason as profile_stages.
 add_executable(profile_providers Regress/profile_providers.cpp
-               ${CMAKE_SOURCE_DIR}/runtime/internal/compiler/JITTargetPipeline.cpp
+               ${CMAKE_SOURCE_DIR}/runtime/internal/compiler/PassPipeline.cpp
                ${CMAKE_SOURCE_DIR}/runtime/internal/compiler/LoweringHandler.cpp
                ${CMAKE_SOURCE_DIR}/runtime/internal/compiler/QuakeMappedHandler.cpp
                ${CMAKE_SOURCE_DIR}/runtime/internal/compiler/QuakeReferenceSemanticsHandler.cpp

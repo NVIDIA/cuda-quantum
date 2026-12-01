@@ -16,7 +16,7 @@
 #include "common/Timing.h"
 #include "cudaq_internal/compiler/ArgumentConversion.h"
 #include "cudaq_internal/compiler/JIT.h"
-#include "cudaq_internal/compiler/JITTargetPipeline.h"
+#include "cudaq_internal/compiler/PassPipeline.h"
 #include "cudaq_internal/compiler/ResourceCount.h"
 #include "cudaq_internal/compiler/RuntimeMLIR.h"
 #include "nlohmann/json.hpp"
@@ -305,7 +305,7 @@ void cudaq_internal::compiler::Compiler::generateHostFunctions(
     throw std::runtime_error("Could not generate kernel execution code.");
 }
 
-cudaq_internal::compiler::JITPassPipeline
+cudaq_internal::compiler::PassPipeline
 cudaq_internal::compiler::Compiler::executeMainPipeline(
     mlir::ModuleOp moduleOp, const std::string &kernelName,
     const cudaq::CompileOptions &resolvedOptions) {

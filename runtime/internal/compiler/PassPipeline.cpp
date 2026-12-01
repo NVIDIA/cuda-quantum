@@ -6,7 +6,7 @@
  * the terms of the Apache License 2.0 which accompanies this distribution.    *
  ******************************************************************************/
 
-#include "cudaq_internal/compiler/JITTargetPipeline.h"
+#include "cudaq_internal/compiler/PassPipeline.h"
 #include "cudaq_internal/compiler/Compiler.h"
 #include "cudaq_internal/compiler/LoweringHandler.h"
 #include "cudaq/Optimizer/Transforms/Passes.h"
@@ -25,8 +25,8 @@
 #include <variant>
 #include <vector>
 
-using cudaq_internal::compiler::JITPassPipeline;
-using cudaq_internal::compiler::JITPipelineLayout;
+using cudaq_internal::compiler::PassPipeline;
+using cudaq_internal::compiler::PassPipelinePlan;
 using cudaq_internal::compiler::StagePasses;
 
 /// Apply the target's `disable_qubit_mapping` runtime option, which sets
@@ -47,7 +47,7 @@ applyDisableQubitMapping(std::string pipeline,
 }
 
 /// Remove `combine-measurements` from \p pipeline, to defer it (see
-/// `JITPassPipeline::deferCombineMeasurements`).
+/// `PassPipeline::deferCombineMeasurements`).
 static std::string removeCombineMeasurements(const std::string &pipeline) {
   static const std::regex combine(
       R"re(\s*,\s*combine-measurements(\{[^}]*\})?|combine-measurements(\{[^}]*\})?\s*,?\s*)re");
@@ -56,7 +56,7 @@ static std::string removeCombineMeasurements(const std::string &pipeline) {
 
 /// Prepare (and adjust) the string pipeline \p text for MLIR parsing.
 ///
-/// Records metadata into \p layout, defers `combine-measurements` if required
+/// Records metadata into \p plan, defers `combine-measurements` if required
 /// and verifies that the pipeline is valid.
 ///
 /// Returns the validated pipeline text, or `nullopt` and a \p diagnostic.
@@ -64,7 +64,7 @@ static std::optional<std::string>
 preprocessTextPipeline(const std::string &text,
                        const cudaq::CompileTarget &target,
                        const cudaq::CompileOptions &options,
-                       JITPipelineLayout &layout, std::string &diagnostic) {
+                       PassPipelinePlan &plan, std::string &diagnostic) {
   // 1. Amend pipeline if target disables qubit mapping
   auto pipeline = applyDisableQubitMapping(text, target);
 
@@ -72,7 +72,7 @@ preprocessTextPipeline(const std::string &text,
   // observables
   if ((options.emulate || options.measureObservable) &&
       pipeline.find("combine-measurements") != std::string::npos) {
-    layout.deferCombineMeasurements = true;
+    plan.deferCombineMeasurements = true;
     pipeline = removeCombineMeasurements(pipeline);
     CUDAQ_INFO("Deferring combine-measurements pass. Updating custom lowering "
                "pipeline to {}",
@@ -91,7 +91,7 @@ preprocessTextPipeline(const std::string &text,
   for (auto element : elements) {
     element = element.trim();
     if (element.ends_with("-gate-set-mapping")) {
-      layout.gateSetMappingPasses = element;
+      plan.gateSetMappingPasses = element;
       break;
     }
   }
@@ -135,7 +135,11 @@ getInferredOutputProfile(const cudaq::config::Profile &output,
   return bypass;
 }
 
-/// Collect the passes of every stage of \p target into \p layout
+/// Infer the passes for every compilation stage of \p target and collect the
+/// overall compilation plan into \p plan.
+///
+/// Returns whether it succeeded. If `false`, populates `diagnostic` with the
+/// error message.
 ///
 /// Only the first stage may add passes before deploy and only the last stage
 /// may add passes after finalize.
@@ -143,7 +147,7 @@ static bool collectStages(
     const cudaq::CompileTarget &target, const cudaq::CompileOptions &options,
     const std::vector<
         std::unique_ptr<cudaq_internal::compiler::LoweringHandler>> &handlers,
-    JITPipelineLayout &layout, std::string &diagnostic) {
+    PassPipelinePlan &plan, std::string &diagnostic) {
   cudaq::config::Profile inputProfile = cudaq::config::UncheckedProfile{};
   for (std::size_t i = 0; i < target.stages.size(); ++i) {
     const auto &stage = target.stages[i];
@@ -170,7 +174,7 @@ static bool collectStages(
         if (text->empty())
           continue;
         auto pipeline =
-            preprocessTextPipeline(*text, target, options, layout, diagnostic);
+            preprocessTextPipeline(*text, target, options, plan, diagnostic);
         if (!pipeline)
           return failStage(diagnostic);
         passes.*place = createAddPassesFn(std::move(*pipeline));
@@ -203,17 +207,16 @@ static bool collectStages(
     if (i + 1 < target.stages.size() && passes.postFinalizePasses)
       return failStage(
           "only the last stage may add passes after jit-finalize-pipeline");
-    layout.anyStageNeedsGateLowering |= passes.needsGateLowering;
-    layout.everyStageNormalizesKernel =
-        passes.normalizesKernel &&
-        (i == 0 || layout.everyStageNormalizesKernel);
-    layout.stages.push_back(std::move(passes));
+    plan.anyStageNeedsGateLowering |= passes.needsGateLowering;
+    plan.everyStageNormalizesKernel =
+        passes.normalizesKernel && (i == 0 || plan.everyStageNormalizesKernel);
+    plan.stages.push_back(std::move(passes));
     inputProfile = stage.irOutputProfile;
   }
   return true;
 }
 
-void JITPipelineLayout::addStagePasses(
+void PassPipelinePlan::addStagePasses(
     mlir::OpPassManager &pm,
     cudaq_internal::compiler::AddPassesFn StagePasses::*place) const {
   for (const auto &stage : stages)
@@ -221,7 +224,9 @@ void JITPipelineLayout::addStagePasses(
       addPasses(pm);
 }
 
-void JITPipelineLayout::addPasses(mlir::OpPassManager &pm) const {
+mlir::OpPassManager PassPipelinePlan::instantiate() const {
+  mlir::OpPassManager pm{mlir::ModuleOp::getOperationName()};
+
   pm.addPass(mlir::createCanonicalizerPass());
   cudaq::opt::addJITPrepPipeline(pm, prep);
   addStagePasses(pm, &StagePasses::preDeployPasses);
@@ -230,9 +235,11 @@ void JITPipelineLayout::addPasses(mlir::OpPassManager &pm) const {
   addStagePasses(pm, &StagePasses::postDeployPasses);
   cudaq::opt::addJITFinalizePipeline(pm, finalize);
   addStagePasses(pm, &StagePasses::postFinalizePasses);
+
+  return pm;
 }
 
-std::optional<JITPipelineLayout> cudaq_internal::compiler::getPipelineLayout(
+std::optional<PassPipelinePlan> cudaq_internal::compiler::getPassPipelinePlan(
     const cudaq::CompileTarget &target, const cudaq::CompileOptions &options,
     const std::vector<std::unique_ptr<LoweringHandler>> &handlers,
     std::string &diagnostic) {
@@ -247,7 +254,7 @@ std::optional<JITPipelineLayout> cudaq_internal::compiler::getPipelineLayout(
 
   // The emission format, `emulate`, and the target's loop, noise, and QEC
   // settings set the options of prep, deploy, and finalize.
-  JITPipelineLayout layout;
+  PassPipelinePlan plan;
   const auto &emissionFormat = target.codegen.emissionFormat;
   const bool unrollLoops = !target.preserveLoops && emissionFormat != "nop";
   // A simulator applies noise and QEC operations itself, so when every stage
@@ -262,23 +269,22 @@ std::optional<JITPipelineLayout> cudaq_internal::compiler::getPipelineLayout(
       });
   const auto noiseSupport =
       forSimulator ? cudaq::NoiseSupport::supported : target.noiseSupport;
-  layout.prep = {.eraseNoise = noiseSupport == cudaq::NoiseSupport::erase,
-                 .rejectNoise =
-                     noiseSupport == cudaq::NoiseSupport::unsupported,
-                 .eraseQEC = target.eraseQEC && !forSimulator,
-                 .allowEarlyExit = emissionFormat.starts_with("qir-adaptive"),
-                 .disableLoopUnrolling = !unrollLoops};
-  layout.deploy = {.disableLoopUnrolling = !unrollLoops};
-  layout.finalize = {.lowerDeviceCalls =
-                         emissionFormat != "nop" || options.emulate};
+  plan.prep = {.eraseNoise = noiseSupport == cudaq::NoiseSupport::erase,
+               .rejectNoise = noiseSupport == cudaq::NoiseSupport::unsupported,
+               .eraseQEC = target.eraseQEC && !forSimulator,
+               .allowEarlyExit = emissionFormat.starts_with("qir-adaptive"),
+               .disableLoopUnrolling = !unrollLoops};
+  plan.deploy = {.disableLoopUnrolling = !unrollLoops};
+  plan.finalize = {.lowerDeviceCalls =
+                       emissionFormat != "nop" || options.emulate};
 
-  if (!collectStages(target, options, handlers, layout, diagnostic))
+  if (!collectStages(target, options, handlers, plan, diagnostic))
     return std::nullopt;
 
   // When no stage needs gates lowered, the target applies custom unitaries
   // and state initialization directly, so prep does not rewrite them as
   // gates.
-  layout.prep.lowerGates = layout.anyStageNeedsGateLowering;
+  plan.prep.lowerGates = plan.anyStageNeedsGateLowering;
   // A stage that normalizes the kernel ran `prepare-for-wireset`. That
   // pipeline optimizes the classical code itself, and it leaves the kernel
   // inlined and canonical, so the normalization in prep and finalize would
@@ -286,26 +292,26 @@ std::optional<JITPipelineLayout> cudaq_internal::compiler::getPipelineLayout(
   // because gate lowering runs on the optimized code.
   // TODO: Remove these switches once prep and finalize are composed from
   // separately scheduled steps.
-  layout.prep.normalize =
-      !(layout.everyStageNormalizesKernel && !layout.anyStageNeedsGateLowering);
-  layout.finalize.normalize = layout.prep.normalize;
-  return layout;
+  plan.prep.normalize =
+      !(plan.everyStageNormalizesKernel && !plan.anyStageNeedsGateLowering);
+  plan.finalize.normalize = plan.prep.normalize;
+  return plan;
 }
 
-std::optional<JITPassPipeline> cudaq_internal::compiler::getPassPipeline(
+std::optional<PassPipeline> cudaq_internal::compiler::getPassPipeline(
     const cudaq::CompileTarget &target, const cudaq::CompileOptions &options,
     const std::vector<std::unique_ptr<LoweringHandler>> &handlers,
     std::string &diagnostic) {
-  JITPassPipeline result;
+  PassPipeline result;
   if (target.stages.empty())
     return result;
 
-  JITPipelineLayout layout;
+  PassPipelinePlan plan;
   if (const auto *override = target.getOverridePassPipeline()) {
     // An override pipeline replaces the whole pipeline, so it must be the
     // target's only stage.
     auto pipeline =
-        preprocessTextPipeline(*override, target, options, layout, diagnostic);
+        preprocessTextPipeline(*override, target, options, plan, diagnostic);
     if (!pipeline) {
       diagnostic = "compile target stage 1: " + diagnostic;
       return std::nullopt;
@@ -316,20 +322,20 @@ std::optional<JITPassPipeline> cudaq_internal::compiler::getPassPipeline(
       CUDAQ_ERROR("Unexpected invalid MLIR pipeline");
     }
   } else {
-    auto inferred = getPipelineLayout(target, options, handlers, diagnostic);
+    auto inferred = getPassPipelinePlan(target, options, handlers, diagnostic);
     if (!inferred)
       return std::nullopt;
-    layout = std::move(*inferred);
-    layout.addPasses(result.passes);
+    plan = std::move(*inferred);
+    result.passes = plan.instantiate();
   }
 
-  result.deferCombineMeasurements = layout.deferCombineMeasurements;
-  if (mlir::failed(mlir::parsePassPipeline(layout.gateSetMappingPasses,
+  result.deferCombineMeasurements = plan.deferCombineMeasurements;
+  if (mlir::failed(mlir::parsePassPipeline(plan.gateSetMappingPasses,
                                            result.gateSetMappingPasses))) {
     // Shouldn't happen, `preprocessTextPipeline` above handles verification
     CUDAQ_ERROR("Unexpected invalid MLIR pipeline");
   }
-  result.everyStageNormalizesKernel = layout.everyStageNormalizesKernel;
+  result.everyStageNormalizesKernel = plan.everyStageNormalizesKernel;
   return result;
 }
 

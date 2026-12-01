@@ -49,7 +49,7 @@ namespace cudaq_internal::compiler {
 cudaq::opt::CodegenMode
 codegenMode(const cudaq::CompiledModule::CompilationMetadata &metadata);
 
-struct JITPassPipeline;
+struct PassPipeline;
 
 class Compiler {
   /// @brief Flag indicating whether we should perform the passes in a
@@ -111,9 +111,9 @@ class Compiler {
   ///
   /// When emulating or measuring an observable, the pipeline leaves out
   /// `combine-measurements` and sets
-  /// `JITPassPipeline::deferCombineMeasurements = true`. In that case, the pass
+  /// `PassPipeline::deferCombineMeasurements = true`. In that case, the pass
   /// `assembleCompiledModule` runs after building the JIT code.
-  JITPassPipeline
+  PassPipeline
   executeMainPipeline(mlir::ModuleOp moduleOp, const std::string &kernelName,
                       const cudaq::CompileOptions &resolvedOptions);
 
@@ -181,7 +181,7 @@ public:
 /// Whether compiles for \p target substitute the values of an entry point's
 /// arguments instead of taking them at run time. That holds when the platform
 /// cannot take arguments at run time (`fullySpecialize`) or when the handler
-/// that `getPassPipeline` (JITTargetPipeline.h) selects for an inferred stage
+/// that `getPassPipeline` (PassPipeline.h) selects for an inferred stage
 /// requires argument values. Custom and override stages are opaque, so a target
 /// whose custom pipeline needs values sets `fullySpecialize`.
 ///

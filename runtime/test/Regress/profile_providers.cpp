@@ -219,8 +219,8 @@
 // clang-format on
 
 #include "common/CompileOptions.h"
-#include "cudaq_internal/compiler/JITTargetPipeline.h"
 #include "cudaq_internal/compiler/LoweringHandler.h"
+#include "cudaq_internal/compiler/PassPipeline.h"
 #include "cudaq/Optimizer/InitAllPasses.h"
 #include "cudaq/Target/TargetCatalog.h"
 #include "llvm/Support/raw_ostream.h"
@@ -265,7 +265,7 @@ static void printSlot(const std::string &name, const mlir::OpPassManager &pm) {
 /// The options of prep, deploy, and finalize that differ from their defaults,
 /// or `default` if none do.
 static std::string
-jitOptionsText(const cudaq_internal::compiler::JITPipelineLayout &layout) {
+jitOptionsText(const cudaq_internal::compiler::PassPipelinePlan &plan) {
   const cudaq::opt::JITPrepPipelineOptions prep;
   const cudaq::opt::JITDeployPipelineOptions deploy;
   const cudaq::opt::JITFinalizePipelineOptions finalize;
@@ -274,20 +274,20 @@ jitOptionsText(const cudaq_internal::compiler::JITPipelineLayout &layout) {
     if (value != defaultValue)
       text += std::string(" ") + name + "=" + (value ? "true" : "false");
   };
-  add("prep.erase-noise", layout.prep.eraseNoise, prep.eraseNoise);
-  add("prep.reject-noise", layout.prep.rejectNoise, prep.rejectNoise);
-  add("prep.erase-qec", layout.prep.eraseQEC, prep.eraseQEC);
-  add("prep.const-prop", layout.prep.applyConstProp, prep.applyConstProp);
-  add("prep.allow-early-exit", layout.prep.allowEarlyExit, prep.allowEarlyExit);
-  add("prep.no-loop-unroll", layout.prep.disableLoopUnrolling,
+  add("prep.erase-noise", plan.prep.eraseNoise, prep.eraseNoise);
+  add("prep.reject-noise", plan.prep.rejectNoise, prep.rejectNoise);
+  add("prep.erase-qec", plan.prep.eraseQEC, prep.eraseQEC);
+  add("prep.const-prop", plan.prep.applyConstProp, prep.applyConstProp);
+  add("prep.allow-early-exit", plan.prep.allowEarlyExit, prep.allowEarlyExit);
+  add("prep.no-loop-unroll", plan.prep.disableLoopUnrolling,
       prep.disableLoopUnrolling);
-  add("prep.lower-gates", layout.prep.lowerGates, prep.lowerGates);
-  add("prep.normalize", layout.prep.normalize, prep.normalize);
-  add("deploy.no-loop-unroll", layout.deploy.disableLoopUnrolling,
+  add("prep.lower-gates", plan.prep.lowerGates, prep.lowerGates);
+  add("prep.normalize", plan.prep.normalize, prep.normalize);
+  add("deploy.no-loop-unroll", plan.deploy.disableLoopUnrolling,
       deploy.disableLoopUnrolling);
-  add("finalize.lower-device-calls", layout.finalize.lowerDeviceCalls,
+  add("finalize.lower-device-calls", plan.finalize.lowerDeviceCalls,
       finalize.lowerDeviceCalls);
-  add("finalize.normalize", layout.finalize.normalize, finalize.normalize);
+  add("finalize.normalize", plan.finalize.normalize, finalize.normalize);
   return text.empty() ? " default" : text;
 }
 
@@ -299,21 +299,21 @@ static void printPipeline(const std::string &label,
                           const cudaq::CompileOptions &options) {
   auto handlers = cudaq_internal::compiler::makeBuiltinLoweringHandlers();
   std::string diagnostic;
-  auto layout = cudaq_internal::compiler::getPipelineLayout(
+  auto plan = cudaq_internal::compiler::getPassPipelinePlan(
       target, options, handlers, diagnostic);
   std::cout << label << ":\n";
-  if (!layout) {
+  if (!plan) {
     std::cout << "FAILED: " << diagnostic << "\n\n";
     return;
   }
-  std::cout << "jit options:" << jitOptionsText(*layout) << '\n';
+  std::cout << "jit options:" << jitOptionsText(*plan) << '\n';
   using cudaq_internal::compiler::StagePasses;
   for (auto [name, place] :
        {std::pair{"pre-deploy", &StagePasses::preDeployPasses},
         {"post-deploy", &StagePasses::postDeployPasses},
         {"post-finalize", &StagePasses::postFinalizePasses}}) {
     mlir::OpPassManager pm("builtin.module");
-    layout->addStagePasses(pm, place);
+    plan->addStagePasses(pm, place);
     printSlot(name, pm);
   }
   std::cout << '\n';

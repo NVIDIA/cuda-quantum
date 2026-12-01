@@ -9,12 +9,11 @@
 // RUN: profile_stages | FileCheck %s
 
 // Test how `getPassPipeline` builds a pipeline from a compile target's
-// stages. Custom pipelines use upstream passes that no JIT pipeline runs as
-// markers: `strip-debuginfo`, `sccp`, and `loop-invariant-code-motion`.
+// stages.
 
 #include "common/CompileOptions.h"
-#include "cudaq_internal/compiler/JITTargetPipeline.h"
 #include "cudaq_internal/compiler/LoweringHandler.h"
+#include "cudaq_internal/compiler/PassPipeline.h"
 #include "cudaq/Optimizer/InitAllPasses.h"
 #include "cudaq/Optimizer/Transforms/Passes.h"
 #include "llvm/Support/raw_ostream.h"
@@ -30,8 +29,8 @@
 
 using namespace cudaq_internal::compiler;
 
-/// Handler whose pass names the profiles it was asked to lower between, as
-/// a `decomposition` pattern that is only printed, never run.
+/// Handler whose returned passes name the profiles it was asked to lower
+/// between as a dummy inexistant decomposition pattern name.
 class TestHandler : public LoweringHandler {
   const bool supported;
   const bool forceSupports;
@@ -153,11 +152,11 @@ void test_multiple_stages() {
 // CHECK: {{^}}canonicalize{{.*}}strip-debuginfo,{{.*}}sccp,decomposition{{.*}}enable-patterns={handler_quake-reference-semantics_to_quake-reference-semantics}{{.*}}symbol-dce,loop-invariant-code-motion{{$}}
 // clang-format on
 
-// `getPipelineLayout` reports each custom pipeline at its place and the
+// `getPassPipelinePlan` reports each custom pipeline at its place and the
 // options of prep, deploy, and finalize, and `getPassPipeline` runs
 // `canonicalize`, prep, the passes before deploy, deploy, the passes after
 // deploy, finalize, and the passes after finalize.
-void test_layout_assembly() {
+void test_plan_assembly() {
   cudaq::CompileTarget target;
   target.preserveLoops = true;
   target.stages.push_back(
@@ -165,52 +164,52 @@ void test_layout_assembly() {
   cudaq::CompileOptions options;
   options.emulate = true;
   std::string diagnostic;
-  auto layout = getPipelineLayout(target, options, {}, diagnostic);
+  auto plan = getPassPipelinePlan(target, options, {}, diagnostic);
   auto pipeline = getPassPipeline(target, options, {}, diagnostic);
-  if (!layout || !pipeline) {
+  if (!plan || !pipeline) {
     std::cout << "FAILED: " << diagnostic << "\n";
     return;
   }
   const auto slotText = [&](AddPassesFn StagePasses::*place) {
     mlir::OpPassManager pm("builtin.module");
-    layout->addStagePasses(pm, place);
+    plan->addStagePasses(pm, place);
     return pipelineText(pm);
   };
   mlir::OpPassManager expected("builtin.module");
   expected.addPass(mlir::createCanonicalizerPass());
-  cudaq::opt::addJITPrepPipeline(expected, layout->prep);
+  cudaq::opt::addJITPrepPipeline(expected, plan->prep);
   expected.addPass(mlir::createStripDebugInfoPass());
-  cudaq::opt::addJITDeployPipeline(expected, layout->deploy);
+  cudaq::opt::addJITDeployPipeline(expected, plan->deploy);
   expected.addPass(mlir::createSCCPPass());
-  cudaq::opt::addJITFinalizePipeline(expected, layout->finalize);
+  cudaq::opt::addJITFinalizePipeline(expected, plan->finalize);
   expected.addPass(mlir::createLoopInvariantCodeMotionPass());
-  std::cout << "layout: pre=" << slotText(&StagePasses::preDeployPasses)
+  std::cout << "plan: pre=" << slotText(&StagePasses::preDeployPasses)
             << " post=" << slotText(&StagePasses::postDeployPasses)
             << " final=" << slotText(&StagePasses::postFinalizePasses)
-            << " no-loop-unroll=" << layout->prep.disableLoopUnrolling
-            << layout->deploy.disableLoopUnrolling << "\n";
-  std::cout << "assembled as layout: "
+            << " no-loop-unroll=" << plan->prep.disableLoopUnrolling
+            << plan->deploy.disableLoopUnrolling << "\n";
+  std::cout << "assembled as plan: "
             << (pipelineText(expected) == pipelineText(pipeline->passes))
             << "\n";
 }
 // clang-format off
-// CHECK: layout: pre=strip-debuginfo post=sccp final=loop-invariant-code-motion no-loop-unroll=11
-// CHECK: assembled as layout: 1
+// CHECK: plan: pre=strip-debuginfo post=sccp final=loop-invariant-code-motion no-loop-unroll=11
+// CHECK: assembled as plan: 1
 // clang-format on
 
-// A target without stages or with an override pipeline has no layout.
-void test_no_layout() {
+// A target without stages or with an override pipeline has no plan.
+void test_no_plan() {
   for (auto stages : {std::vector<cudaq::config::CompilationStage>{},
                       std::vector{overrideStage("sccp")}}) {
     cudaq::CompileTarget target;
     target.stages = std::move(stages);
     std::string diagnostic;
-    if (!getPipelineLayout(target, {}, {}, diagnostic))
-      std::cout << "no layout: " << diagnostic << "\n";
+    if (!getPassPipelinePlan(target, {}, {}, diagnostic))
+      std::cout << "no plan: " << diagnostic << "\n";
   }
 }
-// CHECK: no layout: the target has no stages
-// CHECK: no layout: an override pipeline replaces the whole pipeline
+// CHECK: no plan: the target has no stages
+// CHECK: no plan: an override pipeline replaces the whole pipeline
 
 // Only the first stage may add passes before deploy and only the last may add
 // passes after finalize. An override pipeline replaces the whole pipeline, so
@@ -414,8 +413,8 @@ void test_custom_pipeline_records() {
 int main() {
   cudaq::registerAllPasses();
   test_multiple_stages();
-  test_layout_assembly();
-  test_no_layout();
+  test_plan_assembly();
+  test_no_plan();
   test_multiple_stages_rejected();
   test_first_supporting_handler_wins();
   test_no_match_diagnostic();

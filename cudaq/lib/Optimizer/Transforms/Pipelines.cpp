@@ -189,7 +189,7 @@ void cudaq::opt::registerConvertToLinearValuesPipeline() {
 /// its stages normalize the kernel.
 // TODO: Remove `lower-gates` and `normalize`, here and on the finalize
 // pipeline, once prep and finalize are composed from separately scheduled
-// steps, as `JITTargetPipeline.cpp` describes.
+// steps, as `PassPipeline.cpp` describes.
 void cudaq::opt::addJITPrepPipeline(OpPassManager &pm,
                                     const JITPrepPipelineOptions &options) {
   if (options.rejectNoise)

@@ -23,8 +23,8 @@ struct CompileOptions;
 
 namespace cudaq_internal::compiler {
 
-/// The JIT pass pipeline of a compile target, as built by `getPassPipeline`.
-struct JITPassPipeline {
+/// The full pass pipeline for a compile target, as built by `getPassPipeline`.
+struct PassPipeline {
   /// The passes to run, anchored on `builtin.module`.
   mlir::OpPassManager passes{"builtin.module"};
 
@@ -45,8 +45,9 @@ struct JITPassPipeline {
   bool everyStageNormalizesKernel = false;
 };
 
-/// Build the JIT pass pipeline for \p target. On failure, set \p diagnostic to
-/// say which stage failed and why, and return `nullopt`.
+/// Build the pass pipeline for the given compile target and options.
+///
+/// On failure, returns `nullopt` and sets \p diagnostic with the error message.
 ///
 /// Each stage can add passes before deploy, after deploy, and after finalize
 /// (see `StagePasses`). Passes that different stages add at the same place run
@@ -74,18 +75,18 @@ struct JITPassPipeline {
 /// custom text gets `device=bypass`.
 ///
 /// Custom pipeline text from the target configuration is parsed here.
-std::optional<JITPassPipeline>
+std::optional<PassPipeline>
 getPassPipeline(const cudaq::CompileTarget &target,
                 const cudaq::CompileOptions &options,
                 const std::vector<std::unique_ptr<LoweringHandler>> &handlers,
                 std::string &diagnostic);
 
 /// The collected pipelines and options, ready to be converted into the final
-/// JIT pass pipeline.
+/// pass pipeline.
 ///
-/// Useful for inspection and testing before converting into the final JIT pass
+/// Useful for inspection and testing before converting into the final pass
 /// pipeline.
-struct JITPipelineLayout {
+struct PassPipelinePlan {
   cudaq::opt::JITPrepPipelineOptions prep;
   cudaq::opt::JITDeployPipelineOptions deploy;
   cudaq::opt::JITFinalizePipelineOptions finalize;
@@ -94,7 +95,7 @@ struct JITPipelineLayout {
   /// stage order (see `StagePasses`).
   std::vector<StagePasses> stages;
 
-  /// As in `JITPassPipeline`.
+  /// As in `PassPipeline`.
   bool deferCombineMeasurements = false;
   std::string gateSetMappingPasses;
 
@@ -106,7 +107,9 @@ struct JITPipelineLayout {
   /// and finalize skip the normalization that the stages repeat.
   bool everyStageNormalizesKernel = false;
 
-  /// Append the JIT pass pipeline to \p pm:
+  /// Create a pass manager rooted in `builtin.module` that runs passes
+  /// according to the plan, as follows:
+  ///
   ///  1. `canonicalize` and prep,
   ///  2. the stages' passes before deploy,
   ///  3. deploy,
@@ -116,10 +119,10 @@ struct JITPipelineLayout {
   ///
   /// Deploy only lowers gates and cleans up after that, so it is left out when
   /// no stage needs gate lowering.
-  void addPasses(mlir::OpPassManager &pm) const;
+  mlir::OpPassManager instantiate() const;
 
-  /// Append the passes that every stage adds at \p place to \p pm, in stage
-  /// order.
+  /// Append the passes for the \p place phase to \p pm, gathered over all
+  /// compilation stages.
   void addStagePasses(mlir::OpPassManager &pm,
                       AddPassesFn StagePasses::*place) const;
 };
@@ -127,12 +130,11 @@ struct JITPipelineLayout {
 /// Collect the inferred pipelines from the compilation stages of \p target.
 ///
 /// All pipelines are parsed and checked. If successful, returns a
-/// `JITPipelineLayout` that describes the full JIT pipeline to execute. Returns
+/// `PassPipelinePlan` that describes the full pipeline to execute. Returns
 /// `std::nullopt` in case of failure and populates `diagnostic`.
-std::optional<JITPipelineLayout>
-getPipelineLayout(const cudaq::CompileTarget &target,
-                  const cudaq::CompileOptions &options,
-                  const std::vector<std::unique_ptr<LoweringHandler>> &handlers,
-                  std::string &diagnostic);
+std::optional<PassPipelinePlan> getPassPipelinePlan(
+    const cudaq::CompileTarget &target, const cudaq::CompileOptions &options,
+    const std::vector<std::unique_ptr<LoweringHandler>> &handlers,
+    std::string &diagnostic);
 
 } // namespace cudaq_internal::compiler
