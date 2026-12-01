@@ -7,6 +7,7 @@
 # ============================================================================ #
 """Shared surface-memory fixtures and helpers for tutorial integration tests."""
 
+from functools import lru_cache
 from pathlib import Path
 from types import SimpleNamespace
 from cudaq.logical.architecture.geometry import rotated_surface_lattice
@@ -123,3 +124,53 @@ def _surface_memory_reference(stim, distance, rounds, probability):
 @pytest.fixture(scope="module")
 def surface_memory_reference():
     return _surface_memory_reference
+
+
+@lru_cache(maxsize=None)
+def _surface_program(layers, gate=None, distance=3):
+    recipe = surface.interleaved_nz_definitions(distance)
+    prep, sec, readout = map(
+        surface.gadget_contract,
+        (recipe.prepare_zero, recipe.syndrome_extraction,
+         recipe.measure_z_with_syndrome))
+    cx = surface.gadget_contract(surface.definitions(distance).transversal_cx)
+    blocks = ((0,), (1,)) if gate is not None else ((0,),)
+    calls = []
+    for layer in range(layers):
+        if layer == gate:
+            calls.append((cx, (0, 1)))
+            continue
+        contract = prep if layer == 0 else readout if layer == layers - 1 \
+            else sec
+        calls += [(contract, block) for block in blocks]
+    depolarizations = {
+        index:
+            surface.data_depol(
+                contract,
+                cql.compiler.project_clifford(cql.compile(contract),
+                                              gadget=contract.gadget.name),
+                .004)
+        for index, (contract, _) in enumerate(calls) if contract is not cx
+    }
+    noise = cql.compiler.StandardDepolarizingNoise(
+        after_clifford_depolarization=.001,
+        before_measure_flip_probability=.002,
+        after_reset_flip_probability=.003)
+    arguments = {"noise": noise, "depolarizations": depolarizations}
+    plan = cql.decoding.program_only(calls, **arguments)
+    return tuple(calls), arguments, plan, cql.decoding.ProgramDem.of(plan)
+
+
+@pytest.fixture(scope="session")
+def surface_program():
+    """Closed surface-code programs for the decoding tests.
+
+    ``surface_program(layers, gate=None, distance=3)`` is a patch that is
+    prepared, extracted and read out, or two such patches with a
+    transversal CX in layer ``gate``, under circuit noise with data
+    depolarization. Returns ``(calls, arguments, plan, model)``: the calls
+    and noise arguments of ``decoding.program_only``, its plan, and the
+    model of the whole program contracted in one piece. Programs are built
+    once per session.
+    """
+    return _surface_program

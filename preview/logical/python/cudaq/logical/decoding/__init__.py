@@ -9,6 +9,8 @@
 
 from pathlib import Path
 
+from .compose import Composition, program_diagram
+from .model import ProgramDem
 from .plan import (PROGRAM_GRID_SCHEMA, PROGRAM_SCHEMA, DecodingPlan,
                    Occurrence, Task)
 from .policies import monolithic, program_only
@@ -68,12 +70,15 @@ def emit_program(calls,
 __all__ = [
     "PROGRAM_GRID_SCHEMA",
     "PROGRAM_SCHEMA",
+    "Composition",
     "DecodingPlan",
     "Occurrence",
+    "ProgramDem",
     "Task",
     "emit_program",
     "emit_task_graph",
     "monolithic",
+    "program_diagram",
     "program_only",
     "to_qec_config",
 ]
