@@ -85,7 +85,7 @@ module {
   func.func private @malloc(i64) -> !cc.ptr<i8>
   func.func private @__cudaq_vectorBoolFreeTemporaryInitLists(!cc.ptr<i8>)
   func.func private @__nvqir_cleanupArrays()
-  llvm.mlir.global external constant @flip..0x1.kernelName("flip..0x1\00") {addr_space = 0 : i32}
+  cc.global constant @flip..0x1.kernelName ("flip..0x1\00") : !cc.array<i8 x 10>
   func.func @flip..0x1.returnOffset() -> i64 {
     %c0_i64 = arith.constant 0 : i64
     return %c0_i64 : i64
@@ -117,8 +117,8 @@ module {
   }
   llvm.func @flip..0x1.kernelRegFunc() {
     %f = func.constant @flip..0x1.argsCreator : (!cc.ptr<!cc.ptr<i8>>, !cc.ptr<!cc.ptr<i8>>) -> i64
-    %0 = cc.address_of @flip..0x1.kernelName : !cc.ptr<!llvm.array<10 x i8>>
-    %1 = cc.cast %0 : (!cc.ptr<!llvm.array<10 x i8>>) -> !cc.ptr<i8>
+    %0 = cc.address_of @flip..0x1.kernelName : !cc.ptr<!cc.array<i8 x 10>>
+    %1 = cc.cast %0 : (!cc.ptr<!cc.array<i8 x 10>>) -> !cc.ptr<i8>
     func.call @__cudaq_registerKernelName(%1) : (!cc.ptr<i8>) -> ()
     %2 = cc.func_ptr %f : ((!cc.ptr<!cc.ptr<i8>>, !cc.ptr<!cc.ptr<i8>>) -> i64) -> !cc.ptr<i8>
     func.call @__cudaq_registerArgsCreator(%1, %2) : (!cc.ptr<i8>, !cc.ptr<i8>) -> ()
