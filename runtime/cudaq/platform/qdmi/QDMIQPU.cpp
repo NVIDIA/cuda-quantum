@@ -18,6 +18,7 @@
 #include "cudaq_internal/compiler/CompiledModuleHelper.h"
 #include "cudaq/Target/CompileTarget.h"
 #include "cudaq/algorithms/observe/policy.h"
+#include "cudaq/algorithms/sample/options.h"
 #include "cudaq/algorithms/sample/policy.h"
 #include "cudaq/platform/QuantumExecutionQueue.h"
 #include "cudaq/platform/qpu.h"
@@ -44,14 +45,6 @@ namespace cudaq {
 namespace {
 using cudaq_internal::compiler::CompiledModuleHelper;
 
-std::string printQuake(const CompiledModule::MlirArtifact &artifact) {
-  std::string text;
-  llvm::raw_string_ostream output(text);
-  mlir::ModuleOp module = CompiledModuleHelper::getMlirModuleOp(artifact);
-  module->print(output, mlir::OpPrintingFlags().printGenericOpForm());
-  return text;
-}
-
 struct Options {
   std::string device;
   std::string format;
@@ -62,7 +55,9 @@ class Request {
 public:
   Request(const CompiledModule &module, bool observe) {
     for (const auto &[name, artifact] : module.getMlirArtifacts()) {
-      quake.push_back(printQuake(artifact));
+      llvm::raw_string_ostream output(quake.emplace_back());
+      CompiledModuleHelper::getMlirModuleOp(artifact)->print(
+          output, mlir::OpPrintingFlags().printGenericOpForm());
       samples.emplace_back(observe ? name : GlobalRegisterName);
     }
   }
@@ -127,21 +122,16 @@ private:
   std::exception_ptr failure;
 };
 
-detail::future submit(Options options, Request request, std::size_t shots,
-                      std::launch policy = std::launch::async) {
-  return detail::future{std::async(
-      policy, [options = std::move(options), request = std::move(request),
-               shots]() mutable { return request.execute(options, shots); })};
-}
-
 class QDMIQPU final : public QPU {
 public:
   void enqueue(QuantumTask &task) override { execution_queue->enqueue(task); }
 
   bool isRemote() override { return true; }
   bool isSimulator() override { return false; }
-  void setShots(int shots) override { defaultShots = shots > 0 ? shots : 1000; }
-  void clearShots() override { defaultShots = 1000; }
+  void setShots(int shots) override {
+    defaultShots = shots > 0 ? shots : DEFAULT_NUM_SHOTS;
+  }
+  void clearShots() override { defaultShots = DEFAULT_NUM_SHOTS; }
 
   void setTargetBackend(const std::string &backend) override {
     if (detail::getBackendConfigOption(backend, "emulate") == "true") {
@@ -194,15 +184,15 @@ public:
                                    const CompiledModule &module,
                                    KernelArgs /*args*/) override {
     const auto shots = policy.inner.options.shots;
-    return async_sample_result{submit(options, Request(module, false),
-                                      shots != 0 ? shots : defaultShots)};
+    return async_sample_result{
+        submit(Request(module, false), shots != 0 ? shots : defaultShots)};
   }
 
   observe_result launchKernel(const observe_policy &policy,
                               const CompiledModule &module,
                               KernelArgs /*args*/) override {
     const auto shots = policy.options.shots;
-    return async_observe_result{submit(options, Request(module, true),
+    return async_observe_result{submit(Request(module, true),
                                        shots > 0 ? shots : defaultShots,
                                        std::launch::deferred),
                                 &policy.spin}
@@ -213,15 +203,24 @@ public:
                                     const CompiledModule &module,
                                     KernelArgs /*args*/) override {
     const auto shots = policy.inner.options.shots;
-    return async_observe_result{submit(options, Request(module, true),
-                                       shots > 0 ? shots : defaultShots),
-                                &policy.inner.spin};
+    return async_observe_result{
+        submit(Request(module, true), shots > 0 ? shots : defaultShots),
+        &policy.inner.spin};
   }
 
 private:
+  detail::future submit(Request request, std::size_t shots,
+                        std::launch policy = std::launch::async) const {
+    // CUDA-Q discards queued tasks when the target changes. This request owns
+    // the kernel and options, so its future can outlive the QPU.
+    return detail::future{std::async(
+        policy, [options = options, request = std::move(request),
+                 shots]() mutable { return request.execute(options, shots); })};
+  }
+
   CompileTarget target;
   Options options;
-  std::size_t defaultShots = 1000;
+  std::size_t defaultShots = DEFAULT_NUM_SHOTS;
 };
 } // namespace
 } // namespace cudaq

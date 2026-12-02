@@ -6,7 +6,7 @@
 #
 # Licensed under the MIT License
 
-version: 1
+version: 2-alpha
 name: qdmi
 description: "CUDA-Q target for registered QDMI devices."
 config:
@@ -14,7 +14,11 @@ config:
   plugin-libraries: ["libcudaq-qdmi-qpu"]
   gen-target-backend: true
   preprocessor-defines: ["-D CUDAQ_QUANTUM_DEVICE"]
-  jit-mid-level-pipeline: "quake-to-cc-prep,func.func(expand-control-veqs,combine-quantum-alloc,canonicalize)"
+
+compile-target:
+  stages:
+    - ir-output-profile:
+        name: quake-reference-semantics
 
 target-arguments:
   - key: device
