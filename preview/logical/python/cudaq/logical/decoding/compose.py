@@ -78,12 +78,16 @@ class _Gadget:
     ``port``. ``direct`` and ``leaves`` are the same seen from a fault:
     the detector and observable rows it flips, as ``(kind, port, row)``,
     and the output wire coordinates it flips, as ``(bundle, kind, row)``.
+    ``logicals`` has, per output bundle, its number of logical coordinates.
     """
 
     def __init__(self, model: edem.EDEM):
         if any(model.successes):
             raise ValueError("decoding windows do not support postselection")
         self.inputs, self.outputs = len(model.inputs), len(model.outputs)
+        self.logicals = [
+            2 * model.codes[code].logical_qubit_count for code in model.outputs
+        ]
         self.detectors = list(model.detectors)
         self.observables = list(model.observables)
         self.rows, self.direct, self.leaves = {}, {}, {}
@@ -359,6 +363,11 @@ class Composition:
                         c: flipped for c, flipped in found.items() if flipped
                     }
         return self._observed.get((node, output), {})
+
+    def wire_observables(self, node: int, output: int) -> dict:
+        """Per coordinate ``(kind, row)`` of an output bundle of ``node``,
+        the program observables it flips."""
+        return self._observables(node, output)
 
     def columns(self, node: int) -> tuple:
         """The faults of occurrence ``node`` as ``(fault, detectors,
