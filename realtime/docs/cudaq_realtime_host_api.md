@@ -85,16 +85,9 @@ with each wiring step numbered.
 The full API can be found in
 [`cudaq_realtime.h`](../include/cudaq/realtime/daemon/dispatcher/cudaq_realtime.h).
 
-## Device Handler and Function ID
+## Handlers and Function IDs
 
-A `CUDAQ_DISPATCH_DEVICE_CALL` handler runs on every thread of the dispatch
-block: both the ring (3-kernel) and the unified kernel call it on each thread
-of their block with identical arguments, between two `__syncthreads()`, and
-only the first thread's return value is recorded.  A handler that does not
-partition its work should do it on one thread and return early on the others;
-barriers inside a handler must be reached by every thread, and there is no
-grid-wide sync (not a cooperative launch).  The full contract is in the
-`DeviceRPCFunction` doc comment in `dispatch_kernel_launch.h`.
+### Handler registration example
 
 Adapted from `test_realtime_decoding.cu` (the actual test uses a library helper,
 `setup_mock_decode_function_table`, that performs equivalent setup via
@@ -123,7 +116,7 @@ __global__ void init_function_table(cudaq_function_entry_t* entries) {
 }
 ```
 
-### Multi-Argument Handler Example
+### Multi-Argument Handler registration example
 
 ```cpp
 constexpr std::uint32_t ADVANCED_DECODE_FUNCTION_ID =
@@ -169,11 +162,10 @@ Who writes each part of the response:
 | `status` | dispatcher, from the return value | handler |
 | `magic`, `request_id`, `ptp_timestamp` | dispatcher | handler, copied from `rx_slot` |
 
-Room for results is `slot_size - sizeof(RPCResponse)`. On an in-place ring
-`tx_slot` is the same memory as `rx_slot`, so a handler reads what it needs from
-the request before writing the response. A `DEVICE_CALL` handler runs on every
-thread of the dispatcher's block. How it is built and handed to the dispatcher
-is in [the device code page](device_code_contract.md).
+Room for results is `slot_size - sizeof(RPCResponse)`.
+A `DEVICE_CALL` handler runs on every thread of the dispatcher's block.
+How it is built and handed to the dispatcher is in [the device code page]
+(device_code_contract.md).
 
 ## CUDA Graph Dispatch Mode
 
@@ -310,7 +302,7 @@ Use `CUDAQ_DISPATCH_PATH_DEVICE` when:
 - Sub-microsecond dispatch latency is required (the GPU-resident kernel
     avoids the CPU round-trip)
 - Handlers are `__device__` functions or device-launched graphs
-- Transport uses GPU-polled RDMA (e.g., GpuRoceTransceiver 3-kernel or
+- Transport uses GPU-polled RDMA (e.g., GpuRoceTransceiver 3-worker or
     unified mode)
 
 ### Host Path Architecture

@@ -21,9 +21,6 @@ microseconds, and the response goes back the same way.
 | Unified worker | The dispatcher is the only loop and drives the transport through the bridge's data plane | `CUDAQ_KERNEL_UNIFIED` |
 | Data plane | The `rx_poll` and `tx_publish` hooks a bridge hands the unified worker | `cudaq_cpu_dataplane_t`, `cudaq_gpu_dataplane_t` |
 
-The three-worker model is what older pages call the "3-kernel architecture".
-It works the same way with CPU threads, hence the name used here.
-
 ## RPC over RDMA
 
 The `QSC` and the host each own a set of rings. At connect time the `QSC`
@@ -83,9 +80,7 @@ flowchart LR
     style cpuPath fill:#E6F4F1,stroke:#0F766E,color:#1F2933
 ```
 
-The two paths do not talk to each other. A GPU dispatcher and a CPU dispatcher
-can share one ring set (`shared_ring_mode`), each serving the function IDs in
-its own table, but neither hands a request to the other.
+The two paths do not talk to each other.
 
 ### From the CPU path to the GPU
 

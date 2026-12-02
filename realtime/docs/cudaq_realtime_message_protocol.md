@@ -453,49 +453,6 @@ bool read_rpc_response(std::size_t slot, uint8_t& correction,
 }
 ```
 
-## QEC-Specific Usage Example
+## QEC-Specific Usage
 
-This section shows how the realtime messaging protocol is used for quantum
-error correction (QEC) decoding. This is one application of the protocol;
-other use cases follow the same pattern.
-
-### QEC Terminology
-
-In QEC applications, the following terminology applies:
-
-- **Measurement result**:
-Raw readout value from a QPU measurement (0 or 1 for binary readout)
-- **Detection event**:
-`XOR`'d measurement results as dictated by the parity check (stabilizer) matrix
-- **Syndrome**:
-The full history or set of detection events used by the decoder
-
-The decoder consumes detection events (often called "syndrome data" colloquially)
-and produces corrections.
-
-### QEC Decoder Handler
-
-Typical QEC decoder signature:
-
-```cpp
-void qec_decode(const uint8_t* detection_events, uint32_t num_events, 
-                uint8_t* correction);
-```
-
-Schema:
-
-- `arg0`: `TYPE_BIT_PACKED`, variable size (detection events, 1 bit per event)
-- `arg1`: `TYPE_UINT32`, 4 bytes (number of detection events)
-- `result0`: `TYPE_UINT8`, 1 byte (correction bit-packed)
-
-### Decoding Rounds
-
-For QEC applications, one RPC message typically corresponds to one **decoding round**
-(one invocation of the decoder with a set of detection events). The boundaries of
-each decoding round are determined by the quantum control system (e.g., FPGA) when
-building RPC messages.
-
-Note: The term "shot" is often used in quantum computing to mean one full execution
-of a quantum program (repeated `num_shots` times for statistics). In the context
-of realtime decoding, we use "decoding round" to avoid confusion, as there may be
-many RPC invocations during a single quantum program execution.
+See the [decoding server message format](https://github.com/NVIDIA/cudaq-qec/blob/main/libs/qec/tools/decoding-server/MESSAGE_FORMAT.md).
