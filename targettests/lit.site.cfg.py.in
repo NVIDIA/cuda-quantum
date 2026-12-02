@@ -95,6 +95,9 @@ if cmake_boolvar_to_bool(config.cudaq_backends_braket):
 else:
   config.substitutions.append(('%braket_avail', 'false'))
 
+if cmake_boolvar_to_bool("@CUDAQ_TEST_QDMI@"):
+  config.available_features.add('qdmi')
+
 config.cudaq_backends_pasqal = "@CUDAQ_ENABLE_PASQAL_BACKEND@"
 if cmake_boolvar_to_bool(config.cudaq_backends_pasqal):
   config.available_features.add('pasqal')

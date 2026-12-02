@@ -14,6 +14,10 @@ llvm_canonicalize_cmake_booleans(
   CUDA_FOUND
 )
 
+if(TARGET cudaq-qdmi-qpu)
+  set(CUDAQ_TEST_QDMI ON)
+endif()
+
 configure_lit_site_cfg(
   ${CMAKE_CURRENT_SOURCE_DIR}/lit.site.cfg.py.in
   ${CMAKE_CURRENT_BINARY_DIR}/lit.site.cfg.py
@@ -45,6 +49,10 @@ if (NOT CUDAQ_DISABLE_CPP_FRONTEND)
     nvq++
     ${test_cudaq_libraries}
   )
+endif()
+
+if(CUDAQ_TEST_QDMI)
+  list(APPEND CUDAQ_TEST_DEPENDS cudaq-qdmi-qpu)
 endif()
 
 add_custom_target(nvqpp-targettest-depends DEPENDS ${CUDAQ_TEST_DEPENDS})
