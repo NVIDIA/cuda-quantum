@@ -235,20 +235,16 @@ QDMI target
 +++++++++++
 
 Enable the QDMI target to run CUDA-Q kernels on devices registered with the
-MQT Core QDMI driver. Choose an MQT Core source tree containing
-``mlir/lib/Runtime/CUDAQ`` and append these options to the source build command.
+MQT Core QDMI driver. Append the following option to the source build command.
 
 .. code-block:: bash
 
-    bash scripts/build_cudaq.sh -- \
-      -DCUDAQ_ENABLE_QDMI_BACKEND=ON \
-      -DCUDAQ_MQT_CORE_SOURCE_DIR=/path/to/mqt-core
+    bash scripts/build_cudaq.sh -- -DCUDAQ_ENABLE_QDMI_BACKEND=ON
 
-To fetch a source archive, replace the local path option with
-``CUDAQ_MQT_CORE_SOURCE_URL`` and ``CUDAQ_MQT_CORE_SOURCE_SHA256``.
-CUDA-Q verifies the archive before configuring the extension. MQT Core builds
-with its own LLVM configuration. To select a specific SDK for MQT Core, pass
-``CUDAQ_MQT_CORE_TOOLCHAIN_FILE`` with the compiler and SDK settings.
+CMake fetches a pinned MQT Core source archive and verifies its checksum. To
+use a local checkout, set ``CUDAQ_MQT_CORE_SOURCE_DIR`` to its path. MQT Core
+builds against its own LLVM installation. Set ``CUDAQ_MQT_CORE_TOOLCHAIN_FILE``
+if the build needs a toolchain file to find that installation.
 
 For a Python wheel, pass the same definitions in ``CMAKE_ARGS`` when building
 the CUDA-Q frontend wheel. In a split build, the QDMI target's native libraries

@@ -12,22 +12,12 @@ if(NOT APPLE AND NOT CMAKE_SYSTEM_NAME STREQUAL "Linux")
 endif()
 set(CUDAQ_MQT_CORE_SOURCE_DIR "" CACHE PATH "Local MQT Core source directory")
 if(NOT CUDAQ_MQT_CORE_SOURCE_DIR)
-  set(CUDAQ_MQT_CORE_SOURCE_URL "" CACHE STRING "Pinned MQT Core source archive URL")
-  set(CUDAQ_MQT_CORE_SOURCE_SHA256 "" CACHE STRING "SHA-256 of the MQT Core source archive")
-  if(NOT FETCHCONTENT_SOURCE_DIR_MQT_CORE
-     AND (NOT CUDAQ_MQT_CORE_SOURCE_URL OR NOT CUDAQ_MQT_CORE_SOURCE_SHA256))
-    message(
-      FATAL_ERROR
-        "Set CUDAQ_MQT_CORE_SOURCE_DIR to an MQT Core checkout, or specify both "
-        "CUDAQ_MQT_CORE_SOURCE_URL and CUDAQ_MQT_CORE_SOURCE_SHA256.")
-  endif()
-
   include(FetchContent)
   # Fetch the sources without adding MQT Core to CUDA-Q's LLVM build.
   fetchcontent_declare(
     mqt_core
-    URL "${CUDAQ_MQT_CORE_SOURCE_URL}"
-    URL_HASH "SHA256=${CUDAQ_MQT_CORE_SOURCE_SHA256}"
+    URL https://codeload.github.com/munich-quantum-toolkit/core/tar.gz/b924fe7008a379974f97fd775865bfd94e1ad579
+    URL_HASH SHA256=e912ce039d92bb68445e4d21b3803a908144b628f403e699c959e3839dc6883d
     SOURCE_SUBDIR .cudaq-fetch-only)
   fetchcontent_makeavailable(mqt_core)
   set(CUDAQ_MQT_CORE_SOURCE_DIR "${mqt_core_SOURCE_DIR}")
@@ -42,7 +32,7 @@ set(core_build "${CMAKE_CURRENT_BINARY_DIR}/mqt-core-build")
 set(private_dir "${core_build}/cudaq-private")
 set(bridge
     "${private_dir}/${CMAKE_SHARED_LIBRARY_PREFIX}cudaq-mqt-qdmi-private${CMAKE_SHARED_LIBRARY_SUFFIX}")
-set(core_args -DCMAKE_BUILD_TYPE=Release -DBUILD_MQT_CORE_TESTS=OFF
+set(core_args -DCMAKE_BUILD_TYPE=Release "-DCMAKE_INSTALL_PREFIX=<INSTALL_DIR>" -DBUILD_MQT_CORE_TESTS=OFF
     -DBUILD_MQT_CORE_QDMI_SC_DEVICE=OFF -DMQT_CORE_INSTALL=OFF)
 if(CUDAQ_MQT_CORE_TOOLCHAIN_FILE)
   list(APPEND core_args "-DCMAKE_TOOLCHAIN_FILE=${CUDAQ_MQT_CORE_TOOLCHAIN_FILE}")
