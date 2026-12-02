@@ -65,10 +65,20 @@ public:
       if (!user)
         continue;
       std::int32_t offset = 0;
-      if (auto cptr = dyn_cast<cudaq::cc::ComputePtrOp>(user))
-        offset = cptr.getRawConstantIndices()[0];
+      bool dynamicIndex = false;
+      if (auto cptr = dyn_cast<cudaq::cc::ComputePtrOp>(user)) {
+        if (auto index = cptr.getConstantIndex(0))
+          offset = *index;
+        else
+          dynamicIndex = true;
+      }
       bool isLive = false;
-      if (!isa<cudaq::cc::CastOp, cudaq::cc::ComputePtrOp>(user)) {
+      if (!isa<cudaq::cc::CastOp, cudaq::cc::ComputePtrOp>(user) ||
+          dynamicIndex) {
+        // A pointer with a dynamic index reads an element that is not known
+        // here. It and its loads stay, and the array stays in memory for them
+        // to read, now initialized by one store of the constant array in place
+        // of the sequence of element stores.
         cannotEraseAlloc = isLive = true;
       } else {
         for (auto *useuser : user->getUsers()) {
@@ -127,6 +137,13 @@ public:
   // the allocated array must be written to exactly 1 time, and the scoreboard
   // is used to track these stores. \p dom is the dominance info for this
   // function (to ensure the stores happen before uses).
+  //
+  // The finished array may be read. A read through the pointer that initialized
+  // an element is a read of that element. A read through any other pointer that
+  // is only loaded from, with a constant or a dynamic index, is also allowed. A
+  // dynamic read could be of any element, so every store must precede it. A
+  // pointer that is stored through again, or that escapes, disqualifies the
+  // array.
   static bool isGoodCandidate(cudaq::cc::AllocaOp alloc,
                               SmallVectorImpl<Operation *> &scoreboard,
                               DominanceInfo &dom) {
@@ -192,6 +209,13 @@ public:
                  : nullptr;
     };
 
+    // A pointer into the array is only read when every use of it is a load.
+    auto isOnlyRead = [](Operation *ptr) {
+      return llvm::all_of(ptr->getUsers(), [](Operation *user) {
+        return isa<cudaq::cc::LoadOp>(user);
+      });
+    };
+
     auto unsizedArrTy = cudaq::cc::ArrayType::get(arrEleTy);
     auto ptrUnsizedArrTy = cudaq::cc::PointerType::get(unsizedArrTy);
     auto ptrArrEleTy = cudaq::cc::PointerType::get(arrEleTy);
@@ -204,22 +228,47 @@ public:
         return false;
       }
       if (auto cptr = dyn_cast<cudaq::cc::ComputePtrOp>(op)) {
-        if (auto index = cptr.getConstantIndex(0))
-          if (auto w = getWriteOp(cptr, *index))
+        // The verifier of `cc.compute_ptr` guarantees that a constant index is
+        // within the array.
+        auto index = cptr.getConstantIndex(0);
+        if (index)
+          if (auto w = getWriteOp(cptr, *index)) {
             if (!scoreboard[*index]) {
               scoreboard[*index] = w;
               continue;
             }
+            LLVM_DEBUG(llvm::dbgs() << "element is initialized twice\n");
+            return false;
+          }
+        // This pointer does not initialize an element. If it is only ever read
+        // through, it is a use of the finished array. A pointer with a constant
+        // index has already recorded its loads against that element (see
+        // `getWriteOp`). The loads through a pointer with a dynamic index could
+        // read any element, so all of the stores must precede each of them.
+        if (isOnlyRead(cptr)) {
+          if (!index)
+            for (Operation *load : cptr->getUsers())
+              toGlobalUses.push_back(load);
+          continue;
+        }
+        LLVM_DEBUG(llvm::dbgs() << "pointer is written or escapes: " << *op
+                                << '\n');
         return false;
       }
       if (auto cast = dyn_cast<cudaq::cc::CastOp>(op)) {
         // Process casts that are used in store ops.
         if (cast.getType() == ptrArrEleTy) {
-          if (auto w = getWriteOp(cast, 0))
+          if (auto w = getWriteOp(cast, 0)) {
             if (!scoreboard[0]) {
               scoreboard[0] = w;
               continue;
             }
+            LLVM_DEBUG(llvm::dbgs() << "element is initialized twice\n");
+            return false;
+          }
+          // A cast of the array to its first element that is only read.
+          if (isOnlyRead(cast))
+            continue;
           return false;
         }
         // Process casts that are used in quake.init_state or
