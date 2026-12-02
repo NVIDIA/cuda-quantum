@@ -94,7 +94,7 @@ __qpu__ void oracle(cudaq::qvector<> &cs, cudaq::qubit &target) {
   x<cudaq::ctrl>(!cs[2], cs[3], cs[4], cs[7], target);
 }
 
-__qpu__ void grover(double theta) {
+__qpu__ void grover(cudaq::EntryPoint<std::vector<bool>> &self, double theta) {
   cudaq::qvector qubits(8);
   cudaq::qubit ancilla;
 
@@ -110,12 +110,13 @@ __qpu__ void grover(double theta) {
   oracle(qubits, ancilla);
   reflect_uniform(qubits, theta);
 
-  mz(qubits);
+  self.log_output(cudaq::to_bools(mz(qubits)));
 };
 
 int main() {
   double theta = 2. * std::acos(1. / std::sqrt(3));
-  auto result = cudaq::sample(1000, grover, theta);
+  auto result = cudaq::sample(
+      1000, cudaq::make_entry_point<std::vector<bool>>(grover), theta);
 
 #ifndef SYNTAX_CHECK
   std::vector<std::string> strings;

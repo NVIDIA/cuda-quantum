@@ -323,6 +323,14 @@ using namespace nvqir;
 template <typename VAL>
 void quantumRTGenericRecordOutput(const char *type, VAL val,
                                   const char *label) {
+  // A launch that does not collect the output has a channel of its own.
+  if (auto *context = cudaq::getExecutionContext();
+      context && context->output) {
+    std::ostringstream value;
+    value << val;
+    context->output->record(type, value.str(), label);
+    return;
+  }
   auto *circuitSimulator = nvqir::getCircuitSimulatorInternal();
   std::ostringstream ss;
   ss << "OUTPUT\t" << type << "\t" << val << '\t';
@@ -547,6 +555,28 @@ void __quantum__rt__bool_span_record_output(std::int8_t *data,
     std::string elemLabel = std::string("[") + std::to_string(i) + "]";
     __quantum__rt__bool_record_output(data[i] != 0, elemLabel.c_str());
   }
+}
+
+/// The span of bits with the measurements they came from (or null).
+void __quantum__qis__bool_span_record_output(std::int8_t *data,
+                                             std::int64_t count,
+                                             const std::int64_t *handles) {
+  if (auto *context = cudaq::getExecutionContext();
+      context && context->output) {
+    for (std::int64_t i = 0; i < count; ++i) {
+      std::int64_t qubit = -1;
+      if (handles) {
+        auto *r =
+            reinterpret_cast<Result *>(static_cast<std::intptr_t>(handles[i]));
+        if (auto iter = measRes2QB.find(r); iter != measRes2QB.end())
+          qubit = static_cast<std::int64_t>(qubitToSizeT(iter->second));
+      }
+      std::string elemLabel = std::string("[") + std::to_string(i) + "]";
+      context->output->recordBit(data[i] != 0, qubit, elemLabel.c_str());
+    }
+    return;
+  }
+  __quantum__rt__bool_span_record_output(data, count);
 }
 
 void __quantum__rt__int_span_record_output(std::int8_t *data,
@@ -831,6 +861,10 @@ void __quantum__qis__cz__body(Qubit *q, Qubit *r) {
 
 void __quantum__qis__reset(Qubit *q) {
   auto qI = qubitToSizeT(q);
+  if (auto *context = cudaq::getExecutionContext())
+    if (auto *channel =
+            dynamic_cast<cudaq::SampleOutputChannel *>(context->output.get()))
+      channel->touch({qI});
   ScopedTraceWithContext("NVQIR::reset", qI);
   nvqir::getCircuitSimulatorInternal()->resetQubit(qI);
 }
@@ -929,6 +963,24 @@ void __nvqir__qis__exp_pauli__ctl_values(double theta, Array *ctrls,
 void __quantum__qis__exp_pauli__body(double theta, Array *qubits,
                                      char *pauliWord) {
   return __quantum__qis__exp_pauli(theta, qubits, pauliWord);
+}
+
+/// The bool record of a kernel that can say where the bit came from: the handle
+/// of the measurement (or -1). The launch decides what the record means.
+void __quantum__qis__bool_record_output(bool val, const char *label,
+                                        std::int64_t handle) {
+  if (auto *context = cudaq::getExecutionContext();
+      context && context->output) {
+    std::int64_t qubit = -1;
+    if (handle >= 0) {
+      auto *r = reinterpret_cast<Result *>(static_cast<std::intptr_t>(handle));
+      if (auto iter = measRes2QB.find(r); iter != measRes2QB.end())
+        qubit = static_cast<std::int64_t>(qubitToSizeT(iter->second));
+    }
+    context->output->recordBit(val, qubit, label);
+    return;
+  }
+  __quantum__rt__bool_record_output(val, label);
 }
 
 void __quantum__rt__result_record_output(Result *r, std::int8_t *name) {

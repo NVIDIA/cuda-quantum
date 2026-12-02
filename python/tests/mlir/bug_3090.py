@@ -14,8 +14,8 @@ cudaq.set_target("density-matrix-cpu")
 cudaq.set_random_seed(13)
 
 
-@cudaq.kernel
-def foo() -> int:
+@cudaq.kernel(output=int)
+def foo():
     q = cudaq.qvector(8)
     cudaq.apply_noise(cudaq.XError, 0.9, q[0])
 
@@ -28,7 +28,9 @@ def foo() -> int:
             retval = retval + 0
         else:
             retval = retval + 1
-    return retval
+    _cudaq_result = retval
+    cudaq.log_output(_cudaq_result)
+    return
 
 
 results = cudaq.run(foo, shots_count=2)

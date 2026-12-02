@@ -16,12 +16,13 @@
 // The example here shows a simple use case for the `cudaq::observe`
 // function in computing expected values of provided spin_ops.
 
-struct ansatz {
+struct ansatz : cudaq::EntryPoint<std::vector<bool>> {
   auto operator()(double theta) __qpu__ {
     cudaq::qvector q(2);
     x(q[0]);
     ry(theta, q[1]);
     x<cudaq::ctrl>(q[1], q[0]);
+    log_output(cudaq::to_bools(mz(q)));
   }
 };
 

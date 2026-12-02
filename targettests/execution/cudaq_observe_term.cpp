@@ -39,17 +39,19 @@ struct ansatz_x {
   auto operator()() __qpu__ { cudaq::qvector q(1); }
 };
 
-struct ansatz_y {
+struct ansatz_y : cudaq::EntryPoint<std::vector<bool>> {
   auto operator()() __qpu__ {
     cudaq::qvector q(4);
     x(q[0]);
+    log_output(cudaq::to_bools(mz(q)));
   }
 };
 
-struct ansatz_z {
+struct ansatz_z : cudaq::EntryPoint<std::vector<bool>> {
   auto operator()() __qpu__ {
     cudaq::qvector q(2);
     x(q);
+    log_output(cudaq::to_bools(mz(q)));
   }
 };
 

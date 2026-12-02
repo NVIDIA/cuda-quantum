@@ -1,0 +1,53 @@
+// ========================================================================== //
+// Copyright (c) 2026 NVIDIA Corporation & Affiliates.                        //
+// All rights reserved.                                                       //
+//                                                                            //
+// This source code and the accompanying materials are made available under   //
+// the terms of the Apache License 2.0 which accompanies this distribution.   //
+// ========================================================================== //
+
+// A target that reports only the results of measurements reports the output of
+// a kernel as the measurements it logs, in the order it logs them: `b` is
+// logged first, so it is result 0, although `a` is measured first. A target
+// that has an output log keeps the log.
+
+// RUN: cudaq-translate --convert-to=qir-base:1.0 %s | FileCheck --check-prefix=BASE %s
+// RUN: cudaq-translate --convert-to=qir-adaptive:1.0 %s | FileCheck --check-prefix=BASE %s
+// RUN: cudaq-translate --convert-to=qir-adaptive:1.0:output_log %s | FileCheck --check-prefix=LOG %s
+
+func.func @log_order() attributes {"cudaq-entrypoint", "cudaq-kernel", "cudaq-output-type" = !cc.sequence<i1>} {
+  %c2 = arith.constant 2 : i64
+  %q = quake.alloca !quake.veq<3>
+  %q0 = quake.extract_ref %q[0] : (!quake.veq<3>) -> !quake.ref
+  %q2 = quake.extract_ref %q[2] : (!quake.veq<3>) -> !quake.ref
+  quake.x %q0 : (!quake.ref) -> ()
+  %ma = quake.mz %q2 name "a" : (!quake.ref) -> !quake.measure
+  %mb = quake.mz %q0 name "b" : (!quake.ref) -> !quake.measure
+  %buf = cc.alloca !cc.array<i8 x 2>
+  %p0 = cc.cast %buf : (!cc.ptr<!cc.array<i8 x 2>>) -> !cc.ptr<i8>
+  %p1 = cc.compute_ptr %buf[1] : (!cc.ptr<!cc.array<i8 x 2>>) -> !cc.ptr<i8>
+  %b = quake.discriminate %mb : (!quake.measure) -> i1
+  %a = quake.discriminate %ma : (!quake.measure) -> i1
+  %b8 = cc.cast unsigned %b : (i1) -> i8
+  %a8 = cc.cast unsigned %a : (i1) -> i8
+  cc.store %b8, %p0 : !cc.ptr<i8>
+  cc.store %a8, %p1 : !cc.ptr<i8>
+  %arr = cc.cast %buf : (!cc.ptr<!cc.array<i8 x 2>>) -> !cc.ptr<!cc.array<i1 x ?>>
+  %seq = cc.sequence_init %arr, %c2 : (!cc.ptr<!cc.array<i1 x ?>>, i64) -> !cc.sequence<i1>
+  quake.evince %seq : (!cc.sequence<i1>) -> ()
+  quake.dealloc %q : !quake.veq<3>
+  return
+}
+
+// BASE-LABEL: define void @log_order()
+// BASE:         call void @__quantum__qis__mz__body(ptr {{.*}}inttoptr (i64 1 to ptr), ptr {{.*}}inttoptr (i64 1 to ptr))
+// BASE:         call void @__quantum__qis__mz__body(ptr null, ptr null)
+// BASE-NOT:     read_result
+// BASE:         call void @__quantum__rt__array_record_output(i64 2,
+// BASE:         call void @__quantum__rt__result_record_output(ptr null, ptr {{.*}}@cstr.6200)
+// BASE:         call void @__quantum__rt__result_record_output(ptr {{.*}}inttoptr (i64 1 to ptr), ptr {{.*}}@cstr.6100)
+// BASE:         "output_names"="{{.*}}0,[0,\22b\22]{{.*}}1,[1,\22a\22]{{.*}}"
+
+// LOG-LABEL: define void @log_order()
+// LOG:          @__quantum__rt__read_result
+// LOG:          @__quantum__rt__bool_record_output

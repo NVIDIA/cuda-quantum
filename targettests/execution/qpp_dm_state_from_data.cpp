@@ -12,9 +12,10 @@
 #include <iomanip>
 #include <iostream>
 
-struct prepare_from_state {
+struct prepare_from_state : cudaq::EntryPoint<std::vector<bool>> {
   void operator()(cudaq::state *initialState) __qpu__ {
     cudaq::qvector qubits(initialState);
+    log_output(cudaq::to_bools(mz(qubits)));
   }
 };
 

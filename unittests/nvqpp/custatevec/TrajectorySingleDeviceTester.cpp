@@ -676,8 +676,8 @@ CUDAQ_TEST(TrajectoryNoiseTest, checkTrajectoryObserveMultiTerm) {
 
 // Noisy identity gate for noise injection
 CUDAQ_REGISTER_OPERATION(NoisyIdentity, 1, 0, {1, 0, 0, 1});
-struct BitFlipCode {
-  std::vector<int> operator()(int numCorrectionRounds) __qpu__ {
+struct BitFlipCode : cudaq::EntryPoint<std::vector<int>> {
+  void operator()(int numCorrectionRounds) __qpu__ {
     cudaq::qvector dataQubits(3);
     cudaq::qvector syndromeQubits(2);
     for (int i = 0; i < dataQubits.size() - 1; ++i) {
@@ -723,7 +723,7 @@ struct BitFlipCode {
     // Finish all rounds
     // Measure data qubits
     auto finalResults = mz(dataQubits);
-    return {finalResults[0], finalResults[1], finalResults[2]};
+    log_output({finalResults[0], finalResults[1], finalResults[2]});
   }
 };
 
@@ -750,7 +750,7 @@ CUDAQ_TEST(TrajectoryNoiseTest, checkMidCircuitMeasurement) {
       2.0;
 
   std::cout << "Logical bit-flip probability = " << logicalBitFlipProb << "\n";
-  auto results = cudaq::run(shots, noise, BitFlipCode{}, numRounds);
+  auto results = cudaq::launch(cudaq::policy::run<std::vector<int>>{shots}.with_noise(noise), BitFlipCode{}, numRounds);
 
   std::map<std::string, std::size_t> dataQubitCounts;
   for (const auto &result : results) {

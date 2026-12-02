@@ -28,9 +28,10 @@ def run_and_clear_registries():
 def test_alias_basic_kernel():
     """The exact reproducer from issue #2341."""
 
-    @cq.kernel
+    @cq.kernel(output=list[bool])
     def simple():
         q = cq.qubit()
+        cq.log_output([bool(mz(q))])
 
     counts = cq.sample(simple)
     assert len(counts) == 1
@@ -55,9 +56,10 @@ def test_alias_qvector():
 def test_alias_kernel_with_int_arg():
     """Kernel with integer argument using alias."""
 
-    @cq.kernel
+    @cq.kernel(output=list[bool])
     def kernel(n: int):
         qubits = cq.qvector(n)
+        cq.log_output(cq.to_bools(mz(qubits)))
 
     counts = cq.sample(kernel, 3)
     assert len(counts) == 1
@@ -101,9 +103,10 @@ def test_alias_pauli_word_annotation():
 def test_canonical_still_works():
     """Ensure standard `import cudaq` usage still works."""
 
-    @cudaq.kernel
+    @cudaq.kernel(output=list[bool])
     def simple():
         q = cudaq.qubit()
+        cudaq.log_output([bool(mz(q))])
 
     counts = cudaq.sample(simple)
     assert len(counts) == 1
@@ -118,10 +121,11 @@ def test_alias_and_canonical_separate_kernels():
         q = cq.qubit()
         x(q)
 
-    @cudaq.kernel
+    @cudaq.kernel(output=list[bool])
     def kernel_canonical():
         q = cudaq.qubit()
         x(q)
+        cudaq.log_output([bool(mz(q))])
 
     counts_alias = cq.sample(kernel_alias)
     counts_canonical = cudaq.sample(kernel_canonical)
@@ -175,11 +179,12 @@ def test_alias_rotation_gates():
 def test_alias_adjoint():
     """Adjoint modifier works in kernel defined via alias."""
 
-    @cq.kernel
+    @cq.kernel(output=list[bool])
     def kernel():
         q = cq.qubit()
         t(q)
         t.adj(q)
+        cq.log_output([bool(mz(q))])
 
     counts = cq.sample(kernel)
     assert '0' in counts

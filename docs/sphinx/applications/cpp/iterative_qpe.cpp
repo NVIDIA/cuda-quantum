@@ -15,8 +15,8 @@
 #include <algorithm>
 #include <cudaq.h>
 
-struct iqpe {
-  std::vector<bool> operator()() __qpu__ {
+struct iqpe : cudaq::EntryPoint<std::vector<bool>> {
+  void operator()() __qpu__ {
     cudaq::qarray<2> q;
     h(q[0]);
     x(q[1]);
@@ -64,12 +64,13 @@ struct iqpe {
       rz(-M_PI_2, q[0]);
 
     h(q[0]);
-    return {cr0, cr1, cr2, mz(q[0])};
+    log_output({cr0, cr1, cr2, mz(q[0])});
   }
 };
 
 int main() {
-  auto results = cudaq::run(/*shots*/ 10, iqpe{});
+  auto results = cudaq::launch(
+      cudaq::policy::run<std::vector<bool>>{/*shots*/ 10}, iqpe{});
   // Get the counts for `cr0`, `cr1`, `cr2` and the final measurement
   auto count_bit = [&](std::size_t idx) {
     return std::count_if(results.begin(), results.end(),

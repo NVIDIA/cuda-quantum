@@ -1190,9 +1190,10 @@ def test_call_kernel_expressions():
     def kernelThatTakesInt(qubits: cudaq.qview, val: int):
         x(qubits[val])
 
-    kernel = cudaq.make_kernel()
+    kernel = cudaq.make_kernel(output=list[bool])
     qubits = kernel.qalloc(5)
     kernel.apply_call(kernelThatTakesInt, qubits, 2)
+    kernel.log_output(kernel.mz(qubits))
     print(kernel)
 
     counts = cudaq.sample(kernel)
@@ -1322,15 +1323,20 @@ def test_call_kernel_constant_list(operation, values, expected):
     sub, qubits, angles = cudaq.make_kernel(cudaq.qview, list[float])
     sub.for_loop(0, angles.size(), lambda i: sub.rx(angles[i], qubits[i]))
 
-    kernel = cudaq.make_kernel()
+    kernel = cudaq.make_kernel(output=list[bool])
     targets = kernel.qalloc(2)
     if operation == "control":
         control = kernel.qalloc()
         kernel.x(control)
         kernel.control(sub, control, targets, values)
         expected += "1"
+        kernel.log_output(
+            [kernel.mz(targets[0]),
+             kernel.mz(targets[1]),
+             kernel.mz(control)])
     else:
         getattr(kernel, operation)(sub, targets, values)
+        kernel.log_output([kernel.mz(targets[0]), kernel.mz(targets[1])])
 
     counts = cudaq.sample(kernel, shots_count=100)
     assert len(counts) == 1
@@ -1344,9 +1350,10 @@ def test_call_kernel_constant_int_list(values, expected):
     sub.for_loop(0, values_arg.size(),
                  lambda i: sub.rx(np.pi * values_arg[i], qubits[i]))
 
-    kernel = cudaq.make_kernel()
+    kernel = cudaq.make_kernel(output=list[bool])
     targets = kernel.qalloc(2)
     kernel.apply_call(sub, targets, values)
+    kernel.log_output(kernel.mz(targets))
 
     counts = cudaq.sample(kernel, shots_count=100)
     assert len(counts) == 1
@@ -1364,9 +1371,10 @@ def test_call_kernel_constant_bool_list(values, expected):
             if bits[i]:
                 x(qubits[i])
 
-    kernel = cudaq.make_kernel()
+    kernel = cudaq.make_kernel(output=list[bool])
     targets = kernel.qalloc(2)
     kernel.apply_call(sub, targets, values)
+    kernel.log_output(kernel.mz(targets))
 
     counts = cudaq.sample(kernel, shots_count=100)
     assert len(counts) == 1
@@ -1407,9 +1415,10 @@ def test_call_kernel_constant_nested_list(values, expected):
             for j in range(len(angles[i])):
                 rx(angles[i][j], qubits[2 * i + j])
 
-    kernel = cudaq.make_kernel()
+    kernel = cudaq.make_kernel(output=list[bool])
     targets = kernel.qalloc(4)
     kernel.apply_call(sub, targets, values)
+    kernel.log_output(kernel.mz(targets))
 
     counts = cudaq.sample(kernel, shots_count=100)
     assert len(counts) == 1

@@ -13,7 +13,7 @@ from cudaq import spin
 def test_sdg_0_state():
     """Tests the adjoint S-gate on a qubit starting in the 0-state."""
 
-    @cudaq.kernel
+    @cudaq.kernel(output=list[bool])
     def sdg_0_state():
         qubit = cudaq.qubit()
 
@@ -24,7 +24,7 @@ def test_sdg_0_state():
         sdg(qubit)
         # Apply another hadamard.
         h(qubit)
-        mz(qubit)
+        cudaq.log_output([bool(mz(qubit))])
 
     counts = cudaq.sample(sdg_0_state)
     print(counts)
@@ -37,7 +37,7 @@ def test_sdg_0_state():
 def test_sdg_1_state():
     """Tests the adjoint S-gate on a qubit starting in the 1-state."""
 
-    @cudaq.kernel
+    @cudaq.kernel(output=list[bool])
     def sdg_1_state():
         qubit = cudaq.qubit()
 
@@ -50,7 +50,7 @@ def test_sdg_1_state():
         sdg(qubit)
         # Apply another hadamard.
         h(qubit)
-        mz(qubit)
+        cudaq.log_output([bool(mz(qubit))])
 
     counts = cudaq.sample(sdg_1_state)
     print(counts)
@@ -63,7 +63,7 @@ def test_sdg_1_state():
 def test_sdg_0_state_negate():
     """Tests that the sdg and s gates cancel each other out."""
 
-    @cudaq.kernel
+    @cudaq.kernel(output=list[bool])
     def sdg_0_state_negate():
         qubit = cudaq.qubit()
 
@@ -78,7 +78,7 @@ def test_sdg_0_state_negate():
         s(qubit)
         # Apply another hadamard.
         h(qubit)
-        mz(qubit)
+        cudaq.log_output([bool(mz(qubit))])
 
     counts = cudaq.sample(sdg_0_state_negate)
     print(counts)
@@ -90,7 +90,7 @@ def test_sdg_0_state_negate():
 def test_sdg_1_state_negate():
     """Tests that the sdg and s gates cancel each other out."""
 
-    @cudaq.kernel
+    @cudaq.kernel(output=list[bool])
     def sdg_1_state_negate():
         qubit = cudaq.qubit()
 
@@ -105,7 +105,7 @@ def test_sdg_1_state_negate():
         z(qubit)
         # Apply another hadamard.
         h(qubit)
-        mz(qubit)
+        cudaq.log_output([bool(mz(qubit))])
 
     counts = cudaq.sample(sdg_1_state_negate)
     print(counts)
@@ -117,7 +117,7 @@ def test_sdg_1_state_negate():
 def test_tdg_0_state():
     """Tests the adjoint T-gate on a qubit starting in the 0-state."""
 
-    @cudaq.kernel
+    @cudaq.kernel(output=list[bool])
     def tdg_0_state():
         qubit = cudaq.qubit()
 
@@ -130,7 +130,7 @@ def test_tdg_0_state():
         tdg(qubit)
         # Apply another hadamard.
         h(qubit)
-        mz(qubit)
+        cudaq.log_output([bool(mz(qubit))])
 
     counts = cudaq.sample(tdg_0_state)
     print(counts)
@@ -143,7 +143,7 @@ def test_tdg_0_state():
 def test_tdg_1_state():
     """Tests the adjoint T-gate on a qubit starting in the 1-state."""
 
-    @cudaq.kernel
+    @cudaq.kernel(output=list[bool])
     def tdg_1_state():
         qubit = cudaq.qubit()
 
@@ -158,7 +158,7 @@ def test_tdg_1_state():
         tdg(qubit)
         # Apply another hadamard.
         h(qubit)
-        mz(qubit)
+        cudaq.log_output([bool(mz(qubit))])
 
     counts = cudaq.sample(tdg_1_state)
     print(counts)
@@ -171,7 +171,7 @@ def test_tdg_1_state():
 def test_tdg_0_state_negate():
     """Tests that the adjoint T gate cancels with a T gate."""
 
-    @cudaq.kernel
+    @cudaq.kernel(output=list[bool])
     def tdg_0_state_negate():
         qubit = cudaq.qubit()
 
@@ -186,7 +186,7 @@ def test_tdg_0_state_negate():
         z(qubit)
         # Apply another hadamard.
         h(qubit)
-        mz(qubit)
+        cudaq.log_output([bool(mz(qubit))])
 
     counts = cudaq.sample(tdg_0_state_negate)
     print(counts)
@@ -198,7 +198,7 @@ def test_tdg_0_state_negate():
 def test_tdg_1_state_negate():
     """Tests that the adjoint T gate cancels with a T gate."""
 
-    @cudaq.kernel
+    @cudaq.kernel(output=list[bool])
     def tdg_1_state_negate():
         qubit = cudaq.qubit()
 
@@ -218,7 +218,7 @@ def test_tdg_1_state_negate():
         t(qubit)
         # Apply another hadamard.
         h(qubit)
-        mz(qubit)
+        cudaq.log_output([bool(mz(qubit))])
 
     counts = cudaq.sample(tdg_1_state_negate)
     print(counts)
@@ -234,12 +234,12 @@ def test_cudaq_adjoint_u3():
     def u3_gate(q: cudaq.qubit):
         u3(0.7, 0.4, 1.3, q)
 
-    @cudaq.kernel
+    @cudaq.kernel(output=list[bool])
     def u3_roundtrip():
         q = cudaq.qubit()
         u3_gate(q)
         cudaq.adjoint(u3_gate, q)
-        mz(q)
+        cudaq.log_output([bool(mz(q))])
 
     counts = cudaq.sample(u3_roundtrip, shots_count=1000)
     assert counts["0"] == 1000

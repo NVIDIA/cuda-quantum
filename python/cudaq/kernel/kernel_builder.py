@@ -31,7 +31,8 @@ from cudaq.kernel_types import qubit, qvector
 from cudaq.util import trace
 from .common.fermionic_swap import fermionic_swap_builder
 from .common.givens import givens_builder
-from .kernel_decorator import DecoratorCapture, LinkedKernelCapture, isa_kernel_decorator
+from .kernel_decorator import (DecoratorCapture, LinkedKernelCapture,
+                               isa_kernel_decorator, _validate_output_type)
 from .quake_value import QuakeValue
 from .utils import (boundaryDiagnostic, containsMeasureHandle, emitFatalError,
                     emitWarning, nvqppPrefix, getMLIRContext, recover_func_op,
@@ -246,8 +247,11 @@ class PyKernel(object):
 
     """
 
-    def __init__(self, argTypeList):
+    def __init__(self, argTypeList, output=None):
         self.ctx = getMLIRContext()
+        self.output = _validate_output_type(output)
+        self.outputType = None
+        self.loggedOutput = False
 
         self.conditionalOnMeasure = False
         self.regCounter = 0
@@ -287,6 +291,12 @@ class PyKernel(object):
             self.funcOp.attributes.__setitem__('cudaq-entrypoint',
                                                UnitAttr.get())
             self.funcOp.attributes.__setitem__('cudaq-kernel', UnitAttr.get())
+            if self.output is not None:
+                # The kernel declares the type of its output, which it logs
+                # with `log_output`, as a `@cudaq.kernel(output=T)` does.
+                self.outputType = mlirTypeFromPyType(self.output, self.ctx)
+                self.funcOp.attributes.__setitem__(
+                    'cudaq-output-type', TypeAttr.get(self.outputType))
             e = self.funcOp.add_entry_block()
             self.arguments = [self.__createQuakeValue(b) for b in e.arguments]
             self.argument_count = len(self.arguments)
@@ -1184,6 +1194,97 @@ class PyKernel(object):
                 res = opClass(measTy, [], [target.mlirValue])
             return self.__createQuakeValue(res.measOut)
 
+    def log_output(self, value):
+        """
+        Log the output of the kernel. A kernel declares the type of its output
+        with :code:`make_kernel(..., output=T)`, and logs it in exactly one call
+        of this method. The output is orthogonal to measurement: measure with
+        :code:`mz` and log the resulting bits. For a kernel that declares
+        :code:`output=bool`, `value` is the handle of the measurement of one
+        qubit. For :code:`output=list[bool]`, `value` is the handle of the
+        measurement of a register, or a list of the handles of the measurements
+        of single qubits. The bits are in the order they are logged, and a qubit
+        that is measured but not logged is not part of the result.
+
+        Args:
+            value (:class:`QuakeValue` or list[:class:`QuakeValue`]): The
+                measurement results to log.
+
+        ```python
+            # Example:
+            kernel = cudaq.make_kernel(output=list[bool])
+            q = kernel.qalloc(2)
+            kernel.x(q[1])
+            kernel.log_output([kernel.mz(q[1]), kernel.mz(q[0])])
+            cudaq.sample(kernel)  # {'10': 1000}
+        ```
+        """
+        if self.outputType is None:
+            emitFatalError('a kernel that calls `log_output` declares the type '
+                           'of its output: `make_kernel(..., output=T)`')
+        if self.loggedOutput:
+            emitFatalError('`log_output` is called once for the output of a '
+                           'kernel, with all of the values it logs')
+        self.loggedOutput = True
+        values = list(value) if isinstance(value, (list, tuple)) else [value]
+        if not values or not all(isinstance(v, QuakeValue) for v in values):
+            emitFatalError('`log_output` takes the result of a measurement, or '
+                           'a list of them')
+        with self.ctx, self.insertPoint, self.loc:
+            i1 = self.getIntegerType(1)
+            isScalar = lambda v: quake.MeasureType.isinstance(v.mlirValue.type)
+            isRegister = lambda v: (cc.SequenceType.isinstance(
+                v.mlirValue.type) and quake.MeasureType.isinstance(
+                    cc.SequenceType.getElementType(v.mlirValue.type)))
+            if not all(isScalar(v) or isRegister(v) for v in values):
+                emitFatalError('`log_output` takes the result of a '
+                               'measurement; measure with `mz` and log the '
+                               'result')
+            if self.outputType == i1:
+                if len(values) != 1 or not isScalar(values[0]):
+                    emitFatalError('a kernel with `output=bool` logs the '
+                                   'measurement of one qubit')
+                bits = quake.DiscriminateOp(i1, values[0].mlirValue).result
+            elif cc.SequenceType.isinstance(
+                    self.outputType) and cc.SequenceType.getElementType(
+                        self.outputType) == i1:
+                if len(values) == 1 and isRegister(values[0]):
+                    bits = quake.DiscriminateOp(cc.SequenceType.get(i1),
+                                                values[0].mlirValue).result
+                elif all(isScalar(v) for v in values):
+                    bits = self.__sequenceOfBits([
+                        quake.DiscriminateOp(i1, v.mlirValue).result
+                        for v in values
+                    ])
+                else:
+                    emitFatalError('a kernel with `output=list[bool]` logs the '
+                                   'measurement of a register, or a list of '
+                                   'the measurements of single qubits')
+            else:
+                emitFatalError(
+                    '`log_output` of a kernel built with `make_kernel` logs '
+                    'bits: declare `output=bool` or `output=list[bool]`')
+            quake.EvinceOp([], [bits])
+
+    def __sequenceOfBits(self, bits):
+        """Build the `!cc.sequence<i1>` of the given `i1` values. The elements
+        are stored as bytes, as the compiler does for a list of bools."""
+        i1 = self.getIntegerType(1)
+        i8 = self.getIntegerType(8)
+        n = self.getConstantInt(len(bits))
+        buffer = cc.AllocaOp(cc.PointerType.get(cc.ArrayType.get(i8)),
+                             TypeAttr.get(i8),
+                             seqSize=n).result
+        for i, bit in enumerate(bits):
+            address = cc.ComputePtrOp(
+                cc.PointerType.get(i8), buffer, [self.getConstantInt(i)],
+                DenseI32ArrayAttr.get([kDynamicPtrIndex],
+                                      context=self.ctx)).result
+            cc.StoreOp(
+                cc.CastOp(i8, bit, sint=False, zint=True).result, address)
+        return cc.SequenceInitOp(cc.SequenceType.get(i1), buffer,
+                                 length=n).result
+
     def mz(self, target, regName=None):
         """
         Measure the given qubit or qubits in the Z-basis. The optional
@@ -1973,7 +2074,7 @@ setattr(PyKernel, 'cr1',
         partialmethod(__singleTargetSingleParameterControlOperation, 'r1'))
 
 
-def make_kernel(*args):
+def make_kernel(*args, output=None):
     """
     Create a :class:`Kernel`: An empty kernel function to be used for quantum 
     program construction. This kernel is non-parameterized if it accepts no 
@@ -1991,9 +2092,20 @@ def make_kernel(*args):
     # Example:
     # Parameterized kernel that accepts an `int` and `float` as arguments.
     kernel, int_value, float_value = cudaq.make_kernel(int, float)
+
+    # Example:
+    # A kernel that declares its output as bits, and logs them.
+    kernel = cudaq.make_kernel(output=list[bool])
+    q = kernel.qalloc(2)
+    kernel.log_output(kernel.mz(q))
+
+    Args:
+        output: The type of the output the kernel logs with
+            :code:`log_output`, such as :code:`bool` or :code:`list[bool]`.
+            Defaults to ``None``, for a kernel that logs nothing.
     """
 
-    kernel = PyKernel([*args])
+    kernel = PyKernel([*args], output=output)
     if len([*args]) == 0:
         return kernel
 

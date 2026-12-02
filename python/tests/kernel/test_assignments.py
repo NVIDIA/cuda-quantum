@@ -34,13 +34,15 @@ def test_list_update():
             res = res | (v << idx)
         return res
 
-    @cudaq.kernel
-    def test1(arg: list[int]) -> tuple[int, int]:
+    @cudaq.kernel(output=tuple[int, int])
+    def test1(arg: list[int]):
         qs = cudaq.qvector(len(arg) + 1)
         for i in arg:
             i += 1
             x(qs[i])
-        return sum(arg), to_integer(mz(qs))
+        cudaq.log_output(sum(arg))
+        cudaq.log_output(to_integer(mz(qs)))
+        return
 
     results = cudaq.run(test1, [0, 1, 2], shots_count=1)
     # to_integer(0111) = 2 + 4 + 8 = 14
@@ -51,10 +53,12 @@ def test_list_update():
         for i, v in enumerate(arg):
             arg[i] = 2 * v
 
-    @cudaq.kernel
-    def test2(arg: list[int]) -> int:
+    @cudaq.kernel(output=int)
+    def test2(arg: list[int]):
         double_entries(arg)
-        return sum(arg)
+        _cudaq_result = sum(arg)
+        cudaq.log_output(_cudaq_result)
+        return
 
     arg = [4, 5, 6]
     results = cudaq.run(test2, arg, shots_count=1)
@@ -65,29 +69,35 @@ def test_list_update():
     # host code.
     assert arg == [4, 5, 6]
 
-    @cudaq.kernel
-    def test3(arg: list[int]) -> tuple[int, int]:
+    @cudaq.kernel(output=tuple[int, int])
+    def test3(arg: list[int]):
         alias = arg
         double_entries(alias)
-        return sum(alias), sum(arg)
+        cudaq.log_output(sum(alias))
+        cudaq.log_output(sum(arg))
+        return
 
     results = cudaq.run(test3, [0, 1, 2], shots_count=1)
     assert len(results) == 1 and results[0] == (6, 6)
 
-    @cudaq.kernel
-    def test4(arg: list[int]) -> tuple[int, int]:
+    @cudaq.kernel(output=tuple[int, int])
+    def test4(arg: list[int]):
         alias = arg
         double_entries(arg)
-        return sum(alias), sum(arg)
+        cudaq.log_output(sum(alias))
+        cudaq.log_output(sum(arg))
+        return
 
     results = cudaq.run(test4, [0, 1, 2], shots_count=1)
     assert len(results) == 1 and results[0] == (6, 6)
 
-    @cudaq.kernel
-    def test4(arg: list[int]) -> tuple[int, int]:
+    @cudaq.kernel(output=tuple[int, int])
+    def test4(arg: list[int]):
         alias = arg
         double_entries(arg)
-        return sum(alias), sum(arg)
+        cudaq.log_output(sum(alias))
+        cudaq.log_output(sum(arg))
+        return
 
     results = cudaq.run(test4, [0, 1, 2], shots_count=1)
     assert len(results) == 1 and results[0] == (6, 6)
@@ -98,11 +108,13 @@ def test_list_update():
             arg[i] = v * v
         return arg.copy()
 
-    @cudaq.kernel
-    def test5(arg: list[int]) -> tuple[int, int]:
+    @cudaq.kernel(output=tuple[int, int])
+    def test5(arg: list[int]):
         alias = modify_and_return(arg)
         alias[0] = 5
-        return sum(alias), sum(arg)
+        cudaq.log_output(sum(alias))
+        cudaq.log_output(sum(arg))
+        return
 
     results = cudaq.run(test5, [0, 1, 2], shots_count=1)
     assert len(results) == 1 and results[0] == (10, 5)
@@ -113,12 +125,14 @@ def test_list_update():
 
     assert get_list() == [0, 1, 2]
 
-    @cudaq.kernel
-    def test6() -> tuple[int, int]:
+    @cudaq.kernel(output=tuple[int, int])
+    def test6():
         local = get_list()
         alias = modify_and_return(local)
         alias[0] = 5
-        return sum(alias), sum(local)
+        cudaq.log_output(sum(alias))
+        cudaq.log_output(sum(local))
+        return
 
     results = cudaq.run(test6, shots_count=1)
     assert len(results) == 1 and results[0] == (10, 5)
@@ -132,23 +146,29 @@ def test_list_update():
     def get_MyTuple(arg: list[int]) -> MyTuple:
         return MyTuple(arg.copy(), [1, 1])
 
-    @cudaq.kernel
-    def test7() -> tuple[int, int, int]:
+    @cudaq.kernel(output=tuple[int, int, int])
+    def test7():
         arg = [2, 2]
         t = get_MyTuple(arg)
         arg[0] = 3
-        return sum(arg), sum(t.l1), sum(t.l2)
+        cudaq.log_output(sum(arg))
+        cudaq.log_output(sum(t.l1))
+        cudaq.log_output(sum(t.l2))
+        return
 
     results = cudaq.run(test7, shots_count=1)
     assert len(results) == 1 and results[0] == (5, 4, 2)
 
-    @cudaq.kernel
-    def test8() -> tuple[int, int, int]:
+    @cudaq.kernel(output=tuple[int, int, int])
+    def test8():
         arg = [2, 2]
         t = get_MyTuple(arg)
         t.l1[0] = 4
         t.l2[1] = 2
-        return sum(arg), sum(t.l1), sum(t.l2)
+        cudaq.log_output(sum(arg))
+        cudaq.log_output(sum(t.l1))
+        cudaq.log_output(sum(t.l2))
+        return
 
     results = cudaq.run(test8, shots_count=1)
     assert len(results) == 1 and results[0] == (4, 6, 3)
@@ -186,14 +206,13 @@ def test_list_update_failures():
     # semantics). Returning a struct containing a list from an entry-point
     # kernel still hits a separate, pre-existing runtime marshaling
     # limitation (see `get_MyTuple` below).
-    with pytest.raises(RuntimeError) as e:
+    with pytest.raises(TypeError) as e:
 
-        @cudaq.kernel
-        def kernel1(l1: list[int]) -> MyTuple:
-            return MyTuple(l1, [1, 1])
+        @cudaq.kernel(output=MyTuple)
+        def kernel1(l1: list[int]):
+            cudaq.log_output(l1)
 
-        cudaq.run(kernel1, [1, 2])
-    assert 'Unsupported element type in struct type' in str(e.value)
+    assert 'unsupported output type' in str(e.value)
 
     @cudaq.kernel
     def get_MyTuple(l1: list[int]) -> MyTuple:
@@ -203,12 +222,8 @@ def test_list_update_failures():
         get_MyTuple([0, 0])
     assert 'Unsupported element type in struct type' in str(e.value)
 
-    # FIXME: this should have a better error message.
-    # Error message in main for both this case and the above case is:
-    # return values with dynamically sized element types are not yet supported
-    with pytest.raises(RuntimeError) as e:
-        cudaq.run(get_MyTuple, [0, 0])
-    assert 'Unsupported element type in struct type' in str(e.value)
+    # A struct that has a list is not an output either: `output=MyTuple` is
+    # rejected where it is declared, as above.
 
     with pytest.raises(RuntimeError) as e:
 
@@ -263,12 +278,14 @@ def test_list_reassignment_preserves_alias():
     reassignment allocates an entirely new buffer rather than touching the
     one `l2` still points to."""
 
-    @cudaq.kernel
-    def alias_test(n: int) -> int:
+    @cudaq.kernel(output=int)
+    def alias_test(n: int):
         l1 = [j + 1 for j in range(n)]
         l2 = l1
         l1 = [100 + j for j in range(n)]
-        return l2[0] * 1000 + l1[0]
+        _cudaq_result = l2[0] * 1000 + l1[0]
+        cudaq.log_output(_cudaq_result)
+        return
 
     results = cudaq.run(alias_test, 3, shots_count=1)
     # l2 must still see the *original* list ([1, 2, 3], so l2[0] == 1),
@@ -288,12 +305,14 @@ def test_dataclass_reassignment_preserves_alias():
         x: int
         y: int
 
-    @cudaq.kernel
-    def alias_test_dc() -> int:
+    @cudaq.kernel(output=int)
+    def alias_test_dc():
         p1 = Pair(1, 2)
         p2 = p1
         p1 = Pair(100, 200)
-        return p2.x * 1000 + p1.x
+        _cudaq_result = p2.x * 1000 + p1.x
+        cudaq.log_output(_cudaq_result)
+        return
 
     results = cudaq.run(alias_test_dc, shots_count=1)
     # p2 must still see the *original* struct (Pair(1, 2), so p2.x == 1),
@@ -314,10 +333,12 @@ def test_dataclass_update():
         t.angle = 5.
         return arg
 
-    @cudaq.kernel
-    def update1() -> MyTuple:
+    @cudaq.kernel(output=MyTuple)
+    def update1():
         t = MyTuple(0., 0)
-        return update_tuple1(t)
+        result = update_tuple1(t)
+        cudaq.log_output(result.angle)
+        cudaq.log_output(result.idx)
 
     out = cudaq.run(update1, shots_count=1)
     assert len(out) == 1 and out[0] == MyTuple(0., 0)
@@ -329,19 +350,24 @@ def test_dataclass_update():
         t.angle = 5.
         return t
 
-    @cudaq.kernel
-    def update2() -> MyTuple:
-        return update_tuple2(MyTuple(0., 0))
+    @cudaq.kernel(output=MyTuple)
+    def update2():
+        result = update_tuple2(MyTuple(0., 0))
+        cudaq.log_output(result.angle)
+        cudaq.log_output(result.idx)
 
     out = cudaq.run(update2, shots_count=1)
     assert len(out) == 1 and out[0] == MyTuple(5., 0)
     print("result update2:", str(out[0]))
 
-    @cudaq.kernel
-    def update3(arg: MyTuple) -> MyTuple:
+    @cudaq.kernel(output=MyTuple)
+    def update3(arg: MyTuple):
         t = arg.copy()
         t.angle += 5.
-        return t
+        _cudaq_result = t
+        cudaq.log_output(_cudaq_result.angle)
+        cudaq.log_output(_cudaq_result.idx)
+        return
 
     arg = MyTuple(1, 1)
     out = cudaq.run(update3, MyTuple(1, 1), shots_count=1)
@@ -1199,14 +1225,16 @@ def test_disallow_value_updates():
     # discriminates exactly once. Previously this case was disallowed
     # because measurement results were stored as raw `i1` values in the
     # symbol table.
-    @cudaq.kernel
-    def test2() -> bool:
+    @cudaq.kernel(output=bool)
+    def test2():
         qs = cudaq.qvector(2)
         res = mz(qs[0])
         if True:
             x(qs[1])
             res = mz(qs[1])
-        return res
+        _cudaq_result = bool(res)
+        cudaq.log_output(_cudaq_result)
+        return
 
     # `qs[1]` is flipped to |1> and re-measured, then bound to `res`; the
     # bool-coercion at the return discriminates exactly once and yields True.
@@ -1259,12 +1287,14 @@ def test_var_scopes():
 
 def test_var_capture():
 
-    @cudaq.kernel
-    def test1() -> list[bool]:
+    @cudaq.kernel(output=list[bool])
+    def test1():
         q = cudaq.qvector(3)
         if captured_bool:
             x(q)
-        return mz(q)
+        _cudaq_result = cudaq.to_bools(mz(q))
+        cudaq.log_output(_cudaq_result)
+        return
 
     # `captured_bool` is not defined yet, so compilation will fail
     with pytest.raises(RuntimeError) as e:
@@ -1402,8 +1432,8 @@ def test_var_capture_updates():
 
 def test_inner_functions():
 
-    @cudaq.kernel
-    def test1(first: bool, second: bool) -> tuple[bool, bool]:
+    @cudaq.kernel(output=tuple[bool, bool])
+    def test1(first: bool, second: bool):
         i = first
         q = cudaq.qubit()
 
@@ -1413,15 +1443,17 @@ def test_inner_functions():
                 x(q)
 
         fct()
-        return i, mz(q)
+        cudaq.log_output(i)
+        cudaq.log_output(bool(mz(q)))
+        return
 
     out = cudaq.run(test1, True, False, shots_count=10)
     assert all(res == (True, False) for res in out)
     out = cudaq.run(test1, False, True, shots_count=10)
     assert all(res == (False, True) for res in out)
 
-    @cudaq.kernel
-    def test2(cond: bool) -> list[bool]:
+    @cudaq.kernel(output=list[bool])
+    def test2(cond: bool):
         q = cudaq.qvector(2)
 
         def fct():
@@ -1429,7 +1461,9 @@ def test_inner_functions():
                 x(q)
 
         fct()
-        return mz(q)
+        _cudaq_result = cudaq.to_bools(mz(q))
+        cudaq.log_output(_cudaq_result)
+        return
 
     out = cudaq.run(test2, True, shots_count=10)
     assert all(res == [True, True] for res in out)
@@ -1438,8 +1472,8 @@ def test_inner_functions():
 
     captured_bool = False
 
-    @cudaq.kernel
-    def test3() -> list[bool]:
+    @cudaq.kernel(output=list[bool])
+    def test3():
         q = cudaq.qvector(3)
 
         def fct():
@@ -1447,7 +1481,9 @@ def test_inner_functions():
                 x(q)
 
         fct()
-        return mz(q)
+        _cudaq_result = cudaq.to_bools(mz(q))
+        cudaq.log_output(_cudaq_result)
+        return
 
     out = cudaq.run(test3, shots_count=10)
     assert all(res == [False, False, False] for res in out)

@@ -8,10 +8,11 @@
 
 #include "quantum_lib.h"
 
-__qpu__ bool cudaq::read_one() {
+__qpu__ void cudaq::read_one(cudaq::EntryPoint<bool> &self) {
   cudaq::qubit q;
   x(q);
-  return mz(q);
+  bool bit = mz(q);
+  self.log_output(bit);
 }
 
 __qpu__ void

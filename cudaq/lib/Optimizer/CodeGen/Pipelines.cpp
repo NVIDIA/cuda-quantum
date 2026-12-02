@@ -59,12 +59,6 @@ struct PrepareForWiresetPipelineOptions
                      "that its qubits can be converted to wires. Otherwise "
                      "exp_pauli stays on references."),
       llvm::cl::init(true)};
-  PassOptions::Option<bool> eraseImplicitOutput{
-      *this, "erase-implicit-output",
-      llvm::cl::desc("Erase the implicit output, so that qubits the kernel "
-                     "never measures can be dropped. A simulator that "
-                     "returns the state needs those qubits."),
-      llvm::cl::init(true)};
   // TODO: Profile QIR already records a register's bits under a repeated
   // label. Find which output formats need unique names, rename in their
   // codegen, and remove this option.
@@ -78,13 +72,10 @@ struct PrepareForWiresetPipelineOptions
 
 void cudaq::opt::addPrepareForWiresetPipeline(
     OpPassManager &pm, const cudaq::opt::LoopUnrollOptions &loopUnrollOptions,
-    bool addWireset, bool decomposeExpPauli, bool eraseImplicitOutput,
-    bool uniqueRegisterNames) {
+    bool addWireset, bool decomposeExpPauli, bool uniqueRegisterNames) {
   auto &funcPM = pm.nest<func::FuncOp>();
   funcPM.addPass(cudaq::opt::createExpandMeasurementsPass());
   funcPM.addPass(cudaq::opt::createAddDeallocs());
-  if (eraseImplicitOutput)
-    funcPM.addPass(cudaq::opt::createEraseCompilerGeneratedEvince());
   funcPM.addPass(cudaq::opt::createExpandControlVeqs());
   funcPM.addPass(cudaq::opt::createCombineQuantumAllocations());
   funcPM.addPass(createCanonicalizerPass());
@@ -158,7 +149,7 @@ void cudaq::opt::registerPrepareForWiresetPipeline() {
               opt.unrollOnlyIndexUseLoops);
         addPrepareForWiresetPipeline(
             pm, loopUnrollOptions, opt.addWireset, opt.decomposeExpPauli,
-            opt.eraseImplicitOutput, opt.uniqueRegisterNames);
+            opt.uniqueRegisterNames);
       });
 }
 
@@ -250,8 +241,6 @@ createTargetCodegenPipeline(OpPassManager &pm,
     pm.addNestedPass<func::FuncOp>(cudaq::opt::createQuakeSimplify());
     pm.addNestedPass<func::FuncOp>(cudaq::opt::createDeadQuantumElimination());
   }
-  pm.addNestedPass<func::FuncOp>(
-      cudaq::opt::createEraseCompilerGeneratedEvince());
 
   cudaq::opt::addPhaseLifecycle(pm);
   // `LowerPhase` can leave negative controls on the R1/Rz it creates, so we
@@ -359,8 +348,6 @@ void cudaq::opt::addKernelBuilderJITLoweringPipeline(
 
 void cudaq::opt::createPipelineTransformsForPythonToOpenQASM(
     OpPassManager &pm) {
-  pm.addNestedPass<func::FuncOp>(
-      cudaq::opt::createEraseCompilerGeneratedEvince());
   pm.addPass(createLambdaLifting());
   // Run most of the passes from hardware pipelines.
   pm.addNestedPass<func::FuncOp>(createCanonicalizerPass());
@@ -369,6 +356,7 @@ void cudaq::opt::createPipelineTransformsForPythonToOpenQASM(
   pm.addNestedPass<func::FuncOp>(createLoopNormalize());
   pm.addNestedPass<func::FuncOp>(createLoopUnroll());
   pm.addNestedPass<func::FuncOp>(createCanonicalizerPass());
+  pm.addNestedPass<func::FuncOp>(cudaq::opt::createLogOrderMeasurements());
   pm.addNestedPass<func::FuncOp>(createLiftArrayAlloc());
   pm.addPass(createGlobalizeArrayValues());
   pm.addNestedPass<func::FuncOp>(createCanonicalizerPass());
@@ -396,10 +384,9 @@ void cudaq::opt::createPipelineTransformsForPythonToOpenQASM(
 }
 
 void cudaq::opt::addPipelineTranslateToOpenQASM(PassManager &pm) {
-  pm.addNestedPass<func::FuncOp>(
-      cudaq::opt::createEraseCompilerGeneratedEvince());
   pm.addNestedPass<func::FuncOp>(createClassicalMemToReg());
   pm.addNestedPass<func::FuncOp>(createCanonicalizerPass());
+  pm.addNestedPass<func::FuncOp>(cudaq::opt::createLogOrderMeasurements());
   pm.addNestedPass<func::FuncOp>(createDeadStoreRemoval());
   pm.addPass(createSymbolDCEPass());
   cudaq::opt::addPhaseLifecycle(pm);
@@ -410,8 +397,6 @@ void cudaq::opt::addPipelineTranslateToOpenQASM(PassManager &pm) {
 }
 
 void cudaq::opt::addPipelineTranslateToIQMJson(PassManager &pm) {
-  pm.addNestedPass<func::FuncOp>(
-      cudaq::opt::createEraseCompilerGeneratedEvince());
   pm.addNestedPass<func::FuncOp>(createExpandMeasurementsPass());
   pm.addNestedPass<func::FuncOp>(createCSEPass());
   pm.addNestedPass<func::FuncOp>(createLoopNormalize());

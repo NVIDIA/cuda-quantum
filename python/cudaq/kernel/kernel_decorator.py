@@ -7,9 +7,11 @@
 # ============================================================================ #
 
 import ast
+import dataclasses
 import inspect
 import io
 import types
+import typing
 from functools import wraps
 from cudaq.kernel.utils import emitWarning
 import numpy as np
@@ -112,6 +114,64 @@ class LinkedKernelCapture:
         "name: " + self.linkedKernel
 
 
+def _is_scalar_output(t):
+    return t in (bool, int, float) or (isinstance(t, type) and issubclass(
+        t, (np.bool_, np.integer, np.floating)))
+
+
+def _struct_output_members(t):
+    """The member types of a `tuple[...]`, a dataclass or a `NamedTuple`, in
+    the order of the constructor, or None."""
+    if typing.get_origin(t) is tuple:
+        return list(typing.get_args(t))
+    if dataclasses.is_dataclass(t):
+        hints = typing.get_type_hints(t)
+        return [hints[f.name] for f in dataclasses.fields(t)]
+    if isinstance(t, type) and issubclass(t, tuple) and hasattr(t, "_fields"):
+        hints = typing.get_type_hints(t)
+        return [hints[name] for name in t._fields]
+    return None
+
+
+def _is_supported_output(t):
+    """An output is a scalar, a list of scalars, or a tuple or dataclass of
+    scalars: the types a launch can read back from the output log."""
+    if _is_scalar_output(t):
+        return True
+    if typing.get_origin(t) is list:
+        (element,) = typing.get_args(t) or (None,)
+        return _is_scalar_output(element)
+    members = _struct_output_members(t)
+    return members is not None and bool(members) and all(
+        _is_scalar_output(m) for m in members)
+
+
+def _validate_output_type(output):
+    """Check the `output` argument of `cudaq.kernel`: `None`, or a Python type
+    that is the type of a record, such as `bool`, `int`, `float` or
+    `list[bool]`."""
+    if output is None:
+        return None
+    # A class that is the output is known to the kernel by its name, as one that
+    # is used in the body of the kernel is.
+    if isinstance(output, type) and hasattr(output, '__annotations__'):
+        globalRegisteredTypes.registerClass(output.__name__, output)
+    is_a_type = isinstance(output,
+                           type) or typing.get_origin(output) is not None
+    if is_a_type and not _is_supported_output(output):
+        raise TypeError(
+            f"unsupported output type {output!r}: an output is a scalar, a "
+            "list of scalars, or a tuple or dataclass of scalars.")
+    try:
+        mlirTypeFromPyType(output, getMLIRContext())
+    except Exception as e:
+        raise TypeError(
+            f"`output` must be the type of the record the kernel logs, such "
+            f"as `bool`, `int`, `float`, `list[bool]` or `tuple[int, float]`, "
+            f"but got {output!r}.") from e
+    return output
+
+
 class PyKernelDecorator(object):
     """
     The `PyKernelDecorator` serves as a standard Python decorator that takes 
@@ -136,7 +196,8 @@ class PyKernelDecorator(object):
                  overrideGlobalScopedVars=None,
                  decorator=None,
                  *,
-                 atomic_quantum_region=False):
+                 atomic_quantum_region=False,
+                 output=None):
 
         # Initialize the destructor-visible cache before validating arguments;
         # Python may finalize a partially constructed object when validation
@@ -144,6 +205,7 @@ class PyKernelDecorator(object):
         self._cached_qkeModule = None
         if not isinstance(atomic_quantum_region, bool):
             raise TypeError("atomic_quantum_region must be a bool")
+        self._output = _validate_output_type(output)
 
         self.location = location
         self.signature = signature
@@ -182,6 +244,7 @@ class PyKernelDecorator(object):
                 self.uniqueId = decorator.uniqueId
                 self.uniqName = decorator.uniqName
                 self._atomic_quantum_region = decorator.atomic_quantum_region
+                self._output = decorator.output
             else:
                 self.uniqueId = int(kernelName.split("..0x")[1], 16)
                 self.uniqName = kernelName
@@ -236,6 +299,12 @@ class PyKernelDecorator(object):
     def atomic_quantum_region(self):
         """Whether each invocation is an atomic quantum region."""
         return self._atomic_quantum_region
+
+    @property
+    def output(self):
+        """The type of the record the kernel logs with `cudaq.log_output`, or
+        `None` if the kernel declares no output."""
+        return self._output
 
     def signatureWithCallables(self):
         """
@@ -303,7 +372,8 @@ class PyKernelDecorator(object):
             kernelModuleName=self.kernelModuleName,
             cudaqAliases=getattr(self, 'cudaqAliases', None),
             disable_quantum_optimization=self.disable_quantum_optimization,
-            atomic_quantum_region=self.atomic_quantum_region)
+            atomic_quantum_region=self.atomic_quantum_region,
+            output=self.output)
 
         # recursively compile any captured kernels if required
         for captured_arg in self.signature.captured_args:
@@ -364,16 +434,6 @@ class PyKernelDecorator(object):
         Return a string representation for this kernel as MLIR.
         """
         return str(self.qkeModule)
-
-    def enable_return_to_log(self):
-        """
-        Enable translation from `return` statements to QIR output log
-        """
-        if self._cached_qkeModule is None:
-            emitFatalError(
-                f"kernel decorator {self.name} has not been compiled")
-        self._cached_qkeModule.operation.attributes.__setitem__(
-            'quake.cudaq_run', UnitAttr.get(context=self.qkeModule.context))
 
     @ensure_compiled
     def _repr_svg_(self):
@@ -775,17 +835,34 @@ def _quake_entry_point(module):
                            f"the `cudaq-entrypoint` attribute, found "
                            f"{len(entries)}{names}")
     entry = entries[0]
-    # `run` checks the arguments and the result as it does for any kernel,
-    # except that decoding a struct result without a name crashes. The name
-    # comes from the printed type, because `StructType.getName` crashes too.
-    fnTy = FunctionType(TypeAttr(entry.attributes['function_type']).value)
-    for ty in fnTy.results:
-        if cc.StructType.isinstance(
-                ty) and not str(ty).startswith('!cc.struct<"'):
-            raise RuntimeError(f"entry point @{entry.name.value} returns {ty}, "
-                               "a struct without a name, which `cudaq.run` "
-                               "cannot process")
     return entry
+
+
+def _python_type_of_output(ty):
+    """The Python type that declares the MLIR output type \\p ty, as the `output`
+    argument of `cudaq.kernel` does, or None if there is none."""
+    if IntegerType.isinstance(ty):
+        return {
+            1: bool,
+            8: np.int8,
+            16: np.int16,
+            32: np.int32,
+            64: int
+        }.get(IntegerType(ty).width)
+    if F64Type.isinstance(ty):
+        return float
+    if F32Type.isinstance(ty):
+        return np.float32
+    if cc.SequenceType.isinstance(ty):
+        element = _python_type_of_output(cc.SequenceType.getElementType(ty))
+        return list[element] if element is not None else None
+    if cc.StructType.isinstance(ty):
+        members = [
+            _python_type_of_output(t) for t in cc.StructType.getTypes(ty)
+        ]
+        if members and all(m is not None for m in members):
+            return tuple[tuple(members)]
+    return None
 
 
 def _kernel_from_quake(module):
@@ -798,10 +875,9 @@ def _kernel_from_quake(module):
     references or wires. `run` checks the function's arguments and result as
     it does for any kernel.
 
-    A returned list must live in heap storage that the calling side frees. Both
-    CUDA-Q front-ends build such a value with
-    `cudaq::opt::marshal::copyDynamicValueToHeap` at each `return`, and the
-    module must do the same. This function does not repair storage.
+    A kernel that is run declares the type of its output, with the
+    `cudaq-output-type` attribute of the function, and logs it with
+    `quake.evince`. Its return value, if any, is not the output.
 
     The module is copied into CUDA-Q's MLIR context, so the caller's module is
     left unchanged. The copy gets the naming conventions of `compile_to_mlir`
@@ -845,7 +921,15 @@ def _kernel_from_quake(module):
     module.operation.attributes[cudaq__unique_attr_name] = StringAttr.get(
         uniqName, context=ctx)
     cudaq_runtime.set_data_layout(module)
-    return PyKernelDecorator(None, module=module, kernelName=uniqName)
+    # The type of the output that the entry point declares, if it does.
+    output = None
+    if 'cudaq-output-type' in entry.attributes:
+        output = _python_type_of_output(
+            TypeAttr(entry.attributes['cudaq-output-type']).value)
+    return PyKernelDecorator(None,
+                             module=module,
+                             kernelName=uniqName,
+                             output=output)
 
 
 def kernel(function=None, external=False, backend_symbol=None, **kwargs):
@@ -857,6 +941,19 @@ def kernel(function=None, external=False, backend_symbol=None, **kwargs):
     Verbose logging can be enabled via `verbose=True`. Set
     `atomic_quantum_region=True` to preserve the boundary around each kernel
     invocation from cross-boundary quantum optimization.
+
+    Set `output=T` to declare the type of the record the kernel logs. A kernel
+    that has an output logs one record per execution with `cudaq.log_output`.
+    The output is orthogonal to the measurements and to the return value: a
+    measurement is output only if its bit is logged.
+
+    .. code-block:: python
+
+        @cudaq.kernel(output=bool)
+        def coin():
+            q = cudaq.qubit()
+            h(q)
+            cudaq.log_output(bool(mz(q)))
 
     Set `external=True` to declare a quantum operation that the backend
     implements rather than the compiler. The decorated function is a

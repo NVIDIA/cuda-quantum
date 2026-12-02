@@ -85,6 +85,12 @@ struct CompileOptions {
   /// Use `OptimizationLevel::O0` to disable quantum optimization.
   OptimizationLevel optimizationLevel = defaultOptimizationLevel;
 
+  /// Keep a qubit that no gate uses and that the kernel does not log. A launch
+  /// that reads the state of the kernel, rather than a logged output, sets
+  /// this. The `gate-count` stage then leaves out dead quantum elimination,
+  /// and codegen does not optimize. Every other optimization still runs.
+  bool keepUnusedQubits = false;
+
   /// Seed for randomized compiler passes, such as Clifford+T synthesis.
   /// Without one, their output can differ from run to run.
   std::optional<std::uint64_t> seed;
@@ -103,6 +109,7 @@ struct std::hash<cudaq::CompileOptions> {
         o.warnNamedMeasurements, o.storeReorderIdx, o.emitResourceCounts,
         o.emitJit, o.emitTargetCode, o.skipTargetLoweringPipeline,
         o.addSampleMeasurements, o.failOnConditionalsOnMeasureResults,
-        o.emulate, o.boolVecBitPacked, pauliStr, o.optimizationLevel, o.seed);
+        o.emulate, o.boolVecBitPacked, pauliStr, o.optimizationLevel,
+        o.keepUnusedQubits, o.seed);
   }
 };

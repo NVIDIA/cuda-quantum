@@ -91,35 +91,39 @@ def test_gate_list_comprehension_filter():
     """Tests that `if` filters of a gate-applying list comprehension are
     honored."""
 
-    @cudaq.kernel
+    @cudaq.kernel(output=list[bool])
     def never():
         qs = cudaq.qvector(3)
         [x(q) for q in qs if False]
+        cudaq.log_output(cudaq.to_bools(mz(qs)))
 
     counts = cudaq.sample(never)
     assert counts["000"] == 1000
 
-    @cudaq.kernel
+    @cudaq.kernel(output=list[bool])
     def skip_one(skip: int):
         qs = cudaq.qvector(3)
         [x(qs[i]) for i in range(3) if i != skip]
+        cudaq.log_output(cudaq.to_bools(mz(qs)))
 
     counts = cudaq.sample(skip_one, 1)
     assert counts["101"] == 1000
 
-    @cudaq.kernel
+    @cudaq.kernel(output=list[bool])
     def two_filters():
         qs = cudaq.qvector(4)
         [x(qs[i]) for i in range(4) if i > 0 if i < 3]
+        cudaq.log_output(cudaq.to_bools(mz(qs)))
 
     counts = cudaq.sample(two_filters)
     assert counts["0110"] == 1000
 
-    @cudaq.kernel
+    @cudaq.kernel(output=list[bool])
     def ctrl_filter():
         qs = cudaq.qvector(4)
         x(qs[0])
         [x.ctrl(qs[0], qs[i]) for i in range(1, 4) if i != 2]
+        cudaq.log_output(cudaq.to_bools(mz(qs)))
 
     counts = cudaq.sample(ctrl_filter)
     assert counts["1101"] == 1000
@@ -164,33 +168,36 @@ def test_mixed_open_controls_match_x_conjugation(adjoint):
 def test_ctrl_x_list_comprehension():
     """Tests x.ctrl with list comprehension."""
 
-    @cudaq.kernel
+    @cudaq.kernel(output=list[bool])
     def kernel1():
         qs = cudaq.qvector(3)
         x(qs[0])
         x(qs[1])
         x.ctrl([qs[i] for i in [0, 1]], qs[2])
+        cudaq.log_output(cudaq.to_bools(mz(qs)))
 
     counts = cudaq.sample(kernel1)
     assert counts["111"] == 1000
 
-    @cudaq.kernel
+    @cudaq.kernel(output=list[bool])
     def kernel2():
         qs = cudaq.qvector(3)
         x(qs[0])
         x(qs[1])
         x.ctrl([qs[i] for i in range(2)], qs[2])
+        cudaq.log_output(cudaq.to_bools(mz(qs)))
 
     counts = cudaq.sample(kernel2)
     assert counts["111"] == 1000
 
-    @cudaq.kernel
+    @cudaq.kernel(output=list[bool])
     def kernel3():
         qs = cudaq.qvector(3)
         x(qs[0])
         x(qs[1])
         cont = [0, 1]
         x.ctrl([qs[i] for i in cont], qs[2])
+        cudaq.log_output(cudaq.to_bools(mz(qs)))
 
     counts = cudaq.sample(kernel3)
     assert counts["111"] == 1000

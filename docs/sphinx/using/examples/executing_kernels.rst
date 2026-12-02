@@ -37,11 +37,14 @@ Quantum states collapse upon measurement and hence need to be sampled many times
 
 Note that there is a subtle difference between how `sample` is executed with the target device set to a simulator or with the target device set to a QPU. In simulation mode, the quantum state is built once and then sampled :math:`s` times where :math:`s` equals the `shots_count`. In hardware execution mode, the quantum state collapses upon measurement and hence needs to be rebuilt over and over again.
 
-When the ``explicit_measurements`` option is not set, ``sample`` reports final
+A kernel that does not declare its output has ``sample`` report final
 measurements for the qubits that remain live after the selected target compiles
-the kernel. If your program depends on a stable output bit schema, measure those
-qubits explicitly. See the :ref:`sample specification <cudaq-sample-spec>` for
-details.
+the kernel. If your program depends on a stable output bit schema, declare the
+output of the kernel and log the bits you want counted with ``log_output``:
+``sample`` then counts exactly those bits, in the order they are logged, and the
+number of shots does not change the cost of the simulation. See :ref:`Sampling a
+kernel that declares its output <cudaq-sample-output-kernels>` and the
+:ref:`sample specification <cudaq-sample-spec>` for details.
 
 There are a number of helpful tools that can be found in the `API docs <https://nvidia.github.io/cuda-quantum/latest/api/languages/python_api>`_ to process the `Sample_Result` object produced by `sample`.
 
@@ -72,13 +75,13 @@ Sample Asynchronous
 Run
 ---
 
-The `run` API executes a quantum kernel multiple times and returns each individual result. Unlike `sample`, which collects measurement statistics as counts, `run` preserves each individual return value from every execution. This is useful when you need to analyze the distribution of returned values rather than just aggregated measurement counts.
+The `run` API executes a quantum kernel multiple times and returns the output of each execution. Unlike `sample`, which collects measurement statistics as counts, `run` preserves the individual output of every execution. This is useful when you need to analyze the distribution of the values rather than just aggregated measurement counts.
 
 Key points about `run`:
 
-- Requires a kernel that returns a non-void value
-- Returns a list containing all individual execution results
-- Supports scalar types (bool, int, float) and custom data classes as return types
+- Requires a kernel that declares the type of its output and logs it with `log_output`. The return value of a kernel is not its output
+- Returns a list containing the output of every execution
+- Supports scalar types (bool, int, float), lists of scalars, and tuples and custom data classes of scalars as outputs
 
 .. tab:: Python
 

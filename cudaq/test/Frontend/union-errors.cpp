@@ -31,9 +31,6 @@ int main() {
     return lookatme;
   };
 
-  auto results = cudaq::run(5, kernel, 4);
-  std::cout << "# results: " << results.size() << "\n";
-  for (const auto &result : results)
-    printf("Result: %d\n", result.foo);
+  (void)kernel;
   return 0;
 }

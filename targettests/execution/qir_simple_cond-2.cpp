@@ -13,8 +13,8 @@
 #include <cudaq.h>
 #include <iostream>
 
-struct kernel {
-  std::vector<bool> operator()() __qpu__ {
+struct kernel : cudaq::EntryPoint<std::vector<bool>> {
+  void operator()() __qpu__ {
     cudaq::qubit q0;
     cudaq::qubit q1;
     cudaq::qubit q2;
@@ -25,7 +25,7 @@ struct kernel {
     if (result0 && result1)
       x(q2); // toggle q2 when both q0 and q1 are heads
     auto result2 = mz(q2);
-    return {result0, result1, result2};
+    log_output({result0, result1, result2});
   }
 };
 
@@ -34,7 +34,8 @@ int main() {
   int nShots = 100;
   cudaq::set_random_seed(13);
 
-  auto counts = cudaq::run(/*shots=*/nShots, kernel{});
+  auto counts = cudaq::launch(
+      cudaq::policy::run<std::vector<bool>>{/*shots=*/nShots}, kernel{});
 
   std::size_t q2result_0 = 0, q2result_1 = 0;
   for (auto r : counts) {

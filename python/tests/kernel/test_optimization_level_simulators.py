@@ -35,16 +35,18 @@ def wide_gates(q: cudaq.qview):
     x(q[6])
 
 
-@cudaq.kernel
+@cudaq.kernel(output=list[bool])
 def wide_kernel():
     q = cudaq.qvector(8)
     wide_gates(q)
+    cudaq.log_output(cudaq.to_bools(mz(q)))
 
 
 @pytest.mark.parametrize("level", LEVELS)
 def test_results_keep_every_qubit(level):
     # The multi-controlled `x` gains no ancilla, and qubits 6 and 7 stay in the
-    # results, although level 1 cancels the `x` pair on qubit 6.
+    # results, although level 1 cancels the `x` pair on qubit 6. The kernel logs
+    # every qubit, which is what keeps the idle ones.
     # Register here, not at import, because other test files clear registered
     # operations after each of their tests.
     cudaq.register_operation("level_test_x", np.array([0, 1, 1, 0]))
@@ -57,10 +59,12 @@ def test_results_keep_every_qubit(level):
                            z(0) + z(5) + z(6),
                            optimization_level=level)
     assert result.expectation() == pytest.approx(-1.0)
-    # A `kernel_builder` kernel deallocates its qubits explicitly. `get_state`
-    # must still return idle qubit 1.
-    builder = cudaq.make_kernel()
-    builder.h(builder.qalloc(2)[0])
+    # A `kernel_builder` kernel deallocates its qubits explicitly. Logging the
+    # register keeps idle qubit 1, so `get_state` still returns both qubits.
+    builder = cudaq.make_kernel(output=list[bool])
+    qubits = builder.qalloc(2)
+    builder.h(qubits[0])
+    builder.log_output(builder.mz(qubits))
     assert len(cudaq.get_state(builder, optimization_level=level)) == 4
 
 
@@ -111,10 +115,11 @@ def test_adjoint_after_loop_unrolling(level):
             n += 1
         x(q[n - 1])
 
-    @cudaq.kernel
+    @cudaq.kernel(output=list[bool])
     def kernel():
         q = cudaq.qvector(2)
         cudaq.adjoint(flips, q)
+        cudaq.log_output(cudaq.to_bools(mz(q)))
 
     counts = cudaq.sample(kernel, shots_count=100, optimization_level=level)
     assert dict(counts.items()) == {"10": 100}

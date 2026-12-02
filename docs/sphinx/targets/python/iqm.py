@@ -8,13 +8,13 @@ cudaq.set_target("iqm")
 
 
 # Create the kernel we'd like to execute.
-@cudaq.kernel
+@cudaq.kernel(output=list[bool])
 def ghz():
     qubits = cudaq.qvector(5)
     h(qubits[0])
     for i in range(4):
         x.ctrl(qubits[i], qubits[i + 1])
-    mz(qubits)
+    cudaq.log_output(cudaq.to_bools(mz(qubits)))
 
 
 # Execute on IQM Server and print out the results.

@@ -9,11 +9,11 @@
 // [Begin Documentation]
 #include <cudaq.h>
 
-struct xOp {
+struct xOp : cudaq::EntryPoint<std::vector<bool>> {
   void operator()(int qubit_count) __qpu__ {
     cudaq::qvector q(qubit_count);
     x(q);
-    mz(q);
+    log_output(cudaq::to_bools(mz(q)));
   }
 };
 

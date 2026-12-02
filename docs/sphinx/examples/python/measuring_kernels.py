@@ -26,8 +26,8 @@ def kernel():
 
 
 # [Begin Run0]
-@cudaq.kernel
-def kernel() -> list[bool]:
+@cudaq.kernel(output=list[bool])
+def kernel():
     q = cudaq.qvector(2)
 
     h(q[0])
@@ -38,7 +38,7 @@ def kernel() -> list[bool]:
     if b0:
         h(q[1])
 
-    return mz(q)
+    cudaq.log_output(cudaq.to_bools(mz(q)))
 
 
 from collections import Counter

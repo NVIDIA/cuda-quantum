@@ -43,14 +43,16 @@ def test_kernel_call_in_if_else_block():
     def apply_h(q: cudaq.qubit):
         h(q)
 
-    @cudaq.kernel
-    def test(cond: bool) -> bool:
+    @cudaq.kernel(output=bool)
+    def test(cond: bool):
         q = cudaq.qubit()
         if cond:
             apply_x(q)
         else:
             apply_h(q)
-        return mz(q)
+        _cudaq_result = bool(mz(q))
+        cudaq.log_output(_cudaq_result)
+        return
 
     assert cudaq.run(test, True, shots_count=10) == [True] * 10
 
@@ -62,13 +64,15 @@ def test_kernel_call_in_nested_if_block():
     def flip(q: cudaq.qubit):
         x(q)
 
-    @cudaq.kernel
-    def test(a: bool, b: bool) -> bool:
+    @cudaq.kernel(output=bool)
+    def test(a: bool, b: bool):
         q = cudaq.qubit()
         if a:
             if b:
                 flip(q)
-        return mz(q)
+        _cudaq_result = bool(mz(q))
+        cudaq.log_output(_cudaq_result)
+        return
 
     assert cudaq.run(test, True, True, shots_count=10) == [True] * 10
     assert cudaq.run(test, True, False, shots_count=10) == [False] * 10
@@ -82,12 +86,14 @@ def test_kernel_call_in_for_loop():
     def flip(q: cudaq.qubit):
         x(q)
 
-    @cudaq.kernel
-    def test(n: int) -> list[bool]:
+    @cudaq.kernel(output=list[bool])
+    def test(n: int):
         qs = cudaq.qvector(n)
         for i in range(n):
             flip(qs[i])
-        return mz(qs)
+        _cudaq_result = cudaq.to_bools(mz(qs))
+        cudaq.log_output(_cudaq_result)
+        return
 
     assert cudaq.run(test, 3, shots_count=10) == [[True, True, True]] * 10
 
@@ -107,8 +113,8 @@ def test_multiple_kernels_called_in_if_blocks():
     def apply_z(q: cudaq.qubit):
         z(q)
 
-    @cudaq.kernel
-    def test(choice: int) -> bool:
+    @cudaq.kernel(output=bool)
+    def test(choice: int):
         q = cudaq.qubit()
         if choice == 0:
             apply_x(q)
@@ -116,7 +122,9 @@ def test_multiple_kernels_called_in_if_blocks():
             apply_y(q)
         if choice == 2:
             apply_z(q)
-        return mz(q)
+        _cudaq_result = bool(mz(q))
+        cudaq.log_output(_cudaq_result)
+        return
 
     assert cudaq.run(test, 0, shots_count=10) == [True] * 10
     assert cudaq.run(test, 1, shots_count=10) == [True] * 10
@@ -156,13 +164,15 @@ def test_kernel_call_in_while_loop():
     def flip(q: cudaq.qubit):
         x(q)
 
-    @cudaq.kernel
-    def test() -> bool:
+    @cudaq.kernel(output=bool)
+    def test():
         q = cudaq.qubit()
         i = 0
         while i < 3:
             flip(q)
             i += 1
-        return mz(q)
+        _cudaq_result = bool(mz(q))
+        cudaq.log_output(_cudaq_result)
+        return
 
     assert cudaq.run(test, shots_count=10) == [True] * 10

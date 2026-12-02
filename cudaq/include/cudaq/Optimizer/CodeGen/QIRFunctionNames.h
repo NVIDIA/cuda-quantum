@@ -118,6 +118,14 @@ static constexpr const char QIRClearResultMaps[] =
 // Output logging function names.
 static constexpr const char QIRBoolRecordOutput[] =
     "__quantum__rt__bool_record_output";
+/// A QIR extension (the `__quantum__qis__` prefix is open to them): the bool
+/// record with the handle of the measurement the bit came from, or -1.
+static constexpr const char QIRBoolRecordMeasured[] =
+    "__quantum__qis__bool_record_output";
+/// The same for a vector of bits whose size is known when the kernel runs: the
+/// handles of the measurements the bits came from, one for each bit, or null.
+static constexpr const char QIRBoolSpanRecordMeasured[] =
+    "__quantum__qis__bool_span_record_output";
 static constexpr const char QIRIntegerRecordOutput[] =
     "__quantum__rt__int_record_output";
 static constexpr const char QIRDoubleRecordOutput[] =

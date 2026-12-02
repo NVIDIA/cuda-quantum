@@ -121,24 +121,35 @@ More information about parallelizing execution can be found on the :ref:`mqpu-pl
 Run
 +++++++++
 
-The `run` method executes a quantum kernel multiple times and returns each individual result. Unlike `sample`, 
-which collects measurement statistics as counts, `run` preserves each individual return value from each 
-execution. This is useful when you need to analyze the distribution of returned values which may not be possible from just 
-aggregated measurement counts. Additionally, the `run` method also supports returning various types of values 
-from the quantum kernel, including scalar types (bool, int, float and their variants) and user-defined data structures.
+The `run` method executes a quantum kernel multiple times and returns the output of each execution.
+Unlike `sample`, which collects measurement statistics as counts, `run` preserves the individual
+output of every execution. This is useful when you need to analyze the distribution of values which may
+not be possible from just aggregated measurement counts.
+
+A kernel that is run declares the type of its output, and logs the output with `log_output`. The
+output can be a scalar (bool, int, float and their variants), a list of scalars, or a tuple or a
+data structure of scalars. The output is not the return value of the kernel: a measurement is part
+of the program and its result is output only if the kernel logs it.
 
 .. tab:: Python
 
-  The ``cudaq.run`` method takes a kernel and its arguments as inputs and returns a list containing 
-  the result values from each execution. The kernel must return a non-void value.
+  The ``cudaq.run`` method takes a kernel and its arguments as inputs and returns a list containing
+  the output of each execution. The kernel declares its output with ``@cudaq.kernel(output=T)`` and
+  logs it with ``cudaq.log_output``. A list is logged whole, in a single call. The members of a tuple
+  or of a data class are logged one at a time, in the order they are declared.
 
 .. tab:: C++
 
   The ``cudaq::run`` method takes a kernel and its arguments as inputs and returns a `std::vector` containing
-  the result values from each execution. The kernel must return a non-void value.
+  the output of each execution. The kernel derives from ``cudaq::EntryPoint<Output>`` and logs
+  its output with ``log_output``. A function or a lambda cannot derive from a type, so it takes the
+  entry point as its first argument, ``self``, and is wrapped with ``cudaq::make_entry_point<Output>``.
+  A vector is logged whole, in a single call. The members of a tuple or of a structure are logged one at a
+  time, in the order they are declared. ``cudaq::launch`` with a ``cudaq::policy::run`` policy does the
+  same and also sets the QPU and the noise model.
 
-Below is an example of a quantum kernel that creates a GHZ state, measures all qubits, and returns the total 
-count of qubits in state :math:`|1\rangle`:
+Below is an example of a quantum kernel that creates a GHZ state, measures all qubits, and logs the total 
+count of qubits in state :math:`|1\rangle` as its output:
 
 .. tab:: Python
 
@@ -155,7 +166,7 @@ count of qubits in state :math:`|1\rangle`:
         :end-before: [End Run1]
 
 The code above will execute the kernel multiple times (defined by `shots_count`) and return a list of 
-individual results. By default, the `shots_count` for `run` is 100.
+individual outputs. By default, the `shots_count` for `run` is 100.
 
 You can process the results to get statistics or other insights:
 
@@ -176,7 +187,8 @@ You can process the results to get statistics or other insights:
 
 .. note::
 
-  Currently, `run` supports kernels returning scalar types (bool, int, float) and custom data structures.
+  Currently, the output of a `run` is a scalar type (bool, int, float), a list of scalars, or a tuple or
+  data structure of scalars.
 
 .. note:: 
 

@@ -44,8 +44,8 @@ import cudaq
 def scenario_run():
     """`run`'s per-shot loop must reuse the compiled module across shots."""
 
-    @cudaq.kernel
-    def count_ones(n: int) -> int:
+    @cudaq.kernel(output=int)
+    def count_ones(n: int):
         qubits = cudaq.qvector(n)
         for q in qubits:
             x(q)
@@ -53,16 +53,18 @@ def scenario_run():
         for i in range(n):
             if mz(qubits[i]):
                 total += 1
-        return total
+        _cudaq_result = total
+        cudaq.log_output(_cudaq_result)
+        return
 
     results = cudaq.run(count_ones, 3, shots_count=10)
     assert all(r == 3 for r in results)
 
 
 # The `run` scenario: 10 shots, 1 compile, 9 reuses.
-# RUNLOOP: Compiling module {{.*}}.run
+# RUNLOOP: Compiling module {{.*}}count_ones
 # RUNLOOP-NOT: Compiling module
-# RUNLOOP-COUNT-9: Reusing cached module {{.*}}.run
+# RUNLOOP-COUNT-9: Reusing cached module {{.*}}count_ones
 # RUNLOOP-NOT: Compiling module
 
 
@@ -569,9 +571,11 @@ def scenario_async_apis():
         assert abs(state[0]) < 1e-12
         assert abs(state[1] - 1.0) < 1e-12
 
-    @cudaq.kernel
-    def async_run_true() -> bool:
-        return True
+    @cudaq.kernel(output=bool)
+    def async_run_true():
+        _cudaq_result = True
+        cudaq.log_output(_cudaq_result)
+        return
 
     futures = [cudaq.run_async(async_run_true, shots_count=1) for _ in range(2)]
     for future in futures:
@@ -601,9 +605,9 @@ def scenario_async_apis():
 # ASYNC-APIS: Compiling module {{.*}}async_state_one
 # ASYNC-APIS-NEXT: Caching module {{.*}}async_state_one
 # ASYNC-APIS-NEXT: Reusing cached module {{.*}}async_state_one
-# ASYNC-APIS: Compiling module {{.*}}async_run_true{{.*}}.run
-# ASYNC-APIS-NEXT: Caching module {{.*}}async_run_true{{.*}}.run
-# ASYNC-APIS-NEXT: Reusing cached module {{.*}}async_run_true{{.*}}.run
+# ASYNC-APIS: Compiling module {{.*}}async_run_true
+# ASYNC-APIS-NEXT: Caching module {{.*}}async_run_true
+# ASYNC-APIS-NEXT: Reusing cached module {{.*}}async_run_true
 # ASYNC-APIS: Compiling module {{.*}}async_ptsbe_ones
 # ASYNC-APIS-NEXT: Caching module {{.*}}async_ptsbe_ones
 # ASYNC-APIS-NEXT: Reusing cached module {{.*}}async_ptsbe_ones

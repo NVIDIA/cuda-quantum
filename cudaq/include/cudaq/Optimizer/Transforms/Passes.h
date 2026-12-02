@@ -43,7 +43,7 @@ void registerConvertToLinearValuesPipeline();
 /// definition has been processed by the Python bridge. It converts the
 /// `ModuleOp` to a target agnostic form which is amenable to further lowering,
 /// etc. by the Python interpreter.
-void createPythonAOTPipeline(mlir::OpPassManager &pm, bool autoGenRunStack);
+void createPythonAOTPipeline(mlir::OpPassManager &pm);
 
 /// Create and append the common target finalization pipeline. This pipeline is
 /// run just prior to code generation for all targets and for both AOT and JIT

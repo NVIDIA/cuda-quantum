@@ -13,7 +13,7 @@
 
 #include <cudaq.h>
 
-__qpu__ int test_kernel(int count) {
+__qpu__ void test_kernel(cudaq::EntryPoint<int> &self, int count) {
   unsigned result = 0;
   cudaq::qvector v(count);
   h(v[0]);
@@ -22,13 +22,13 @@ __qpu__ int test_kernel(int count) {
   for (int i = 0; i < count; i++)
     if (mz(v[i]))
       result += 1;
-  return result;
+  self.log_output(result);
 }
 
-__qpu__ std::vector<bool> mz_test(int count) {
+__qpu__ void mz_test(cudaq::EntryPoint<std::vector<bool>> &self, int count) {
   cudaq::qvector v(count);
   h(v);
-  return cudaq::to_bools(mz(v));
+  self.log_output(cudaq::to_bools(mz(v)));
 }
 
 int main() {
@@ -36,7 +36,9 @@ int main() {
   int c = 0;
   {
     constexpr int numQubits = 4;
-    auto results = cudaq::run(shots, test_kernel, numQubits);
+    auto results =
+        cudaq::launch(cudaq::policy::run<int>{shots},
+                      cudaq::make_entry_point<int>(test_kernel), numQubits);
     if (results.size() != shots) {
       printf("FAILED! Expected %lu shots. Got %lu\n", shots, results.size());
     } else {
@@ -53,7 +55,10 @@ int main() {
   // Also test asynchronous API
   {
     const auto results =
-        cudaq::run_async(/*qpu_id=*/0, shots, mz_test, 2).get();
+        cudaq::launch_async(
+            cudaq::policy::run<std::vector<bool>>{shots}.on_qpu(/*qpu_id=*/0),
+            cudaq::make_entry_point<std::vector<bool>>(mz_test), 2)
+            .get();
     c = 0;
     if (results.size() != shots) {
       printf("FAILED! Expected %lu shots. Got %lu\n", shots, results.size());

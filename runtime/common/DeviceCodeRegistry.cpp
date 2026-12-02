@@ -56,7 +56,6 @@ static std::vector<std::string> kernelRegistry;
 static std::map<std::string, cudaq::KernelArgsCreator> argsCreators;
 static std::map<std::string, std::string> lambdaNames;
 static std::map<void *, std::pair<const char *, void *>> linkableKernelRegistry;
-static std::map<std::string, void *> runnableKernelRegistry;
 
 void cudaq::registry::registerKernelName(const char *kernelName) {
   std::unique_lock<std::shared_mutex> lock(globalRegistryMutex);
@@ -69,27 +68,6 @@ void cudaq::registry::registerCallbackName(const char *name,
                                            void *unmarshalFunc, void *devFunc) {
   std::unique_lock<std::shared_mutex> lock(globalRegistryMutex);
   callbackRegistry[name] = {unmarshalFunc, devFunc};
-}
-
-void cudaq::registry::registerRunnableKernel(const char *kernelName,
-                                             void *runnableEntry) {
-  std::unique_lock<std::shared_mutex> lock(globalRegistryMutex);
-  runnableKernelRegistry.insert({std::string{kernelName}, runnableEntry});
-}
-
-void *cudaq::registry::getRunnableKernelOrNull(const std::string &kernelName) {
-  auto iter = runnableKernelRegistry.find(kernelName);
-  return (iter != runnableKernelRegistry.end()) ? iter->second : nullptr;
-}
-
-void *
-cudaq::registry::__cudaq_getRunnableKernel(const std::string &kernelName) {
-  void *result = getRunnableKernelOrNull(kernelName);
-  if (!result)
-    throw std::runtime_error("runnable kernel " + kernelName +
-                             " is not present: kernel cannot be "
-                             "called by cudaq::run");
-  return result;
 }
 
 void cudaq::registry::registerLinkableKernel(void *hostSideFunc,

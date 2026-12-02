@@ -367,8 +367,8 @@ def test_run():
     # Set the targeted QPU machine that supports `run`, i.e., QIR output.
     cudaq.set_target('quantinuum', machine='Helios-1SC', emulate='true')
 
-    @cudaq.kernel
-    def simple(numQubits: int) -> int:
+    @cudaq.kernel(output=int)
+    def simple(numQubits: int):
         qubits = cudaq.qvector(numQubits)
         h(qubits.front())
         for i, qubit in enumerate(qubits.front(numQubits - 1)):
@@ -377,7 +377,9 @@ def test_run():
         for i in range(numQubits):
             if mz(qubits[i]):
                 result += 1
-        return result
+        _cudaq_result = result
+        cudaq.log_output(_cudaq_result)
+        return
 
     shots = 100
     qubitCount = 4
@@ -391,14 +393,16 @@ def test_run():
             non_zero_count += 1
     assert non_zero_count > 0
 
-    @cudaq.kernel
-    def kernel_with_conditional() -> list[bool]:
+    @cudaq.kernel(output=list[bool])
+    def kernel_with_conditional():
         var = [True, True]
         q0 = cudaq.qubit()
         q1 = cudaq.qubit()
         var[0] = mz(q0)
         var[1] = mz(q1)
-        return var
+        _cudaq_result = var
+        cudaq.log_output(_cudaq_result)
+        return
 
     results = cudaq.run(kernel_with_conditional, shots_count=2)
     assert len(results) == 2
@@ -420,8 +424,8 @@ def test_run_consecutive_conditions():
             val |= bits[i] << i
         return val
 
-    @cudaq.kernel
-    def lookup() -> bool:
+    @cudaq.kernel(output=bool)
+    def lookup():
         q = cudaq.qvector(4)
         x(q[0])
         x(q[2])
@@ -430,7 +434,9 @@ def test_run_consecutive_conditions():
             x(q[3])
         if code == 3:
             z(q[3])
-        return mz(q[3])
+        _cudaq_result = bool(mz(q[3]))
+        cudaq.log_output(_cudaq_result)
+        return
 
     results = cudaq.run(lookup, shots_count=2)
     assert results == [True, True]
@@ -523,11 +529,77 @@ def test_list_literal_loop():
     """A loop over a list literal uses the elements of the list as qubit
     indices, which the target needs to be constants once the loop is unrolled."""
 
-    @cudaq.kernel
+    @cudaq.kernel(output=list[bool])
     def kernel():
         q = cudaq.qvector(6)
         for i in [0, 2, 4]:
             x(q[i])
+        cudaq.log_output(cudaq.to_bools(mz(q)))
 
     counts = cudaq.sample(kernel, shots_count=10)
     assert counts["101010"] == 10
+
+
+def test_run_finds_the_shots_of_a_list_output():
+    """The emulator runs all the shots at once and its log marks none of them.
+    A list is logged whole, and its `ARRAY` record says how long it is, so the
+    output type is enough to find where each shot ends."""
+    cudaq.set_target('quantinuum', machine='Helios-1SC', emulate='true')
+
+    @cudaq.kernel(output=list[bool])
+    def whole_list():
+        var = [True, True]
+        q0 = cudaq.qubit()
+        q1 = cudaq.qubit()
+        var[0] = mz(q0)
+        var[1] = mz(q1)
+        cudaq.log_output(var)
+
+    @cudaq.kernel(output=list[bool])
+    def measured_register():
+        q = cudaq.qvector(3)
+        x(q[0])
+        x(q[2])
+        cudaq.log_output(cudaq.to_bools(mz(q)))
+
+    @cudaq.kernel(output=list[bool])
+    def branches(c: bool):
+        q = cudaq.qvector(2)
+        x(q[1])
+        if c:
+            cudaq.log_output(cudaq.to_bools(mz(q)))
+            return
+        cudaq.log_output([bool(mz(q[0]))])
+
+    @cudaq.kernel(output=list[int])
+    def size_depends_on_an_argument(n: int):
+        q = cudaq.qubit()
+        mz(q)
+        values = [i for i in range(n)]
+        cudaq.log_output(values)
+
+    assert cudaq.run(whole_list, shots_count=3) == [[False, False]] * 3
+    assert cudaq.run(measured_register,
+                     shots_count=3) == [[True, False, True]] * 3
+    assert cudaq.run(branches, True, shots_count=3) == [[False, True]] * 3
+    assert cudaq.run(branches, False, shots_count=3) == [[False]] * 3
+    assert cudaq.run(size_depends_on_an_argument, 3,
+                     shots_count=2) == [[0, 1, 2]] * 2
+    assert cudaq.run(size_depends_on_an_argument, 0, shots_count=2) == [[], []]
+
+
+def test_run_finds_the_shots_of_a_struct_output():
+    """The log of the emulator marks no shot. A struct is one scalar record for
+    each member, and the output type says how many, so the shots are found."""
+    cudaq.set_target('quantinuum', machine='Helios-1SC', emulate='true')
+
+    @cudaq.kernel(output=tuple[bool, int, float])
+    def three_members():
+        q = cudaq.qubit()
+        x(q)
+        b = bool(mz(q))
+        cudaq.log_output(b)
+        cudaq.log_output(5)
+        cudaq.log_output(0.5)
+
+    assert cudaq.run(three_members, shots_count=3) == [(True, 5, 0.5)] * 3

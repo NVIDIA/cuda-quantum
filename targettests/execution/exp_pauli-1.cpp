@@ -13,13 +13,14 @@
 #include <cstdio>
 #include <cudaq.h>
 
-struct Qernel_A {
+struct Qernel_A : cudaq::EntryPoint<std::vector<bool>> {
   void operator()(std::vector<double> angles,
                   std::vector<cudaq::pauli_word> paulis) __qpu__ {
     cudaq::qvector q(3);
     for (int i = 0; i < angles.size(); i++) {
       exp_pauli(angles[i], q, paulis[i]);
     }
+    log_output(cudaq::to_bools(mz(q)));
   }
 };
 

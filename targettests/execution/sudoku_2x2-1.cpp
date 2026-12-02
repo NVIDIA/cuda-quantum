@@ -34,7 +34,7 @@ __qpu__ void oracle(cudaq::qvector<> &cs, cudaq::qubit &target) {
   x<cudaq::ctrl>(!cs[0], cs[1], cs[2], !cs[3], target);
 }
 
-__qpu__ void grover() {
+__qpu__ void grover(cudaq::EntryPoint<std::vector<bool>> &self) {
   cudaq::qvector qubits(4);
   cudaq::qubit ancilla;
 
@@ -49,11 +49,12 @@ __qpu__ void grover() {
     reflect_uniform(qubits);
   }
 
-  mz(qubits);
+  self.log_output(cudaq::to_bools(mz(qubits)));
 };
 
 int main() {
-  auto result = cudaq::sample(1000, grover);
+  auto result =
+      cudaq::sample(1000, cudaq::make_entry_point<std::vector<bool>>(grover));
 
 #ifndef SYNTAX_CHECK
   std::vector<std::string> strings;

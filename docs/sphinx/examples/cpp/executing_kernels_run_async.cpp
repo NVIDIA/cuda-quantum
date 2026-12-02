@@ -11,11 +11,13 @@
 #include <cudaq.h>
 #include <vector>
 
-// Define a quantum kernel that returns an integer based on measurement
-__qpu__ int simple_count(double angle) {
+// Define a quantum kernel that logs an integer based on measurement. The kernel
+// takes `self`, the entry point that it logs its output through.
+__qpu__ void simple_count(cudaq::EntryPoint<int> &self, double angle) {
   auto q = cudaq::qubit();
   rx(angle, q);
-  return mz(q);
+  int bit = static_cast<bool>(mz(q));
+  self.log_output(bit);
 }
 
 int main() {
@@ -23,7 +25,9 @@ int main() {
   std::vector<float> angles = {0.0, 0.2, 0.4, 0.6, 0.8, 1.0, 1.2, 1.4};
   std::vector<std::future<std::vector<int>>> futures;
   for (auto i = 0; i < angles.size(); ++i) {
-    futures.push_back(cudaq::run_async(0, 10, simple_count, angles[i]));
+    futures.push_back(cudaq::launch_async(
+        cudaq::policy::run<int>{10}.on_qpu(0),
+        cudaq::make_entry_point<int>(simple_count), angles[i]));
   }
   for (auto i = 0; i < futures.size(); ++i) {
     std::vector<int> results = futures[i].get();

@@ -11,8 +11,8 @@ import cudaq
 
 
 # Define a quantum kernel that returns an integer
-@cudaq.kernel
-def ghz_kernel(qubit_count: int) -> int:
+@cudaq.kernel(output=int)
+def ghz_kernel(qubit_count: int):
     # Allocate qubits
     qubits = cudaq.qvector(qubit_count)
 
@@ -27,7 +27,7 @@ def ghz_kernel(qubit_count: int) -> int:
         if mz(qubits[i]):
             result += 1
 
-    return result
+    cudaq.log_output(result)
 
 
 # Execute the kernel multiple times and collect individual results
@@ -66,11 +66,11 @@ print(
 
 #[Begin RunAsync]
 # Define a simple kernel for asynchronous execution
-@cudaq.kernel
-def simple_kernel(theta: float) -> bool:
+@cudaq.kernel(output=bool)
+def simple_kernel(theta: float):
     q = cudaq.qubit()
     rx(theta, q)
-    return mz(q)
+    cudaq.log_output(bool(mz(q)))
 
 
 # Check if we have multiple GPUs

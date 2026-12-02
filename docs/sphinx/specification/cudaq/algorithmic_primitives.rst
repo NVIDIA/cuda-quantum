@@ -134,10 +134,14 @@ extract the result information in the following manner:
 measurement results from a quantum circuit sampling task. It keeps track of a 
 list of sample results, each one corresponding to a measurement action during 
 the sampling process and represented by a unique register name. It also tracks 
-a unique global register, which by default, contains the implicit sampling of 
-the state at the end of circuit execution. If the :code:`explicit_measurements` 
-sample option is enabled, the global register contains all measurements 
-concatenated together in the order the measurements occurred in the kernel. 
+a unique global register. A kernel that declares its output
+(see :ref:`cudaq-sample-output-kernels`) has a global register that contains the
+bits it logs, in the order it logs them. A kernel that declares no output does
+not say which qubits the global register holds, so it may omit a qubit that the
+kernel allocates but does not use. The :code:`explicit_measurements` sample
+option, which makes the global register contain all measurements concatenated
+together in the order the measurements occurred in the kernel, is deprecated, and
+it is an error for a kernel that declares its output.
 The API gives fine-grain access to the measurement results for each register. 
 To illustrate this, observe 
 
@@ -304,10 +308,92 @@ should produce
   if a kernel allocates two qubits but only operates on one, the other qubit
   may not appear in the implicit measurement results. If a program requires a
   stable per-shot result format, measure the required qubits, return those
-  measurement values from the kernel, and execute it with :code:`cudaq.run` or
-  :code:`cudaq::run`. Use the :code:`explicit_measurements` option only when
-  measurement results are needed in the order in which they occur in the
-  kernel.
+  measurement values with :code:`log_output`, and execute it with
+  :code:`cudaq.run` or :code:`cudaq::run`. To count those bits, in the order in
+  which they are logged, declare the output of the kernel and use
+  :code:`cudaq.sample` or :code:`cudaq::sample` (see
+  :ref:`cudaq-sample-output-kernels`).
+
+.. _cudaq-sample-output-kernels:
+
+**[7a]** *Sampling a kernel that declares its output.* A kernel that declares its
+output as bits (:code:`cudaq::EntryPoint<std::vector<bool>>` in C++,
+:code:`@cudaq.kernel(output=list[bool])` in Python) logs the bits it wants
+counted with :code:`log_output`. For such a kernel :code:`sample`:
+
+* counts exactly the bits that are logged, in the order of the
+  :code:`log_output` calls. The bit string of a shot has one character for each
+  logged bit. The order in which qubits are allocated or measured does not
+  matter, a qubit that is measured but not logged is not part of the result, and
+  there are no implicit measurements;
+* does not take its cost from the number of shots on a simulator. The
+  measurements are deferred to the end of the kernel and the final state is
+  sampled once, as for any kernel that does not declare its output;
+* runs the kernel once for each shot when the deferral would not give the same
+  distribution: a logged qubit that is operated on, reset or measured again
+  after its measurement, a logged value that is not the outcome of a
+  measurement, or a kernel that branches on measurement results. The result is
+  the same, and only the cost changes;
+* rejects :code:`explicit_measurements`. Its purpose, to keep every measurement
+  in the order it happened, is what logging the bits does, and without the wrong
+  joint distribution that it gave to a qubit that is reused after its
+  measurement.
+
+.. tab:: C++
+
+   .. code-block:: cpp
+
+       struct kernel : cudaq::EntryPoint<std::vector<bool>> {
+         void operator()() __qpu__ {
+           cudaq::qvector q(3);
+           x(q[0]);
+           bool b0 = mz(q[0]);
+           bool b2 = mz(q[2]);
+           mz(q[1]); // measured, not logged: not in the result.
+           std::vector<bool> bits(2);
+           bits[0] = b2; // logged first, so it is the first character.
+           bits[1] = b0;
+           log_output(bits);
+         }
+       };
+
+       auto result = cudaq::sample(kernel{}); // { 01:1000 }
+
+.. tab:: Python
+
+   .. code-block:: python
+
+       @cudaq.kernel(output=list[bool])
+       def kernel():
+           q = cudaq.qvector(3)
+           x(q[0])
+           b0 = mz(q[0])
+           b2 = mz(q[2])
+           mz(q[1])  # measured, not logged: not in the result.
+           cudaq.log_output([bool(b2), bool(b0)])
+
+       result = cudaq.sample(kernel)  # { 01:1000 }
+
+**Hardware.** On a hardware provider, or an emulator of one, :code:`sample`
+runs the kernel as it always has: the provider reports the results of the
+qubits that were measured. The result is the logged bits, in the order of the
+:code:`log_output` calls, so the logged values must be measurement results of
+qubits. The compiler numbers the results in the order they are logged, and it
+does not measure the qubits that are not logged. A kernel that logs a value that
+is not a measurement result, or that measures a qubit and uses it again, cannot
+run on such a provider: it is an error where the kernel is compiled.
+
+**Asynchronous and broadcast forms.** :code:`sample_async` returns the same
+:code:`async_sample_result` as it does for any other kernel. For a remote
+provider the result encodes the job and can be persisted to a file and loaded
+again (see **[12]** below). The broadcast forms of :code:`sample` accept a kernel
+that declares its output too.
+
+**Library mode.** Where the kernel is compiled by the host compiler and not by
+CUDA-Q (library mode), there is no output channel: :code:`log_output` prints
+what it is given, as :code:`printf` does, and :code:`sample` counts the results
+of the measurements that the kernel makes, in the order they were made. The
+other rules of this section apply to compiled kernels.
 
 **[8]** The API exposed by the :code:`sample_result` data type allows one to extract
 the information contained at a variety of levels and for each available 
@@ -346,38 +432,60 @@ be retrieved and returned.
 :code:`cudaq::run`
 -------------------------
 **[1]** The :code:`cudaq::run` API allows programmers to execute a kernel a specified number 
-of times and retrieve all the individual values returned. Unlike :code:`cudaq::sample`, which 
+of times and retrieve the output of each execution. Unlike :code:`cudaq::sample`, which 
 collects measurement statistics as a counts dictionary mapping bit strings to frequencies, :code:`run` 
-preserves each individual return value from every execution. Use :code:`sample` when you need 
-quantum state measurement statistics, and use :code:`run` when you need to analyze individual 
-return values from each circuit execution.
+preserves the individual output of every execution. Use :code:`sample` when you need 
+quantum state measurement statistics, and use :code:`run` when you need to analyze the individual 
+output of each circuit execution.
 
-**[2]** The CUDA-Q model provides this functionality via template functions within the
+**[2]** A kernel that is run declares the type of its output, :code:`Output`, by deriving from
+:code:`cudaq::EntryPoint<Output>`, and logs its output with :code:`log_output`. The output is not the
+return value of the kernel, which is the caller's. A function or a lambda cannot derive from a type:
+it takes the entry point as its first argument, :code:`self`, and is wrapped with
+:code:`cudaq::make_entry_point<Output>`. An :code:`Output` is a scalar, a :code:`std::vector` of
+scalars, or a :code:`std::tuple`, a :code:`std::pair` or an aggregate of scalars.
+
+**[2a]** The calls of :code:`log_output` in one execution construct the :code:`Output`, as the arguments
+of a constructor do. A scalar takes one call. A :code:`std::vector` has no size that its type knows, so it
+is logged whole, in a single call. The members of a tuple or an aggregate are logged one at a time, in the
+order of their declaration, and the types of the values must be the types of the members.
+
+The CUDA-Q model provides this functionality via template functions within the
 :code:`cudaq` namespace with the following structure:
 
 .. code-block:: cpp
 
-    // Run a kernel for specified number of shots 
-    template <typename QuantumKernel, typename... ARGS>
-      requires(!std::is_void_v<std::invoke_result_t<std::decay_t<QuantumKernel>, std::decay_t<ARGS>...>>)
-    std::vector<std::invoke_result_t<std::decay_t<QuantumKernel>, std::decay_t<ARGS>...>>
-    run(std::size_t shots, QuantumKernel &&kernel, ARGS &&...args);
+    // Run a kernel for specified number of shots
+    template <typename Kernel, typename... Args>
+      requires EntryPointKernel<Kernel>
+    std::vector<typename std::remove_cvref_t<Kernel>::output_type>
+    run(std::size_t shots, Kernel &&kernel, Args &&...args);
 
     // Run a kernel with noise model for specified number of shots
-    template <typename QuantumKernel, typename... ARGS>
-      requires(!std::is_void_v<std::invoke_result_t<std::decay_t<QuantumKernel>, std::decay_t<ARGS>...>>)
-    std::vector<std::invoke_result_t<std::decay_t<QuantumKernel>, std::decay_t<ARGS>...>>
-    run(std::size_t shots, cudaq::noise_model &noise_model, QuantumKernel &&kernel, ARGS &&...args);
+    template <typename Kernel, typename... Args>
+      requires EntryPointKernel<Kernel>
+    std::vector<typename std::remove_cvref_t<Kernel>::output_type>
+    run(std::size_t shots, cudaq::noise_model &noise, Kernel &&kernel, Args &&...args);
+
+    // The same, on a QPU and without waiting
+    template <typename Kernel, typename... Args>
+      requires EntryPointKernel<Kernel>
+    std::future<std::vector<typename std::remove_cvref_t<Kernel>::output_type>>
+    run_async(std::size_t qpu_id, std::size_t shots, Kernel &&kernel, Args &&...args);
+
+:code:`cudaq::launch(policy, kernel, args...)` and :code:`cudaq::launch_async` do the same with a
+policy, :code:`cudaq::policy::run<Output>{shots}`, that also names the QPU (:code:`on_qpu`) and the noise
+model (:code:`with_noise`). A call of :code:`run` on a kernel that declares no output type is an error.
 
 **[3]** This function takes as input the number of shots, a quantum kernel instance, and the
 concrete arguments with which the kernel should be invoked. CUDA-Q kernel passed to this
-function must be an entry-point kernel and must return a non-void value.
+function must be an entry-point kernel that declares the type of its output.
 
 **[4]** Overloaded function exists for specifying a noise model to apply during execution.
 
-**[5]** The function returns a :code:`std::vector` containing the return values from each execution 
+**[5]** The function returns a :code:`std::vector` containing the output of each execution 
 of the kernel. The vector has a length equal to the number of specified shots, with each element 
-representing the return value of a single kernel execution.
+being the output of a single kernel execution.
 
 **[6]** Programmers can extract the result information in the following manner:
 
@@ -385,14 +493,15 @@ representing the return value of a single kernel execution.
 
   .. code-block:: cpp
 
-      auto kernel = [](int numQubits) __qpu__ {
-        // Quantum code that returns an int
-        cudaq::qvector q(numQubits);
-        h(q);
-        // some logic...
-        return result;
-      };
-      
+      auto kernel = cudaq::make_entry_point<int>(
+          [](cudaq::EntryPoint<int> &self, int numQubits) __qpu__ {
+            // Quantum code that logs an int
+            cudaq::qvector q(numQubits);
+            h(q);
+            // some logic...
+            self.log_output(result);
+          });
+
       // Run the kernel 100 times with 4 qubits
       auto results = cudaq::run(100, kernel, 4);
   
@@ -405,13 +514,13 @@ representing the return value of a single kernel execution.
 
   .. code-block:: python
 
-    @cudaq.kernel
-    def kernel(numQubits: int) -> int:
-        # Quantum code that returns an int
+    @cudaq.kernel(output=int)
+    def kernel(numQubits: int):
+        # Quantum code that logs an int
         q = cudaq.qvector(numQubits)
         h(q)
         # some logic...
-        return result
+        cudaq.log_output(result)
     
     # Run the kernel 100 times with 4 qubits
     results = cudaq.run(kernel, 4, shots_count=100)
@@ -553,12 +662,13 @@ Here is an example of the utility of the :code:`cudaq::observe` function:
 
   .. code-block:: cpp
 
-      struct ansatz {
+      struct ansatz : cudaq::EntryPoint<std::vector<bool>> {
         auto operator()(double theta) __qpu__ {
           cudaq::qarray<2> q;
           x(q[0]);
           ry(theta, q[1]);
           x<cudaq::ctrl>(q[1], q[0]);
+          log_output(cudaq::to_bools(mz(q))); // observe q0, then q1.
         }
       };
     
@@ -576,12 +686,13 @@ Here is an example of the utility of the :code:`cudaq::observe` function:
 
   .. code-block:: python 
 
-    @cudaq.kernel()
+    @cudaq.kernel(output=list[bool])
     def ansatz(theta : float): 
        q = cudaq.qvector(2)
        x(q[0])
        ry(theta, q[1])
        x.ctrl(q[1], q[0])
+       cudaq.log_output(cudaq.to_bools(mz(q)))  # observe q0, then q1.
     
     h = 5.907 - 2.1433 * x(0) * x(1) - 2.1433 * y(0) * y(1) +
                     .21829 * z(0) - 6.125 * z(1)
@@ -591,8 +702,72 @@ Here is an example of the utility of the :code:`cudaq::observe` function:
 
 **[5]** There are specific requirements on input quantum kernels for the use of the
 observe function which must be enforced by compiler implementations. The
-kernel must be an entry-point kernel that does not contain any conditional
-or measurement statements.
+kernel must be an entry-point kernel that does not branch on measurement
+results.
+
+.. _cudaq-observe-output-kernels:
+
+**[5a]** *Observing a kernel that declares its output.* A kernel that declares its
+output as bits (:code:`cudaq::EntryPoint<std::vector<bool>>` in C++,
+:code:`@cudaq.kernel(output=list[bool])` in Python) says which qubits are
+observed by the measurements it logs with :code:`log_output`, exactly as it
+does for :code:`sample`. The kernel prepares the state, and :code:`observe`
+computes the expectation value of the observable on it:
+
+* the index :code:`i` of a term of the observable refers to the :code:`i`-th
+  logged measurement, in the order of the :code:`log_output` calls, and not to the
+  :code:`i`-th qubit that was allocated. A qubit that is not logged is not
+  observed, and an observable that acts on a position the kernel did not log is
+  an error;
+* the measurements in the kernel only name qubits. They do not collapse the
+  state: :code:`observe` measures each term in the basis it needs, on the state
+  the kernel prepared. The bits the kernel logs are not used;
+* each logged value must be the result of a measurement of one qubit, and the
+  qubits must be distinct and not used again after their measurement. Otherwise
+  the kernel cannot be observed, and it is an error;
+* the :code:`observe_result` is reported for the observable as it was given.
+
+.. tab:: C++
+
+   .. code-block:: cpp
+
+       struct kernel : cudaq::EntryPoint<std::vector<bool>> {
+         void operator()() __qpu__ {
+           cudaq::qvector q(2);
+           x(q[1]);            // q0 is |0>, q1 is |1>.
+           bool b1 = mz(q[1]);
+           bool b0 = mz(q[0]);
+           std::vector<bool> bits(2);
+           bits[0] = b1;       // position 0 is q1.
+           bits[1] = b0;       // position 1 is q0.
+           log_output(bits);
+         }
+       };
+
+       cudaq::observe(kernel{}, cudaq::spin_op::z(0)); // -1: q1
+       cudaq::observe(kernel{}, cudaq::spin_op::z(1)); //  1: q0
+
+.. tab:: Python
+
+   .. code-block:: python
+
+       @cudaq.kernel(output=list[bool])
+       def kernel():
+           q = cudaq.qvector(2)
+           x(q[1])
+           b1 = mz(q[1])
+           b0 = mz(q[0])
+           cudaq.log_output([bool(b1), bool(b0)])
+
+       cudaq.observe(kernel, spin.z(0)).expectation()  # -1: q1
+       cudaq.observe(kernel, spin.z(1)).expectation()  #  1: q0
+
+A kernel that declares no output does not say which qubits are observed. A
+qubit that the kernel does not log may be removed, so the index of a term is not
+the index of a qubit in the kernel, and the result is not defined. On a hardware
+provider, or an emulator of one, the observed qubits are the ones the kernel
+logs, as they are for :code:`sample`, and the same rules apply (see
+:ref:`cudaq-sample-output-kernels`).
 
 **[6]** By default on simulation backends, :code:`cudaq::observe` computes the true
 analytic expectation value (i.e. without stochastic noise due to shots-based sampling). 

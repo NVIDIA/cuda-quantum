@@ -33,6 +33,14 @@ void bindExecutionContext(nanobind::module_ &mod) {
               &cudaq::ExecutionContext::numberTrajectories)
       .def_rw("explicitMeasurements",
               &cudaq::ExecutionContext::explicitMeasurements)
+      // False when the kernel logged measurements that deferring to the end of
+      // the kernel would not count as running every shot does.
+      .def("outputSampleable",
+           [](cudaq::ExecutionContext &ctx) {
+             auto *channel =
+                 dynamic_cast<cudaq::SampleOutputChannel *>(ctx.output.get());
+             return !(channel && channel->logs && !channel->sampleable);
+           })
       .def("setSpinOperator",
            [](cudaq::ExecutionContext &ctx, cudaq::spin_op &spin) {
              ctx.spin = spin;

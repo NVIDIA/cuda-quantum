@@ -23,11 +23,11 @@ struct test_kernel {
   }
 };
 
-__qpu__ bool test_run_kernel() {
+__qpu__ void test_run_kernel(cudaq::EntryPoint<bool> &self) {
   cudaq::qubit q;
   h(q);
   auto res = mz(q);
-  return res;
+  self.log_output(res);
 }
 
 int main() {
@@ -35,7 +35,9 @@ int main() {
   counts.dump();
 
   std::cout << " before cudaq::run" << std::endl;
-  auto run_results = cudaq::run(1000, test_run_kernel);
+  auto run_results =
+      cudaq::launch(cudaq::policy::run<bool>{1000},
+                    cudaq::make_entry_point<bool>(test_run_kernel));
 
   std::cout << " before cudaq::ptsbe::sample" << std::endl;
   cudaq::ptsbe::sample_options options;

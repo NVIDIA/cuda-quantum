@@ -30,11 +30,11 @@ def run_and_clear_registries():
 def test_issue_2608_reproducer():
     """The exact reproducer from issue #2608 must compile and run."""
 
-    @cudaq.kernel
+    @cudaq.kernel(output=list[bool])
     def kernel():
         qubit = cudaq.qubit()
         rz(ANGLE, qubit)
-        mz(qubit)
+        cudaq.log_output([bool(mz(qubit))])
 
     counts = cudaq.sample(kernel)
     assert len(counts) >= 1
@@ -43,11 +43,11 @@ def test_issue_2608_reproducer():
 def test_rx_with_captured_float():
     """`rx` must accept a captured float global."""
 
-    @cudaq.kernel
+    @cudaq.kernel(output=list[bool])
     def kernel():
         qubit = cudaq.qubit()
         rx(ANGLE, qubit)
-        mz(qubit)
+        cudaq.log_output([bool(mz(qubit))])
 
     counts = cudaq.sample(kernel)
     assert len(counts) >= 1
@@ -56,11 +56,11 @@ def test_rx_with_captured_float():
 def test_ry_with_captured_float():
     """`ry` must accept a captured float global."""
 
-    @cudaq.kernel
+    @cudaq.kernel(output=list[bool])
     def kernel():
         qubit = cudaq.qubit()
         ry(ANGLE, qubit)
-        mz(qubit)
+        cudaq.log_output([bool(mz(qubit))])
 
     counts = cudaq.sample(kernel)
     assert len(counts) >= 1
@@ -69,11 +69,11 @@ def test_ry_with_captured_float():
 def test_rz_with_captured_float():
     """`rz` must accept a captured float global (issue #2608 reproducer)."""
 
-    @cudaq.kernel
+    @cudaq.kernel(output=list[bool])
     def kernel():
         qubit = cudaq.qubit()
         rz(ANGLE, qubit)
-        mz(qubit)
+        cudaq.log_output([bool(mz(qubit))])
 
     counts = cudaq.sample(kernel)
     assert len(counts) >= 1
@@ -82,11 +82,11 @@ def test_rz_with_captured_float():
 def test_r1_with_captured_float():
     """`r1` must accept a captured float global."""
 
-    @cudaq.kernel
+    @cudaq.kernel(output=list[bool])
     def kernel():
         qubit = cudaq.qubit()
         r1(ANGLE, qubit)
-        mz(qubit)
+        cudaq.log_output([bool(mz(qubit))])
 
     counts = cudaq.sample(kernel)
     assert len(counts) >= 1
@@ -95,11 +95,11 @@ def test_r1_with_captured_float():
 def test_rotation_with_captured_int():
     """Captured int globals must promote to f64 for rotation parameters."""
 
-    @cudaq.kernel
+    @cudaq.kernel(output=list[bool])
     def kernel():
         qubit = cudaq.qubit()
         rz(ANGLE_INT, qubit)
-        mz(qubit)
+        cudaq.log_output([bool(mz(qubit))])
 
     counts = cudaq.sample(kernel)
     assert len(counts) >= 1
@@ -108,11 +108,11 @@ def test_rotation_with_captured_int():
 def test_rotation_with_expression_over_captured_global():
     """Captured globals must flow through arithmetic into rotation params."""
 
-    @cudaq.kernel
+    @cudaq.kernel(output=list[bool])
     def kernel():
         qubit = cudaq.qubit()
         rz(SCALE * ANGLE, qubit)
-        mz(qubit)
+        cudaq.log_output([bool(mz(qubit))])
 
     counts = cudaq.sample(kernel)
     assert len(counts) >= 1
@@ -156,14 +156,14 @@ def test_captured_global_ir_is_f64_not_pointer():
 def test_multiple_captured_globals_in_one_kernel():
     """Several captured globals in one kernel must all lift as values."""
 
-    @cudaq.kernel
+    @cudaq.kernel(output=list[bool])
     def kernel():
         qubit = cudaq.qubit()
         rz(ANGLE, qubit)
         rx(ANGLE, qubit)
         ry(SCALE, qubit)
         r1(ANGLE, qubit)
-        mz(qubit)
+        cudaq.log_output([bool(mz(qubit))])
 
     counts = cudaq.sample(kernel)
     assert len(counts) >= 1
@@ -175,11 +175,12 @@ _CAPTURED_EMPTY_NO_ANNOTATION = []
 
 def test_captured_empty_list_with_annotation():
 
-    @cudaq.kernel
+    @cudaq.kernel(output=list[bool])
     def kernel():
         q = cudaq.qvector(1)
         if len(_CAPTURED_EMPTY) > 0:
             x(q[0])
+        cudaq.log_output(cudaq.to_bools(mz(q)))
 
     counts = cudaq.sample(kernel)
     assert '0' in counts
@@ -187,11 +188,12 @@ def test_captured_empty_list_with_annotation():
 
 def test_captured_empty_list_without_annotation():
 
-    @cudaq.kernel
+    @cudaq.kernel(output=list[bool])
     def kernel():
         q = cudaq.qvector(1)
         if len(_CAPTURED_EMPTY_NO_ANNOTATION) > 0:
             x(q[0])
+        cudaq.log_output(cudaq.to_bools(mz(q)))
 
     with pytest.raises(RuntimeError) as e:
         cudaq.sample(kernel)
@@ -203,17 +205,19 @@ _CAPTURED_PAULI_STRINGS = ['XI', 'ZZ']
 
 def test_captured_list_of_strings_as_pauli_words():
 
-    @cudaq.kernel
+    @cudaq.kernel(output=list[bool])
     def with_arg(words: list[cudaq.pauli_word]):
         q = cudaq.qvector(2)
         for i in range(len(words)):
             exp_pauli(0.1, q, words[i])
+        cudaq.log_output(cudaq.to_bools(mz(q)))
 
-    @cudaq.kernel
+    @cudaq.kernel(output=list[bool])
     def with_capture():
         q = cudaq.qvector(2)
         for i in range(len(_CAPTURED_PAULI_STRINGS)):
             exp_pauli(0.1, q, _CAPTURED_PAULI_STRINGS[i])
+        cudaq.log_output(cudaq.to_bools(mz(q)))
 
     counts_arg = cudaq.sample(with_arg,
                               [cudaq.pauli_word(w) for w in ['XI', 'ZZ']])
@@ -227,12 +231,13 @@ _CAPTURED_NESTED = [[0.5, -0.5], [1.0]]
 
 def test_captured_nested_list():
 
-    @cudaq.kernel
+    @cudaq.kernel(output=list[bool])
     def kernel():
         q = cudaq.qvector(2)
         for i in range(len(_CAPTURED_NESTED)):
             for j in range(len(_CAPTURED_NESTED[i])):
                 ry(_CAPTURED_NESTED[i][j], q[0])
+        cudaq.log_output(cudaq.to_bools(mz(q)))
 
     counts = cudaq.sample(kernel)
     assert len(counts) >= 1
@@ -265,11 +270,12 @@ _CAPTURED_NDARRAY = np.array([0.5, -0.5])
 
 def test_captured_empty_ndarray():
 
-    @cudaq.kernel
+    @cudaq.kernel(output=list[bool])
     def kernel():
         q = cudaq.qvector(1)
         for i in range(len(_CAPTURED_EMPTY_NDARRAY)):
             rx(_CAPTURED_EMPTY_NDARRAY[i], q[0])
+        cudaq.log_output(cudaq.to_bools(mz(q)))
 
     counts = cudaq.sample(kernel)
     assert '0' in counts
@@ -277,12 +283,13 @@ def test_captured_empty_ndarray():
 
 def test_captured_empty_ndarray_int():
 
-    @cudaq.kernel
+    @cudaq.kernel(output=list[bool])
     def kernel():
         q = cudaq.qvector(2)
         for i in range(len(_CAPTURED_EMPTY_NDARRAY_INT)):
             x(q[_CAPTURED_EMPTY_NDARRAY_INT[i]])
         x(q[1])
+        cudaq.log_output(cudaq.to_bools(mz(q)))
 
     counts = cudaq.sample(kernel)
     assert '01' in counts
@@ -290,11 +297,12 @@ def test_captured_empty_ndarray_int():
 
 def test_captured_nonempty_ndarray():
 
-    @cudaq.kernel
+    @cudaq.kernel(output=list[bool])
     def kernel():
         q = cudaq.qvector(1)
         for i in range(len(_CAPTURED_NDARRAY)):
             ry(_CAPTURED_NDARRAY[i], q[0])
+        cudaq.log_output(cudaq.to_bools(mz(q)))
 
     counts = cudaq.sample(kernel)
     assert '0' in counts

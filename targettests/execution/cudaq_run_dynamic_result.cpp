@@ -16,58 +16,66 @@
 // Size determined by input argument — argument synthesis substitutes the
 // concrete value, making the qubit count and return vector size statically
 // known at JIT time.  Succeeds on all targets.
-__qpu__ std::vector<bool> arg_size_bool(int n) {
+__qpu__ void arg_size_bool(cudaq::EntryPoint<std::vector<bool>> &self, int n) {
   cudaq::qvector qs(n);
   x(qs);
-  return cudaq::to_bools(mz(qs));
+  self.log_output(cudaq::to_bools(mz(qs)));
 }
 
-__qpu__ std::vector<int> arg_size_int(int n) {
+__qpu__ void arg_size_int(cudaq::EntryPoint<std::vector<int>> &self, int n) {
   cudaq::qvector qs(n);
   x(qs);
   auto bits = mz(qs);
   std::vector<int> result(n);
   for (int i = 0; i < n; i++)
     result[i] = bits[i] ? 1 : 0;
-  return result;
+  self.log_output(result);
 }
 
-__qpu__ std::vector<float> arg_size_float(int n) {
+__qpu__ void arg_size_float(cudaq::EntryPoint<std::vector<float>> &self,
+                            int n) {
   cudaq::qvector qs(n);
   x(qs);
   auto bits = mz(qs);
   std::vector<float> result(n);
   for (int i = 0; i < n; i++)
     result[i] = bits[i] ? 1.0f : 0.0f;
-  return result;
+  self.log_output(result);
 }
 
 // Size determined by measurement outcome — cannot be synthesized.
 // Fails on hardware targets (qir-adaptive requires static qubit counts).
-__qpu__ std::vector<bool> branch_vec_test(bool flip) {
+__qpu__ void branch_vec_test(cudaq::EntryPoint<std::vector<bool>> &self,
+                             bool flip) {
   cudaq::qubit ctrl;
   if (flip)
     x(ctrl);
   bool b = mz(ctrl);
   int sz = b ? 2 : 4;
   cudaq::qvector data(sz);
-  return cudaq::to_bools(mz(data));
+  self.log_output(cudaq::to_bools(mz(data)));
 }
 
 int main() {
-  auto res1 = cudaq::run(1, arg_size_bool, 3);
+  auto res1 = cudaq::launch(
+      cudaq::policy::run<std::vector<bool>>{1},
+      cudaq::make_entry_point<std::vector<bool>>(arg_size_bool), 3);
   printf("Bool arg:");
   for (bool b : res1[0])
     printf(" %d", b ? 1 : 0);
   printf("\n");
 
-  auto res2 = cudaq::run(1, arg_size_int, 3);
+  auto res2 =
+      cudaq::launch(cudaq::policy::run<std::vector<int>>{1},
+                    cudaq::make_entry_point<std::vector<int>>(arg_size_int), 3);
   printf("Int arg:");
   for (int v : res2[0])
     printf(" %d", v);
   printf("\n");
 
-  auto res3 = cudaq::run(1, arg_size_float, 3);
+  auto res3 = cudaq::launch(
+      cudaq::policy::run<std::vector<float>>{1},
+      cudaq::make_entry_point<std::vector<float>>(arg_size_float), 3);
   printf("Float arg:");
   for (float v : res3[0])
     printf(" %.0f", v);
@@ -77,8 +85,12 @@ int main() {
   // the successful outputs before the error message.
   fflush(stdout);
 
-  auto res4 = cudaq::run(1, branch_vec_test, false);
-  auto res5 = cudaq::run(1, branch_vec_test, true);
+  auto res4 = cudaq::launch(
+      cudaq::policy::run<std::vector<bool>>{1},
+      cudaq::make_entry_point<std::vector<bool>>(branch_vec_test), false);
+  auto res5 = cudaq::launch(
+      cudaq::policy::run<std::vector<bool>>{1},
+      cudaq::make_entry_point<std::vector<bool>>(branch_vec_test), true);
   printf("Bool branch: %ld %ld\n", res4[0].size(), res5[0].size());
 }
 

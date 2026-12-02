@@ -13,18 +13,19 @@
 #include <cudaq.h>
 #include <iostream>
 
-__qpu__ bool qir_test() {
+__qpu__ void qir_test(cudaq::EntryPoint<bool> &self) {
   cudaq::qubit q0;
   cudaq::qubit q1;
   x(q0);
   auto measureResult = mz(q0);
   if (measureResult)
     x(q1);
-  return mz(q1);
+  self.log_output(static_cast<bool>(mz(q1)));
 };
 
 int main() {
-  auto result = cudaq::run(1000, qir_test);
+  auto result = cudaq::launch(cudaq::policy::run<bool>{1000},
+                              cudaq::make_entry_point<bool>(qir_test));
   return 0;
 }
 

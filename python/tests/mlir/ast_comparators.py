@@ -330,9 +330,9 @@ def test_comparison_in():
         return v in [1, 2, 3]
 
     print(test_integer_in_int_list)
-    print(cudaq.run(test_integer_in_int_list, 1, shots_count=1))
-    print(cudaq.run(test_integer_in_int_list, 5, shots_count=1))
-    print(cudaq.run(test_integer_in_int_list, -1, shots_count=1))
+    print([test_integer_in_int_list(1) for _ in range(1)])
+    print([test_integer_in_int_list(5) for _ in range(1)])
+    print([test_integer_in_int_list(-1) for _ in range(1)])
     # CHECK-LABEL: test_integer_in_int_list
     # CHECK:    [True]
     # CHECK:    [False]
@@ -343,9 +343,9 @@ def test_comparison_in():
         return v not in [1, 2, 3]
 
     print(test_integer_not_in_int_list)
-    print(cudaq.run(test_integer_not_in_int_list, 5, shots_count=1))
-    print(cudaq.run(test_integer_not_in_int_list, -1, shots_count=1))
-    print(cudaq.run(test_integer_not_in_int_list, 1, shots_count=1))
+    print([test_integer_not_in_int_list(5) for _ in range(1)])
+    print([test_integer_not_in_int_list(-1) for _ in range(1)])
+    print([test_integer_not_in_int_list(1) for _ in range(1)])
     # CHECK-LABEL: test_integer_not_in_int_list
     # CHECK:    [True]
     # CHECK:    [True]
@@ -356,9 +356,9 @@ def test_comparison_in():
         return v in [1.5, 2.5, 3.5]
 
     print(test_float_in_float_list)
-    print(cudaq.run(test_float_in_float_list, 1.5, shots_count=1))
-    print(cudaq.run(test_float_in_float_list, 2., shots_count=1))
-    print(cudaq.run(test_float_in_float_list, -1.5, shots_count=1))
+    print([test_float_in_float_list(1.5) for _ in range(1)])
+    print([test_float_in_float_list(2.) for _ in range(1)])
+    print([test_float_in_float_list(-1.5) for _ in range(1)])
     # CHECK-LABEL: test_float_in_float_list
     # CHECK:    [True]
     # CHECK:    [False]
@@ -369,9 +369,9 @@ def test_comparison_in():
         return v not in [1.5, 2.5, 3.5]
 
     print(test_float_not_in_float_list)
-    print(cudaq.run(test_float_not_in_float_list, -1.5, shots_count=1))
-    print(cudaq.run(test_float_not_in_float_list, 2.5, shots_count=1))
-    print(cudaq.run(test_float_not_in_float_list, -2.5, shots_count=1))
+    print([test_float_not_in_float_list(-1.5) for _ in range(1)])
+    print([test_float_not_in_float_list(2.5) for _ in range(1)])
+    print([test_float_not_in_float_list(-2.5) for _ in range(1)])
     # CHECK-LABEL: test_float_not_in_float_list
     # CHECK:    [True]
     # CHECK:    [False]
@@ -382,16 +382,12 @@ def test_comparison_in():
         return v in [complex(-1, 0.5), complex(2, 0.5)]
 
     print(test_complex_in_float_list)
-    print(cudaq.run(test_complex_in_float_list, complex(2, 0.5), shots_count=1))
-    print(
-        cudaq.run(test_complex_in_float_list, complex(-1., 0.5), shots_count=1))
-    print(cudaq.run(test_complex_in_float_list, complex(2, 0.), shots_count=1))
-    print(cudaq.run(test_complex_in_float_list, complex(0., 0.5),
-                    shots_count=1))
-    print(cudaq.run(test_complex_in_float_list, complex(2, -0.5),
-                    shots_count=1))
-    print(cudaq.run(test_complex_in_float_list, complex(-2, 0.5),
-                    shots_count=1))
+    print([test_complex_in_float_list(complex(2, 0.5)) for _ in range(1)])
+    print([test_complex_in_float_list(complex(-1., 0.5)) for _ in range(1)])
+    print([test_complex_in_float_list(complex(2, 0.)) for _ in range(1)])
+    print([test_complex_in_float_list(complex(0., 0.5)) for _ in range(1)])
+    print([test_complex_in_float_list(complex(2, -0.5)) for _ in range(1)])
+    print([test_complex_in_float_list(complex(-2, 0.5)) for _ in range(1)])
     # CHECK-LABEL: test_complex_in_float_list
     # CHECK:    [True]
     # CHECK:    [True]
@@ -405,29 +401,12 @@ def test_comparison_in():
         return v not in [complex(1, -0.5), complex(2, 0.5)]
 
     print(test_complex_not_in_float_list)
-    print(
-        cudaq.run(test_complex_not_in_float_list, complex(2, 0.),
-                  shots_count=1))
-    print(
-        cudaq.run(test_complex_not_in_float_list,
-                  complex(0., 0.5),
-                  shots_count=1))
-    print(
-        cudaq.run(test_complex_not_in_float_list,
-                  complex(2, 0.5),
-                  shots_count=1))
-    print(
-        cudaq.run(test_complex_not_in_float_list,
-                  complex(1, -0.5),
-                  shots_count=1))
-    print(
-        cudaq.run(test_complex_not_in_float_list,
-                  complex(2, -0.5),
-                  shots_count=1))
-    print(
-        cudaq.run(test_complex_not_in_float_list,
-                  complex(-2, 0.5),
-                  shots_count=1))
+    print([test_complex_not_in_float_list(complex(2, 0.)) for _ in range(1)])
+    print([test_complex_not_in_float_list(complex(0., 0.5)) for _ in range(1)])
+    print([test_complex_not_in_float_list(complex(2, 0.5)) for _ in range(1)])
+    print([test_complex_not_in_float_list(complex(1, -0.5)) for _ in range(1)])
+    print([test_complex_not_in_float_list(complex(2, -0.5)) for _ in range(1)])
+    print([test_complex_not_in_float_list(complex(-2, 0.5)) for _ in range(1)])
     # CHECK-LABEL: test_complex_not_in_float_list
     # CHECK:    [True]
     # CHECK:    [True]
@@ -650,9 +629,11 @@ def test_comparison_failures():
 
     try:
 
-        @cudaq.kernel
-        def test_list_in_list(v: list[int]) -> bool:
-            return v in [[1], [2], [3]]
+        @cudaq.kernel(output=bool)
+        def test_list_in_list(v: list[int]):
+            _cudaq_result = v in [[1], [2], [3]]
+            cudaq.log_output(_cudaq_result)
+            return
 
         print(cudaq.run(test_list_in_list, [1], shots_count=1))
     except Exception as e:
@@ -665,9 +646,11 @@ def test_comparison_failures():
 
     try:
 
-        @cudaq.kernel
-        def test_int_tuple_equal_to(v: tuple[int, int]) -> bool:
-            return v == (1, 3)
+        @cudaq.kernel(output=bool)
+        def test_int_tuple_equal_to(v: tuple[int, int]):
+            _cudaq_result = v == (1, 3)
+            cudaq.log_output(_cudaq_result)
+            return
 
         print(cudaq.run(test_int_tuple_equal_to, (1, 3), shots_count=1))
     except Exception as e:
@@ -680,9 +663,11 @@ def test_comparison_failures():
 
     try:
 
-        @cudaq.kernel
-        def test_composition() -> bool:
-            return 2. == 1.5 | 2. == 2.5
+        @cudaq.kernel(output=bool)
+        def test_composition():
+            _cudaq_result = 2. == 1.5 | 2. == 2.5
+            cudaq.log_output(_cudaq_result)
+            return
 
         print(cudaq.run(test_composition, shots_count=1))
     except Exception as e:

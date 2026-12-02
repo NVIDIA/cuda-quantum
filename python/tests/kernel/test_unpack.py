@@ -87,11 +87,12 @@ def test_list_creation_failures():
 
     with pytest.raises(RuntimeError) as e:
 
-        @cudaq.kernel
+        @cudaq.kernel(output=list[bool])
         def kernel1():
             q = cudaq.qubit()
             l = [0.5, q]
             rx(l[0], l[1])
+            cudaq.log_output([bool(mz(q))])
 
         cudaq.sample(kernel1)
     assert "non-homogenous list not allowed" in str(e.value)

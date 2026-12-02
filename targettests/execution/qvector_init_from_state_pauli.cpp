@@ -21,10 +21,11 @@ struct test_init_state {
   }
 };
 
-struct test_state_param {
+struct test_state_param : cudaq::EntryPoint<std::vector<bool>> {
   void operator()(cudaq::state *state, cudaq::pauli_word w) __qpu__ {
     cudaq::qvector q(state);
     cudaq::exp_pauli(1.0, q, w);
+    log_output(cudaq::to_bools(mz(q)));
   }
 };
 

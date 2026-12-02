@@ -38,8 +38,10 @@ void integerToBinaryVector(std::vector<bool> &out, std::uint64_t value);
 float sumFloatVector(const std::vector<float> &values, float bias);
 }
 
-__qpu__ int boolVectorKernel(std::vector<bool> bits) {
-  return cudaq::device_call(0, countTrueBits, bits, std::uint64_t{15});
+__qpu__ void boolVectorKernel(cudaq::EntryPoint<int> &self,
+                              std::vector<bool> bits) {
+  self.log_output(
+      cudaq::device_call(0, countTrueBits, bits, std::uint64_t{15}));
 }
 
 __qpu__ int measureVectorKernel() {
@@ -58,30 +60,36 @@ __qpu__ int intVectorKernel(std::vector<int> values) {
   return cudaq::device_call(0, sumIntVector, values, 24);
 }
 
-__qpu__ int byteVectorKernel(std::vector<std::uint8_t> values) {
-  return cudaq::device_call(0, sumByteVector, values, 3);
+__qpu__ void byteVectorKernel(cudaq::EntryPoint<int> &self,
+                              std::vector<std::uint8_t> values) {
+  self.log_output(cudaq::device_call(0, sumByteVector, values, 3));
 }
 
-__qpu__ std::vector<int> incrementIntVectorKernel(std::vector<int> values) {
+__qpu__ void incrementIntVectorKernel(cudaq::EntryPoint<std::vector<int>> &self,
+                                      std::vector<int> values) {
   std::vector<int> out(values.size());
   cudaq::device_call(0, incrementIntVector, out, values, 1);
-  return out;
+  self.log_output(out);
 }
 
-__qpu__ std::vector<bool> binaryVectorKernel(std::uint64_t value) {
+__qpu__ void binaryVectorKernel(cudaq::EntryPoint<std::vector<bool>> &self,
+                                std::uint64_t value) {
   std::vector<bool> out(10);
   cudaq::device_call(0, integerToBinaryVector, out, value);
-  return out;
+  self.log_output(out);
 }
 
-__qpu__ float floatVectorKernel(std::vector<float> values) {
-  return cudaq::device_call(0, sumFloatVector, values, 35.0f);
+__qpu__ void floatVectorKernel(cudaq::EntryPoint<float> &self,
+                               std::vector<float> values) {
+  self.log_output(cudaq::device_call(0, sumFloatVector, values, 35.0f));
 }
 
 static bool runInputSequenceTests() {
   std::vector<bool> bits = {true, false, true,  true, false,
                             true, false, false, true, true};
-  auto boolResults = cudaq::run(1, boolVectorKernel, bits);
+  auto boolResults =
+      cudaq::launch(cudaq::policy::run<int>{1},
+                    cudaq::make_entry_point<int>(boolVectorKernel), bits);
   int boolValue = boolResults.front();
   std::printf("device_call bool sequence input result = %d\n", boolValue);
 
@@ -93,12 +101,16 @@ static bool runInputSequenceTests() {
   std::printf("device_call i32 sequence input result = %d\n", intValue);
 
   std::vector<std::uint8_t> byteValues = {1, 2, 250};
-  auto byteResults = cudaq::run(1, byteVectorKernel, byteValues);
+  auto byteResults =
+      cudaq::launch(cudaq::policy::run<int>{1},
+                    cudaq::make_entry_point<int>(byteVectorKernel), byteValues);
   int byteValue = byteResults.front();
   std::printf("device_call u8 sequence input result = %d\n", byteValue);
 
   std::vector<float> floatValues = {1.5f, 2.5f, 3.0f};
-  auto floatResults = cudaq::run(1, floatVectorKernel, floatValues);
+  auto floatResults = cudaq::launch(
+      cudaq::policy::run<float>{1},
+      cudaq::make_entry_point<float>(floatVectorKernel), floatValues);
   float floatValue = floatResults.front();
   std::printf("device_call f32 sequence input result = %.1f\n", floatValue);
 
@@ -108,14 +120,20 @@ static bool runInputSequenceTests() {
 
 static bool runByRefOutputSequenceTests() {
   std::vector<int> intValues = {3, 4, 5, 6};
-  auto incrementedRuns = cudaq::run(1, incrementIntVectorKernel, intValues);
+  auto incrementedRuns = cudaq::launch(
+      cudaq::policy::run<std::vector<int>>{1},
+      cudaq::make_entry_point<std::vector<int>>(incrementIntVectorKernel),
+      intValues);
   auto incremented = incrementedRuns.front();
   std::printf("device_call i32 sequence by-ref output =");
   for (auto value : incremented)
     std::printf(" %d", value);
   std::printf("\n");
 
-  auto binaryRuns = cudaq::run(1, binaryVectorKernel, std::uint64_t{813});
+  auto binaryRuns = cudaq::launch(
+      cudaq::policy::run<std::vector<bool>>{1},
+      cudaq::make_entry_point<std::vector<bool>>(binaryVectorKernel),
+      std::uint64_t{813});
   auto bits = binaryRuns.front();
   std::printf("device_call bool sequence by-ref output =");
   for (bool bit : bits)

@@ -20,10 +20,14 @@
 #include "cudaq_internal/compiler/ResourceCount.h"
 #include "cudaq_internal/compiler/RuntimeMLIR.h"
 #include "nlohmann/json.hpp"
+#include "cudaq/Frontend/nvqpp/AttributeNames.h"
+#include "cudaq/Optimizer/Analysis/OutputProvenanceAnalysis.h"
 #include "cudaq/Optimizer/Builder/OptimizationLevel.h"
 #include "cudaq/Optimizer/Builder/Runtime.h"
 #include "cudaq/Optimizer/CodeGen/QIRAttributeNames.h"
+#include "cudaq/Optimizer/Dialect/CC/CCOps.h"
 #include "cudaq/Optimizer/Dialect/Quake/QuakeInterfaces.h"
+#include "cudaq/Optimizer/Dialect/Quake/QuakeOps.h"
 #include "cudaq/Optimizer/Transforms/AddMetadata.h"
 #include "cudaq/Optimizer/Transforms/Passes.h"
 #include "cudaq/runtime/logger/logger.h"
@@ -301,7 +305,6 @@ void cudaq_internal::compiler::Compiler::generateHostFunctions(
   mlir::PassManager pm(moduleOp.getContext());
   pm.addPass(cudaq::opt::createGenerateKernelExecution(
       {.positNullary = isFullySpecialized, .ignoreHostFunction = true}));
-  pm.addPass(cudaq::opt::createRunSemanticsHackery());
   if (failed(cudaq_internal::compiler::runPassManager(pm,
                                                       moduleOp.getOperation())))
     throw std::runtime_error("Could not generate kernel execution code.");
@@ -333,7 +336,9 @@ cudaq::opt::CodegenMode cudaq_internal::compiler::codegenMode(
     const cudaq::CompiledModule::CompilationMetadata &metadata) {
   if (metadata.everyStageNormalizedKernel)
     return cudaq::opt::CodegenMode::emit_only;
-  if (metadata.optimizationLevel == cudaq::OptimizationLevel::O0)
+  // The optimization in codegen erases the gates on a qubit that nothing logs.
+  if (metadata.optimizationLevel == cudaq::OptimizationLevel::O0 ||
+      metadata.keepUnusedQubits)
     return cudaq::opt::CodegenMode::normalize;
   return cudaq::opt::CodegenMode::normalize_and_optimize;
 }
@@ -440,8 +445,9 @@ static void disableQuantumOptimization(mlir::ModuleOp moduleOp) {
 /// runs `dqe` from level 1, which erases a qubit that no gate uses, and mapping
 /// moves qubits to device positions. The mapper uses the measurements to
 /// record how to put results back in the kernel's qubit order. The `gate-count`
-/// cost model is the exception: its stage keeps the implicit output, so `dqe`
-/// erases no qubit, and the stage does not map qubits.
+/// cost model is the exception: its stage does not map qubits. It may still
+/// erase a qubit that no gate uses, which is allowed, since a kernel only
+/// keeps the qubits that its output names.
 // TODO: NVIDIA/cuda-quantum#5875 adds `sample`'s measurements after the
 // pipeline. When it lands, this check can go, and the reorder index can come
 // from the compiler.
@@ -465,6 +471,95 @@ static bool hasConditionalsOnMeasureResults(mlir::ModuleOp moduleOp) {
     auto result = info[&innerOp];
     return result.hasConditionalsOnMeasure;
   });
+}
+
+/// Describe the type of a logged value, or of a record, as an output slot.
+static cudaq::OutputSlot outputSlotOf(mlir::Type type) {
+  cudaq::OutputSlot slot;
+  if (auto seq = dyn_cast<cudaq::cc::SequenceType>(type)) {
+    slot = outputSlotOf(seq.getElementType());
+    slot.isVector = true;
+  } else if (auto intTy = dyn_cast<mlir::IntegerType>(type)) {
+    slot.value = intTy.getWidth() == 1 ? cudaq::OutputSlot::Value::Bit
+                                       : cudaq::OutputSlot::Value::Integer;
+    slot.width = intTy.getWidth();
+  } else if (auto floatTy = dyn_cast<mlir::FloatType>(type)) {
+    slot.value = cudaq::OutputSlot::Value::Float;
+    slot.width = floatTy.getWidth();
+  }
+  return slot;
+}
+
+/// The ordered output of the entry-point kernel \p entry: what its
+/// `quake.evince` operations make observable, in the order they are written.
+/// The analysis reads the kernel as it is, so a kernel that has been inlined
+/// and has its classical memory promoted to registers (as it is by the target
+/// pipelines) gives the most precise answer.
+static cudaq::OutputInfo createOutputInfo(mlir::ModuleOp moduleOp,
+                                          mlir::func::FuncOp entry) {
+  using cudaq::opt::OutputPosition;
+  cudaq::OutputInfo info;
+  switch (cudaq::opt::outputPresence(moduleOp, entry)) {
+  case cudaq::opt::OutputPresence::Yes:
+    info.presence = cudaq::OutputInfo::Presence::Yes;
+    break;
+  case cudaq::opt::OutputPresence::No:
+    info.presence = cudaq::OutputInfo::Presence::No;
+    break;
+  case cudaq::opt::OutputPresence::Unknown:
+    info.presence = cudaq::OutputInfo::Presence::Unknown;
+    break;
+  }
+
+  // The type the kernel declares for its output. The calls of `log_output`, in
+  // aggregate, construct it. The check is below, once the positions are known.
+  mlir::Type declared;
+  if (auto attr =
+          entry->getAttrOfType<mlir::TypeAttr>(cudaq::outputTypeAttrName)) {
+    declared = attr.getValue();
+    info.record = outputSlotOf(declared);
+  }
+
+  cudaq::opt::OutputProvenanceAnalysis analysis(entry);
+  info.isStatic = analysis.isStatic();
+  info.isComplete = analysis.isComplete();
+  for (const OutputPosition &pos : analysis.getPositions()) {
+    cudaq::OutputSlot slot = outputSlotOf(pos.type);
+    switch (pos.kind) {
+    case OutputPosition::Kind::Direct:
+      slot.source = cudaq::OutputSlot::Source::Measurement;
+      break;
+    case OutputPosition::Kind::Derived:
+      slot.source = cudaq::OutputSlot::Source::Computed;
+      break;
+    case OutputPosition::Kind::Other:
+      slot.source = cudaq::OutputSlot::Source::Other;
+      break;
+    }
+    slot.terminal = pos.terminal;
+    info.slots.push_back(slot);
+  }
+  if (declared && info.isComplete)
+    if (auto message = cudaq::opt::checkOutputConstruction(entry, analysis))
+      throw std::runtime_error(*message);
+
+  // A kernel that is called and logs an output of its own, and that has not
+  // been inlined, has output that is not among the slots above: where in the
+  // order it falls depends on the call.
+  if (info.isComplete)
+    entry.walk([&](mlir::Operation *op) {
+      mlir::Operation *callee = nullptr;
+      if (auto call = dyn_cast<mlir::func::CallOp>(op))
+        callee = moduleOp.lookupSymbol(call.getCallee());
+      else if (auto apply = dyn_cast<cudaq::quake::ApplyOp>(op))
+        if (apply.getCallee())
+          callee = moduleOp.lookupSymbol(apply.getCallee()->getRootReference());
+      if (auto func = dyn_cast_or_null<mlir::func::FuncOp>(callee))
+        if (cudaq::opt::outputPresence(moduleOp, func) ==
+            cudaq::opt::OutputPresence::Yes)
+          info.isComplete = false;
+    });
+  return info;
 }
 
 cudaq::CompiledModule cudaq_internal::compiler::Compiler::compile(
@@ -610,6 +705,14 @@ cudaq::CompiledModule cudaq_internal::compiler::Compiler::compile(
     modules.emplace_back(kernelName, moduleOp);
   }
 
+  // The output of the kernel is what a launcher adapts. Record it now, while
+  // the `quake.evince` operations that make it observable are still in the
+  // module: codegen lowers them away.
+  cudaq::OutputInfo outputs;
+  if (auto outputEntry = moduleOp.template lookupSymbol<mlir::func::FuncOp>(
+          std::string(cudaq::runtime::cudaqGenPrefixName) + kernelName))
+    outputs = createOutputInfo(moduleOp, outputEntry);
+
   return assembleCompiledModule(
       kernelName, modules,
       {.needsJit = emulate || emitResourceCounts || options.emitJit,
@@ -621,8 +724,10 @@ cudaq::CompiledModule cudaq_internal::compiler::Compiler::compile(
       {.reorderIdx = mapping_reorder_idx,
        .hasConditionalsOnMeasureResults = hasConditionalsOnMeasRes,
        .optimizationLevel = resolvedOptions.optimizationLevel,
+       .keepUnusedQubits = resolvedOptions.keepUnusedQubits,
        .everyStageNormalizedKernel =
-           executedPipeline.everyStageNormalizesKernel},
+           executedPipeline.everyStageNormalizesKernel,
+       .outputs = std::move(outputs)},
       context);
 }
 

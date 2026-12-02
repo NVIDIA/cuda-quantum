@@ -21,10 +21,11 @@ def use_qpp_target():
 def test_qvector_captured_index(index, expected):
     indices = [index]
 
-    @cudaq.kernel
+    @cudaq.kernel(output=list[bool])
     def flip():
         q = cudaq.qvector(2)
         x(q[indices[0]])
+        cudaq.log_output(cudaq.to_bools(mz(q)))
 
     counts = cudaq.sample(flip, shots_count=10)
     assert counts[expected] == 10
@@ -37,10 +38,11 @@ def test_qvector_captured_index(index, expected):
 def test_qvector_captured_index_out_of_range(index):
     indices = [index]
 
-    @cudaq.kernel
+    @cudaq.kernel(output=list[bool])
     def flip():
         q = cudaq.qvector(2)
         x(q[indices[0]])
+        cudaq.log_output(cudaq.to_bools(mz(q)))
 
     with pytest.raises(
             RuntimeError,

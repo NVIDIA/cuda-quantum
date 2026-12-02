@@ -495,11 +495,11 @@ def test_boundary_make_kernel_handle_arg_is_rejected():
 
 def test_return_handle_to_int_kernel_discriminates():
 
-    @cudaq.kernel
-    def k() -> int:
+    @cudaq.kernel(output=int)
+    def k():
         q = cudaq.qubit()
         x(q)
-        return mz(q)
+        cudaq.log_output(int(mz(q)))
 
     results = cudaq.run(k, shots_count=1)
     assert len(results) == 1
@@ -508,11 +508,11 @@ def test_return_handle_to_int_kernel_discriminates():
 
 def test_return_handle_to_float_kernel_discriminates():
 
-    @cudaq.kernel
-    def k() -> float:
+    @cudaq.kernel(output=float)
+    def k():
         q = cudaq.qubit()
         x(q)
-        return mz(q)
+        cudaq.log_output(int(mz(q)))
 
     results = cudaq.run(k, shots_count=1)
     assert len(results) == 1
@@ -521,11 +521,13 @@ def test_return_handle_to_float_kernel_discriminates():
 
 def test_int_handle_in_arithmetic_promotes_through_bool():
 
-    @cudaq.kernel
-    def k() -> int:
+    @cudaq.kernel(output=int)
+    def k():
         q = cudaq.qubit()
         x(q)
-        return (mz(q) + 1)
+        _cudaq_result = mz(q) + 1
+        cudaq.log_output(_cudaq_result)
+        return
 
     results = cudaq.run(k, shots_count=1)
     assert len(results) == 1
@@ -534,8 +536,8 @@ def test_int_handle_in_arithmetic_promotes_through_bool():
 
 def test_handle_vector_issue_4527():
 
-    @cudaq.kernel
-    def k() -> int:
+    @cudaq.kernel(output=int)
+    def k():
         qv = cudaq.qvector(2)
         combined = [cudaq.measure_handle() for _ in range(2)]
         x(qv[0])
@@ -550,7 +552,9 @@ def test_handle_vector_issue_4527():
         combined[0] = h2
         combined[1] = h3
         second = cudaq.to_integer(cudaq.to_bools(combined))
-        return first * 16 + second
+        _cudaq_result = first * 16 + second
+        cudaq.log_output(_cudaq_result)
+        return
 
     results = cudaq.run(k, shots_count=1)
     assert len(results) == 1
@@ -564,15 +568,17 @@ def test_handle_vector_issue_4527():
 
 def test_handle_vector_cross_round_reassignment_in_loop():
 
-    @cudaq.kernel
-    def k() -> list[bool]:
+    @cudaq.kernel(output=list[bool])
+    def k():
         qv = cudaq.qvector(3)
         x(qv)
         mvec = mz(qv)
         for _ in range(2):
             m_new = mz(qv)
             mvec = m_new
-        return mvec
+        _cudaq_result = cudaq.to_bools(mvec)
+        cudaq.log_output(_cudaq_result)
+        return
 
     results = cudaq.run(k, shots_count=1)
     assert len(results) == 1
@@ -581,14 +587,16 @@ def test_handle_vector_cross_round_reassignment_in_loop():
 
 def test_handle_vector_reassignment_in_conditional():
 
-    @cudaq.kernel
-    def k() -> list[bool]:
+    @cudaq.kernel(output=list[bool])
+    def k():
         qv = cudaq.qvector(2)
         mvec = mz(qv)
         if True:
             x(qv)
             mvec = mz(qv)
-        return mvec
+        _cudaq_result = cudaq.to_bools(mvec)
+        cudaq.log_output(_cudaq_result)
+        return
 
     results = cudaq.run(k, shots_count=1)
     assert len(results) == 1
@@ -597,14 +605,16 @@ def test_handle_vector_reassignment_in_conditional():
 
 def test_discriminated_bool_cross_scope_reassignment():
 
-    @cudaq.kernel
-    def k() -> bool:
+    @cudaq.kernel(output=bool)
+    def k():
         qs = cudaq.qvector(2)
         b = bool(mz(qs[0]))
         if True:
             x(qs[1])
             b = bool(mz(qs[1]))
-        return b
+        _cudaq_result = b
+        cudaq.log_output(_cudaq_result)
+        return
 
     results = cudaq.run(k, shots_count=1)
     assert len(results) == 1

@@ -10,8 +10,8 @@
 #include <iostream>
 #include <vector>
 
-struct directional_mapping_cx_network {
-  std::vector<bool> operator()() __qpu__ {
+struct directional_mapping_cx_network : cudaq::EntryPoint<std::vector<bool>> {
+  void operator()() __qpu__ {
     cudaq::qvector q(6);
 
     // Source SWAP and multi-control gates must be decomposed before mapping.
@@ -36,13 +36,14 @@ struct directional_mapping_cx_network {
     x<cudaq::ctrl>(q[5], q[1]);
     x<cudaq::ctrl>(q[0], q[3]);
 
-    return cudaq::to_bools(mz(q));
+    log_output(cudaq::to_bools(mz(q)));
   }
 };
 
 int main() {
   const std::vector<bool> expected{false, true, false, true, false, false};
-  const auto results = cudaq::run(3, directional_mapping_cx_network{});
+  const auto results = cudaq::launch(cudaq::policy::run<std::vector<bool>>{3},
+                                     directional_mapping_cx_network{});
   if (results.size() != 3) {
     std::cerr << "Directional mapping returned an unexpected shot count.\n";
     return 1;

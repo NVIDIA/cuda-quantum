@@ -7,6 +7,7 @@
  ******************************************************************************/
 
 #include "PassDetails.h"
+#include "cudaq/Optimizer/Analysis/LoggedResults.h"
 #include "cudaq/Optimizer/Transforms/Passes.h"
 
 namespace cudaq::opt {
@@ -220,6 +221,11 @@ public:
       return funcOp.emitOpError("Errors encountered in pass analysis");
     auto nQubits = iter->second.nQubits;
 
+    // The qubits observed are the ones the kernel logged, in the order it
+    // logged them.
+    if (!loggedQubits.empty())
+      nQubits = loggedQubits.size();
+
     if (nQubits < termBSF.size() / 2)
       return funcOp.emitOpError("Invalid number of binary-symplectic elements "
                                 "provided: " +
@@ -228,7 +234,8 @@ public:
                                 std::to_string(2 * nQubits));
 
     // If the mapping pass was not run, we expect no pre-existing measurements.
-    if (!iter->second.mappingPassRan && !iter->second.measurements.empty())
+    if (loggedQubits.empty() && !iter->second.mappingPassRan &&
+        !iter->second.measurements.empty())
       return funcOp.emitOpError("Cannot observe kernel with measures in it.");
 
     // Attempt to remove measurements. Note that the mapping pass may add
@@ -278,6 +285,11 @@ public:
           dyn_cast<cudaq::quake::AllocaOp>(op))
         last = op;
     });
+    // The qubits the kernel logged may be named after its last gate.
+    for (Value qubit : loggedQubits)
+      if (auto *def = qubit.getDefiningOp())
+        if (def->getBlock() == last->getBlock() && last->isBeforeInBlock(def))
+          last = def;
     builder.setInsertionPointAfter(last);
 
     // Loop over the binary-symplectic form provided and append
@@ -297,7 +309,14 @@ public:
       // get the qubit value
       Value qubitVal;
       auto seek = iter->second.qubitValues.find(i);
-      if (seek == iter->second.qubitValues.end()) {
+      if (!loggedQubits.empty()) {
+        if (i >= loggedQubits.size())
+          return funcOp.emitError(
+              "the observable acts on position " + std::to_string(i) +
+              ", and the kernel logs " + std::to_string(loggedQubits.size()) +
+              " measurement(s)");
+        qubitVal = loggedQubits[i];
+      } else if (seek == iter->second.qubitValues.end()) {
         auto seekIndexed = iter->second.qubitValuesIndexed.find(i);
         if (seekIndexed == iter->second.qubitValuesIndexed.end())
           return funcOp.emitError(
@@ -353,6 +372,19 @@ public:
       for (auto &b : termBSF)
         binarySymplecticForm.push_back(b);
 
+    loggedQubits.clear();
+
+    // A kernel that declares its output says which qubits are observed: the
+    // qubit of the i-th measurement it logs, for the i-th position of the
+    // observable. Its measurements are removed below, as the ones the observe
+    // adds replace them.
+    if ((cudaq::opt::declaresOutput(funcOp) ||
+         funcOp->hasAttr(cudaq::opt::kLogOrderedAttrName)) &&
+        !planLogged(funcOp)) {
+      signalPassFailure();
+      return;
+    }
+
     // Compute the analysis info
     const auto &analysis = getAnalysis<AnsatzFunctionAnalysis>();
     const auto &funcAnalysisInfo = analysis.getAnalysisInfo();
@@ -368,8 +400,103 @@ public:
       signalPassFailure();
   }
 
+  /// Before measurements are expanded, a register that is measured and logged
+  /// whole is `evince(discriminate(mz(veq)))`: its positions are the elements of
+  /// the register, in order. If every `evince` of the kernel is of that form,
+  /// take the qubits, remove the logging, and return true.
+  bool logsWholeRegisters(func::FuncOp funcOp, OpBuilder &builder) {
+    SmallVector<cudaq::quake::EvinceOp> evinces;
+    funcOp.walk([&](cudaq::quake::EvinceOp ev) { evinces.push_back(ev); });
+    if (evinces.empty())
+      return false;
+    SmallVector<std::pair<cudaq::quake::MzOp, std::size_t>> registers;
+    for (auto ev : evinces) {
+      if (ev.getOperands().size() != 1)
+        return false;
+      auto disc =
+          ev.getOperand(0).getDefiningOp<cudaq::quake::DiscriminateOp>();
+      auto mz = disc ? disc.getMeasurement().getDefiningOp<cudaq::quake::MzOp>()
+                     : cudaq::quake::MzOp{};
+      if (!mz || mz.getTargets().size() != 1)
+        return false;
+      auto veq = dyn_cast<cudaq::quake::VeqType>(mz.getTargets()[0].getType());
+      if (!veq || !veq.hasSpecifiedSize())
+        return false;
+      registers.emplace_back(mz, veq.getSize());
+    }
+    for (auto [mz, size] : registers) {
+      builder.setInsertionPoint(mz);
+      for (std::size_t k = 0; k < size; ++k)
+        loggedQubits.push_back(cudaq::quake::ExtractRefOp::create(
+            builder, mz.getLoc(), mz.getTargets()[0], k));
+    }
+    for (auto ev : evinces) {
+      auto *disc = ev.getOperand(0).getDefiningOp();
+      ev->erase();
+      if (disc && disc->use_empty())
+        disc->erase();
+    }
+    return true;
+  }
+
+  /// Find the logged measurements in the order they are logged, and remove the
+  /// logging. Return false if the kernel logs something that is not the
+  /// measurement of one qubit, with the reason as an error.
+  bool planLogged(func::FuncOp funcOp) {
+    // A kernel that was put in the order of its log by the target's pipeline:
+    // the measurements that are left are the output, in the order they are made.
+    if (funcOp->hasAttr(cudaq::opt::kLogOrderedAttrName)) {
+      bool ok = true;
+      funcOp.walk([&](cudaq::quake::MzOp mz) {
+        if (mz.getTargets().size() != 1 ||
+            isa<cudaq::quake::VeqType>(mz.getTargets()[0].getType())) {
+          mz.emitError("observe of a kernel that declares its output is not "
+                       "supported on this target: it measures a register at "
+                       "once");
+          ok = false;
+          return WalkResult::interrupt();
+        }
+        loggedQubits.push_back(mz.getTargets()[0]);
+        for (Value r : mz->getResults())
+          cudaq::opt::eraseDeadBitUsers(r);
+        return WalkResult::advance();
+      });
+      return ok;
+    }
+    OpBuilder builder(funcOp.getContext());
+    if (logsWholeRegisters(funcOp, builder))
+      return true;
+    DenseMap<Operation *, std::size_t> rank;
+    if (failed(cudaq::opt::planLoggedResults(funcOp, rank, builder)))
+      return false;
+    if (rank.empty())
+      return true; // logs nothing: observed as a kernel that does not.
+    SmallVector<cudaq::quake::MzOp> logged(rank.size());
+    for (auto &[op, r] : rank) {
+      if (op->getParentRegion() != &funcOp.getBody()) {
+        op->emitError("observe needs each logged measurement to be made once, "
+                      "not in a loop");
+        return false;
+      }
+      logged[r] = cast<cudaq::quake::MzOp>(op);
+    }
+    for (auto mz : logged) {
+      if (mz.getTargets().size() != 1) {
+        mz.emitError("observe needs each logged measurement to be of one qubit");
+        return false;
+      }
+      loggedQubits.push_back(mz.getTargets()[0]);
+      // What read the bit was removed with the logging.
+      for (Value r : mz->getResults())
+        cudaq::opt::eraseDeadBitUsers(r);
+    }
+    return true;
+  }
+
 protected:
   SmallVector<bool> binarySymplecticForm;
+  /// The qubits of the measurements the kernel logs, in the order it logs them.
+  SmallVector<Value> loggedQubits;
 };
 
 } // namespace

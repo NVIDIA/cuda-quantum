@@ -14,12 +14,13 @@ cudaq.set_target("nvidia", option="mqpu")
 
 
 # Define spin ansatz.
-@cudaq.kernel
+@cudaq.kernel(output=list[bool])
 def kernel(angle: float):
     qvector = cudaq.qvector(2)
     x(qvector[0])
     ry(angle, qvector[1])
     x.ctrl(qvector[1], qvector[0])
+    cudaq.log_output(cudaq.to_bools(mz(qvector)))
 
 
 # Define spin Hamiltonian.

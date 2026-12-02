@@ -20,15 +20,17 @@
 #include <cudaq.h>
 #include <iostream>
 
-__qpu__ void variable_qreg(std::uint8_t value) {
+__qpu__ void variable_qreg(cudaq::EntryPoint<std::vector<bool>> &self,
+                           std::uint8_t value) {
   cudaq::qvector qubits(value);
 
-  mz(qubits);
+  self.log_output(cudaq::to_bools(mz(qubits)));
 }
 
 int main() {
   for (auto i = 1; i < 5; ++i) {
-    auto result = cudaq::sample(1000, variable_qreg, i);
+    auto result = cudaq::sample(
+        1000, cudaq::make_entry_point<std::vector<bool>>(variable_qreg), i);
 
 #ifndef SYNTAX_CHECK
     std::cout << result.most_probable() << '\n';

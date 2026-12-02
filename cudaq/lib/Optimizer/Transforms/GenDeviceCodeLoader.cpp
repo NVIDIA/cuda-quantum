@@ -102,10 +102,6 @@ public:
               module, cudaq::runtime::registerLinkableKernel))) {
         signalPassFailure();
       }
-      if (failed(irBuilder.loadIntrinsic(
-              module, cudaq::runtime::registerRunnableKernel))) {
-        signalPassFailure();
-      }
     }
 
     // Collect all function declarations to forward as part of each Module.
@@ -257,30 +253,15 @@ public:
         };
         auto castEntryRef = getEntryRef(kernName);
 
-        if (kernName.ends_with(".run")) {
-          kernName = className.str();
-          kernName.resize(kernName.size() - 4);
-          // The original kernel's name was already created.
-          auto devRef = cudaq::cc::AddressOfOp::create(
-              builder, loc,
-              cudaq::cc::PointerType::get(cudaq::cc::ArrayType::get(
-                  ctx, builder.getI8Type(), kernName.size() + 1)),
-              kernName + "CodeHolder.extract_device_name");
-          auto ccPtr = cudaq::cc::CastOp::create(builder, loc, ptrTy, devRef);
-          func::CallOp::create(builder, loc, TypeRange{},
-                               cudaq::runtime::registerRunnableKernel,
-                               ValueRange{ccPtr, castEntryRef});
-        } else {
-          auto deviceRef = func::ConstantOp::create(
-              builder, loc, funcOp.getFunctionType(), funcOp.getSymName());
-          auto castDeviceRef =
-              cudaq::cc::FuncToPtrOp::create(builder, loc, ptrTy, deviceRef);
-          auto castKernNameRef =
-              cudaq::cc::CastOp::create(builder, loc, ptrTy, devRef);
-          func::CallOp::create(
-              builder, loc, TypeRange{}, cudaq::runtime::registerLinkableKernel,
-              ValueRange{castEntryRef, castKernNameRef, castDeviceRef});
-        }
+        auto deviceRef = func::ConstantOp::create(
+            builder, loc, funcOp.getFunctionType(), funcOp.getSymName());
+        auto castDeviceRef =
+            cudaq::cc::FuncToPtrOp::create(builder, loc, ptrTy, deviceRef);
+        auto castKernNameRef =
+            cudaq::cc::CastOp::create(builder, loc, ptrTy, devRef);
+        func::CallOp::create(
+            builder, loc, TypeRange{}, cudaq::runtime::registerLinkableKernel,
+            ValueRange{castEntryRef, castKernNameRef, castDeviceRef});
       }
 
       LLVM::ReturnOp::create(builder, loc, ValueRange{});

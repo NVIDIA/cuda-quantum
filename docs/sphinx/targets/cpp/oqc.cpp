@@ -18,11 +18,12 @@
 #include <fstream>
 
 // Define a simple quantum kernel to execute on OQC backends.
-struct bell_state {
+struct bell_state : cudaq::EntryPoint<std::vector<bool>> {
   auto operator()() __qpu__ {
     cudaq::qvector q(2);
     h(q[0]);
     x<cudaq::ctrl>(q[0], q[1]);
+    log_output(cudaq::to_bools(mz(q)));
   }
 };
 

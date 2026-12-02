@@ -16,7 +16,7 @@
 #include <cudaq/gradients.h>
 #include <cudaq/optimizers.h>
 
-struct deuteron_n3_ansatz {
+struct deuteron_n3_ansatz : cudaq::EntryPoint<std::vector<bool>> {
   void operator()(double x0, double x1) __qpu__ {
     cudaq::qvector q(3);
     x(q[0]);
@@ -27,6 +27,7 @@ struct deuteron_n3_ansatz {
     ry(-x0, q[1]);
     x<cudaq::ctrl>(q[0], q[1]);
     x<cudaq::ctrl>(q[1], q[0]);
+    log_output(cudaq::to_bools(mz(q)));
   }
 };
 

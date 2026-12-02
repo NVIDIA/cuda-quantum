@@ -48,14 +48,14 @@ With explicit_measurements option:
 
 
 # [Begin Example1]
-@cudaq.kernel
-def simple_conditional() -> bool:
+@cudaq.kernel(output=bool)
+def simple_conditional():
     q = cudaq.qvector(2)
     h(q[0])
     r = mz(q[0])
     if r:
         x(q[1])
-    return mz(q[1])
+    cudaq.log_output(bool(mz(q[1])))
 
 
 results = cudaq.run(simple_conditional, shots_count=100)
@@ -65,8 +65,8 @@ print(f"Measured |1> {n_ones} out of {len(results)} shots")
 
 
 # [Begin Example2]
-@cudaq.kernel
-def multi_measure() -> list[bool]:
+@cudaq.kernel(output=list[bool])
+def multi_measure():
     q = cudaq.qvector(3)
     h(q)
     r0 = mz(q[0])
@@ -74,7 +74,7 @@ def multi_measure() -> list[bool]:
     if r0 and r1:
         x(q[2])
     r2 = mz(q[2])
-    return [r0, r1, r2]
+    cudaq.log_output([bool(r0), bool(r1), bool(r2)])
 
 
 results = cudaq.run(multi_measure, shots_count=100)
@@ -84,8 +84,8 @@ for shot in results[:5]:
 
 
 # [Begin Example3]
-@cudaq.kernel
-def teleport() -> list[bool]:
+@cudaq.kernel(output=list[bool])
+def teleport():
     results = [False, False, False]
     q = cudaq.qvector(3)
     x(q[0])
@@ -105,7 +105,7 @@ def teleport() -> list[bool]:
         z(q[2])
 
     results[2] = mz(q[2])
-    return results
+    cudaq.log_output(results)
 
 
 runs = cudaq.run(teleport, shots_count=100)
