@@ -8,7 +8,7 @@
 
 import cudaq
 from fastapi import FastAPI, HTTPException, Header
-from typing import Union
+from typing import Literal, Union
 import uuid, base64, ctypes
 from pydantic import BaseModel
 from llvmlite import binding as llvm
@@ -18,17 +18,24 @@ from .. import expose_nvqir_to_jit
 app = FastAPI()
 
 
-class Input(BaseModel):
-    format: str
+class Input(BaseModel, extra="forbid"):
     data: str
 
 
-# Jobs look like the following type
-class Job(BaseModel):
-    target: str
-    qubits: str
+Noise = dict[Literal["model"], str]
+Settings = dict[Literal["error_mitigation"], dict[Literal["debiasing"], bool]]
+
+
+# Jobs look like the following type. The real API silently drops unknown
+# fields, so reject them here to catch a stale or misplaced one.
+class Job(BaseModel, extra="forbid"):
+    type: Literal["ionq.qir.v1"]
+    name: str
+    backend: str
     shots: int
     input: Input
+    noise: Union[Noise, None] = None
+    settings: Union[Settings, None] = None
 
 
 # Keep track of Job Ids to their Names
@@ -76,7 +83,7 @@ async def login(token: Union[str, None] = Header(alias="Authorization",
 # Here we expose a way to post jobs,
 # Must have a Access Token, Job Program must be Adaptive Profile
 # with entry_point tag
-@app.post("/v0.3/jobs")
+@app.post("/v0.4/jobs", status_code=201)
 async def postJob(job: Job,
                   token: Union[str, None] = Header(alias="Authorization",
                                                    default=None)):
@@ -119,37 +126,33 @@ async def postJob(job: Job,
     engine.remove_module(m)
 
     # Job "created", return the id
-    return {"id": newId, "jobs": {"status": "running"}}
+    return {"id": newId, "status": "ready", "session_id": None}
 
 
 # Retrieve the job, simulate having to wait by counting to 3
 # until we return the job results
-@app.get("/v0.3/jobs")
-async def getJob(id: str):
+@app.get("/v0.4/jobs/{jobId}")
+async def getJob(jobId: str):
     global countJobGetRequests, createdJobs, numQubitsRequired
 
     # Simulate asynchronous execution
     if countJobGetRequests < 3:
         countJobGetRequests += 1
-        return {"jobs": [{"status": "running"}]}
+        return {"status": "started"}
 
     countJobGetRequests = 0
-    res = {
-        "jobs": [{
-            "status": "completed",
-            "qubits": numQubitsRequired,
-            "results_url": "/v0.3/jobs/{}/results".format(id)
-        }]
-    }
-    return res
+    return {"status": "completed", "stats": {"qubits": numQubitsRequired}}
 
 
-@app.get("/v0.3/jobs/{jobId}/results")
-async def getResults(jobId: str):
+@app.get("/v0.4/jobs/{jobId}/results/probabilities")
+async def getResults(jobId: str, sharpen: bool = False):
     global countJobGetRequests, createdJobs
 
     counts = createdJobs[jobId]
     counts.dump()
+    # Stand-in for sharpening: keep only the most likely outcome.
+    if sharpen:
+        counts = {counts.most_probable(): 1}
     retData = {}
     N = 0
     for bits, count in counts.items():
