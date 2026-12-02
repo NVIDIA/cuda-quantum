@@ -102,15 +102,14 @@ Decomposer::extractControls(cudaq::quake::OperatorInterface op,
   return success();
 }
 
-/// Allocate `!quake.ref` ancillas if op's operands are all refs. Otherwise, the
-/// representation is either all wires or a mix of wire/ref semantics.
+/// Reuse cached refs for gates with reference semantics. Create fresh wire
+/// ancillas for gates with wire operands.
 SmallVector<Value> Decomposer::getAncillas(Location loc,
                                            std::size_t numAncillas,
                                            bool useRefSemantics) {
   if (useRefSemantics) {
     OpBuilder::InsertionGuard g(builder);
     builder.setInsertionPointToStart(entryBlock);
-    // If we don't have enough ancillas, allocate some more.
     for (size_t i = allocatedRefAncillas.size(); i < numAncillas; ++i) {
       allocatedRefAncillas.push_back(cudaq::quake::AllocaOp::create(
           builder, loc, cudaq::quake::RefType::get(builder.getContext())));
@@ -129,9 +128,9 @@ SmallVector<Value> Decomposer::getAncillas(Location loc,
 }
 
 /// The decomposition happens in 3 stages:
-/// 1. compute
-/// 2. apply
-/// 3. uncompute
+/// 1. ancilla preparation
+/// 2. apply original gate
+/// 3. ancilla restoration
 LogicalResult Decomposer::v_decomposition(cudaq::quake::OperatorInterface op) {
 
   builder.setInsertionPoint(op);
@@ -146,7 +145,7 @@ LogicalResult Decomposer::v_decomposition(cudaq::quake::OperatorInterface op) {
   if (controls.size() <= 1)
     return failure();
 
-  // We don't decompose CCX and CCZ as they are handle by another pass.
+  // Leave CCX and CCZ to the gate-basis decomposition pass
   if (controls.size() == 2 && isa<cudaq::quake::XOp, cudaq::quake::ZOp>(op))
     return failure();
 
@@ -158,14 +157,14 @@ LogicalResult Decomposer::v_decomposition(cudaq::quake::OperatorInterface op) {
   SmallVector<Value> targets(originalTargets.begin(), originalTargets.end());
   bool operandsAreRefOnly = isAllReferences(op);
 
-  // Compute the required number of ancillas to decompose this operation.
-  // Allocate new qubits if necessary.
+  // Leave two controls on X and Z for the gate-basis decomposition pass.
+  // Reduce other gates to one control.
   size_t requiredAncillas = isa<cudaq::quake::XOp, cudaq::quake::ZOp>(op)
                                 ? controls.size() - 2
                                 : controls.size() - 1;
   auto ancillas = getAncillas(loc, requiredAncillas, operandsAreRefOnly);
 
-  /*** 1. Compute intermediate results ***/
+  /*** 1. Ancilla Preparation ***/
   mlir::SmallVector<Value, 2> cs = {controls[0], controls[1]};
   Value targetAncilla = ancillas[0];
 
@@ -206,8 +205,6 @@ LogicalResult Decomposer::v_decomposition(cudaq::quake::OperatorInterface op) {
     }
   };
 
-  // special first case where we use the first two controls to compute the first
-  // ancilla
   setFirstAncilla(ancillas[0]);
 
   // handle intermediate controls past the first 2
@@ -235,22 +232,20 @@ LogicalResult Decomposer::v_decomposition(cudaq::quake::OperatorInterface op) {
     }
   }
 
-  // The compute/uncompute ladder is self-inverse, so only the output operator
-  // carries the source operator's adjoint.
+  // Preserve the original gate's adjoint on the middle gate.
   if (op.isAdj())
     out->setAttr("is_adj", builder.getUnitAttr());
 
-  /*** 2. Uncompute (read: clean up) output ***/
-  // bound loop by num ancilllas since it varies based on whether the op is
-  // X/Z or not.
+  /*** 3. Ancilla Restoration ***/
+  // Replay the Toffolis in reverse to restore each ancilla to |0>
   for (std::size_t aIdx = ancillas.size() - 1; aIdx > 0; --aIdx) {
     setNthAncilla(aIdx);
   }
-  // uncompute last ancilla
+  // restore first ancilla
   setFirstAncilla(ancillas[0]);
 
-  // handle sinking of ancillas and replacement of original op`s if wires are
-  // present
+  // Sink the final ancilla wires and forward the final control and target wires
+  // to the original gate's users.
   if (!operandsAreRefOnly) {
     for (Value ancilla : ancillas)
       cudaq::quake::SinkOp::create(builder, loc, ancilla);
