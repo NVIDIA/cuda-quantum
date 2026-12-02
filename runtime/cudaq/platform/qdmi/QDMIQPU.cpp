@@ -140,9 +140,18 @@ public:
 
   bool isRemote() override { return true; }
   bool isSimulator() override { return false; }
-  void setShots(int shots) override { defaultShots = shots; }
+  void setShots(int shots) override { defaultShots = shots > 0 ? shots : 1000; }
+  void clearShots() override { defaultShots = 1000; }
 
   void setTargetBackend(const std::string &backend) override {
+    if (detail::getBackendConfigOption(backend, "emulate") == "true") {
+      throw std::runtime_error("The QDMI target does not support emulation.");
+    }
+    if (detail::getBackendConfigOption(backend, "disable_qubit_mapping") ==
+            "true" ||
+        detail::getBackendConfigOption(backend, "mapping_file")) {
+      throw std::runtime_error("The QDMI compiler manages qubit mapping.");
+    }
     target = CompileTarget::createFromConfig(
         detail::resolveTargetConfig(backend).config, {});
     target.noiseSupport = NoiseSupport::unsupported;

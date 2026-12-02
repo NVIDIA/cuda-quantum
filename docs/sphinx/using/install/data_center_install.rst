@@ -254,6 +254,16 @@ For a Python wheel, pass the same definitions in ``CMAKE_ARGS`` when building
 the CUDA-Q frontend wheel. In a split build, the QDMI target's native libraries
 are installed with the frontend's Runtime component.
 
+Select a device at compile time with
+``nvq++ --target qdmi --qdmi-device mqt.ddsim.default program.cpp`` or in Python
+with ``cudaq.set_target("qdmi", device="mqt.ddsim.default")``. DDSIM is bundled
+with the target. For other devices, configure the MQT Core QDMI device registry.
+
+The target accepts specialized kernels with terminal measurements. MQT Core
+selects a program format supported by the device and handles qubit mapping.
+Asynchronous calls return in-process futures that remain valid when you
+change targets.
+
 .. _cudaq-python-from-source:
 
 Python Support

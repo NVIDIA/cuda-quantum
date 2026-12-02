@@ -48,7 +48,15 @@ if(CUDAQ_MQT_CORE_TOOLCHAIN_FILE)
   list(APPEND core_args "-DCMAKE_TOOLCHAIN_FILE=${CUDAQ_MQT_CORE_TOOLCHAIN_FILE}")
 endif()
 if(APPLE)
-  list(APPEND core_args "-DCMAKE_OSX_ARCHITECTURES=${CMAKE_OSX_ARCHITECTURES}")
+  string(REPLACE ";" "|" core_architectures "${CMAKE_OSX_ARCHITECTURES}")
+  list(APPEND core_args "-DCMAKE_OSX_ARCHITECTURES=${core_architectures}"
+       "-DCMAKE_OSX_DEPLOYMENT_TARGET=${CMAKE_OSX_DEPLOYMENT_TARGET}")
+endif()
+
+# Keep the private bridge in one configuration, independent of CUDA-Q's build.
+get_property(multi_config GLOBAL PROPERTY GENERATOR_IS_MULTI_CONFIG)
+if(multi_config)
+  set(core_generator CMAKE_GENERATOR Ninja)
 endif()
 
 include(ExternalProject)
@@ -56,6 +64,8 @@ externalproject_add(
   cudaq-mqt-core
   SOURCE_DIR "${CUDAQ_MQT_CORE_SOURCE_DIR}"
   BINARY_DIR "${core_build}"
+  ${core_generator}
+  LIST_SEPARATOR |
   CMAKE_ARGS ${core_args}
   BUILD_COMMAND ${CMAKE_COMMAND} --build <BINARY_DIR> --target cudaq-mqt-qdmi-private
   INSTALL_COMMAND ""

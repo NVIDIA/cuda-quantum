@@ -14,7 +14,7 @@ llvm_canonicalize_cmake_booleans(
   CUDA_FOUND
 )
 
-if(TARGET cudaq-qdmi-qpu)
+if(TARGET cudaq-qdmi-qpu AND NOT CUDAQ_DISABLE_CPP_FRONTEND)
   set(CUDAQ_TEST_QDMI ON)
 endif()
 
