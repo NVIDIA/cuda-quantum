@@ -1,0 +1,38 @@
+// ========================================================================== //
+// Copyright (c) 2022 - 2026 NVIDIA Corporation & Affiliates.                 //
+// All rights reserved.                                                       //
+//                                                                            //
+// This source code and the accompanying materials are made available under   //
+// the terms of the Apache License 2.0 which accompanies this distribution.   //
+// ========================================================================== //
+
+// RUN: cudaq-opt -pass-pipeline='builtin.module(func.func(multicontrol-decomposition))' %s | FileCheck %s
+
+// `!quake.struq` is currently unsupported
+func.func @struq_control(%s: !quake.struq<!quake.ref>, %a: !quake.ref, %b: !quake.ref, %t: !quake.ref) {
+  %angle = arith.constant 1.0 : f64
+  quake.r1 (%angle) [%s, %a, %b] %t : (f64, !quake.struq<!quake.ref>, !quake.ref, !quake.ref, !quake.ref) -> ()
+  return
+}
+// CHECK-LABEL: func.func @struq_control(
+// CHECK-SAME: %[[S:[^ :]+]]: !quake.struq<!quake.ref>, %[[A:[^ :]+]]: !quake.ref, %[[B:[^ :]+]]: !quake.ref, %[[T:[^ :]+]]: !quake.ref
+// CHECK-NEXT: %[[ANGLE:[^ ]+]] = arith.constant
+// CHECK-NEXT: quake.r1 (%[[ANGLE]]) [%[[S]], %[[A]], %[[B]]] %[[T]] : (f64, !quake.struq<!quake.ref>, !quake.ref, !quake.ref, !quake.ref) -> ()
+// CHECK-NEXT: return
+
+// `!quake.control` is currently unsupported
+func.func @shared_control(%wire: !quake.wire, %a: !quake.ref, %b: !quake.ref, %t: !quake.wire)
+    -> (!quake.wire, !quake.wire) {
+  %angle = arith.constant 1.0 : f64
+  %ctrl = quake.to_ctrl %wire : (!quake.wire) -> !quake.control
+  %r = quake.r1 (%angle) [%a, %ctrl, %b] %t : (f64, !quake.ref, !quake.control, !quake.ref, !quake.wire) -> !quake.wire
+  %restored = quake.from_ctrl %ctrl : (!quake.control) -> !quake.wire
+  return %restored, %r : !quake.wire, !quake.wire
+}
+// CHECK-LABEL: func.func @shared_control(
+// CHECK-SAME: %[[WIRE:[^ :]+]]: !quake.wire, %[[C0:[^ :]+]]: !quake.ref, %[[C1:[^ :]+]]: !quake.ref, %[[TARGET:[^ :]+]]: !quake.wire
+// CHECK-NEXT: %[[C_ANGLE:[^ ]+]] = arith.constant
+// CHECK-NEXT: %[[CTRL:[^ ]+]] = quake.to_ctrl %[[WIRE]]
+// CHECK-NEXT: %[[GATE:[^ ]+]] = quake.r1 (%[[C_ANGLE]]) [%[[C0]], %[[CTRL]], %[[C1]]] %[[TARGET]] : (f64, !quake.ref, !quake.control, !quake.ref, !quake.wire) -> !quake.wire
+// CHECK-NEXT: %[[RESTORED:[^ ]+]] = quake.from_ctrl %[[CTRL]]
+// CHECK-NEXT: return %[[RESTORED]], %[[GATE]] : !quake.wire, !quake.wire
