@@ -18,8 +18,8 @@ elseif(FETCHCONTENT_SOURCE_DIR_MQT_CORE)
 else()
   set(source_args
       SOURCE_DIR "${CMAKE_BINARY_DIR}/_deps/mqt_core-src"
-      URL https://codeload.github.com/munich-quantum-toolkit/core/tar.gz/90cd4fe99f1d826cfafbf3ea48e220336feb080c
-      URL_HASH SHA256=f2f85e2c27e10b791c3a628db9ed94fffb4aa8b2f5edfaf44a8e70e14c59d15f)
+      URL https://codeload.github.com/munich-quantum-toolkit/core/tar.gz/5392e16adbb1e763c264fad6567c0a141a556aa5
+      URL_HASH SHA256=f93440d3184fe37d0ac811872f9e41fdc9b13d77b10abcc9198789b8e89148c9)
 endif()
 set(CUDAQ_MQT_CORE_TOOLCHAIN_FILE "" CACHE FILEPATH "Optional toolchain for the MQT Core compiler")
 set(core_build "${CMAKE_CURRENT_BINARY_DIR}/mqt-core-build")

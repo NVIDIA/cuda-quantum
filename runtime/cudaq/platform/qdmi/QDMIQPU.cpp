@@ -53,7 +53,8 @@ struct Options {
 
 class Request {
 public:
-  Request(const CompiledModule &module, bool observe) {
+  Request(const CompiledModule &module, bool observe, std::size_t shots)
+      : shots(shots) {
     for (const auto &[name, artifact] : module.getMlirArtifacts()) {
       llvm::raw_string_ostream output(quake.emplace_back());
       CompiledModuleHelper::getMlirModuleOp(artifact)->print(
@@ -62,7 +63,7 @@ public:
     }
   }
 
-  sample_result execute(const Options &options, std::size_t shots) {
+  sample_result execute(const Options &options) {
     if (quake.empty()) {
       return {};
     }
@@ -108,6 +109,8 @@ private:
       }
       auto &sample = request.samples[program];
       if (kind == MqtCudaqQdmiShot) {
+        if (sample.sequentialData.empty())
+          sample.sequentialData.reserve(request.shots);
         sample.appendResult(std::string(text.data, text.size), count);
       } else {
         sample.counts[std::string(text.data, text.size)] += count;
@@ -119,6 +122,7 @@ private:
 
   llvm::SmallVector<std::string, 1> quake;
   std::vector<ExecutionResult> samples;
+  std::size_t shots;
   std::exception_ptr failure;
 };
 
@@ -176,8 +180,8 @@ public:
                              const CompiledModule &module,
                              KernelArgs /*args*/) override {
     const auto shots = policy.options.shots;
-    return Request(module, false)
-        .execute(options, shots != 0 ? shots : defaultShots);
+    return Request(module, false, shots != 0 ? shots : defaultShots)
+        .execute(options);
   }
 
   async_sample_result launchKernel(const async_sample_policy &policy,
@@ -185,17 +189,17 @@ public:
                                    KernelArgs /*args*/) override {
     const auto shots = policy.inner.options.shots;
     return async_sample_result{
-        submit(Request(module, false), shots != 0 ? shots : defaultShots)};
+        submit(Request(module, false, shots != 0 ? shots : defaultShots))};
   }
 
   observe_result launchKernel(const observe_policy &policy,
                               const CompiledModule &module,
                               KernelArgs /*args*/) override {
     const auto shots = policy.options.shots;
-    return async_observe_result{submit(Request(module, true),
-                                       shots > 0 ? shots : defaultShots,
-                                       std::launch::deferred),
-                                &policy.spin}
+    return async_observe_result{
+        submit(Request(module, true, shots > 0 ? shots : defaultShots),
+               std::launch::deferred),
+        &policy.spin}
         .get();
   }
 
@@ -204,18 +208,19 @@ public:
                                     KernelArgs /*args*/) override {
     const auto shots = policy.inner.options.shots;
     return async_observe_result{
-        submit(Request(module, true), shots > 0 ? shots : defaultShots),
+        submit(Request(module, true, shots > 0 ? shots : defaultShots)),
         &policy.inner.spin};
   }
 
 private:
-  detail::future submit(Request request, std::size_t shots,
+  detail::future submit(Request request,
                         std::launch policy = std::launch::async) const {
     // CUDA-Q discards queued tasks when the target changes. This request owns
     // the kernel and options, so its future can outlive the QPU.
     return detail::future{std::async(
-        policy, [options = options, request = std::move(request),
-                 shots]() mutable { return request.execute(options, shots); })};
+        policy, [options = options, request = std::move(request)]() mutable {
+          return request.execute(options);
+        })};
   }
 
   CompileTarget target;
