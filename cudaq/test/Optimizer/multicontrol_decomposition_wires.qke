@@ -43,7 +43,7 @@ func.func @mixed_ccr1(%c0: !quake.ref, %c1: !quake.wire, %t: !quake.wire)
 // CHECK-NEXT: quake.sink %[[M_UNCOMPUTE]]#1 : !quake.wire
 // CHECK-NEXT: return %[[M_UNCOMPUTE]]#0, %[[M_APPLY]]#1 : !quake.wire, !quake.wire
 
-// Since CCX (and similarly CCZ) is handled by ``, we decompose the CCCCX gate into
+// Since CCX (and similarly CCZ) is handled by the gate-basis decomposition pass, we decompose the CCCCX gate into
 // - 2 ancilla prep ops
 // - 1 quake.x gate with 2 controls
 // - 2 ancilla restoration ops
