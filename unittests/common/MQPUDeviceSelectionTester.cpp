@@ -97,6 +97,44 @@ TEST_P(MQPUDeviceSelection, ObserveAsyncBindsEachWorkerWithoutWarmup) {
     EXPECT_NEAR(result.get().expectation(), -1.0, 1e-12);
 }
 
+TEST_P(MQPUDeviceSelection, ObserveAsyncWithRandomSeedDoesNotDeadlock) {
+  struct SeedResetGuard {
+    ~SeedResetGuard() { cudaq::set_random_seed(0); }
+  } guard;
+
+  cudaq::set_random_seed(13);
+  for (int iter = 0; iter < 5; ++iter) {
+    std::vector<cudaq::async_observe_result> results;
+    for (std::size_t qpu = 0; qpu < numDevices; ++qpu)
+      results.emplace_back(
+          cudaq::observe_async(qpu, kernel, cudaq::spin::z(0)));
+    for (auto &result : results)
+      EXPECT_NEAR(result.get().expectation(), -1.0, 1e-12);
+  }
+}
+
+TEST_P(MQPUDeviceSelection, SetRandomSeedFromWorkerThreadsDoesNotDeadlock) {
+  struct SeedResetGuard {
+    ~SeedResetGuard() { cudaq::set_random_seed(0); }
+  } guard;
+
+  auto &platform = cudaq::get_platform();
+  std::vector<std::future<std::size_t>> futures;
+  for (std::size_t qpu = 0; qpu < numDevices; ++qpu) {
+    std::promise<std::size_t> done;
+    futures.emplace_back(done.get_future());
+    cudaq::QuantumTask task = cudaq::detail::make_copyable_function(
+        [qpu, p = std::move(done)]() mutable {
+          const std::size_t expected = 100 + qpu;
+          cudaq::set_random_seed(expected);
+          p.set_value(cudaq::get_random_seed());
+        });
+    platform.enqueueAsyncTask(qpu, task);
+  }
+  for (std::size_t qpu = 0; qpu < numDevices; ++qpu)
+    EXPECT_EQ(futures[qpu].get(), 100 + qpu);
+}
+
 TEST_P(MQPUDeviceSelection, SampleAsyncBindsEachWorkerWithoutWarmup) {
   std::vector<cudaq::async_sample_result> results;
   for (std::size_t qpu = 0; qpu < numDevices; ++qpu)

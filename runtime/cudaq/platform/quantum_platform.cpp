@@ -383,9 +383,17 @@ RuntimeEndpoint &quantum_platform::getRuntimeEndpoint(std::size_t qpuId) {
 }
 
 void quantum_platform::onRandomSeedSet(std::size_t seed) {
+  const auto thisThread = std::this_thread::get_id();
+  for (std::size_t qpuId = 0; qpuId < runtimeEndpoints.size(); ++qpuId) {
+    auto *qpu = runtimeEndpoints[qpuId].getQPU();
+    if (qpu && qpu->getExecutionThreadId() == thisThread) {
+      qpu->onRandomSeedSet(seed);
+      return;
+    }
+  }
   // Send on the notification to all QPUs.
   for (std::size_t qpuId = 0; qpuId < runtimeEndpoints.size(); ++qpuId) {
-    auto qpu = runtimeEndpoints[qpuId].getQPU();
+    auto *qpu = runtimeEndpoints[qpuId].getQPU();
     if (!qpu)
       continue;
     qpu->onRandomSeedSet(seed);
