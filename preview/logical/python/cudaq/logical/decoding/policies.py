@@ -14,7 +14,44 @@ import cudaq_edem as edem
 
 from cudaq.logical.analysis.chain import _derive_occurrences
 from cudaq.logical.compiler.chain import resolve_chain, resolve_program
-from .plan import DecodingPlan, Occurrence, Task
+from .plan import DecodingPlan, MeasurementMaps, Occurrence, Task
+
+
+def _measurement_maps(resolved) -> MeasurementMaps:
+    """The measurement maps of one resolved occurrence's gadget, before the
+    virtual outcomes of its input bundles are substituted."""
+    profile, projection = resolved.contract, resolved.projection
+    gadget = profile.gadget
+    bundle = {
+        id(endpoint): index
+        for index, (endpoint, _) in enumerate(
+            zip(gadget.inputs.blocks, projection.interface.inputs))
+    }
+
+    def local(parity):
+        measurements, virtual = set(), set()
+        for record in parity.records:
+            measurements ^= {projection.record_indices[record.name]}
+        for term in parity.input_syndromes:
+            virtual ^= {(bundle[id(term.endpoint)], term.index)}
+        return (tuple(sorted(measurements)), tuple(sorted(virtual)),
+                bool(parity.constant))
+
+    outputs = []
+    for endpoint, _ in zip(gadget.outputs.blocks, projection.interface.outputs):
+        width = profile.output_profiles[endpoint].effective_stabilizers.nrows
+        rows = {
+            row.index: local(row.parity)
+            for row in profile.output_syndromes if row.endpoint is endpoint
+        }
+        if set(rows) != set(range(width)):
+            raise ValueError("every output virtual syndrome must be bound")
+        outputs.append(tuple(rows[index] for index in range(width)))
+    return MeasurementMaps(
+        detectors=tuple(local(row.parity) for row in profile.detectors),
+        observables=tuple(local(row.parity) for row in profile.observables),
+        outputs=tuple(outputs),
+        measurements=resolved.measurement_count)
 
 
 def monolithic(contracts,
@@ -71,8 +108,9 @@ def program_only(calls,
     blocks)``, with the rules of ``compiler.resolve_program``. The noise
     arguments are those of ``analysis.derive_edem_chain`` and are indexed by
     occurrence. The plan holds one gadget model per distinct contract and
-    fault set, and each occurrence's measurements, detector rows, blocks and
-    layer: what a composer needs to build the model of any decoding window.
+    fault set, the measurement maps of each model's gadget, and each
+    occurrence's measurements, detector rows, blocks and layer: what a
+    composer needs to build the model of any decoding window.
     No model of the whole program is composed here.
     """
     calls = tuple(calls)
@@ -85,6 +123,13 @@ def program_only(calls,
     distinct = {id(model): model for model in models}
     position = {identity: i for i, identity in enumerate(distinct)}
     constant = program.constant_index
+    maps = {}
+    for resolved, model in zip(program.occurrences, models):
+        found = _measurement_maps(resolved)
+        if maps.setdefault(position[id(model)], found) != found:
+            raise ValueError(
+                "two occurrences share a gadget model but not its "
+                "measurement maps")
     return DecodingPlan(
         models=tuple(distinct.values()),
         occurrences=tuple(
@@ -97,7 +142,8 @@ def program_only(calls,
             program.measurements(row) for _, row in program.observables),
         measurement_count=program.measurement_count + (constant is not None),
         constant_measurement=constant,
-        tasks=())
+        tasks=(),
+        maps=tuple(maps[index] for index in range(len(distinct))))
 
 
 __all__ = ["monolithic", "program_only"]

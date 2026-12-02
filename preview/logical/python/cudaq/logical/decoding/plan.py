@@ -23,6 +23,11 @@ PROGRAM_GRID_SCHEMA = "cudaq.logical.decoding-program/v1+grid"
 # One sparse GF(2) row: its sorted nonzero column indices.
 Row = tuple[int, ...]
 
+# One parity in a gadget's own coordinates: the gadget's measurements in it,
+# the virtual outcomes in it that arrive on the gadget's input bundles, as
+# ``(bundle, generator)``, and whether it is flipped by a constant.
+Parity = tuple[tuple[int, ...], tuple[tuple[int, int], ...], bool]
+
 
 @dataclass(frozen=True, slots=True)
 class Task:
@@ -95,6 +100,22 @@ class Task:
 
 
 @dataclass(frozen=True, slots=True)
+class MeasurementMaps:
+    """What the measurements of one gadget say, in the gadget's coordinates.
+
+    ``detectors`` and ``observables`` follow the order of the gadget's model.
+    ``outputs`` has, per output bundle, the virtual outcome of each generator
+    that the gadget hands to the next one on that bundle. ``measurements`` is
+    the number of the gadget's measurements.
+    """
+
+    detectors: tuple[Parity, ...]
+    observables: tuple[Parity, ...]
+    outputs: tuple[tuple[Parity, ...], ...]
+    measurements: int
+
+
+@dataclass(frozen=True, slots=True)
 class Occurrence:
     """One gadget occurrence: its model, measurements, and detector rows.
 
@@ -130,6 +151,10 @@ class DecodingPlan:
     realization-local index. If ``constant_measurement`` is set, the stream
     carries one more bit at that index, which is always one. Raw observable
     values are the parities of the ``observables`` rows.
+
+    ``maps``, when present, has the measurement maps of each model's gadget,
+    in the gadget's own coordinates; the rows above are what they give once
+    the virtual outcomes of the program's wires are substituted.
     """
 
     models: tuple[edem.EDEM, ...]
@@ -138,6 +163,7 @@ class DecodingPlan:
     measurement_count: int
     constant_measurement: int | None
     tasks: tuple[Task, ...]
+    maps: tuple[MeasurementMaps, ...] = ()
 
     def __post_init__(self):
         rows = (*self.observables,
@@ -156,6 +182,9 @@ class DecodingPlan:
             raise ValueError(
                 "every occurrence of a multi-block program names its blocks "
                 "and its layer")
+        if self.maps and len(self.maps) != len(self.models):
+            raise ValueError("a plan has measurement maps for every model or "
+                             "for none")
 
     def program(self) -> dict:
         """The program part as JSON data; models are named by file.
@@ -198,6 +227,10 @@ class DecodingPlan:
                 self.observables,
         }
 
+    def program_text(self) -> str:
+        """The text of ``program.json``, as ``write_program`` writes it."""
+        return json.dumps(self.program(), indent=1) + "\n"
+
     def write_program(self, directory) -> Path:
         """Write ``program.json`` and one packed EDEM per distinct gadget."""
         directory = Path(directory)
@@ -206,11 +239,11 @@ class DecodingPlan:
         for name, model in zip(program["models"], self.models):
             (directory / name).write_bytes(model.to_bytes())
         path = directory / "program.json"
-        path.write_text(json.dumps(program, indent=1) + "\n")
+        path.write_text(self.program_text())
         return path
 
 
 __all__ = [
-    "PROGRAM_GRID_SCHEMA", "PROGRAM_SCHEMA", "DecodingPlan", "Occurrence",
-    "Row", "Task"
+    "PROGRAM_GRID_SCHEMA", "PROGRAM_SCHEMA", "DecodingPlan", "MeasurementMaps",
+    "Occurrence", "Parity", "Row", "Task"
 ]
