@@ -8,6 +8,8 @@
 
 #undef CUDAQ_LIBRARY_MODE
 #include "DefaultQPU.h"
+#include "common/AnalysisScope.h"
+#include "nvqir/resourcecounter/ResourceCounter.h"
 #include "cudaq/algorithms/get_state.h"
 #include "cudaq/algorithms/observe.h"
 #include "cudaq/algorithms/sample.h"
@@ -113,7 +115,34 @@ TEST_P(MQPUDeviceSelection, ObserveAsyncWithRandomSeedDoesNotDeadlock) {
   }
 }
 
+TEST_P(MQPUDeviceSelection, SetRandomSeedBindsEachWorkerDevice) {
+  struct SeedResetGuard {
+    ~SeedResetGuard() { cudaq::set_random_seed(0); }
+  } guard;
+
+  auto &platform = cudaq::get_platform();
+  cudaq::set_random_seed(13);
+  for (std::size_t qpu = 0; qpu < numDevices; ++qpu) {
+    std::promise<int> devicePromise;
+    auto fut = devicePromise.get_future();
+    cudaq::QuantumTask task = [&devicePromise] {
+      devicePromise.set_value(selectedDevice);
+    };
+    platform.enqueueAsyncTask(qpu, task);
+    EXPECT_EQ(fut.get(), static_cast<int>(qpu));
+  }
+}
+
 TEST_P(MQPUDeviceSelection, SetRandomSeedFromWorkerThreadsDoesNotDeadlock) {
+  struct SeedDeviceProbe : nvqir::ResourceCounter {
+    std::optional<int> firstSeedDevice;
+
+    void setRandomSeed(std::size_t) override {
+      if (!firstSeedDevice)
+        firstSeedDevice = selectedDevice;
+    }
+  };
+
   struct SeedResetGuard {
     ~SeedResetGuard() { cudaq::set_random_seed(0); }
   } guard;
@@ -126,7 +155,10 @@ TEST_P(MQPUDeviceSelection, SetRandomSeedFromWorkerThreadsDoesNotDeadlock) {
     cudaq::QuantumTask task = cudaq::detail::make_copyable_function(
         [qpu, p = std::move(done)]() mutable {
           const std::size_t expected = 100 + qpu;
+          SeedDeviceProbe probe;
+          cudaq::detail::AnalysisScope scope("seed-device-probe", probe);
           cudaq::set_random_seed(expected);
+          EXPECT_EQ(probe.firstSeedDevice, static_cast<int>(qpu));
           p.set_value(cudaq::get_random_seed());
         });
     platform.enqueueAsyncTask(qpu, task);

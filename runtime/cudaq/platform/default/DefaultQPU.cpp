@@ -29,14 +29,18 @@ void cudaq::DefaultQPU::onRandomSeedSet(std::size_t seed) {
   // QPP's random generator is thread-local. Seed it on the QPU execution
   // thread as well, which is where asynchronous algorithm tasks run.
   if (std::this_thread::get_id() == getExecutionThreadId()) {
+    cudaq::get_platform().prepareExecution(qpu_id);
     nvqir::setRandomSeed(seed);
     return;
   }
 
   std::promise<void> seeded;
   auto completed = seeded.get_future();
-  QuantumTask task = [seed, &seeded]() {
+  auto &platform = cudaq::get_platform();
+  const std::size_t qpuId = qpu_id;
+  QuantumTask task = [seed, qpuId, &platform, &seeded]() {
     try {
+      platform.prepareExecution(qpuId);
       nvqir::setRandomSeed(seed);
       seeded.set_value();
     } catch (...) {

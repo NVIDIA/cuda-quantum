@@ -322,6 +322,24 @@ def test_observe_parallel_with_random_seed():
                                    0.59,
                                    execution=cudaq.parallel.thread)
             assert assert_close(want_expectation_value, result.expectation())
+
+        result_shots = cudaq.observe(kernel,
+                                     hamiltonian,
+                                     0.59,
+                                     shots_count=10000,
+                                     execution=cudaq.parallel.thread)
+        assert abs(want_expectation_value - result_shots.expectation()) < 0.2
+
+        cudaq.reset_target()
+        cudaq.set_random_seed(13)
+        cudaq.set_target('nvidia-mqpu')
+        result_after_reset = cudaq.observe(kernel,
+                                           hamiltonian,
+                                           0.59,
+                                           shots_count=10000,
+                                           execution=cudaq.parallel.thread)
+        assert abs(want_expectation_value -
+                   result_after_reset.expectation()) < 0.2
     finally:
         cudaq.set_random_seed(0)
 
