@@ -56,19 +56,26 @@ install(TARGETS cudaq-realtime-udp-transport
 
 message(STATUS "  - cudaq-realtime-udp-transport (CPU UDP transport)")
 
-# A full HSB build exports the CUDA-free leaf package in its build tree.
-# HololinkRoce_DIR, HololinkRoce_ROOT, and CMAKE_PREFIX_PATH take
-# precedence over this hint; default system prefixes do not.
-find_package(HololinkRoce 2.7 CONFIG QUIET COMPONENTS transport
-  HINTS "${HOLOSCAN_SENSOR_BRIDGE_BUILD_DIR}/HololinkRoce")
 # CUDAQ_REALTIME_HAS_CPU_ROCE is read by cudaq-realtime-config.cmake.in,
 # configured two directories up. INTERNAL forces the value, so each configure
 # records the current answer.
-if (NOT HololinkRoce_FOUND)
+if (NOT CUDAQ_REALTIME_ENABLE_HSB_TOOLS)
   set(CUDAQ_REALTIME_HAS_CPU_ROCE OFF CACHE INTERNAL "")
   message(STATUS
-    "  - cpu_transport: HololinkRoce not found, skipping RoCE transport")
+    "  - cpu_transport: CUDAQ_REALTIME_ENABLE_HSB_TOOLS=OFF, skipping RoCE transport")
   return()
+endif()
+# A full HSB build exports the CUDA-free leaf package in its build tree.
+# Only that build is searched, so this version check also covers the GPU RoCE
+# provider, which links the same build's libraries.
+find_package(HololinkRoce 2.7 CONFIG COMPONENTS transport
+  PATHS "${HOLOSCAN_SENSOR_BRIDGE_BUILD_DIR}/HololinkRoce"
+  NO_DEFAULT_PATH)
+if (NOT HololinkRoce_FOUND)
+  message(FATAL_ERROR
+    "CUDAQ_REALTIME_ENABLE_HSB_TOOLS=ON requires HololinkRoce 2.7 or newer "
+    "from the HSB build, but it was not found in "
+    "${HOLOSCAN_SENSOR_BRIDGE_BUILD_DIR}/HololinkRoce.")
 endif()
 set(CUDAQ_REALTIME_HAS_CPU_ROCE ON CACHE INTERNAL "")
 message(STATUS "Building cudaq-realtime-cpu-roce-transport with the following dependencies:")
