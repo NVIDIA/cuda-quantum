@@ -847,6 +847,33 @@ void test_host_structs(mlir::MLIRContext *ctx) {
 // CHECK: %[[VAL_10:.*]] = cc.sequence_init %[[VAL_0]], %[[VAL_9]] :
 // CHECK:         }
   // clang-format on
+
+  {
+    // A string member is aligned as the host object, not as its bytes.
+    struct word {
+      int a;
+      cudaq::pauli_word w;
+      int b;
+    };
+    word x = {3, cudaq::pauli_word{"XYZ"}, 7};
+    std::vector<void *> v = {static_cast<void *>(&x)};
+    doSimpleTest(ctx, "!cc.struct<{i32,!cc.charspan,i32}>", v, "",
+                 /*hostBoolVectors=*/false, /*hostStructs=*/true);
+  }
+  // clang-format off
+// CHECK-LABEL:   cc.arg_subst[0] {
+// CHECK: %[[VAL_0:.*]] = cc.undef !cc.struct<{i32, !cc.charspan, i32}>
+// CHECK: %[[VAL_1:.*]] = arith.constant 3 : i32
+// CHECK: %[[VAL_2:.*]] = cc.insert_value %[[VAL_0]][0], %[[VAL_1]] :
+// CHECK: %[[VAL_3:.*]] = cc.string_literal "XYZ" : !cc.ptr<!cc.array<i8 x 4>>
+// CHECK: %[[VAL_4:.*]] = cc.cast %[[VAL_3]] : (!cc.ptr<!cc.array<i8 x 4>>) -> !cc.ptr<i8>
+// CHECK: %[[VAL_5:.*]] = arith.constant 3 : i64
+// CHECK: %[[VAL_6:.*]] = cc.sequence_init %[[VAL_4]], %[[VAL_5]] : (!cc.ptr<i8>, i64) -> !cc.charspan
+// CHECK: %[[VAL_7:.*]] = cc.insert_value %[[VAL_2]][1], %[[VAL_6]] :
+// CHECK: %[[VAL_8:.*]] = arith.constant 7 : i32
+// CHECK: %[[VAL_9:.*]] = cc.insert_value %[[VAL_7]][2], %[[VAL_8]] :
+// CHECK:         }
+  // clang-format on
 }
 
 int main() {

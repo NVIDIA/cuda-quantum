@@ -619,7 +619,34 @@ Value dispatchSubtype(OpBuilder &builder, Type ty, void *p, ModuleOp substMod,
 /// C++ host holds each vector and string member as the host object, which is
 /// larger than its device type, so the members sit at different offsets.
 static Type getLayoutType(Type ty, ModuleOp mod, bool hostStructs) {
-  return hostStructs ? cudaq::opt::factory::convertToHostSideType(ty, mod) : ty;
+  if (!hostStructs)
+    return ty;
+  auto *ctx = ty.getContext();
+  if (isa<cudaq::cc::CharspanType>(ty)) {
+    // The host side type of a string is a byte array, which has the size of
+    // the host object but not its alignment. Use an array of pointers so that
+    // the member lands on the same boundary as in the host struct.
+    static_assert(alignof(cudaq::pauli_word) == alignof(void *) &&
+                  sizeof(cudaq::pauli_word) % sizeof(void *) == 0 &&
+                  "pauli_word must be laid out as a whole number of pointers");
+    auto ptrTy = cudaq::cc::PointerType::get(IntegerType::get(ctx, 8));
+    return cudaq::cc::ArrayType::get(
+        ctx, ptrTy, sizeof(cudaq::pauli_word) / sizeof(void *));
+  }
+  if (auto strTy = dyn_cast<cudaq::cc::StructType>(ty)) {
+    SmallVector<Type> members;
+    for (auto mem : strTy.getMembers())
+      members.push_back(getLayoutType(mem, mod, hostStructs));
+    return cudaq::cc::StructType::get(ctx, members, strTy.getPacked());
+  }
+  if (auto arrTy = dyn_cast<cudaq::cc::ArrayType>(ty)) {
+    if (arrTy.isUnknownSize())
+      return ty;
+    return cudaq::cc::ArrayType::get(
+        ctx, getLayoutType(arrTy.getElementType(), mod, hostStructs),
+        arrTy.getSize());
+  }
+  return cudaq::opt::factory::convertToHostSideType(ty, mod);
 }
 
 // Get the size of \p eleTy on the host side in bytes.
