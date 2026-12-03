@@ -74,9 +74,11 @@ Python requires no NumPy or Stim dependency. Dependent packages can link to the
 standalone wheel's native libraries and use its ownership protocol to exchange
 packed EDEM values without bundling another copy of the libraries.
 
-Python exposes EDEM values, sparse matrices, serial composition, and checked
-DEM projection. Generic typed-map construction and section access are available
-through the C interface.
+Python exposes EDEM values, sparse matrices with buffer access to their
+indices, serial composition, diagrams of EDEM occurrences with contraction to
+a stated boundary, opening of input bundles, and checked DEM projection.
+Generic typed-map construction, diagrams of generic maps, sparse arithmetic
+and section access are available through the C interface.
 
 From the repository root, build the source distribution and its wheel:
 
@@ -194,9 +196,13 @@ to the requested output directory. This check requires no Git metadata.
 ## Native interface and memory
 
 The C headers are the native user surface. `cudaq/gf2/core.h` provides sparse
-matrices; `cudaq/gf2/map.h` provides typed linear maps and their packed storage.
-`cudaq/edem/core.h` adds semantic construction, presentation and distribution
-checks, endpoint translation, and access to fault distributions.
+matrices and their arithmetic; `cudaq/gf2/map.h` provides typed linear maps and
+their packed storage; `cudaq/gf2/diagram.h` provides diagrams of typed maps and
+their contraction. `cudaq/edem/core.h` adds semantic construction, presentation
+and distribution checks, endpoint translation, and access to fault
+distributions. `cudaq/edem/diagram.h` and `cudaq/edem/composition.h` add
+diagrams of EDEMs, serial composition, opening of input bundles and DEM
+projection.
 
 Construction accepts matrix blocks keyed by semantic endpoints such as output
 syndrome of code bundle 2. Producers supply code presentations and
@@ -331,8 +337,9 @@ A type is a nonempty UTF-8 name, a role and a wire count. Names compare by exact
 UTF-8 bytes, without normalization. Types are nominal, with no subtyping.
 Free bundles do not participate in wiring. Interface bundle compatibility
 requires matching type names, roles, wire counts and widths. Local type IDs are
-indices, not cross-value identities. GF2 constructs, validates and applies
-typed maps; cudaq-edem also provides serial composition of its packed values.
+indices, not cross-value identities. GF2 constructs, validates, applies and
+contracts typed maps; cudaq-edem attaches presentations and fault laws to the
+same operations on its packed values.
 
 EDEM uses four reserved, single-wire free types: `edem.fault`,
 `edem.detector`, `edem.observable`, and `edem.success`. It retains all four in
@@ -490,6 +497,14 @@ stored once in first-use order. Packed wire offsets are checked against widths.
 Fault groups sort by kind and first indicator, with sorted members and positive
 zero probabilities. cudaq-edem checks their exact coverage with caller scratch.
 
+A packed diagram is a second kind of value in the same container
+(`CUDAQ_EDEM_KIND_DIAGRAM`, declared in `cudaq/edem/format.h`). It has exactly
+three required sections: the registry record (the number of definitions and
+the fingerprint of their packed bytes), one 32-bit definition index per node,
+and one 16-byte record per wire, sorted by target node and bundle. The
+definitions are not part of the value. Kinds from `0x10000` on belong to
+extensions, as section IDs do; `cudaq_gf2_map_read` reads linear maps only.
+
 Appending optional metadata preserves every required payload's bytes and
 offset: copy the required region, emit optional payloads in ID order, write a
 new trailing directory and update header layout fields. Unknown required
@@ -539,12 +554,147 @@ retain occurrence/local-port order; consumers concatenate columns by fault
 port and then original indicator. Projection does not convert exclusive laws
 to independent errors or serialize a Stim detector error model.
 
-The serial composer evaluates basis columns through native GF2 typed-map apply
-and materializes the complete result. Its cost grows with the number of source
-columns and downstream maps. It is an offline reference operation for serial
-chains; it does not provide general diagrams or incremental window updates.
-Operations retain no state or caches. Scratch and results use the same per-call
-memory provider as construction.
+The serial composer is a reference operation. Contraction of a diagram, in a
+later section, is the way to compose EDEMs; on the diagram that wires each
+occurrence to the next, with the boundary that keeps everything, it returns
+the bytes of `cudaq_edem_compose_chain`. The serial composer shares no code
+with contraction: it evaluates basis columns through native GF2 typed-map
+apply and materializes the complete result, so its cost grows with the number
+of source columns and downstream maps. Operations retain no state or caches.
+Scratch and results use the same per-call memory provider as construction.
+
+## Sparse arithmetic
+
+`cudaq_gf2_csc_multiply` and `cudaq_gf2_csc_add` compute products and sums of
+validated CSC matrices into caller arrays, like `cudaq_gf2_csc_construct`. The
+product of `left` and `right` builds each result column as the sum of the left
+columns that the right column selects, with one scratch byte per row.
+`cudaq_gf2_csc_multiply_bound` returns the row-index capacity a product needs:
+per result column, the nonzeros of the selected left columns, capped by the row
+count. Neither operation allocates.
+
+## Diagrams and contraction
+
+A diagram is a borrowed description, not an object with state.
+`cudaq_gf2_diagram` holds a table of checked maps (the definitions), one
+definition index per node, and wires. A node is one occurrence of its
+definition, and a definition can occur any number of times. A port is
+`(node, bundle)`. A wire carries an output bundle of one node to an input
+bundle of a later node; both are interface bundles of one type with equal
+widths. Node indices are a topological order, an input bundle has at most one
+driver, and an output bundle at most one consumer.
+
+`cudaq_gf2_diagram_contract` turns a convex, nonempty set of nodes into one
+map. A set is convex when no path leaves it and comes back. The caller states
+the result's boundary (`cudaq_gf2_boundary`): an ordered list of input bundles,
+which become the result's input bundles, and an ordered list of output
+bundles, which become its output bundles. An input bundle that no node of the
+set drives and that is not listed carries zero. An output bundle that is not
+listed is dropped. An output bundle that a node of the set consumes can still
+be listed; the result then also reports the value on that wire. Without a
+boundary the result keeps everything: every input bundle that no node of the
+set drives and every output bundle that no node of the set consumes, in node
+order, then bundle order. `cudaq_gf2_diagram_boundary` returns that list.
+
+Contraction is one pass over the nodes in order. Each wire holds, for every
+boundary input that reaches it, the matrix from that input; a node multiplies
+its blocks into what arrives and adds parallel paths. An identity block passes
+its factor on without a copy, and outputs that nobody reads are not computed.
+Work and scratch grow with the nonzeros of these intermediate blocks.
+Validation walks the whole diagram, so a caller that contracts many small sets
+of a large diagram can pass each set as a diagram of its own.
+
+`cudaq/edem/diagram.h` applies this to EDEMs. `cudaq_edem_diagram` is the same
+diagram with checked EDEM views as its definitions: the definitions are the
+registry, and nodes are occurrences with fault indicators and laws of their
+own. Ports use the bundle indices of the definitions' maps, which
+`cudaq_edem_resolve_endpoint` returns; only code bundles can be wired.
+`cudaq_edem_contract` returns an ordinary EDEM. Its boundary chooses, port by
+port, what the result keeps:
+
+| Port | Listed | Not listed |
+|---|---|---|
+| Fault port | Kept, with its exact law | Left out: its faults do not occur |
+| Input code bundle | Stays open | Closed with zero |
+| Detector, observable or success port | Kept | Dropped |
+| Output code bundle | Stays open | Dropped |
+
+The result groups its ports by kind (fault ports, then input code bundles;
+detector, observable and success ports, then output code bundles) and keeps
+the listed order within a kind. `cudaq_edem_diagram_boundary` returns the
+boundary that keeps everything, in that order. With it, a chain wired bundle
+by bundle contracts to the bytes of `cudaq_edem_compose_chain`, the
+independent reference that the tests compare against.
+
+```c
+/* Three rounds of one definition and a readout, wired in a chain. */
+const cudaq_edem_view definitions[] = {round, readout};
+const uint32_t nodes[] = {0, 0, 0, 1};
+const cudaq_gf2_diagram_wire wires[] = {
+    {{0, round_out}, {1, round_in}},
+    {{1, round_out}, {2, round_in}},
+    {{2, round_out}, {3, readout_in}}};
+const cudaq_edem_diagram diagram = {2, 4, definitions, nodes, 3, wires};
+
+/* The last two nodes, with the faults of both and the detectors of both. */
+const uint32_t window[] = {2, 3};
+const cudaq_gf2_diagram_port inputs[] = {{2, 0}, {3, 0}, {2, round_in}},
+                             outputs[] = {{2, 0}, {3, 0}};
+const cudaq_gf2_boundary boundary = {3, 2, inputs, outputs};
+cudaq_gf2_owned_buffer owner = {0};
+cudaq_edem_view contracted;
+cudaq_edem_status status = cudaq_edem_contract(
+    &diagram, window, 2, &boundary, NULL, &owner, &contracted);
+```
+
+`cudaq_edem_open_inputs` replaces input code bundles by fault ports. What
+enters on an opened bundle is treated as unknown: its V, S and L coordinates
+become the indicators of one new fault port, each an independent mechanism
+with the given prior, and the response column of an indicator is the column
+of its coordinate. A contracted window whose remaining input bundles are
+opened and whose output bundles were not listed is closed, so it continues
+through `cudaq_edem_project_dem`, `cudaq_edem_into_independent_faults_dem` and
+`cudaq_edem_coalesce_dem_columns`.
+
+`cudaq_edem_diagram_pack` writes a diagram's nodes and wires with the
+fingerprint of its registry; `cudaq_edem_diagram_read` checks packed bytes
+against a registry and returns a diagram that borrows them.
+`cudaq_edem_registry_fingerprint` identifies a registry by its size and the
+packed bytes of its definitions, in order. It tells registries apart when a
+diagram is read or a cached result is looked up; it is not a cryptographic
+digest.
+
+In Python, a `Diagram` holds the registry, the nodes and the wires, and calls
+the same operations:
+
+```python
+from cudaq_edem import Diagram, Endpoint, PortKind, open_inputs, project_DEM
+
+diagram = Diagram([round_model, readout])
+for definition in (0, 0, 0, 1):
+    diagram.add(definition)
+for node in range(1, 4):
+    diagram.connect(node - 1, 0, node, 0)   # code bundle ordinals
+
+inputs, outputs = diagram.boundary([2, 3])  # (node, bundle) ports
+window = diagram.contract([2, 3], inputs=inputs, outputs=outputs)
+dem = project_DEM(open_inputs(window, [(0, 0.5)]))
+
+block = dem.block(Endpoint(PortKind.DETECTOR, 0), Endpoint(PortKind.FAULT, 0))
+offsets, rows = block.column_offsets, block.row_indices  # memoryviews
+
+packed = diagram.to_bytes()
+again = Diagram.from_bytes(packed, diagram.definitions)
+```
+
+`add` also accepts an EDEM value, which joins the registry the first time it
+is used. `connect`, `wires`, `exposed_inputs` and `exposed_outputs` name code
+bundles by ordinal; `boundary` and `contract` name ports by `(node, bundle)`,
+and `EDEM.bundle(endpoint, direction=...)` gives the bundle of an endpoint.
+`block` returns one matrix by its endpoints. `column_offsets` and
+`row_indices` are read-only memoryviews of unsigned 64-bit and 32-bit integers
+that copy nothing and keep their matrix alive; NumPy can wrap them, and the
+package does not need it.
 
 ## Exact noise conversion and column coalescing
 
