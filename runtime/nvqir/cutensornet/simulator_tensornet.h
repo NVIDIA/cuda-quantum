@@ -8,6 +8,7 @@
 
 #pragma once
 #include "simulator_cutensornet.h"
+#include "tensornet_marginal_sampler.h"
 #include "tn_simulation_state.h"
 #include "cudaq/cudaq_mpi.h"
 #include "cudaq/ptsbe/PTSBESamplerImpl.h"
@@ -211,7 +212,11 @@ public:
     cutensornetWorkspaceDescriptor_t workDesc = nullptr;
     // The cache workspace is kept for the lifetime of the sampler.
     void *cacheWorkspace = nullptr;
+    // Used instead of the cuTensorNet sampler if a window size is set.
+    std::unique_ptr<MarginalSampler<ScalarType>> marginalSampler;
+    const std::size_t windowSize = getPtsbeSamplingWindowSize();
     const auto releaseSampler = [&]() {
+      marginalSampler.reset();
       if (cacheWorkspace)
         HANDLE_CUDA_ERROR(cudaFree(cacheWorkspace));
       cacheWorkspace = nullptr;
@@ -262,15 +267,23 @@ public:
               isNoiseOp.size() == m_state->m_tensorOps.size();
           samplerState = TensorNetState<ScalarType>::createUpdatable(
               *m_state, validMask ? &isNoiseOp : nullptr);
-          std::tie(sampler, workDesc) =
-              samplerState->prepareSample(measuredBitIds);
-          cacheWorkspace = samplerState->attachCacheWorkspace(workDesc);
+          if (windowSize > 0) {
+            marginalSampler = std::make_unique<MarginalSampler<ScalarType>>(
+                *samplerState, measuredBitIds, windowSize, scratchPad,
+                m_randomEngine);
+          } else {
+            std::tie(sampler, workDesc) =
+                samplerState->prepareSample(measuredBitIds);
+            cacheWorkspace = samplerState->attachCacheWorkspace(workDesc);
+          }
         }
 
-        cudaq::ExecutionResult result(samplerState->executeSample(
-            sampler, workDesc, measuredBitIds,
-            static_cast<std::int32_t>(traj.num_shots),
-            /*enableCacheWorkspace*/ false));
+        cudaq::ExecutionResult result(
+            marginalSampler ? marginalSampler->sample(traj.num_shots)
+                            : samplerState->executeSample(
+                                  sampler, workDesc, measuredBitIds,
+                                  static_cast<std::int32_t>(traj.num_shots),
+                                  /*enableCacheWorkspace*/ false));
         if (batch.includeSequentialData) {
           result.sequentialData.reserve(traj.num_shots);
           for (const auto &[bits, count] : result.counts)
@@ -297,6 +310,24 @@ public:
   }
 
 private:
+  /// Number of qubits sampled at a time in PTSBE batch sampling, or 0 to use
+  /// the cuTensorNet sampler.
+  static std::size_t getPtsbeSamplingWindowSize() {
+    const char *envVal = std::getenv("CUDAQ_TENSORNET_PTSBE_SAMPLING_WINDOW");
+    if (!envVal)
+      return 0;
+    try {
+      const int size = std::stoi(envVal);
+      if (size < 0 || size > 30)
+        throw std::invalid_argument("out of range");
+      return size;
+    } catch (...) {
+      throw std::runtime_error(
+          "Invalid CUDAQ_TENSORNET_PTSBE_SAMPLING_WINDOW environment "
+          "variable, must be an integer between 0 and 30.");
+    }
+  }
+
 #ifdef TENSORNET_FP32
   friend nvqir::CircuitSimulator * ::getCircuitSimulator_tensornet_fp32();
 #else

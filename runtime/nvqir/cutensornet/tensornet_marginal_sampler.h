@@ -1,0 +1,170 @@
+/****************************************************************-*- C++ -*-****
+ * Copyright (c) 2026 NVIDIA Corporation & Affiliates.                         *
+ * All rights reserved.                                                        *
+ *                                                                             *
+ * This source code and the accompanying materials are made available under    *
+ * the terms of the Apache License 2.0 which accompanies this distribution.    *
+ ******************************************************************************/
+
+#pragma once
+#include "tensornet_state.h"
+#include <random>
+#include <string>
+#include <unordered_map>
+#include <vector>
+
+namespace nvqir {
+
+/// @brief Sampler that draws the measured qubits window by window.
+///
+/// The probabilities of each window of qubits are computed with the qubits of
+/// the previous windows projected to the values already drawn. The window size
+/// trades the size of each probability tensor (2^size) against the number of
+/// contractions (one for each distinct prefix in each window).
+///
+/// The contraction paths are found once. They remain valid when the gate
+/// tensor data of the state is updated.
+template <typename ScalarType = double>
+class MarginalSampler {
+  using DataType = std::complex<ScalarType>;
+
+  struct Window {
+    std::vector<std::int32_t> qubits;
+    cutensornetStateMarginal_t marginal = nullptr;
+    cutensornetWorkspaceDescriptor_t workDesc = nullptr;
+  };
+
+  cutensornetHandle_t m_cutnHandle;
+  std::mt19937 &m_randomEngine;
+  std::vector<Window> m_windows;
+  // Probabilities of one window.
+  void *m_probs_d = nullptr;
+  std::vector<DataType> m_probs_h;
+
+  void release() {
+    for (auto &window : m_windows) {
+      if (window.workDesc)
+        cutensornetDestroyWorkspaceDescriptor(window.workDesc);
+      if (window.marginal)
+        cutensornetDestroyMarginal(window.marginal);
+    }
+    m_windows.clear();
+    if (m_probs_d)
+      cudaFree(m_probs_d);
+    m_probs_d = nullptr;
+  }
+
+public:
+  MarginalSampler(TensorNetState<ScalarType> &state,
+                  const std::vector<std::int32_t> &measuredQubits,
+                  std::size_t windowSize, ScratchDeviceMem &scratchPad,
+                  std::mt19937 &randomEngine)
+      : m_cutnHandle(state.getInternalContext()), m_randomEngine(randomEngine) {
+    LOG_API_TIME();
+    if (windowSize == 0 || windowSize > 30)
+      throw std::invalid_argument("Invalid sampling window size.");
+    m_probs_h.resize(1ull << windowSize);
+    HANDLE_CUDA_ERROR(
+        cudaMalloc(&m_probs_d, m_probs_h.size() * sizeof(DataType)));
+    try {
+      std::vector<std::int32_t> projectedQubits;
+      for (std::size_t begin = 0; begin < measuredQubits.size();
+           begin += windowSize) {
+        const std::size_t end =
+            std::min(begin + windowSize, measuredQubits.size());
+        auto &window = m_windows.emplace_back();
+        window.qubits.assign(measuredQubits.begin() + begin,
+                             measuredQubits.begin() + end);
+        HANDLE_CUTN_ERROR(cutensornetCreateMarginalDiagonal(
+            m_cutnHandle, state.getInternalState(), window.qubits.size(),
+            window.qubits.data(), projectedQubits.size(),
+            projectedQubits.data(), /*strides*/ nullptr, &window.marginal));
+        HANDLE_CUTN_ERROR(cutensornetMarginalConfigure(
+            m_cutnHandle, window.marginal,
+            CUTENSORNET_MARGINAL_CONFIG_NUM_HYPER_SAMPLES,
+            &TensorNetState<ScalarType>::numHyperSamples,
+            sizeof(TensorNetState<ScalarType>::numHyperSamples)));
+        HANDLE_CUTN_ERROR(cutensornetCreateWorkspaceDescriptor(
+            m_cutnHandle, &window.workDesc));
+        {
+          ScopedTraceWithContext(cudaq::TIMING_TENSORNET,
+                                 "cutensornetMarginalPrepare");
+          HANDLE_CUTN_ERROR(cutensornetMarginalPrepare(
+              m_cutnHandle, window.marginal, scratchPad.scratchSize,
+              window.workDesc, /*cudaStream*/ 0));
+        }
+        std::int64_t worksize{0};
+        HANDLE_CUTN_ERROR(cutensornetWorkspaceGetMemorySize(
+            m_cutnHandle, window.workDesc,
+            CUTENSORNET_WORKSIZE_PREF_RECOMMENDED, CUTENSORNET_MEMSPACE_DEVICE,
+            CUTENSORNET_WORKSPACE_SCRATCH, &worksize));
+        if (worksize > static_cast<std::int64_t>(scratchPad.scratchSize))
+          throw std::runtime_error(
+              "ERROR: Insufficient workspace size on Device!");
+        HANDLE_CUTN_ERROR(cutensornetWorkspaceSetMemory(
+            m_cutnHandle, window.workDesc, CUTENSORNET_MEMSPACE_DEVICE,
+            CUTENSORNET_WORKSPACE_SCRATCH, scratchPad.d_scratch, worksize));
+        projectedQubits.insert(projectedQubits.end(), window.qubits.begin(),
+                               window.qubits.end());
+      }
+    } catch (...) {
+      release();
+      throw;
+    }
+  }
+
+  MarginalSampler(const MarginalSampler &) = delete;
+  MarginalSampler &operator=(const MarginalSampler &) = delete;
+  ~MarginalSampler() { release(); }
+
+  /// @brief Draw `shots` samples of the measured qubits (in the order given at
+  /// construction).
+  std::unordered_map<std::string, std::size_t> sample(std::size_t shots) {
+    // Bit strings drawn so far, with their number of shots.
+    std::unordered_map<std::string, std::size_t> prefixes{{"", shots}};
+    std::vector<std::int64_t> projectedValues;
+    std::vector<double> weights;
+    for (auto &window : m_windows) {
+      const std::size_t numOutcomes = 1ull << window.qubits.size();
+      std::unordered_map<std::string, std::size_t> extended;
+      for (const auto &[prefix, count] : prefixes) {
+        projectedValues.assign(prefix.size(), 0);
+        for (std::size_t i = 0; i < prefix.size(); ++i)
+          projectedValues[i] = prefix[i] - '0';
+        {
+          ScopedTraceWithContext(cudaq::TIMING_TENSORNET,
+                                 "cutensornetMarginalCompute");
+          HANDLE_CUTN_ERROR(cutensornetMarginalCompute(
+              m_cutnHandle, window.marginal,
+              projectedValues.empty() ? nullptr : projectedValues.data(),
+              window.workDesc, m_probs_d, /*cudaStream*/ 0));
+        }
+        HANDLE_CUDA_ERROR(cudaMemcpy(m_probs_h.data(), m_probs_d,
+                                     numOutcomes * sizeof(DataType),
+                                     cudaMemcpyDeviceToHost));
+        weights.resize(numOutcomes);
+        double total = 0.0;
+        for (std::size_t i = 0; i < numOutcomes; ++i) {
+          weights[i] = std::max(0.0, static_cast<double>(m_probs_h[i].real()));
+          total += weights[i];
+        }
+        if (total <= 0.0)
+          throw std::runtime_error(
+              "Zero probability encountered while sampling.");
+        std::discrete_distribution<std::size_t> distribution(weights.begin(),
+                                                             weights.end());
+        std::string bits = prefix + std::string(window.qubits.size(), '0');
+        for (std::size_t shot = 0; shot < count; ++shot) {
+          const std::size_t outcome = distribution(m_randomEngine);
+          // The first qubit of the window is the least-significant bit.
+          for (std::size_t i = 0; i < window.qubits.size(); ++i)
+            bits[prefix.size() + i] = ((outcome >> i) & 1) ? '1' : '0';
+          extended[bits] += 1;
+        }
+      }
+      prefixes = std::move(extended);
+    }
+    return prefixes;
+  }
+};
+} // namespace nvqir
