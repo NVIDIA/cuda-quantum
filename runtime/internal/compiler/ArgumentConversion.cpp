@@ -623,8 +623,8 @@ static Type getLayoutType(Type ty, ModuleOp mod, bool hostStructs) {
 }
 
 // Get the size of \p eleTy on the host side in bytes.
-static std::size_t getHostSideElementSize(Type eleTy,
-                                          llvm::DataLayout &layout) {
+static std::size_t getHostSideElementSize(Type eleTy, llvm::DataLayout &layout,
+                                          ModuleOp mod, bool hostStructs) {
   if (isa<cudaq::cc::SequenceType>(eleTy))
     return sizeof(std::vector<int>);
   if (isa<cudaq::cc::CharspanType>(eleTy)) {
@@ -634,7 +634,8 @@ static std::size_t getHostSideElementSize(Type eleTy,
   // Note: we want the size on the host side, but `getDataSize()` returns the
   // size on the device side. This is ok for now since they are the same for
   // most types and the special cases are handled above.
-  return cudaq::opt::getDataSize(layout, eleTy);
+  return cudaq::opt::getDataSize(layout,
+                                 getLayoutType(eleTy, mod, hostStructs));
 }
 
 /// Recursively builds an `ArrayAttr` containing the constants.
@@ -805,7 +806,7 @@ Value genConstant(OpBuilder &builder, cudaq::cc::SequenceType vecTy, void *p,
     return {};
   auto eleTy = vecTy.getElementType();
   auto elePtrTy = cudaq::cc::PointerType::get(eleTy);
-  auto eleSize = getHostSideElementSize(eleTy, layout);
+  auto eleSize = getHostSideElementSize(eleTy, layout, substMod, hostStructs);
 
   assert(eleSize && "element must have a size");
   auto loc = builder.getUnknownLoc();
@@ -905,7 +906,8 @@ Value genConstant(OpBuilder &builder, cudaq::cc::ArrayType arrTy, void *p,
     return {};
   auto eleTy = arrTy.getElementType();
   auto loc = builder.getUnknownLoc();
-  auto eleSize = cudaq::opt::getDataSize(layout, eleTy);
+  auto eleSize = cudaq::opt::getDataSize(
+      layout, getLayoutType(eleTy, substMod, hostStructs));
   Value aggie = cudaq::cc::UndefOp::create(builder, loc, arrTy);
   std::size_t arrSize = arrTy.getSize();
   const char *cursor = static_cast<const char *>(p);

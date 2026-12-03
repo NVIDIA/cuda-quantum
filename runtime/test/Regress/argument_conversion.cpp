@@ -824,6 +824,29 @@ void test_host_structs(mlir::MLIRContext *ctx) {
 // CHECK: %[[VAL_7:.*]] = cc.insert_value %[[VAL_5]][2], %[[VAL_6]] :
 // CHECK:         }
   // clang-format on
+
+  {
+    // Each element of the vector is a host struct.
+    std::vector<ure> x = {{1, {8}, 2}, {3, {8, 9}, 4}};
+    std::vector<void *> v = {static_cast<void *>(&x)};
+    doSimpleTest(ctx, "!cc.sequence<!cc.struct<{i32,!cc.sequence<i32>,i32}>>",
+                 v, "", /*hostBoolVectors=*/false, /*hostStructs=*/true);
+  }
+  // clang-format off
+// CHECK-LABEL:   cc.arg_subst[0] {
+// CHECK: %[[VAL_0:.*]] = cc.alloca !cc.array<!cc.struct<{i32, !cc.sequence<i32>, i32}> x 2>
+// CHECK: %[[VAL_1:.*]] = arith.constant 1 : i32
+// CHECK: %[[VAL_2:.*]] = cc.const_array [8 : i32] : !cc.array<i32 x ?>
+// CHECK: %[[VAL_3:.*]] = arith.constant 2 : i32
+// CHECK: %[[VAL_4:.*]] = cc.compute_ptr %[[VAL_0]][0] :
+// CHECK: %[[VAL_5:.*]] = arith.constant 3 : i32
+// CHECK: %[[VAL_6:.*]] = cc.const_array [8 : i32, 9 : i32] : !cc.array<i32 x ?>
+// CHECK: %[[VAL_7:.*]] = arith.constant 4 : i32
+// CHECK: %[[VAL_8:.*]] = cc.compute_ptr %[[VAL_0]][1] :
+// CHECK: %[[VAL_9:.*]] = arith.constant 2 : i64
+// CHECK: %[[VAL_10:.*]] = cc.sequence_init %[[VAL_0]], %[[VAL_9]] :
+// CHECK:         }
+  // clang-format on
 }
 
 int main() {
