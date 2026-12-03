@@ -85,6 +85,14 @@ int main() {
   Gadget gadget("identity", {&rep3}, {&rep3}, identity, std::move(realization),
                 {{"o0", {{"m0", "v0"}, true}}});
 
+  // Two calls of the identity gadget, joined by a code block.
+  GadgetCircuit program({{"b0"}, {"b2"}});
+  program.append(&gadget, {{"b0"}, {"b1"}});
+  if (program.append(&gadget, {{"b1"}, {"b2"}}) != 1 ||
+      program.get_nodes()[0].get_gadget() != &gadget ||
+      !throws([&] { program.append(&gadget, {{"b2", "b3"}, {"b4"}}); }))
+    return 1;
+
   GadgetContract contract(gadget, {{{"m0"}, false}}, {}, {{{"m0"}, true}});
   if (&contract.get_target() != &gadget ||
       contract.get_detectors().size() != 1 ||

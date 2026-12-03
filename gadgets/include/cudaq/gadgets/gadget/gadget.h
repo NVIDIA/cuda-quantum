@@ -47,6 +47,14 @@ struct Gadget {
   const SemanticCircuit &get_logical_action() const { return logical_action; }
   const InstructionCircuit &get_realization() const { return realization; }
   const OutcomeMap &get_outcome_map() const { return outcome_map; }
+  /// One real qubit per input (output) code block, and the logical action's
+  /// classical inputs and outputs.
+  Signature get_signature() const {
+    const Wires &logical = logical_action.get_wires();
+    return {std::vector<QubitKind>(in_codes.size(), QubitKind::Real),
+            std::vector<QubitKind>(out_codes.size(), QubitKind::Real),
+            logical.c_in.size(), logical.c_out.size()};
+  }
 
 private:
   std::string name;
@@ -55,6 +63,32 @@ private:
   SemanticCircuit logical_action;
   InstructionCircuit realization;
   OutcomeMap outcome_map;
+};
+
+/// A call to a gadget; its qubit wires are code blocks.
+struct GadgetNode : Node {
+  /// Throws std::invalid_argument unless the wires fit the gadget's signature.
+  GadgetNode(const Gadget *gadget, Wires wires)
+      : Node(std::move(wires)), gadget(gadget) {
+    check_signature(gadget->get_signature());
+  }
+  const Gadget *get_gadget() const { return gadget; }
+
+private:
+  const Gadget *gadget;
+};
+
+/// A circuit of gadget calls, joined by code blocks and classical wires.
+// TODO: Check that each block carries the code its consumer expects.
+struct GadgetCircuit : Circuit<GadgetNode> {
+  explicit GadgetCircuit(Wires wires = {}) : Circuit(std::move(wires)) {}
+
+  using Circuit::append;
+
+  /// Appends a GadgetNode built from gadget and wires.
+  std::size_t append(const Gadget *gadget, Wires wires) {
+    return append(GadgetNode(gadget, std::move(wires)));
+  }
 };
 
 /// The redundancies in a gadget that let us detect and correct errors. Each

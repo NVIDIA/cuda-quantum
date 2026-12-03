@@ -10,7 +10,7 @@ Each component depends only on those above it.
 | utils | [utils.h](include/cudaq/gadgets/utils.h) | [utils.cpp](lib/utils.cpp) | Paulis and operation payloads |
 | circuit | [circuit/](include/cudaq/gadgets/circuit/) `circuit.h` `standard.h` `instructions.h` | [circuit/](lib/circuit/) | Base nodes and circuits; semantic operations and circuits; instruction circuits and sets |
 | codes | [codes/subsystem_code.h](include/cudaq/gadgets/codes/subsystem_code.h) | [codes/](lib/codes/) | Subsystem codes |
-| gadget | [gadget/gadget.h](include/cudaq/gadgets/gadget/gadget.h) | — | Gadgets and outcome maps |
+| gadget | [gadget/gadget.h](include/cudaq/gadgets/gadget/gadget.h) | — | Gadgets, outcome maps, contracts, and gadget circuits |
 | noise | [noise/noise.h](include/cudaq/gadgets/noise/noise.h) | [noise/](lib/noise/) | Stochastic Pauli noise and noise models |
 | analysis | [analysis/analysis.h](include/cudaq/gadgets/analysis/analysis.h) | [analysis/](lib/analysis/) | Verification and EDEM generation |
 
@@ -27,7 +27,7 @@ Everything builds into one library, `cudaq-gadgets`. Tests are in [test/](test/)
 | `PhysicalInstructionDefinition` | [circuit/instructions.h](include/cudaq/gadgets/circuit/instructions.h); signature tracing in [instructions.cpp](lib/circuit/instructions.cpp) |
 | `SubsystemCode`, `PauliPair` | [codes/subsystem_code.h](include/cudaq/gadgets/codes/subsystem_code.h) |
 | `ParityExpr`, `OutcomeMap` | [gadget/gadget.h](include/cudaq/gadgets/gadget/gadget.h) |
-| `Gadget`, `GadgetContract` | [gadget/gadget.h](include/cudaq/gadgets/gadget/gadget.h) |
+| `Gadget`, `GadgetContract`, `GadgetNode`, `GadgetCircuit` | [gadget/gadget.h](include/cudaq/gadgets/gadget/gadget.h) |
 | `NoiseModel`, `InstructionSetNoiseModel`, `ElementaryFault`, `DiscreteDistribution`, `ProbabilityDistribution`, `StochasticPauliNoise`, `GadgetNoise`, `PhysicalInstructionNoise` | [noise/noise.h](include/cudaq/gadgets/noise/noise.h) |
 | `EDEM`, `VerificationReport`, `verify`, `get_edem` | [analysis/analysis.h](include/cudaq/gadgets/analysis/analysis.h) |
 
@@ -39,7 +39,8 @@ Everything builds into one library, `cudaq-gadgets`. Tests are in [test/](test/)
 - A `SemanticCircuit` holds semantic operations (`Opcode`, with payloads). An
   `InstructionCircuit` calls the instructions of a physical instruction set by
   index.
-- Gadget circuits are not supported yet.
+- A `GadgetCircuit` calls gadgets; its qubit wires are code blocks, one per
+  input or output code. Code matching between calls is not checked yet.
 - Noise is separate from gadgets and instruction sets. Stochastic Pauli noise
   is elementary faults (Paulis on wires, together) with a distribution of
   independent groups, each choosing at most one fault. It attaches to a gadget
