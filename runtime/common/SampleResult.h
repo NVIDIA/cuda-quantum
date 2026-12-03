@@ -119,11 +119,6 @@ private:
   /// here so we don't have to keep recomputing it.
   std::size_t totalShots = 0;
 
-  std::pair<bool, const ExecutionResult &>
-  try_retrieve_result(const std::string &registerName) const;
-  const ExecutionResult &retrieve_result(const std::string &registerName) const;
-  ExecutionResult &retrieve_result(const std::string &registerName);
-
   /// @brief Language-neutral extension point for backends to attach metadata
   /// (e.g. job ID, timing, shots requested).
   cudaq_json annotations;

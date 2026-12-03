@@ -326,80 +326,53 @@ sample_result &sample_result::operator+=(const sample_result &other) {
   return *this;
 }
 
-std::pair<bool, const ExecutionResult &>
-sample_result::try_retrieve_result(const std::string &registerName) const {
-  auto iter = sampleResults.find(registerName);
-  if (iter == sampleResults.end()) {
-    auto invalid_char = registerName.find_first_not_of("XYZI");
-    if (invalid_char == std::string::npos) {
-      auto spin = spin_op::from_word(registerName);
-      iter = sampleResults.find(spin.canonicalize().get_term_id());
-      if (iter != sampleResults.end())
-        return {true, iter->second};
-    }
-    return {false, ExecutionResult()};
-  }
-  return {true, iter->second};
+static auto *find_result(auto &results, std::string_view registerName) {
+  const std::string name(registerName);
+  auto iter = results.find(name);
+  if (iter == results.end() &&
+      name.find_first_not_of("XYZI") == std::string::npos)
+    iter = results.find(spin_op::from_word(name).canonicalize().get_term_id());
+  return iter != results.end() ? &iter->second : nullptr;
 }
 
-const cudaq::ExecutionResult &
-sample_result::retrieve_result(const std::string &registerName) const {
-  auto [found, result] = try_retrieve_result(registerName);
-  if (!found)
-    throw std::runtime_error("no results stored for " + registerName);
-  return result;
-}
-
-cudaq::ExecutionResult &
-sample_result::retrieve_result(const std::string &registerName) {
-  auto iter = sampleResults.find(registerName);
-  if (iter == sampleResults.end()) {
-    auto invalid_char = registerName.find_first_not_of("XYZI");
-    if (invalid_char == std::string::npos) {
-      auto spin = spin_op::from_word(registerName);
-      iter = sampleResults.find(spin.canonicalize().get_term_id());
-      if (iter != sampleResults.end())
-        return iter->second;
-    }
-    throw std::runtime_error("no results stored for " + registerName);
-  }
-  return iter->second;
+static auto &require_result(auto &results, std::string_view registerName) {
+  if (auto *result = find_result(results, registerName))
+    return *result;
+  throw std::runtime_error("no results stored for " +
+                           std::string(registerName));
 }
 
 std::vector<std::string>
 sample_result::sequential_data(const std::string_view registerName) const {
-  return retrieve_result(registerName.data()).getSequentialData();
+  return require_result(sampleResults, registerName).getSequentialData();
 }
 
 CountsDictionary::iterator sample_result::begin() {
-  return retrieve_result(GlobalRegisterName).counts.begin();
+  return require_result(sampleResults, GlobalRegisterName).counts.begin();
 }
 
 CountsDictionary::iterator sample_result::end() {
-  return retrieve_result(GlobalRegisterName).counts.end();
+  return require_result(sampleResults, GlobalRegisterName).counts.end();
 }
 
 CountsDictionary::const_iterator sample_result::cbegin() const {
-  return retrieve_result(GlobalRegisterName).counts.cbegin();
+  return require_result(sampleResults, GlobalRegisterName).counts.cbegin();
 }
 
 CountsDictionary::const_iterator sample_result::cend() const {
-  return retrieve_result(GlobalRegisterName).counts.cend();
+  return require_result(sampleResults, GlobalRegisterName).counts.cend();
 }
 
 std::size_t
 sample_result::size(const std::string_view registerName) const noexcept {
-  auto [found, result] = try_retrieve_result(registerName.data());
-  if (found)
-    return result.counts.size();
-  else
-    return 0;
+  const auto *result = find_result(sampleResults, registerName);
+  return result ? result->counts.size() : 0;
 }
 
 double sample_result::probability(std::string_view bitStr,
                                   const std::string_view registerName) const {
-  const auto &result = retrieve_result(registerName.data());
-  const auto countIter = result.counts.find(bitStr.data());
+  const auto &result = require_result(sampleResults, registerName);
+  const auto countIter = result.counts.find(std::string(bitStr));
   return (countIter == result.counts.end())
              ? 0.0
              : (double)countIter->second / totalShots;
@@ -407,8 +380,8 @@ double sample_result::probability(std::string_view bitStr,
 
 std::size_t sample_result::count(std::string_view bitStr,
                                  const std::string_view registerName) const {
-  const auto &counts = retrieve_result(registerName.data()).counts;
-  auto it = counts.find(bitStr.data());
+  const auto &counts = require_result(sampleResults, registerName).counts;
+  auto it = counts.find(std::string(bitStr));
   if (it == counts.cend())
     return 0;
   else
@@ -417,7 +390,7 @@ std::size_t sample_result::count(std::string_view bitStr,
 
 std::string
 sample_result::most_probable(const std::string_view registerName) const {
-  const auto &counts = retrieve_result(registerName.data()).counts;
+  const auto &counts = require_result(sampleResults, registerName).counts;
   return std::max_element(counts.begin(), counts.end(),
                           [](const auto &el1, const auto &el2) {
                             return el1.second < el2.second;
@@ -426,33 +399,23 @@ sample_result::most_probable(const std::string_view registerName) const {
 }
 
 bool sample_result::has_expectation(const std::string_view registerName) const {
-  auto [found, result] = try_retrieve_result(registerName.data());
-  if (found)
-    return result.expectationValue.has_value();
-  else
-    return false;
+  const auto *result = find_result(sampleResults, registerName);
+  return result && result->expectationValue.has_value();
 }
 
 double sample_result::expectation(const std::string_view registerName) const {
-  auto [found, result] = try_retrieve_result(registerName.data());
-  if (!found)
+  const auto *result = find_result(sampleResults, registerName);
+  if (!result)
     return 0.0;
+  if (result->expectationValue)
+    return *result->expectationValue;
 
-  if (result.expectationValue.has_value())
-    return result.expectationValue.value();
-
-  double aver = 0.0;
-  const auto &counts = result.counts;
-  for (auto &kv : counts) {
-    auto par = has_even_parity(kv.first);
-    auto p = probability(kv.first, registerName);
-    if (!par) {
-      p = -p;
-    }
-    aver += p;
+  double average = 0.0;
+  for (const auto &[bits, count] : result->counts) {
+    const auto probability = static_cast<double>(count) / totalShots;
+    average += has_even_parity(bits) ? probability : -probability;
   }
-
-  return aver;
+  return average;
 }
 
 std::vector<std::string> sample_result::register_names() const {
@@ -466,13 +429,13 @@ std::vector<std::string> sample_result::register_names() const {
 
 CountsDictionary
 sample_result::to_map(const std::string_view registerName) const {
-  return retrieve_result(registerName.data()).counts;
+  return require_result(sampleResults, registerName).counts;
 }
 
 sample_result
 sample_result::get_marginal(const std::vector<std::size_t> &marginalIndices,
                             const std::string_view registerName) const {
-  const auto &counts = retrieve_result(registerName.data()).counts;
+  const auto &counts = require_result(sampleResults, registerName).counts;
   auto mutableIndices = marginalIndices;
 
   std::sort(mutableIndices.begin(), mutableIndices.end());
@@ -533,9 +496,9 @@ void sample_result::dump(std::ostream &os) const {
   } else if (sampleResults.size() == 1) {
 
     CountsDictionary counts;
-    auto [found, result] = try_retrieve_result(GlobalRegisterName);
-    if (found)
-      counts = result.counts;
+    const auto *global = find_result(sampleResults, GlobalRegisterName);
+    if (global)
+      counts = global->counts;
     else {
       auto first = sampleResults.begin();
       os << "\n   " << first->first << " : { ";
@@ -546,7 +509,7 @@ void sample_result::dump(std::ostream &os) const {
       os << kv->first << ":" << kv->second << " ";
     }
 
-    if (!found)
+    if (!global)
       os << "}\n";
   }
   os << "}\n";
@@ -562,7 +525,7 @@ bool sample_result::has_even_parity(std::string_view bitString) {
 void sample_result::reorder(const std::vector<std::size_t> &idx,
                             const std::string_view registerName) {
   // First process the counts
-  auto &result = retrieve_result(registerName.data());
+  auto &result = require_result(sampleResults, registerName);
   CountsDictionary newCounts;
   for (auto [bits, count] : result.counts) {
     if (idx.size() != bits.size())
