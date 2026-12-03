@@ -88,6 +88,12 @@ protected:
   bool m_updatable = false;
   /// `cutensornet` id of each entry in `m_tensorOps` (updatable states only).
   std::vector<std::int64_t> m_tensorOpIds;
+  /// Whether the data of each entry in `m_tensorOps` can be replaced
+  /// (updatable states only).
+  std::vector<bool> m_tensorOpMutable;
+  /// Whether the next gate tensor is applied as mutable (updatable states
+  /// only).
+  bool m_applyMutable = true;
   struct TempDevicePtrDeleter {
     void operator()(void *ptr) const {
       if (ptr)
@@ -133,9 +139,15 @@ public:
   };
 
   /// @brief Create a copy of `other` (no noise channels) whose gate tensor
-  /// data can be replaced.
+  /// data can be replaced. If `mutableOps` is provided, only the flagged gate
+  /// tensors can be replaced.
   static std::unique_ptr<TensorNetState>
-  createUpdatable(const TensorNetState &other);
+  createUpdatable(const TensorNetState &other,
+                  const std::vector<bool> *mutableOps = nullptr);
+
+  /// @brief True if `updateOpData(other)` is possible: same structure, and
+  /// the gate tensors that cannot be replaced have the same data.
+  bool canUpdateFrom(const TensorNetState &other) const;
 
   /// @brief True if `other` has the same qubits and the same sequence of gates
   /// on the same qubits, regardless of the gate data.
@@ -315,6 +327,11 @@ private:
   /// Internal methods for sampling
   std::pair<cutensornetStateSampler_t, cutensornetWorkspaceDescriptor_t>
   prepareSample(const std::vector<std::int32_t> &measuredBitIds);
+
+  /// Allocate the cache workspace of a prepared sampler. Returns the device
+  /// memory (to be released by the caller with `cudaFree`), or null if the
+  /// allocation failed.
+  void *attachCacheWorkspace(cutensornetWorkspaceDescriptor_t &workDesc);
 
   std::unordered_map<std::string, size_t>
   executeSample(cutensornetStateSampler_t &sampler,

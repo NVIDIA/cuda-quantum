@@ -10,6 +10,7 @@
 #include "simulator_cutensornet.h"
 #include "tn_simulation_state.h"
 #include "cudaq/cudaq_mpi.h"
+#include "cudaq/ptsbe/PTSBESamplerImpl.h"
 #include "cudaq/runtime/logger/cudaq_fmt.h"
 #include <cstdint>
 
@@ -23,7 +24,8 @@ extern "C" nvqir::CircuitSimulator *getCircuitSimulator_tensornet();
 namespace nvqir {
 template <typename ScalarType = double>
 class SimulatorTensorNet : public SimulatorTensorNetBase<ScalarType>,
-                           public nvqir::MpiCircuitSimulator {
+                           public nvqir::MpiCircuitSimulator,
+                           public cudaq::ptsbe::BatchSimulator {
   using SimulatorTensorNetBase<ScalarType>::m_cutnHandle;
   using SimulatorTensorNetBase<
       ScalarType>::m_maxControlledRankForFullTensorExpansion;
@@ -192,6 +194,99 @@ public:
           casted->m_state->m_tempDevicePtrs.end());
     }
   }
+  /// Sample all the PTSBE trajectories with a single sampler. The
+  /// trajectories only differ in the data of the noise operators, so the
+  /// contraction path is found once.
+  std::vector<cudaq::sample_result>
+  sampleWithPTSBE(const cudaq::ptsbe::PTSBatch &batch) override {
+    LOG_API_TIME();
+    if (cudaq::mpi::is_initialized() || batch.measureQubits.empty() ||
+        batch.totalShots() == 0)
+      return cudaq::ptsbe::detail::samplePTSBEGeneric<ScalarType>(*this, batch);
+
+    const std::vector<std::int32_t> measuredBitIds(batch.measureQubits.begin(),
+                                                   batch.measureQubits.end());
+    std::unique_ptr<TensorNetState<ScalarType>> samplerState;
+    cutensornetStateSampler_t sampler = nullptr;
+    cutensornetWorkspaceDescriptor_t workDesc = nullptr;
+    // The cache workspace is kept for the lifetime of the sampler.
+    void *cacheWorkspace = nullptr;
+    const auto releaseSampler = [&]() {
+      if (cacheWorkspace)
+        HANDLE_CUDA_ERROR(cudaFree(cacheWorkspace));
+      cacheWorkspace = nullptr;
+      if (workDesc)
+        HANDLE_CUTN_ERROR(cutensornetDestroyWorkspaceDescriptor(workDesc));
+      if (sampler)
+        HANDLE_CUTN_ERROR(cutensornetDestroySampler(sampler));
+      workDesc = nullptr;
+      sampler = nullptr;
+      samplerState.reset();
+    };
+
+    std::vector<cudaq::sample_result> results;
+    results.reserve(batch.trajectories.size());
+    try {
+      for (const auto &traj : batch.trajectories) {
+        if (traj.num_shots == 0) {
+          results.push_back(cudaq::sample_result{
+              cudaq::ExecutionResult{cudaq::CountsDictionary{}}});
+          continue;
+        }
+        // Identity operators are included so that all the trajectories have
+        // the same structure.
+        this->setToZeroState();
+        const auto tasks = cudaq::ptsbe::mergeTasksWithTrajectory<ScalarType>(
+            batch.trace, traj, /*includeIdentity*/ true);
+        for (const auto &task : tasks)
+          this->applyGate(task);
+        this->flushGateQueue();
+
+        if (samplerState && samplerState->canUpdateFrom(*m_state)) {
+          samplerState->updateOpData(*m_state);
+        } else {
+          releaseSampler();
+          // Only the noise operators change between trajectories.
+          std::vector<bool> isNoiseOp;
+          isNoiseOp.reserve(tasks.size());
+          std::size_t noiseIdx = 0;
+          for (std::size_t i = 0; i < batch.trace.size(); ++i) {
+            if (batch.trace[i].type == cudaq::ptsbe::TraceInstructionType::Gate)
+              isNoiseOp.push_back(false);
+            for (; noiseIdx < traj.kraus_selections.size() &&
+                   traj.kraus_selections[noiseIdx].circuit_location == i;
+                 ++noiseIdx)
+              isNoiseOp.push_back(true);
+          }
+          const bool validMask =
+              isNoiseOp.size() == m_state->m_tensorOps.size();
+          samplerState = TensorNetState<ScalarType>::createUpdatable(
+              *m_state, validMask ? &isNoiseOp : nullptr);
+          std::tie(sampler, workDesc) =
+              samplerState->prepareSample(measuredBitIds);
+          cacheWorkspace = samplerState->attachCacheWorkspace(workDesc);
+        }
+
+        cudaq::ExecutionResult result(samplerState->executeSample(
+            sampler, workDesc, measuredBitIds,
+            static_cast<std::int32_t>(traj.num_shots),
+            /*enableCacheWorkspace*/ false));
+        if (batch.includeSequentialData) {
+          result.sequentialData.reserve(traj.num_shots);
+          for (const auto &[bits, count] : result.counts)
+            result.sequentialData.insert(result.sequentialData.end(), count,
+                                         bits);
+        }
+        results.push_back(cudaq::sample_result{std::move(result)});
+      }
+    } catch (...) {
+      releaseSampler();
+      throw;
+    }
+    releaseSampler();
+    return results;
+  }
+
   bool requireCacheWorkspace() const override { return true; }
   bool supportsObservePlanCache() const override { return true; }
   bool canSimplifyWithLightCone() const override { return true; }

@@ -103,7 +103,8 @@ void TensorNetState<ScalarType>::applyGate(
   if (controlQubits.empty()) {
     HANDLE_CUTN_ERROR(cutensornetStateApplyTensorOperator(
         m_cutnHandle, m_quantumState, targetQubits.size(), targetQubits.data(),
-        gateDeviceMem, nullptr, /*immutable*/ m_updatable ? 0 : 1,
+        gateDeviceMem, nullptr,
+        /*immutable*/ (m_updatable && m_applyMutable) ? 0 : 1,
         /*adjoint*/ static_cast<std::int32_t>(adjoint), /*unitary*/ 1,
         &m_tensorId));
   } else {
@@ -113,12 +114,14 @@ void TensorNetState<ScalarType>::applyGate(
         /*stateControlValues=*/nullptr,
         /*numTargetModes*/ targetQubits.size(),
         /*stateTargetModes*/ targetQubits.data(), gateDeviceMem, nullptr,
-        /*immutable*/ m_updatable ? 0 : 1,
+        /*immutable*/ (m_updatable && m_applyMutable) ? 0 : 1,
         /*adjoint*/ static_cast<std::int32_t>(adjoint), /*unitary*/ 1,
         &m_tensorId));
   }
-  if (m_updatable)
+  if (m_updatable) {
     m_tensorOpIds.emplace_back(m_tensorId);
+    m_tensorOpMutable.emplace_back(m_applyMutable);
+  }
   m_tensorOps.emplace_back(AppliedTensorOp{gateDeviceMem, targetQubits,
                                            controlQubits, adjoint, true});
 }
@@ -160,10 +163,12 @@ void TensorNetState<ScalarType>::applyQubitProjector(
   HANDLE_CUTN_ERROR(cutensornetStateApplyTensorOperator(
       m_cutnHandle, m_quantumState, qubitIdx.size(), qubitIdx.data(), proj_d,
       nullptr,
-      /*immutable*/ m_updatable ? 0 : 1,
+      /*immutable*/ (m_updatable && m_applyMutable) ? 0 : 1,
       /*adjoint*/ 0, /*unitary*/ 0, &m_tensorId));
-  if (m_updatable)
+  if (m_updatable) {
     m_tensorOpIds.emplace_back(m_tensorId);
+    m_tensorOpMutable.emplace_back(m_applyMutable);
+  }
   m_tensorOps.emplace_back(AppliedTensorOp{proj_d, qubitIdx, {}, false, false});
 }
 
@@ -331,40 +336,45 @@ TensorNetState<ScalarType>::prepareSample(
 }
 
 template <typename ScalarType>
+void *TensorNetState<ScalarType>::attachCacheWorkspace(
+    cutensornetWorkspaceDescriptor_t &workDesc) {
+  std::int64_t reqCacheSize{0};
+  void *d_cache{nullptr};
+  ScopedTraceWithContext("Allocate Cache Workspace");
+  HANDLE_CUTN_ERROR(cutensornetWorkspaceGetMemorySize(
+      m_cutnHandle, workDesc, CUTENSORNET_WORKSIZE_PREF_RECOMMENDED,
+      CUTENSORNET_MEMSPACE_DEVICE, CUTENSORNET_WORKSPACE_CACHE, &reqCacheSize));
+
+  // Query the GPU memory capacity
+  std::size_t freeSize{0}, totalSize{0};
+  HANDLE_CUDA_ERROR(cudaMemGetInfo(&freeSize, &totalSize));
+  // Compute the minimum of [required size, or 90% of the free memory (to
+  // avoid oversubscribing)] (see cutensornet examples)
+  const std::size_t cacheSizeAvailable =
+      std::min(static_cast<size_t>(reqCacheSize),
+               size_t(freeSize * 0.9) - (size_t(freeSize * 0.9) % 4096));
+  CUDAQ_INFO("Cache size = {} bytes", cacheSizeAvailable);
+  const auto errCode = cudaMalloc(&d_cache, cacheSizeAvailable);
+  if (errCode == cudaSuccess) {
+    HANDLE_CUTN_ERROR(cutensornetWorkspaceSetMemory(
+        m_cutnHandle, workDesc, CUTENSORNET_MEMSPACE_DEVICE,
+        CUTENSORNET_WORKSPACE_CACHE, d_cache, cacheSizeAvailable));
+  } else {
+    CUDAQ_INFO("Failed to allocate cache workspace memory.");
+    d_cache = nullptr;
+  }
+  return d_cache;
+}
+
+template <typename ScalarType>
 std::unordered_map<std::string, size_t>
 TensorNetState<ScalarType>::executeSample(
     cutensornetStateSampler_t &sampler,
     cutensornetWorkspaceDescriptor_t &workDesc,
     const std::vector<std::int32_t> &measuredBitIds, std::int32_t shots,
     bool enableCacheWorkspace) {
-  std::int64_t reqCacheSize{0};
-  void *d_cache{nullptr};
-  if (enableCacheWorkspace) {
-    ScopedTraceWithContext("Allocate Cache Workspace");
-    HANDLE_CUTN_ERROR(cutensornetWorkspaceGetMemorySize(
-        m_cutnHandle, workDesc, CUTENSORNET_WORKSIZE_PREF_RECOMMENDED,
-        CUTENSORNET_MEMSPACE_DEVICE, CUTENSORNET_WORKSPACE_CACHE,
-        &reqCacheSize));
-
-    // Query the GPU memory capacity
-    std::size_t freeSize{0}, totalSize{0};
-    HANDLE_CUDA_ERROR(cudaMemGetInfo(&freeSize, &totalSize));
-    // Compute the minimum of [required size, or 90% of the free memory (to
-    // avoid oversubscribing)] (see cutensornet examples)
-    const std::size_t cacheSizeAvailable =
-        std::min(static_cast<size_t>(reqCacheSize),
-                 size_t(freeSize * 0.9) - (size_t(freeSize * 0.9) % 4096));
-    CUDAQ_INFO("Cache size = {} bytes", cacheSizeAvailable);
-    const auto errCode = cudaMalloc(&d_cache, cacheSizeAvailable);
-    if (errCode == cudaSuccess) {
-      HANDLE_CUTN_ERROR(cutensornetWorkspaceSetMemory(
-          m_cutnHandle, workDesc, CUTENSORNET_MEMSPACE_DEVICE,
-          CUTENSORNET_WORKSPACE_CACHE, d_cache, cacheSizeAvailable));
-    } else {
-      CUDAQ_INFO("Failed to allocate cache workspace memory.");
-      d_cache = nullptr;
-    }
-  }
+  void *d_cache =
+      enableCacheWorkspace ? attachCacheWorkspace(workDesc) : nullptr;
   // Sample the quantum circuit state
   std::unordered_map<std::string, size_t> counts;
   // If this is a trajectory simulation, each shot needs an independent
@@ -410,7 +420,7 @@ TensorNetState<ScalarType>::executeSample(
     shotsToRun -= numShots;
   }
 
-  if (enableCacheWorkspace && d_cache) {
+  if (d_cache) {
     HANDLE_CUDA_ERROR(cudaFree(d_cache));
   }
   return counts;
@@ -1067,18 +1077,23 @@ std::complex<ScalarType> TensorNetState<ScalarType>::computeExpVal(
 
 template <typename ScalarType>
 std::unique_ptr<TensorNetState<ScalarType>>
-TensorNetState<ScalarType>::createUpdatable(const TensorNetState &other) {
+TensorNetState<ScalarType>::createUpdatable(
+    const TensorNetState &other, const std::vector<bool> *mutableOps) {
   LOG_API_TIME();
   if (other.m_hasNoiseChannel)
     throw std::invalid_argument(
         "Cannot create an updatable state from a state with noise channels.");
+  assert(!mutableOps || mutableOps->size() == other.m_tensorOps.size());
   auto state = std::make_unique<TensorNetState>(
       other.m_numQubits, other.scratchPad, other.m_cutnHandle,
       other.m_randomEngine);
   state->m_updatable = true;
   state->m_tensorOps.reserve(other.m_tensorOps.size());
   state->m_tensorOpIds.reserve(other.m_tensorOps.size());
-  for (const auto &op : other.m_tensorOps) {
+  state->m_tensorOpMutable.reserve(other.m_tensorOps.size());
+  for (std::size_t i = 0; i < other.m_tensorOps.size(); ++i) {
+    const auto &op = other.m_tensorOps[i];
+    state->m_applyMutable = !mutableOps || (*mutableOps)[i];
     if (op.isUnitary)
       state->applyGate(op.controlQubitIds, op.targetQubitIds, op.deviceData,
                        op.isAdjoint);
@@ -1088,6 +1103,18 @@ TensorNetState<ScalarType>::createUpdatable(const TensorNetState &other) {
   // Keep the tensor data alive.
   state->m_tempDevicePtrs = other.m_tempDevicePtrs;
   return state;
+}
+
+template <typename ScalarType>
+bool TensorNetState<ScalarType>::canUpdateFrom(
+    const TensorNetState &other) const {
+  if (!m_updatable || !hasSameStructure(other))
+    return false;
+  for (std::size_t i = 0; i < m_tensorOps.size(); ++i)
+    if (!m_tensorOpMutable[i] &&
+        m_tensorOps[i].deviceData != other.m_tensorOps[i].deviceData)
+      return false;
+  return true;
 }
 
 template <typename ScalarType>
@@ -1109,7 +1136,7 @@ bool TensorNetState<ScalarType>::hasSameStructure(
 
 template <typename ScalarType>
 void TensorNetState<ScalarType>::updateOpData(const TensorNetState &other) {
-  assert(m_updatable && hasSameStructure(other));
+  assert(canUpdateFrom(other));
   // Tensor data is never modified while referenced, so an identical pointer
   // means identical data.
   for (std::size_t i = 0; i < m_tensorOps.size(); ++i) {
