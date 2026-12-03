@@ -35,6 +35,20 @@ SimulatorTensorNetBase<ScalarType>::SimulatorTensorNetBase()
   m_reuseContractionPathObserve =
       cudaq::getEnvBool("CUDAQ_TENSORNET_OBSERVE_CONTRACT_PATH_REUSE", false);
 
+  if (auto *cacheSize =
+          std::getenv("CUDAQ_TENSORNET_OBSERVE_PLAN_CACHE_SIZE")) {
+    try {
+      const int size = std::stoi(cacheSize);
+      if (size < 0)
+        throw std::invalid_argument("must not be negative");
+      m_observePlanCacheSize = size;
+    } catch (...) {
+      throw std::runtime_error(
+          "Invalid CUDAQ_TENSORNET_OBSERVE_PLAN_CACHE_SIZE environment "
+          "variable, must be a non-negative integer.");
+    }
+  }
+
   bool limit_pathfinding =
       cudaq::getEnvBool("CUDAQ_TENSORNET_FIND_LIMIT", true);
   if (!limit_pathfinding) {
@@ -500,6 +514,14 @@ SimulatorTensorNetBase<ScalarType>::observe(const cudaq::spin_op &ham) {
     return cudaq::observe_result(0.0, ham, perTermData);
   }
   prepareQubitTensorState();
+  if (!m_reuseContractionPathObserve && m_observePlanCacheSize > 0 &&
+      supportsObservePlanCache() && !m_state->hasNoiseChannel() &&
+      !cudaq::mpi::is_initialized()) {
+    const std::complex<ScalarType> expVal = observeWithPlanCache(ham);
+    return cudaq::observe_result(expVal.real(), ham,
+                                 cudaq::sample_result(cudaq::ExecutionResult(
+                                     {}, ham.to_string(), expVal.real())));
+  }
   if (!m_reuseContractionPathObserve) {
     // If contraction path reuse is disabled, convert spin_op to
     // cutensornetNetworkOperator_t and compute the expectation value.
@@ -540,6 +562,49 @@ SimulatorTensorNetBase<ScalarType>::observe(const cudaq::spin_op &ham) {
 }
 
 template <typename ScalarType>
+std::complex<ScalarType>
+SimulatorTensorNetBase<ScalarType>::observeWithPlanCache(
+    const cudaq::spin_op &ham) {
+  auto iter = std::find_if(
+      m_observePlans.begin(), m_observePlans.end(), [&](const auto &entry) {
+        return entry.state->hasSameStructure(*m_state) && entry.ham == ham;
+      });
+  if (iter != m_observePlans.end()) {
+    // Same structure and observable: only update the gate data.
+    CUDAQ_INFO("[tensornet] Reusing the contraction plan for observe.");
+    iter->state->updateOpData(*m_state);
+    if (!iter->refined) {
+      // First reuse: search once without a time limit, keep the cheaper path.
+      auto newPlan = iter->state->prepareExpVal(
+          iter->spinOp->getNetworkOperator(), /*thoroughPathFinding*/ true);
+      if (newPlan.flops < iter->plan.flops)
+        std::swap(newPlan, iter->plan);
+      iter->state->destroyExpVal(newPlan);
+      iter->refined = true;
+    }
+    m_observePlans.splice(m_observePlans.begin(), m_observePlans, iter);
+  } else {
+    // Evict the least-recently-used plan.
+    while (m_observePlans.size() >= m_observePlanCacheSize)
+      m_observePlans.pop_back();
+    std::list<ObservePlan> newPlan;
+    auto &plan = newPlan.emplace_front(ham);
+    plan.state = TensorNetState<ScalarType>::createUpdatable(*m_state);
+    plan.spinOp =
+        std::make_unique<TensorNetworkSpinOp<ScalarType>>(ham, m_cutnHandle);
+    plan.plan = plan.state->prepareExpVal(plan.spinOp->getNetworkOperator());
+    // Nothing to refine if the path finding time is already unlimited.
+    const char *smartOption =
+        std::getenv("CUTENSORNET_CONTRACTION_OPTIMIZER_CONFIG_SMART_OPTION");
+    plan.refined = smartOption && std::string_view(smartOption) == "0";
+    m_observePlans.splice(m_observePlans.begin(), newPlan);
+  }
+  auto &plan = m_observePlans.front();
+  return plan.state->computeExpVal(plan.plan, /*numberTrajectories*/ {}) +
+         plan.spinOp->getIdentityTermOffset();
+}
+
+template <typename ScalarType>
 nvqir::CircuitSimulator *SimulatorTensorNetBase<ScalarType>::clone() {
   return nullptr;
 }
@@ -554,9 +619,11 @@ template <typename ScalarType>
 void SimulatorTensorNetBase<ScalarType>::deallocateStateImpl() {
   if (m_state) {
     m_state.reset();
-    // Reset cuTensorNet library
-    HANDLE_CUTN_ERROR(cutensornetDestroy(m_cutnHandle));
-    HANDLE_CUTN_ERROR(cutensornetCreate(&m_cutnHandle));
+    // Reset cuTensorNet library, unless cached plans still use it.
+    if (m_observePlans.empty()) {
+      HANDLE_CUTN_ERROR(cutensornetDestroy(m_cutnHandle));
+      HANDLE_CUTN_ERROR(cutensornetCreate(&m_cutnHandle));
+    }
   }
 }
 
@@ -625,6 +692,7 @@ void SimulatorTensorNetBase<ScalarType>::setRandomSeed(std::size_t randomSeed) {
 template <typename ScalarType>
 SimulatorTensorNetBase<ScalarType>::~SimulatorTensorNetBase() {
   m_state.reset();
+  m_observePlans.clear();
   for (const auto &[key, dMem] : m_gateDeviceMemCache)
     HANDLE_CUDA_ERROR(cudaFree(dMem));
 

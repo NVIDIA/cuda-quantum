@@ -84,6 +84,10 @@ protected:
   cutensornetState_t m_quantumState;
   /// Track id of gate tensors that are applied to the state tensors.
   std::int64_t m_tensorId = InvalidTensorIndexValue;
+  /// True if the gate tensor data can be replaced (see `updateOpData`).
+  bool m_updatable = false;
+  /// `cutensornet` id of each entry in `m_tensorOps` (updatable states only).
+  std::vector<std::int64_t> m_tensorOpIds;
   struct TempDevicePtrDeleter {
     void operator()(void *ptr) const {
       if (ptr)
@@ -119,6 +123,30 @@ public:
                  std::mt19937 &randomEngine);
 
   std::unique_ptr<TensorNetState> clone() const;
+
+  /// @brief Contraction plan of an observable on this state.
+  struct ExpectationPlan {
+    cutensornetStateExpectation_t expectation = nullptr;
+    cutensornetWorkspaceDescriptor_t workDesc = nullptr;
+    /// Estimated contraction cost.
+    double flops = 0.0;
+  };
+
+  /// @brief Create a copy of `other` (no noise channels) whose gate tensor
+  /// data can be replaced.
+  static std::unique_ptr<TensorNetState>
+  createUpdatable(const TensorNetState &other);
+
+  /// @brief True if `other` has the same qubits and the same sequence of gates
+  /// on the same qubits, regardless of the gate data.
+  bool hasSameStructure(const TensorNetState &other) const;
+
+  /// @brief Replace the gate tensor data with those of `other` (same
+  /// structure). Contraction plans on this state remain valid.
+  void updateOpData(const TensorNetState &other);
+
+  /// @brief Returns true if the state has at least one noise channel applied.
+  bool hasNoiseChannel() const { return m_hasNoiseChannel; }
 
   /// Default number of trajectories for observe (with noise) in case no option
   /// is provided.
@@ -215,6 +243,20 @@ public:
   std::vector<DataType>
   computeExpVals(const std::vector<cudaq::spin_op_term> &product_terms,
                  const std::optional<std::size_t> &numberTrajectories);
+
+  /// @brief Find the contraction path for the expectation value of an
+  /// operator. Release the plan with `destroyExpVal`.
+  /// `thoroughPathFinding` removes the path-finding time limit.
+  ExpectationPlan
+  prepareExpVal(cutensornetNetworkOperator_t tensorNetworkOperator,
+                bool thoroughPathFinding = false);
+
+  /// @brief Evaluate a contraction plan.
+  DataType computeExpVal(const ExpectationPlan &plan,
+                         const std::optional<std::size_t> &numberTrajectories);
+
+  /// @brief Release a contraction plan.
+  void destroyExpVal(ExpectationPlan &plan);
 
   /// @brief Evaluate the expectation value of a given
   /// `cutensornetNetworkOperator_t`
