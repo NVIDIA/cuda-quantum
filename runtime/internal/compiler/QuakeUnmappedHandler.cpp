@@ -13,22 +13,10 @@
 #include "cudaq/runtime/logger/logger.h"
 #include "llvm/ADT/STLExtras.h"
 #include "llvm/ADT/StringExtras.h"
-#include <iomanip>
-#include <limits>
-#include <locale>
+#include "mlir/Dialect/Func/IR/FuncOps.h"
+#include "mlir/Pass/PassManager.h"
+#include "mlir/Transforms/Passes.h"
 #include <optional>
-#include <sstream>
-
-/// Print \p tolerance with every digit the passes need to read it back,
-/// independent of the locale. This avoids floating-point `std::to_chars`, which
-/// macOS provides only from 13.3.
-static std::string formatTolerance(double tolerance) {
-  std::ostringstream text;
-  text.imbue(std::locale::classic());
-  text << std::setprecision(std::numeric_limits<double>::max_digits10)
-       << tolerance;
-  return text.str();
-}
 
 /// Whether a stage lowering to \p profile schedules
 /// `clifford-t-synthesis-pipeline`.
@@ -40,15 +28,15 @@ static bool schedulesCliffordTSynthesis(
   return cudaq::opt::needsCliffordTSynthesis(profile.basisGates);
 }
 
-/// The passes that fuse each one-qubit gate sequence into a single `u3`. A
-/// sequence is replaced only when that is cheaper, or when it contains a gate
-/// outside of the profile basis.
+/// Add the passes that fuse each one-qubit gate sequence into a single `u3`.
+/// A sequence is replaced only when that is cheaper, or when it contains a
+/// gate outside of the profile basis.
 ///
-/// If `u3` cannot be decomposed into the provided basis, `std::nullopt` is
-/// returned and a warning stating that single-qubits cannot be fused for the
-/// provided basis is emitted.
-static std::optional<std::string>
-fusePasses(const cudaq::config::QuakeUnmappedProfile &profile) {
+/// If `u3` cannot be decomposed into the provided basis, no pass is added and
+/// a warning stating that single-qubits cannot be fused for the provided
+/// basis is emitted.
+static bool addFusePasses(mlir::OpPassManager &pm,
+                          const cudaq::config::QuakeUnmappedProfile &profile) {
   const bool tCount = profile.costModel == cudaq::config::CostModel::t_count;
 
   // Define the set of allowed gates. The presence of gates outside of the
@@ -64,20 +52,27 @@ fusePasses(const cudaq::config::QuakeUnmappedProfile &profile) {
                "Add u3, or a rotation gate, or register the required gate "
                "decomposition to solve this.",
                llvm::join(profile.basisGates, ", "));
-    return std::nullopt;
+    return false;
   }
 
   // The cost function to minimize: either the number of gates or only the
   // rotations that need approximate synthesis.
-  const std::string fuseCost =
-      tCount ? "clifford-t-free epsilon=" +
-                   formatTolerance(profile.approximationTolerance)
-             : std::string("gate-count");
-  return "func.func(fuse-1q-to-u3{cost=" + fuseCost +
-         " basis=" + llvm::join(basis, ",") + "},canonicalize)";
+  cudaq::opt::Fuse1QToU3Options fuseOptions;
+  if (tCount) {
+    fuseOptions.cost = "clifford-t-free";
+    fuseOptions.epsilon = profile.approximationTolerance;
+  } else {
+    fuseOptions.cost = "gate-count";
+  }
+  fuseOptions.basis.assign(basis.begin(), basis.end());
+
+  auto &funcPM = pm.nest<mlir::func::FuncOp>();
+  funcPM.addPass(cudaq::opt::createFuse1QToU3(fuseOptions));
+  funcPM.addPass(mlir::createCanonicalizerPass());
+  return true;
 }
 
-/// The passes that optimize for the profile's cost model.
+/// Add the passes that optimize for the profile's cost model.
 ///
 /// When the profile has a basis, the kernel is first decomposed to that basis
 /// plus the gates the optimizer needs to work with. For `t-count` those are
@@ -87,15 +82,14 @@ fusePasses(const cudaq::config::QuakeUnmappedProfile &profile) {
 /// the extra gates again.
 ///
 /// `gate-count` adds no gates. From level 1 it cancels and merges gates.
-static std::vector<std::string>
-costModelPasses(const cudaq::config::QuakeUnmappedProfile &profile,
-                const cudaq::CompileOptions &options) {
+static void
+addCostModelPasses(mlir::OpPassManager &pm,
+                   const cudaq::config::QuakeUnmappedProfile &profile,
+                   unsigned level, std::uint64_t seed) {
   const bool tCount = profile.costModel == cudaq::config::CostModel::t_count;
   const bool gateCount =
       cudaq_internal::compiler::compilesForSimulator(profile);
-  const std::string tolerance = formatTolerance(profile.approximationTolerance);
-  const auto level = static_cast<unsigned>(options.optimizationLevel);
-  std::vector<std::string> passes;
+  const double tolerance = profile.approximationTolerance;
   if (!profile.basisGates.empty()) {
     auto basis =
         tCount && schedulesCliffordTSynthesis(profile)
@@ -103,18 +97,24 @@ costModelPasses(const cudaq::config::QuakeUnmappedProfile &profile,
             : profile.basisGates;
     if (!tCount && !gateCount && !llvm::is_contained(basis, "x(1)"))
       basis.emplace_back("x(1)");
-    passes.push_back("decomposition{basis=" + llvm::join(basis, ",") + "}");
+    cudaq::opt::DecompositionOptions decompositionOptions;
+    decompositionOptions.basis.assign(basis.begin(), basis.end());
+    pm.addPass(cudaq::opt::createDecomposition(decompositionOptions));
   }
   // A profile without a basis accepts any gate, so it keeps `exp_pauli`.
   const bool acceptsExpPauli =
       profile.basisGates.empty() ||
       llvm::is_contained(profile.basisGates, "exp_pauli");
-  passes.push_back(cudaq_internal::compiler::convertToWires(
-      profile, /*addWireSet=*/false, /*decomposeExpPauli=*/!acceptsExpPauli));
+  cudaq_internal::compiler::addConvertToWires(
+      pm, profile, /*addWireSet=*/false,
+      /*decomposeExpPauli=*/!acceptsExpPauli);
   // Handle any new phases the t-count decomposition may have introduced.
-  if (tCount)
-    passes.push_back("func.func(normalize-phase-placement,lower-phase)");
-  std::optional<std::string> fusion;
+  if (tCount) {
+    auto &funcPM = pm.nest<mlir::func::FuncOp>();
+    funcPM.addPass(cudaq::opt::createNormalizePhasePlacement());
+    funcPM.addPass(cudaq::opt::createLowerPhase());
+  }
+  bool fused = false;
   if (level >= 1 && gateCount) {
     // Like `two-qubit-gate-count`, `gate-count` only removes a rotation that is
     // exactly the identity. `quake-simplify` adds two constant angles exactly,
@@ -122,30 +122,27 @@ costModelPasses(const cudaq::config::QuakeUnmappedProfile &profile,
     // would only erase small rotations the kernel asked for. A simulator
     // applies noise by gate name, so `gate-count` does not fuse gates into
     // `u3`.
-    passes.push_back("func.func(quake-simplify{threshold=0},dqe)");
+    auto &funcPM = pm.nest<mlir::func::FuncOp>();
+    cudaq::opt::QuakeSimplifyOptions simplify;
+    simplify.threshold = 0;
+    funcPM.addPass(cudaq::opt::createQuakeSimplify(simplify));
+    funcPM.addPass(cudaq::opt::createDeadQuantumElimination());
   } else if (level >= 1) {
-    passes.push_back(
-        std::string(tCount ? "clifford-t" : "two-qubit-gate-count") +
-        "-optimization-pipeline{level=" + std::to_string(level) +
-        (tCount ? " approximation-tolerance=" + tolerance : "") + "}");
-    fusion = fusePasses(profile);
-    if (fusion)
-      passes.push_back(*fusion);
+    if (tCount)
+      cudaq::opt::addCliffordTOptimizationPipeline(pm, level, tolerance);
+    else
+      cudaq::opt::addTwoQubitGateCountOptimizationPipeline(pm, level);
+    fused = addFusePasses(pm, profile);
   }
   // The synthesis pipeline adds no passes when the basis can express one of
   // the rotations it synthesizes exactly. Otherwise it needs the rotations
   // that each fused `u3` stands for.
   if (schedulesCliffordTSynthesis(profile)) {
-    if (fusion)
-      passes.push_back("decomposition{enable-patterns=U3ToRotations}");
-    const std::string seed =
-        options.seed ? " seed=" + std::to_string(*options.seed) : "";
-    passes.push_back("clifford-t-synthesis-pipeline{basis=" +
-                     llvm::join(profile.basisGates, ",") +
-                     " level=" + std::to_string(level) +
-                     " approximation-tolerance=" + tolerance + seed + "}");
+    if (fused)
+      cudaq::opt::addDecomposition(pm, {"U3ToRotations"});
+    cudaq::opt::addCliffordTSynthesisPipeline(pm, profile.basisGates, level,
+                                              tolerance, seed);
   }
-  return passes;
 }
 
 namespace {
@@ -176,24 +173,28 @@ public:
         !cudaq::opt::canOptimizeTwoQubitGateCount(basis))
       return std::nullopt;
     cudaq_internal::compiler::StagePasses stagePasses;
-    std::vector<std::string> passes;
-    // Every cost model converts to wires and applies the level.
-    if (profile.costModel) {
-      passes = costModelPasses(profile, options);
-      stagePasses.normalizesKernel = true;
-    }
-    if (!basis.empty())
-      passes.push_back("basis-conversion{basis=" + llvm::join(basis, ",") +
-                       "}");
+    stagePasses.normalizesKernel = static_cast<bool>(profile.costModel);
     stagePasses.needsGateLowering = !basis.empty();
-    stagePasses.postDeployPasses = llvm::join(passes, ",");
+    // Every cost model converts to wires and applies the level.
+    stagePasses.postDeployPasses =
+        [profile, level = static_cast<unsigned>(options.optimizationLevel),
+         seed = options.seed.value_or(0)](mlir::OpPassManager &pm) {
+          if (profile.costModel)
+            addCostModelPasses(pm, profile, level, seed);
+          if (!profile.basisGates.empty()) {
+            cudaq::opt::BasisConversionOptions basisOptions;
+            basisOptions.basis.assign(profile.basisGates.begin(),
+                                      profile.basisGates.end());
+            pm.addPass(cudaq::opt::createBasisConversion(basisOptions));
+          }
+        };
     return stagePasses;
   }
 
   /// Synthesis needs the value of every rotation angle, and angles often
   /// depend on an argument, as in a QFT whose width is an argument. This asks
   /// the synthesis pipeline's own question, for the stages where
-  /// `costModelPasses` schedules it.
+  /// `addCostModelPasses` schedules it.
   bool
   requiresArgumentValues(const cudaq::config::Profile &input,
                          const cudaq::config::Profile &output) const override {
