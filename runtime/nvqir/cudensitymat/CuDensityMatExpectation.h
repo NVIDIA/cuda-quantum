@@ -7,21 +7,25 @@
  ******************************************************************************/
 
 #pragma once
+#include "CuDensityMatOpConverter.h"
 #include <complex>
 #include <cstdint>
 #include <cudensitymat.h>
+#include <memory>
+#include <utility>
 #include <vector>
 namespace cudaq {
 
 class CuDensityMatExpectation {
   cudensitymatHandle_t m_handle{nullptr};
-  cudensitymatOperator_t m_hamOp{nullptr};
+  std::unique_ptr<dynamics::CuDensityMatOperator> m_hamOp;
   cudensitymatExpectation_t m_expectation{nullptr};
   cudensitymatWorkspaceDescriptor_t m_workspace{nullptr};
 
 public:
+  /// @brief Take ownership of the observable operator.
   CuDensityMatExpectation(cudensitymatHandle_t handle,
-                          cudensitymatOperator_t op);
+                          std::unique_ptr<dynamics::CuDensityMatOperator> op);
   /// @brief Deleted copy constructor
   CuDensityMatExpectation(const CuDensityMatExpectation &) = delete;
   /// @brief Deleted copy assignment
