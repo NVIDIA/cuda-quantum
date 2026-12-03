@@ -426,4 +426,66 @@ public:
 private:
   DominanceInfo &dom;
 };
+/// A load of an element of a constant global array, at a constant index, is the
+/// value of that element in the initializer of the global. Replace the load with
+/// the constant. The array is read in place through `cc.address_of`, possibly
+/// through a `cc.cast` to the element type, and possibly through a
+/// `cc.compute_ptr` with one constant index. Loop unrolling creates such reads:
+/// a read at the index of the loop becomes a read at a constant index, and the
+/// elements of an array that is read in a loop are, by then, a global.
+class ConstantGlobalLoadPattern : public OpRewritePattern<cudaq::cc::LoadOp> {
+public:
+  using OpRewritePattern::OpRewritePattern;
+
+  LogicalResult matchAndRewrite(cudaq::cc::LoadOp load,
+                                PatternRewriter &rewriter) const override {
+    Value pointer = load.getPtrvalue();
+    std::int64_t offset = 0;
+    if (auto cptr = pointer.getDefiningOp<cudaq::cc::ComputePtrOp>()) {
+      auto index = cptr.getConstantIndex(0);
+      if (!index || cptr.getRawConstantIndices().size() != 1)
+        return failure();
+      offset = *index;
+      pointer = cptr.getBase();
+    }
+    if (auto cast = pointer.getDefiningOp<cudaq::cc::CastOp>())
+      pointer = cast.getValue();
+    auto address = pointer.getDefiningOp<cudaq::cc::AddressOfOp>();
+    if (!address)
+      return failure();
+    auto global = SymbolTable::lookupNearestSymbolFrom<cudaq::cc::GlobalOp>(
+        load, address.getGlobalNameAttr());
+    if (!global || !global.getConstant())
+      return failure();
+    auto arrTy = dyn_cast<cudaq::cc::ArrayType>(global.getGlobalType());
+    if (!arrTy || arrTy.isUnknownSize())
+      return failure();
+    Type eleTy = arrTy.getElementType();
+    if (load.getType() != eleTy || offset < 0 ||
+        offset >= static_cast<std::int64_t>(arrTy.getSize()))
+      return failure();
+
+    // The element of the initializer, which is a dense or an array attribute.
+    Attribute element;
+    if (auto dense =
+            dyn_cast_if_present<DenseElementsAttr>(global.getValueAttr())) {
+      if (dense.getNumElements() != static_cast<std::int64_t>(arrTy.getSize()))
+        return failure();
+      element = *(dense.getValues<Attribute>().begin() + offset);
+    } else if (auto array =
+                   dyn_cast_if_present<ArrayAttr>(global.getValueAttr())) {
+      if (array.size() != arrTy.getSize())
+        return failure();
+      element = array[offset];
+    } else {
+      return failure();
+    }
+    auto typed = dyn_cast_if_present<TypedAttr>(element);
+    if (!typed || typed.getType() != eleTy ||
+        !isa<IntegerType, FloatType>(eleTy))
+      return failure();
+    rewriter.replaceOpWithNewOp<arith::ConstantOp>(load, eleTy, typed);
+    return success();
+  }
+};
 } // namespace
