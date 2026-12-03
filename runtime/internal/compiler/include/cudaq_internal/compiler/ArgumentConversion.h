@@ -59,9 +59,10 @@ public:
     }
   }
 
-  /// Read each `std::vector<bool>` argument as the C++ host object, which
-  /// stores bits. By default it is read like any other vector, with one byte
-  /// per bool, which is how Python passes it.
+  /// Read each `std::vector<bool>` argument, also when nested in other
+  /// vectors, as the C++ host object, which stores bits. By default it is read
+  /// like any other vector, with one byte per bool, which is how Python passes
+  /// it.
   void readHostBoolVectors() { hostBoolVectors = true; }
 
   /// Generate a substitution ModuleOp for the vector of arguments presented.

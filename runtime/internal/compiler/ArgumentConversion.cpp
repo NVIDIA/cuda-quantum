@@ -743,25 +743,47 @@ Value genRecursiveSpan(OpBuilder &builder, cudaq::cc::SequenceType ty, void *p,
                  genRecursiveConstantArray(builder, ty, p, layout));
 }
 
-/// A pointer to a C++ host `std::vector<bool>`, which stores bits.
+/// A pointer to a C++ host `std::vector<bool>`, which stores bits, or to a
+/// vector of vectors that ends in one.
 struct HostBoolVector {
   void *ptr;
 };
 
-static bool isBoolVector(Type ty) {
+static bool holdsBoolVector(Type ty) {
   auto seqTy = dyn_cast<cudaq::cc::SequenceType>(ty);
-  return seqTy && seqTy.getElementType().isInteger(1);
+  if (!seqTy)
+    return false;
+  Type eleTy = seqTy.getElementType();
+  return eleTy.isInteger(1) || holdsBoolVector(eleTy);
+}
+
+static ArrayAttr genHostBoolVectorArray(OpBuilder &builder,
+                                        cudaq::cc::SequenceType ty,
+                                        const void *p) {
+  SmallVector<Attribute> members;
+  Type eleTy = ty.getElementType();
+  if (eleTy.isInteger(1)) {
+    for (bool bit : *static_cast<const std::vector<bool> *>(p))
+      members.push_back(IntegerAttr::get(eleTy, bit));
+  } else {
+    // A std::vector<bool> is larger than other vectors, so the step between
+    // elements depends on their type.
+    auto innerTy = cast<cudaq::cc::SequenceType>(eleTy);
+    const std::size_t step = innerTy.getElementType().isInteger(1)
+                                 ? sizeof(std::vector<bool>)
+                                 : sizeof(std::vector<char>);
+    typedef const char *VectorType[3];
+    const VectorType *vecPtr = static_cast<const VectorType *>(p);
+    for (const char *item = (*vecPtr)[0]; item != (*vecPtr)[1]; item += step)
+      members.push_back(genHostBoolVectorArray(builder, innerTy, item));
+  }
+  return ArrayAttr::get(builder.getContext(), members);
 }
 
 static Value genConstant(OpBuilder &builder, cudaq::cc::SequenceType ty,
                          HostBoolVector vec) {
-  const auto &bits = *static_cast<const std::vector<bool> *>(vec.ptr);
-  if (bits.empty())
-    return genSpan(builder, ty, {});
-  SmallVector<Attribute> members;
-  for (bool bit : bits)
-    members.push_back(IntegerAttr::get(ty.getElementType(), bit));
-  return genSpan(builder, ty, ArrayAttr::get(builder.getContext(), members));
+  ArrayAttr constants = genHostBoolVectorArray(builder, ty, vec.ptr);
+  return genSpan(builder, ty, constants.empty() ? ArrayAttr{} : constants);
 }
 
 Value genConstant(OpBuilder &builder, cudaq::cc::SequenceType vecTy, void *p,
@@ -1014,7 +1036,7 @@ void cudaq_internal::compiler::ArgumentConverter::gen(
               return {};
             })
             .Case([&](cudaq::cc::SequenceType ty) {
-              if (hostBoolVectors && isBoolVector(ty))
+              if (hostBoolVectors && holdsBoolVector(ty))
                 return buildSubst(ty, HostBoolVector{argPtr});
               return buildSubst(ty, argPtr, substModule, dataLayout);
             })

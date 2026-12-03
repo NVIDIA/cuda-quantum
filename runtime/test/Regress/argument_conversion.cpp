@@ -753,6 +753,36 @@ void test_host_bool_vectors(mlir::MLIRContext *ctx) {
   // clang-format on
 
   {
+    // Each element of the outer vector is a std::vector<bool>.
+    std::vector<std::vector<bool>> x = {
+        {true, false}, {}, {false, false, true}};
+    std::vector<void *> v = {static_cast<void *>(&x)};
+    doSimpleTest(ctx, "!cc.sequence<!cc.sequence<i1>>", v, "",
+                 /*hostBoolVectors=*/true);
+  }
+  // clang-format off
+// CHECK-LABEL:   cc.arg_subst[0] {
+// CHECK: %[[VAL_0:.*]] = cc.const_array {{\[}}[true, false], [], [false, false, true]] : !cc.array<!cc.array<i1 x ?> x ?>
+// CHECK: %[[VAL_1:.*]] = cc.reify_span %[[VAL_0]] : (!cc.array<!cc.array<i1 x ?> x ?>) -> !cc.sequence<!cc.sequence<i1>>
+// CHECK:         }
+  // clang-format on
+
+  {
+    // Only the innermost vectors are std::vector<bool>.
+    std::vector<std::vector<std::vector<bool>>> x = {{{true}, {false, true}},
+                                                     {{true, true, false}}};
+    std::vector<void *> v = {static_cast<void *>(&x)};
+    doSimpleTest(ctx, "!cc.sequence<!cc.sequence<!cc.sequence<i1>>>", v, "",
+                 /*hostBoolVectors=*/true);
+  }
+  // clang-format off
+// CHECK-LABEL:   cc.arg_subst[0] {
+// CHECK: %[[VAL_0:.*]] = cc.const_array {{\[}}{{\[}}[true], [false, true]], {{\[}}[true, true, false]]] : !cc.array<!cc.array<!cc.array<i1 x ?> x ?> x ?>
+// CHECK: %[[VAL_1:.*]] = cc.reify_span %[[VAL_0]] : (!cc.array<!cc.array<!cc.array<i1 x ?> x ?> x ?>) -> !cc.sequence<!cc.sequence<!cc.sequence<i1>>>
+// CHECK:         }
+  // clang-format on
+
+  {
     std::vector<bool> x;
     std::vector<void *> v = {static_cast<void *>(&x)};
     doSimpleTest(ctx, "!cc.sequence<i1>", v, "", /*hostBoolVectors=*/true);
