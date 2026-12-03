@@ -333,4 +333,97 @@ public:
   DominanceInfo &dom;
   StringRef funcName;
 };
+/// A constant array that has to stay in memory, because a read at a dynamic
+/// index needs it there, is initialized by one store of the `cc.const_array`.
+/// Loop unrolling can turn those dynamic indices into constants, and each load
+/// at a constant index is then an element of the constant array. Replace such a
+/// load with a `cc.extract_value`, and drop the array from memory when nothing
+/// reads it any more. Without this, the reads at constant indices stay as loads
+/// from the array in memory, and so does the constant array that initializes it.
+class LiftedArrayPattern : public OpRewritePattern<cudaq::cc::AllocaOp> {
+public:
+  explicit LiftedArrayPattern(MLIRContext *ctx, DominanceInfo &di)
+      : OpRewritePattern(ctx), dom(di) {}
+
+  LogicalResult matchAndRewrite(cudaq::cc::AllocaOp alloc,
+                                PatternRewriter &rewriter) const override {
+    if (alloc.getSeqSize())
+      return failure();
+    auto arrTy = dyn_cast<cudaq::cc::ArrayType>(alloc.getElementType());
+    if (!arrTy || arrTy.isUnknownSize())
+      return failure();
+    auto eleTy = arrTy.getElementType();
+
+    // The array is initialized by exactly one store of a constant array, and it
+    // is otherwise used only through pointers to its elements.
+    cudaq::cc::StoreOp init;
+    for (auto *user : alloc->getUsers()) {
+      if (auto store = dyn_cast<cudaq::cc::StoreOp>(user)) {
+        if (store.getPtrvalue() != alloc.getResult() || init ||
+            !store.getValue().getDefiningOp<cudaq::cc::ConstantArrayOp>())
+          return failure();
+        init = store;
+      } else if (!isa<cudaq::cc::CastOp, cudaq::cc::ComputePtrOp>(user)) {
+        return failure();
+      }
+    }
+    if (!init)
+      return failure();
+    Value conArr = init.getValue();
+
+    bool changed = false;
+    bool stillRead = false;
+    SmallVector<Operation *> pointers;
+    for (auto *user : alloc->getUsers())
+      if (user != init.getOperation())
+        pointers.push_back(user);
+    for (auto *pointer : pointers) {
+      std::int32_t offset = 0;
+      if (auto cptr = dyn_cast<cudaq::cc::ComputePtrOp>(pointer)) {
+        auto index = cptr.getConstantIndex(0);
+        if (!index || cptr.getRawConstantIndices().size() != 1) {
+          stillRead = true;
+          continue;
+        }
+        offset = *index;
+      }
+      // Only loads of an element, after the initialization, are replaced. A
+      // load through a cast to another element type is left alone.
+      SmallVector<cudaq::cc::LoadOp> loads;
+      bool onlyLoads = true;
+      for (auto *use : pointer->getUsers()) {
+        auto load = dyn_cast<cudaq::cc::LoadOp>(use);
+        if (!load || load.getType() != eleTy ||
+            !dom.properlyDominates(init.getOperation(), load.getOperation())) {
+          onlyLoads = false;
+          break;
+        }
+        loads.push_back(load);
+      }
+      if (!onlyLoads) {
+        stillRead = true;
+        continue;
+      }
+      for (auto load : loads) {
+        rewriter.setInsertionPoint(load);
+        auto element = cudaq::cc::ExtractValueOp::create(
+            rewriter, load.getLoc(), eleTy, conArr,
+            ArrayRef<cudaq::cc::ExtractValueArg>{offset});
+        rewriter.replaceOp(load, element.getResult());
+      }
+      rewriter.eraseOp(pointer);
+      changed = true;
+    }
+    if (!changed)
+      return failure();
+    if (!stillRead) {
+      rewriter.eraseOp(init);
+      rewriter.eraseOp(alloc);
+    }
+    return success();
+  }
+
+private:
+  DominanceInfo &dom;
+};
 } // namespace
