@@ -17,7 +17,6 @@
 # Primary URL and the mirror to use when it is unreachable.
 mirrors='
 https://gitlab.com/libeigen/eigen.git https://github.com/eigen-mirror/eigen.git
-https://gitlab.com/conradsnicta/armadillo-code.git https://github.com/conradsnicta/armadillo-code.git
 '
 
 git_options=()

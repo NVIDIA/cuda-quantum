@@ -14,7 +14,7 @@
 	url = https://gitlab.com/libeigen/eigen.git
 [submodule "tpls/armadillo"]
 	path = tpls/armadillo
-	url = https://gitlab.com/conradsnicta/armadillo-code.git
+	url = https://gitlab.com/armadillo-lib/armadillo-code.git
 [submodule "tpls/ensmallen"]
 	path = tpls/ensmallen
 	url = https://github.com/mlpack/ensmallen

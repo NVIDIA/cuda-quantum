@@ -123,8 +123,12 @@ RUN cd /cuda-quantum/realtime && \
     bash scripts/build_realtime.sh
 
 # [Install makeself]
-RUN git clone --filter=tree:0 https://github.com/megastep/makeself /makeself && \
-    cd /makeself && git checkout release-2.5.0 && \
+RUN for i in 1 2 3; do \
+        rm -rf /makeself && \
+        git clone --depth 1 --branch release-2.5.0 https://github.com/megastep/makeself /makeself && break \
+        || { echo "makeself clone attempt $i failed; retrying..."; sleep 5; }; \
+    done && \
+    test -f /makeself/makeself.sh && \
     ln -s /makeself/makeself.sh /usr/local/bin/makeself && \
     ln -s /makeself/makeself-header.sh /usr/local/bin/makeself-header.sh
 

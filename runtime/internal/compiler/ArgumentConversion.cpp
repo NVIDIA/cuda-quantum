@@ -721,9 +721,8 @@ static Type convertRecursiveSpanType(Type ty) {
 /// `cc.reify_span` operation. This higher level semantics helps facilitate
 /// constant propagation through the recursive span structure. The reify
 /// operation will be lowered to more primitive ops on an as-needed basis.
-Value genRecursiveSpan(OpBuilder &builder, cudaq::cc::SequenceType ty, void *p,
-                       ModuleOp substMod, llvm::DataLayout &layout) {
-  ArrayAttr constants = genRecursiveConstantArray(builder, ty, p, layout);
+static Value genSpan(OpBuilder &builder, cudaq::cc::SequenceType ty,
+                     ArrayAttr constants) {
   auto loc = builder.getUnknownLoc();
   if (!constants) {
     // Empty vector. Not much to contemplate here.
@@ -736,6 +735,55 @@ Value genRecursiveSpan(OpBuilder &builder, cudaq::cc::SequenceType ty, void *p,
   auto conArr =
       cudaq::cc::ConstantArrayOp::create(builder, loc, arrTy, constants);
   return cudaq::cc::ReifySpanOp::create(builder, loc, ty, conArr);
+}
+
+Value genRecursiveSpan(OpBuilder &builder, cudaq::cc::SequenceType ty, void *p,
+                       ModuleOp substMod, llvm::DataLayout &layout) {
+  return genSpan(builder, ty,
+                 genRecursiveConstantArray(builder, ty, p, layout));
+}
+
+/// A pointer to a C++ host `std::vector<bool>`, which stores bits, or to a
+/// vector of vectors that ends in one.
+struct HostBoolVector {
+  void *ptr;
+};
+
+static bool holdsBoolVector(Type ty) {
+  auto seqTy = dyn_cast<cudaq::cc::SequenceType>(ty);
+  if (!seqTy)
+    return false;
+  Type eleTy = seqTy.getElementType();
+  return eleTy.isInteger(1) || holdsBoolVector(eleTy);
+}
+
+static ArrayAttr genHostBoolVectorArray(OpBuilder &builder,
+                                        cudaq::cc::SequenceType ty,
+                                        const void *p) {
+  SmallVector<Attribute> members;
+  Type eleTy = ty.getElementType();
+  if (eleTy.isInteger(1)) {
+    for (bool bit : *static_cast<const std::vector<bool> *>(p))
+      members.push_back(IntegerAttr::get(eleTy, bit));
+  } else {
+    // A std::vector<bool> is larger than other vectors, so the step between
+    // elements depends on their type.
+    auto innerTy = cast<cudaq::cc::SequenceType>(eleTy);
+    const std::size_t step = innerTy.getElementType().isInteger(1)
+                                 ? sizeof(std::vector<bool>)
+                                 : sizeof(std::vector<char>);
+    typedef const char *VectorType[3];
+    const VectorType *vecPtr = static_cast<const VectorType *>(p);
+    for (const char *item = (*vecPtr)[0]; item != (*vecPtr)[1]; item += step)
+      members.push_back(genHostBoolVectorArray(builder, innerTy, item));
+  }
+  return ArrayAttr::get(builder.getContext(), members);
+}
+
+static Value genConstant(OpBuilder &builder, cudaq::cc::SequenceType ty,
+                         HostBoolVector vec) {
+  ArrayAttr constants = genHostBoolVectorArray(builder, ty, vec.ptr);
+  return genSpan(builder, ty, constants.empty() ? ArrayAttr{} : constants);
 }
 
 Value genConstant(OpBuilder &builder, cudaq::cc::SequenceType vecTy, void *p,
@@ -862,7 +910,7 @@ Value genConstant(OpBuilder &builder, cudaq::cc::ArrayType arrTy, void *p,
 
 Value genConstant(OpBuilder &builder, cudaq::cc::IndirectCallableType indCallTy,
                   void *p, ModuleOp substMod, llvm::DataLayout &layout) {
-  auto key = cudaq::registry::__cudaq_getLinkableKernelKey(p);
+  auto key = cudaq::registry::getLinkableKernelKey(p);
   auto *name = cudaq::registry::getLinkableKernelNameOrNull(key);
   if (!name)
     return {};
@@ -988,6 +1036,8 @@ void cudaq_internal::compiler::ArgumentConverter::gen(
               return {};
             })
             .Case([&](cudaq::cc::SequenceType ty) {
+              if (hostBoolVectors && holdsBoolVector(ty))
+                return buildSubst(ty, HostBoolVector{argPtr});
               return buildSubst(ty, argPtr, substModule, dataLayout);
             })
             .Case([&](cudaq::cc::StructType ty) {
