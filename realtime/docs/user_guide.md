@@ -31,7 +31,8 @@ with `gpunetio` support.
 
 <!--- -->
 
-> **_NOTE:_** Please make sure `doca-sdk-gpunetio` is installed along with `doca-all`.
+> **_NOTE:_** The [runtime dependencies](runtime_dependencies.md) page lists
+the commands that install `doca-sdk-gpunetio`, the one `DOCA` package needed.
 
 ## Setup
 
@@ -188,8 +189,8 @@ bash /opt/nvidia/cudaq/realtime/validate.sh --dispatch=unified \
 
 2. Install CUDA runtime.
 
-3. For GPU RoCE, install [`DOCA`](https://developer.nvidia.com/doca-downloads)
-with `gpunetio` (`doca-sdk-gpunetio`) support.
+3. For RoCE, install `doca-sdk-gpunetio` as shown on the
+[runtime dependencies](runtime_dependencies.md) page.
 
 4. Download and install CUDA-Q Installer as described in the [setup](#setup) section.
 
@@ -242,7 +243,8 @@ applications locate these libraries automatically.
 
 ### Error "`error while loading shared libraries: libdoca_gpunetio.so.2: cannot open shared object file: No such file or directory`"
 
-This can be resolved by installing the `doca-sdk-gpunetio` package.
+This can be resolved by installing the `doca-sdk-gpunetio` package, as shown
+on the [runtime dependencies](runtime_dependencies.md) page.
 
 ### Error "`Cannot find GID for RoCE v2`"
 

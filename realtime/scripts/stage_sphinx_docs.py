@@ -48,6 +48,7 @@ PAGES = {
     'architecture.md': 'architecture',
     'cudaq_realtime_host_api.md': 'host',
     'cudaq_realtime_message_protocol.md': 'protocol',
+    'runtime_dependencies.md': 'installation',
 }
 SPHINX_PAGE_DIR = 'using/realtime'
 STAGED_DIR = 'docs/sphinx/_mdgen/realtime'
