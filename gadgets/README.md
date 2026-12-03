@@ -11,7 +11,7 @@ Each component depends only on those above it.
 | circuit | [circuit/](include/cudaq/gadgets/circuit/) `circuit.h` `standard.h` `instructions.h` | [circuit/](lib/circuit/) | Base nodes and circuits; semantic operations and circuits; instruction circuits and sets |
 | codes | [codes/subsystem_code.h](include/cudaq/gadgets/codes/subsystem_code.h) | [codes/](lib/codes/) | Subsystem codes |
 | gadget | [gadget/gadget.h](include/cudaq/gadgets/gadget/gadget.h) | — | Gadgets and outcome maps |
-| noise | [noise/noise.h](include/cudaq/gadgets/noise/noise.h) | [noise/](lib/noise/) | Pauli noise and noise models over circuits |
+| noise | [noise/noise.h](include/cudaq/gadgets/noise/noise.h) | [noise/](lib/noise/) | Stochastic Pauli noise and noise models |
 | analysis | [analysis/analysis.h](include/cudaq/gadgets/analysis/analysis.h) | [analysis/](lib/analysis/) | Verification and EDEM generation |
 
 Everything builds into one library, `cudaq-gadgets`. Tests are in [test/](test/).
@@ -28,7 +28,7 @@ Everything builds into one library, `cudaq-gadgets`. Tests are in [test/](test/)
 | `SubsystemCode`, `PauliPair` | [codes/subsystem_code.h](include/cudaq/gadgets/codes/subsystem_code.h) |
 | `ParityExpr`, `OutcomeMap` | [gadget/gadget.h](include/cudaq/gadgets/gadget/gadget.h) |
 | `Gadget`, `GadgetContract` | [gadget/gadget.h](include/cudaq/gadgets/gadget/gadget.h) |
-| `PauliNoise`, `CircuitNoise`, `NoiseModel`, `InstructionSetNoiseModel` | [noise/noise.h](include/cudaq/gadgets/noise/noise.h) |
+| `NoiseModel`, `InstructionSetNoiseModel`, `ElementaryFault`, `DiscreteDistribution`, `ProbabilityDistribution`, `StochasticPauliNoise`, `GadgetNoise`, `PhysicalInstructionNoise` | [noise/noise.h](include/cudaq/gadgets/noise/noise.h) |
 | `EDEM`, `VerificationReport`, `verify`, `get_edem` | [analysis/analysis.h](include/cudaq/gadgets/analysis/analysis.h) |
 
 ## Differences from the spec
@@ -40,10 +40,12 @@ Everything builds into one library, `cudaq-gadgets`. Tests are in [test/](test/)
   `InstructionCircuit` calls the instructions of a physical instruction set by
   index.
 - Gadget circuits are not supported yet.
-- Noise is separate from gadgets and instruction sets. A `NoiseModel` maps a
-  circuit to per-wire Pauli noise. A standard definition for uniform noise over
-  instruction sets is provided. Otherwise a custom noise model can specify noise
-  per wire based on the entirety of the circuit however it wants.
+- Noise is separate from gadgets and instruction sets. Stochastic Pauli noise
+  is elementary faults (Paulis on wires, together) with a distribution of
+  independent groups, each choosing at most one fault. It attaches to a gadget
+  (`GadgetNoise`) or a physical instruction (`PhysicalInstructionNoise`). A
+  `NoiseModel` maps a circuit to its noise; `InstructionSetNoiseModel` places
+  each instruction's noise at every call to it.
 
 ## TODO
 

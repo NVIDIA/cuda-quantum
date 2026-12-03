@@ -9,79 +9,117 @@
 #pragma once
 
 #include "cudaq/gadgets/circuit/instructions.h"
+#include "cudaq/gadgets/gadget/gadget.h"
 
 #include <unordered_map>
 
 namespace cudaq::gadgets {
 inline namespace v0 {
 
-/// Single-qubit Pauli channel: X, Y, or Z with these probabilities, else I.
-struct PauliNoise {
-  double x = 0;
-  double y = 0;
-  double z = 0;
+/// At most one outcome in support occurs, support[i] with probabilities[i].
+struct DiscreteDistribution {
+  /// Throws std::invalid_argument unless support is sorted without repeats,
+  /// with one probability per entry, non-negative and summing to at most 1.
+  DiscreteDistribution(std::vector<std::size_t> support,
+                       std::vector<double> probabilities);
+
+  const std::vector<std::size_t> &get_support() const { return support; }
+  const std::vector<double> &get_probabilities() const { return probabilities; }
+
+private:
+  std::vector<std::size_t> support;
+  std::vector<double> probabilities;
 };
 
-/// Noise on each wire of a circuit, applied where the wire is defined;
-/// classical wires have X (flip) noise only, and unlisted wires none. Output
-/// noise repeats each output port's wire noise: qubits first, then bits.
-struct CircuitNoise {
-  /// Throws std::invalid_argument if num_q_out > output_noise.size().
-  CircuitNoise(std::unordered_map<WireId, PauliNoise> noise,
-               std::vector<PauliNoise> output_noise, std::size_t num_q_out)
-      : noise(std::move(noise)) {
-    if (num_q_out > output_noise.size())
-      throw std::invalid_argument("more qubit outputs than output noise");
-    q_output_noise.assign(output_noise.begin(),
-                          output_noise.begin() + num_q_out);
-    c_output_noise.assign(output_noise.begin() + num_q_out, output_noise.end());
-  }
+/// Independent groups over outcomes 0 .. support_size - 1.
+struct ProbabilityDistribution {
+  /// Throws std::invalid_argument unless every outcome is in exactly one
+  /// group.
+  ProbabilityDistribution(std::size_t support_size,
+                          std::vector<DiscreteDistribution> groups);
 
-  PauliNoise get_noise(const WireId &wire) const {
-    auto it = noise.find(wire);
-    return it == noise.end() ? PauliNoise{} : it->second;
-  }
-  /// Flip probability of a classical wire.
-  double get_bit_noise(const WireId &wire) const { return get_noise(wire).x; }
+  std::size_t get_support_size() const { return support_size; }
+  const std::vector<DiscreteDistribution> &get_groups() const { return groups; }
 
-  /// Throws std::out_of_range for a bad port.
-  PauliNoise get_output_noise(std::size_t port) const {
-    return q_output_noise.at(port);
-  }
-  /// Flip probability of a classical output; throws std::out_of_range for a
-  /// bad port.
-  double get_output_bit_noise(std::size_t port) const {
-    return c_output_noise.at(port).x;
+private:
+  std::size_t support_size;
+  std::vector<DiscreteDistribution> groups;
+};
+
+/// A Pauli error on each of some wires, occurring together.
+using ElementaryFault = std::vector<std::pair<WireId, Pauli>>;
+
+/// General stochastic Pauli noise: elementary faults, with a distribution over
+/// which occur.
+struct StochasticPauliNoise {
+  /// Throws std::invalid_argument unless the distribution's support is the
+  /// faults.
+  StochasticPauliNoise(std::vector<ElementaryFault> faults,
+                       ProbabilityDistribution distribution);
+
+  const std::vector<ElementaryFault> &get_faults() const { return faults; }
+  const ProbabilityDistribution &get_distribution() const {
+    return distribution;
   }
 
 private:
-  std::unordered_map<WireId, PauliNoise> noise;
-  std::vector<PauliNoise> q_output_noise;
-  std::vector<PauliNoise> c_output_noise;
+  std::vector<ElementaryFault> faults;
+  ProbabilityDistribution distribution;
+};
+
+/// Stochastic Pauli noise on the wires of a gadget's realization.
+struct GadgetNoise : StochasticPauliNoise {
+  /// Throws std::invalid_argument unless each fault names wires of the
+  /// target's realization.
+  GadgetNoise(const Gadget &target, std::vector<ElementaryFault> faults,
+              ProbabilityDistribution distribution);
+
+  const Gadget &get_target() const { return *target; }
+
+private:
+  const Gadget *target;
+};
+
+/// Stochastic Pauli noise on the wires of a physical instruction's action,
+/// applied at each call to it.
+struct PhysicalInstructionNoise : StochasticPauliNoise {
+  PhysicalInstructionNoise(std::string target,
+                           std::vector<ElementaryFault> faults,
+                           ProbabilityDistribution distribution)
+      : StochasticPauliNoise(std::move(faults), std::move(distribution)),
+        target(std::move(target)) {}
+
+  /// The name of the instruction.
+  const std::string &get_target() const { return target; }
+
+private:
+  std::string target;
 };
 
 struct NoiseModel {
   virtual ~NoiseModel() = default;
-  virtual CircuitNoise noise(const InstructionCircuit &circuit) const = 0;
+  virtual StochasticPauliNoise
+  noise(const InstructionCircuit &circuit) const = 0;
 };
 
-/// Noise per instruction, one PauliNoise per output (qubits, then bits),
-/// applied at every call. Unlisted instructions are noiseless.
+/// Noise per instruction, applied at every call to it, independently between
+/// calls. Unlisted instructions are noiseless.
 struct InstructionSetNoiseModel : NoiseModel {
-  using InstructionNoise =
-      std::unordered_map<std::string, std::vector<PauliNoise>>;
-
-  /// Throws std::invalid_argument for an unknown name, a wrong entry count, or
-  /// Y/Z noise on a classical output.
+  /// Throws std::invalid_argument unless each noise targets a distinct
+  /// instruction of instruction_set, and its faults name only that
+  /// instruction's boundary wires.
   InstructionSetNoiseModel(const PhysicalInstructionSet &instruction_set,
-                           InstructionNoise noise);
+                           std::vector<PhysicalInstructionNoise> noise);
 
-  /// Throws std::invalid_argument if circuit does not use instruction_set.
-  CircuitNoise noise(const InstructionCircuit &circuit) const override;
+  /// Each call's instruction noise, on the call's wires: a fault on an
+  /// instruction's port lands on the wire bound to that port. Throws
+  /// std::invalid_argument if circuit does not use instruction_set.
+  StochasticPauliNoise noise(const InstructionCircuit &circuit) const override;
 
 private:
   const PhysicalInstructionSet *instruction_set;
-  InstructionNoise instruction_noise;
+  /// By instruction index.
+  std::unordered_map<std::size_t, PhysicalInstructionNoise> instruction_noise;
 };
 
 } // namespace v0

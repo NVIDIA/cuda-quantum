@@ -37,7 +37,7 @@ struct VerificationReport {
 /// Checks the fault-free realization against the logical action.
 VerificationReport verify(const Gadget &gadget);
 
-/// The gadget's EDEM under noise, using its profile.
+/// The gadget's EDEM under noise.
 EDEM get_edem(const Gadget &gadget, const NoiseModel &noise);
 
 } // namespace v0
