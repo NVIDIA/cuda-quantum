@@ -10,10 +10,13 @@
 
 #include "common/EigenDense.h"
 #include "common/Environment.h"
-#include <cstdint>
 #include <algorithm>
 #include <bitset>
 #include <cassert>
+#include <cstdint>
+#include <map>
+#include <numeric>
+#include <set>
 
 namespace nvqir {
 template <typename ScalarType>
@@ -771,31 +774,12 @@ template <typename ScalarType>
 std::vector<std::complex<ScalarType>>
 TensorNetState<ScalarType>::computeExpVals(
     const std::vector<cudaq::spin_op_term> &product_terms,
-    const std::optional<std::size_t> &numberTrajectories) {
+    const std::optional<std::size_t> &numberTrajectories,
+    bool groupByLightCone) {
   LOG_API_TIME();
   if (product_terms.empty())
     return {};
 
-  const std::size_t numQubits = getNumQubits();
-
-  constexpr int ALIGNMENT_BYTES = 256;
-  const int placeHolderArraySize = ALIGNMENT_BYTES * numQubits;
-
-  void *pauliMats_h = malloc(placeHolderArraySize);
-  void *pauliMats_d{nullptr};
-  HANDLE_CUDA_ERROR(cudaMalloc(&pauliMats_d, placeHolderArraySize));
-  std::vector<const void *> pauliTensorData;
-  std::vector<std::vector<std::int32_t>> stateModes;
-
-  for (std::size_t i = 0; i < numQubits; ++i) {
-    pauliTensorData.emplace_back(static_cast<char *>(pauliMats_d) +
-                                 ALIGNMENT_BYTES * i);
-    stateModes.emplace_back(std::vector<std::int32_t>{static_cast<std::int32_t>(i)});
-  }
-
-  const std::vector<std::int64_t> qubitDims(numQubits, 2);
-
-  // Initialize device mem for Pauli matrices
   constexpr std::complex<ScalarType> PauliI_h[4] = {
       {1.0, 0.0}, {0.0, 0.0}, {0.0, 0.0}, {1.0, 0.0}};
 
@@ -808,167 +792,159 @@ TensorNetState<ScalarType>::computeExpVals(
   constexpr std::complex<ScalarType> PauliZ_h[4]{
       {1.0, 0.0}, {0.0, 0.0}, {0.0, 0.0}, {-1.0, 0.0}};
 
-  cutensornetNetworkOperator_t cutnNetworkOperator;
+  const auto pauliMatrix = [&](cudaq::pauli p) {
+    switch (p) {
+    case cudaq::pauli::X:
+      return PauliX_h;
+    case cudaq::pauli::Y:
+      return PauliY_h;
+    case cudaq::pauli::Z:
+      return PauliZ_h;
+    default:
+      return PauliI_h;
+    }
+  };
 
-  HANDLE_CUTN_ERROR(cutensornetCreateNetworkOperator(
-      m_cutnHandle, numQubits, qubitDims.data(), cudaDataType,
-      &cutnNetworkOperator));
+  // The path is found once for a placeholder operator on a fixed set of
+  // qubits, then reused for all the terms in the group by replacing the
+  // operator data. Terms whose lightcones (the gates that can affect them)
+  // span the same qubits share a group, so the lightcone simplification is
+  // kept. Otherwise, there is one group on all the qubits.
+  using QubitIds = std::vector<std::int32_t>;
+  struct TermGroup {
+    // Union of the qubits that the terms act on.
+    std::set<std::int32_t> qubits;
+    std::vector<std::size_t> termIds;
+  };
+  // Qubits in the lightcone (a flag for each qubit) -> group
+  std::map<std::vector<bool>, TermGroup> termGroups;
+  std::map<QubitIds, std::vector<bool>> lightConeQubitsOfSupport;
+  const auto lightConeQubits = [&](const QubitIds &support) {
+    std::vector<bool> qubitInCone(getNumQubits(), false);
+    for (const auto q : support)
+      qubitInCone[q] = true;
+    const auto touchesCone = [&](const QubitIds &qubits) {
+      return std::any_of(qubits.begin(), qubits.end(),
+                         [&](auto q) { return qubitInCone[q]; });
+    };
+    for (std::size_t i = m_tensorOps.size(); i-- > 0;) {
+      const auto &op = m_tensorOps[i];
+      if (!touchesCone(op.targetQubitIds) && !touchesCone(op.controlQubitIds))
+        continue;
+      for (const auto q : op.targetQubitIds)
+        qubitInCone[q] = true;
+      for (const auto q : op.controlQubitIds)
+        qubitInCone[q] = true;
+    }
+    return qubitInCone;
+  };
 
-  const std::vector<std::int32_t> numModes(pauliTensorData.size(), 1);
-  std::int64_t id;
-  std::vector<const std::int32_t *> dataStateModes;
-  for (const auto &stateMode : stateModes) {
-    dataStateModes.emplace_back(stateMode.data());
-  }
-  const cuDoubleComplex termCoeff{1.0, 0.0};
-  HANDLE_CUTN_ERROR(cutensornetNetworkOperatorAppendProduct(
-      m_cutnHandle, cutnNetworkOperator, termCoeff, pauliTensorData.size(),
-      numModes.data(), dataStateModes.data(),
-      /*tensorModeStrides*/ nullptr, pauliTensorData.data(), &id));
-
-  // Step 1: create
-  cutensornetStateExpectation_t tensorNetworkExpectation;
-  {
-    ScopedTraceWithContext("cutensornetCreateExpectation");
-    HANDLE_CUTN_ERROR(cutensornetCreateExpectation(m_cutnHandle, m_quantumState,
-                                                   cutnNetworkOperator,
-                                                   &tensorNetworkExpectation));
-  }
-  // Step 2: configure
-  {
-    ScopedTraceWithContext("cutensornetExpectationConfigure");
-    HANDLE_CUTN_ERROR(cutensornetExpectationConfigure(
-        m_cutnHandle, tensorNetworkExpectation,
-        CUTENSORNET_EXPECTATION_CONFIG_NUM_HYPER_SAMPLES, &numHyperSamples,
-        sizeof(numHyperSamples)));
-  }
-
-  // Step 3: Prepare
-  cutensornetWorkspaceDescriptor_t workDesc;
-  HANDLE_CUTN_ERROR(
-      cutensornetCreateWorkspaceDescriptor(m_cutnHandle, &workDesc));
-  {
-    ScopedTraceWithContext(cudaq::TIMING_TENSORNET,
-                           "cutensornetExpectationPrepare");
-    HANDLE_CUTN_ERROR(
-        cutensornetExpectationPrepare(m_cutnHandle, tensorNetworkExpectation,
-                                      scratchPad.scratchSize, workDesc,
-                                      /*cudaStream*/ 0));
-  }
-
-  if (::cudaq::detail::should_log(::cudaq::detail::LogLevel::info)) {
-    double flops = 0.0;
-    HANDLE_CUTN_ERROR(cutensornetExpectationGetInfo(
-        m_cutnHandle, tensorNetworkExpectation,
-        CUTENSORNET_EXPECTATION_INFO_FLOPS, &flops, sizeof(flops)));
-    CUDAQ_INFO("Total flop count = {} GFlop.", (flops / 1e9));
-  }
-
-  // Attach the workspace buffer
-  std::int64_t worksize{0};
-  HANDLE_CUTN_ERROR(cutensornetWorkspaceGetMemorySize(
-      m_cutnHandle, workDesc, CUTENSORNET_WORKSIZE_PREF_RECOMMENDED,
-      CUTENSORNET_MEMSPACE_DEVICE, CUTENSORNET_WORKSPACE_SCRATCH, &worksize));
-  if (worksize <= static_cast<std::int64_t>(scratchPad.scratchSize)) {
-    HANDLE_CUTN_ERROR(cutensornetWorkspaceSetMemory(
-        m_cutnHandle, workDesc, CUTENSORNET_MEMSPACE_DEVICE,
-        CUTENSORNET_WORKSPACE_SCRATCH, scratchPad.d_scratch, worksize));
-  } else {
-    throw std::runtime_error("ERROR: Insufficient workspace size on Device!");
-  }
-
-  // Step 4: Compute
-  const std::size_t numObserveTrajectories = [&]() -> std::size_t {
-    if (!m_hasNoiseChannel)
-      return 1;
-    if (numberTrajectories.has_value())
-      return numberTrajectories.value();
-    return g_numberTrajectoriesForObserve;
-  }();
-
-  std::vector<std::complex<ScalarType>> allExpVals;
-  allExpVals.reserve(product_terms.size());
-
-  // NOTE: The logic in the loop below relies on the following:
-  // Spin operator terms are canonically ordered. Specifically, we can
-  // assume that every operator does not act on the same target more than
-  // once. That assumption is only checked via an assertion.
-  // Additionally, the loops that inject identities rely on the ordering
-  // starting with the smallest index/degree. We could write it agnostic
-  // by querying cudaq::operator_handler::canonical_order, but I kept it
-  // at putting an assert in for that one, too.
-  assert(cudaq::operator_handler::canonical_order(0, 1));
-  constexpr int PAULI_ARRAY_SIZE_BYTES = 4 * sizeof(std::complex<ScalarType>);
-  for (const auto &prod : product_terms) {
+  std::vector<std::complex<ScalarType>> allExpVals(product_terms.size());
+  for (std::size_t i = 0; i < product_terms.size(); ++i) {
+    const auto &prod = product_terms[i];
     assert(prod.is_canonicalized());
-    bool allIdOps = true;
-    auto offset = 0;
-    for (const auto &p : prod) {
-      // The Pauli matrix data that we want to load to this slot.
-      // Default is the Identity matrix.
-      const std::complex<ScalarType> *pauliMatrixPtr = PauliI_h;
-      // We need to make sure to populate the identity for all qubits
-      // that are not part of this term
-      while (offset < p.target()) {
-        auto *address =
-            static_cast<char *>(pauliMats_h) + offset++ * ALIGNMENT_BYTES;
-        std::memcpy(address, pauliMatrixPtr, PAULI_ARRAY_SIZE_BYTES);
-      }
-      // Memory address of this Pauli term in the placeholder array.
-      auto *address =
-          static_cast<char *>(pauliMats_h) + offset++ * ALIGNMENT_BYTES;
-      auto pauli = p.as_pauli();
-      if (pauli == cudaq::pauli::Y) {
-        allIdOps = false;
-        pauliMatrixPtr = PauliY_h;
-      } else if (pauli == cudaq::pauli::X) {
-        allIdOps = false;
-        pauliMatrixPtr = PauliX_h;
-      } else if (pauli == cudaq::pauli::Z) {
-        allIdOps = false;
-        pauliMatrixPtr = PauliZ_h;
-      }
-      // Copy the Pauli matrix data to the placeholder array at the appropriate
-      // slot.
-      std::memcpy(address, pauliMatrixPtr, PAULI_ARRAY_SIZE_BYTES);
-    }
-    // Populate the remaining identities.
-    const std::complex<ScalarType> *pauliMatrixPtr = PauliI_h;
-    while (offset < numQubits) {
-      auto *address =
-          static_cast<char *>(pauliMats_h) + offset++ * ALIGNMENT_BYTES;
-      std::memcpy(address, pauliMatrixPtr, PAULI_ARRAY_SIZE_BYTES);
-    }
-    if (allIdOps) {
-      allExpVals.emplace_back(prod.evaluate_coefficient());
-    } else {
-      HANDLE_CUDA_ERROR(cudaMemcpy(pauliMats_d, pauliMats_h,
-                                   placeHolderArraySize,
-                                   cudaMemcpyHostToDevice));
-      std::complex<ScalarType> expVal = 0.0;
-      for (std::size_t trajId = 0; trajId < numObserveTrajectories; ++trajId) {
-        std::complex<ScalarType> result;
-        ScopedTraceWithContext(cudaq::TIMING_TENSORNET,
-                               "cutensornetExpectationCompute");
-        HANDLE_CUTN_ERROR(cutensornetExpectationCompute(
-            m_cutnHandle, tensorNetworkExpectation, workDesc, &result, nullptr,
-            /*cudaStream*/ 0));
-        expVal += (result / static_cast<ScalarType>(numObserveTrajectories));
-      }
+    QubitIds support;
+    for (const auto &p : prod)
+      if (p.as_pauli() != cudaq::pauli::I)
+        support.emplace_back(static_cast<std::int32_t>(p.target()));
+    if (support.empty()) {
+      // Identity term
       const std::complex<double> coeff = prod.evaluate_coefficient();
-      allExpVals.emplace_back(
-          expVal * std::complex<ScalarType>(coeff.real(), coeff.imag()));
+      allExpVals[i] = std::complex<ScalarType>(coeff.real(), coeff.imag());
+      continue;
     }
+    std::vector<bool> groupKey;
+    if (groupByLightCone) {
+      auto iter = lightConeQubitsOfSupport.find(support);
+      if (iter == lightConeQubitsOfSupport.end())
+        iter =
+            lightConeQubitsOfSupport.emplace(support, lightConeQubits(support))
+                .first;
+      groupKey = iter->second;
+    }
+    auto &group = termGroups[groupKey];
+    group.termIds.emplace_back(i);
+    group.qubits.insert(support.begin(), support.end());
+  }
+  if (termGroups.empty())
+    return allExpVals;
+  if (!groupByLightCone) {
+    auto &qubits = termGroups.begin()->second.qubits;
+    for (std::size_t q = 0; q < getNumQubits(); ++q)
+      qubits.insert(q);
   }
 
-  // Clean up cutensornet resources
-  HANDLE_CUTN_ERROR(cutensornetDestroyExpectation(tensorNetworkExpectation));
-  HANDLE_CUTN_ERROR(cutensornetDestroyWorkspaceDescriptor(workDesc));
-  HANDLE_CUTN_ERROR(cutensornetDestroyNetworkOperator(cutnNetworkOperator));
+  std::size_t maxNumQubits = 0;
+  for (const auto &[key, group] : termGroups)
+    maxNumQubits = std::max(maxNumQubits, group.qubits.size());
 
-  free(pauliMats_h);
+  // Placeholder for the Pauli matrices (one slot per qubit), shared by all the
+  // groups.
+  constexpr int ALIGNMENT_BYTES = 256;
+  constexpr int PAULI_ARRAY_SIZE_BYTES = 4 * sizeof(std::complex<ScalarType>);
+  const std::size_t placeHolderArraySize = ALIGNMENT_BYTES * maxNumQubits;
+  std::vector<char> pauliMats_h(placeHolderArraySize);
+  void *pauliMats_d{nullptr};
+  HANDLE_CUDA_ERROR(cudaMalloc(&pauliMats_d, placeHolderArraySize));
+
+  const std::vector<std::int64_t> qubitDims(getNumQubits(), 2);
+  for (const auto &[key, group] : termGroups) {
+    const QubitIds qubits(group.qubits.begin(), group.qubits.end());
+    std::vector<const void *> pauliTensorData;
+    std::vector<const std::int32_t *> dataStateModes;
+    pauliTensorData.reserve(qubits.size());
+    dataStateModes.reserve(qubits.size());
+    for (std::size_t i = 0; i < qubits.size(); ++i) {
+      pauliTensorData.emplace_back(static_cast<char *>(pauliMats_d) +
+                                   ALIGNMENT_BYTES * i);
+      dataStateModes.emplace_back(&qubits[i]);
+    }
+    const std::vector<std::int32_t> numModes(qubits.size(), 1);
+
+    cutensornetNetworkOperator_t cutnNetworkOperator;
+    HANDLE_CUTN_ERROR(cutensornetCreateNetworkOperator(
+        m_cutnHandle, getNumQubits(), qubitDims.data(), cudaDataType,
+        &cutnNetworkOperator));
+    std::int64_t id;
+    const cuDoubleComplex termCoeff{1.0, 0.0};
+    HANDLE_CUTN_ERROR(cutensornetNetworkOperatorAppendProduct(
+        m_cutnHandle, cutnNetworkOperator, termCoeff, pauliTensorData.size(),
+        numModes.data(), dataStateModes.data(),
+        /*tensorModeStrides*/ nullptr, pauliTensorData.data(), &id));
+
+    // A path that is reused is worth a search without a time limit.
+    auto plan = prepareExpVal(cutnNetworkOperator,
+                              /*thoroughPathFinding*/ group.termIds.size() > 1);
+
+    for (const auto termId : group.termIds) {
+      const auto &prod = product_terms[termId];
+      // Load the Pauli matrices of this term (identity where it doesn't act).
+      auto opIter = prod.begin();
+      for (std::size_t i = 0; i < qubits.size(); ++i) {
+        while (opIter != prod.end() &&
+               static_cast<std::int32_t>((*opIter).target()) < qubits[i])
+          ++opIter;
+        const bool actsOnQubit =
+            opIter != prod.end() &&
+            static_cast<std::int32_t>((*opIter).target()) == qubits[i];
+        std::memcpy(
+            pauliMats_h.data() + i * ALIGNMENT_BYTES,
+            pauliMatrix(actsOnQubit ? (*opIter).as_pauli() : cudaq::pauli::I),
+            PAULI_ARRAY_SIZE_BYTES);
+      }
+      HANDLE_CUDA_ERROR(cudaMemcpy(pauliMats_d, pauliMats_h.data(),
+                                   ALIGNMENT_BYTES * qubits.size(),
+                                   cudaMemcpyHostToDevice));
+      const std::complex<double> coeff = prod.evaluate_coefficient();
+      allExpVals[termId] = computeExpVal(plan, numberTrajectories) *
+                           std::complex<ScalarType>(coeff.real(), coeff.imag());
+    }
+
+    destroyExpVal(plan);
+    HANDLE_CUTN_ERROR(cutensornetDestroyNetworkOperator(cutnNetworkOperator));
+  }
+
   HANDLE_CUDA_ERROR(cudaFree(pauliMats_d));
-
   return allExpVals;
 }
 

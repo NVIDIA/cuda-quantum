@@ -545,7 +545,8 @@ SimulatorTensorNetBase<ScalarType>::observe(const cudaq::spin_op &ham) {
 
   // Compute the expectation value for all terms
   const auto termExpVals =
-      m_state->computeExpVals(prods, executionContext->numberTrajectories);
+      m_state->computeExpVals(prods, executionContext->numberTrajectories,
+                              /*groupByLightCone*/ canSimplifyWithLightCone());
   std::complex<double> expVal = 0.0;
   // Construct per-term data in the final observe_result
   std::vector<cudaq::ExecutionResult> results;

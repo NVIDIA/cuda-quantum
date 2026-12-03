@@ -112,6 +112,10 @@ protected:
   /// intermediate tensors)
   virtual bool requireCacheWorkspace() const = 0;
 
+  /// @brief Return true if gates that cannot affect the observable are
+  /// simplified away when computing expectation values.
+  virtual bool canSimplifyWithLightCone() const { return false; }
+
   /// @brief Return true if this simulator can reuse contraction plans across
   /// `observe` calls.
   virtual bool supportsObservePlanCache() const { return false; }
@@ -144,9 +148,8 @@ protected:
   // Flag to enable contraction path reuse when computing the expectation value
   // (observe).
   //   Default is off (no contraction path reuse).
-  //   Reusing the path, while saving the path finding time, prevents lightcone
-  //   simplification, e.g., when the spin op is sparse (only acting on a few
-  //   qubits).
+  //   The path is reused among the terms whose lightcones span the same
+  //   qubits.
   bool m_reuseContractionPathObserve = false;
 
   /// Contraction plan kept across `observe` calls. It is reused when the same

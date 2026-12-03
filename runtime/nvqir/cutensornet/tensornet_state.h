@@ -240,9 +240,12 @@ public:
   /// @brief Compute the expectation value of an observable
   /// @param product_terms the terms of the observable (operator sum)
   /// @param numberTrajectories the number of trajectories to use
+  /// @param groupByLightCone reuse the contraction path only among terms whose
+  /// lightcones span the same qubits, which keeps the lightcone simplification.
   std::vector<DataType>
   computeExpVals(const std::vector<cudaq::spin_op_term> &product_terms,
-                 const std::optional<std::size_t> &numberTrajectories);
+                 const std::optional<std::size_t> &numberTrajectories,
+                 bool groupByLightCone = false);
 
   /// @brief Find the contraction path for the expectation value of an
   /// operator. Release the plan with `destroyExpVal`.

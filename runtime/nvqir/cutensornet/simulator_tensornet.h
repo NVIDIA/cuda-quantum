@@ -194,6 +194,7 @@ public:
   }
   bool requireCacheWorkspace() const override { return true; }
   bool supportsObservePlanCache() const override { return true; }
+  bool canSimplifyWithLightCone() const override { return true; }
   bool canHandleGeneralNoiseChannel() const override {
     // Full tensornet simulator doesn't support general noise channels (only
     // unitary mixture channels)
