@@ -202,6 +202,16 @@ install(EXPORT cudaq-realtime-targets
   DESTINATION ${CMAKE_INSTALL_LIBDIR}/cmake/cudaq-realtime
   COMPONENT Development)
 
+# Provides a higher level API than libibverbs for cudaq to simulate
+# device_call
+if (CUDAQ_REALTIME_HAS_CPU_ROCE)
+  install(EXPORT cudaq-realtime-cpu-roce-targets
+    FILE cudaq-realtime-cpu-roce-targets.cmake
+    NAMESPACE cudaq::
+    DESTINATION ${CMAKE_INSTALL_LIBDIR}/cmake/cudaq-realtime
+    COMPONENT Development)
+endif()
+
 install(FILES
   ${CMAKE_CURRENT_BINARY_DIR}/cmake/cudaq-realtime-config.cmake
   ${CMAKE_CURRENT_SOURCE_DIR}/cmake/CudaqRealtimeDispatchKernel.cmake

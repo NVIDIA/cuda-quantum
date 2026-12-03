@@ -68,12 +68,12 @@ endif()
 # A full HSB build exports the CUDA-free leaf package in its build tree.
 # Only that build is searched, so this version check also covers the GPU RoCE
 # provider, which links the same build's libraries.
-find_package(HololinkRoce 2.7 CONFIG COMPONENTS transport
+find_package(HololinkRoce 2.7...<2.8 CONFIG COMPONENTS transport
   PATHS "${HOLOSCAN_SENSOR_BRIDGE_BUILD_DIR}/HololinkRoce"
   NO_DEFAULT_PATH)
 if (NOT HololinkRoce_FOUND)
   message(FATAL_ERROR
-    "CUDAQ_REALTIME_ENABLE_HSB_TOOLS=ON requires HololinkRoce 2.7 or newer "
+    "CUDAQ_REALTIME_ENABLE_HSB_TOOLS=ON requires HololinkRoce 2.7.x "
     "from the HSB build, but it was not found in "
     "${HOLOSCAN_SENSOR_BRIDGE_BUILD_DIR}/HololinkRoce.")
 endif()
@@ -110,8 +110,13 @@ set_target_properties(cudaq-realtime-cpu-roce-transport PROPERTIES
   ARCHIVE_OUTPUT_DIRECTORY ${CMAKE_BINARY_DIR}/lib
 )
 
+# Its own export set: the package config loads it only for the
+# cpu_roce_transport component, so a consumer that does not ask for it never
+# needs Hololink. This is for the simulation of the device_call in cudaq. 
+# It gives cudaq the ability to implement a CPU RoCE connection with a higher 
+# level API that libibverbs.
 install(TARGETS cudaq-realtime-cpu-roce-transport
-  EXPORT cudaq-realtime-targets
+  EXPORT cudaq-realtime-cpu-roce-targets
   COMPONENT realtime-lib
   ARCHIVE DESTINATION ${CMAKE_INSTALL_LIBDIR}
 )
