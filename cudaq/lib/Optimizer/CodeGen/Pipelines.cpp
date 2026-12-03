@@ -76,7 +76,7 @@ struct PrepareForWiresetPipelineOptions
 };
 } // namespace
 
-static void createPrepareForWiresetPipeline(
+void cudaq::opt::addPrepareForWiresetPipeline(
     OpPassManager &pm, const cudaq::opt::LoopUnrollOptions &loopUnrollOptions,
     bool addWireset, bool decomposeExpPauli, bool eraseImplicitOutput,
     bool uniqueRegisterNames) {
@@ -156,7 +156,7 @@ void cudaq::opt::registerPrepareForWiresetPipeline() {
               opt.unrollOnlyAliasingQuantumAccessLoops);
         setIt(loopUnrollOptions.unrollOnlyIndexUseLoops,
               opt.unrollOnlyIndexUseLoops);
-        createPrepareForWiresetPipeline(
+        addPrepareForWiresetPipeline(
             pm, loopUnrollOptions, opt.addWireset, opt.decomposeExpPauli,
             opt.eraseImplicitOutput, opt.uniqueRegisterNames);
       });
