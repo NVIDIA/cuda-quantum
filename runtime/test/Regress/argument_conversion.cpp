@@ -162,7 +162,7 @@ void dumpSubstitutionModules(ArgumentConverter &con) {
 void doSimpleTest(mlir::MLIRContext *ctx, const std::string &typeName,
                   std::vector<void *> args,
                   const std::string &additionalCode = "",
-                  bool hostBoolVectors = false) {
+                  bool hostBoolVectors = false, bool hostStructs = false) {
   std::string code = additionalCode + R"#(
 func.func private @callee(%0: )#" +
                      typeName + R"#()
@@ -179,6 +179,8 @@ func.func @__nvqpp__mlirgen__testy(%0: )#" +
   ArgumentConverter ab{"testy", *mod};
   if (hostBoolVectors)
     ab.readHostBoolVectors();
+  if (hostStructs)
+    ab.readHostStructs();
   // Create the argument conversions
   ab.gen(args);
   // Dump all conversions
@@ -796,6 +798,34 @@ void test_host_bool_vectors(mlir::MLIRContext *ctx) {
   // clang-format on
 }
 
+void test_host_structs(mlir::MLIRContext *ctx) {
+  // C++ passes a struct as the host object. Its vector member is larger than
+  // in the kernel, so the member after it sits at a different offset.
+  struct ure {
+    int a;
+    std::vector<int> v;
+    int b;
+  };
+  {
+    ure x = {3, {4, 5, 6}, 7};
+    std::vector<void *> v = {static_cast<void *>(&x)};
+    doSimpleTest(ctx, "!cc.struct<{i32,!cc.sequence<i32>,i32}>", v, "",
+                 /*hostBoolVectors=*/false, /*hostStructs=*/true);
+  }
+  // clang-format off
+// CHECK-LABEL:   cc.arg_subst[0] {
+// CHECK: %[[VAL_0:.*]] = cc.undef !cc.struct<{i32, !cc.sequence<i32>, i32}>
+// CHECK: %[[VAL_1:.*]] = arith.constant 3 : i32
+// CHECK: %[[VAL_2:.*]] = cc.insert_value %[[VAL_0]][0], %[[VAL_1]] :
+// CHECK: %[[VAL_3:.*]] = cc.const_array [4 : i32, 5 : i32, 6 : i32] : !cc.array<i32 x ?>
+// CHECK: %[[VAL_4:.*]] = cc.reify_span %[[VAL_3]] : (!cc.array<i32 x ?>) -> !cc.sequence<i32>
+// CHECK: %[[VAL_5:.*]] = cc.insert_value %[[VAL_2]][1], %[[VAL_4]] :
+// CHECK: %[[VAL_6:.*]] = arith.constant 7 : i32
+// CHECK: %[[VAL_7:.*]] = cc.insert_value %[[VAL_5]][2], %[[VAL_6]] :
+// CHECK:         }
+  // clang-format on
+}
+
 int main() {
   mlir::DialectRegistry registry;
   cudaq::registerAllDialects(registry);
@@ -810,5 +840,6 @@ int main() {
   test_combinations(&context);
   test_callable_closure_argument(&context);
   test_host_bool_vectors(&context);
+  test_host_structs(&context);
   return 0;
 }

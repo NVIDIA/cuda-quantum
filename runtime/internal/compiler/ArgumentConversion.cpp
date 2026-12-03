@@ -100,13 +100,13 @@ static Value genConstant(OpBuilder &builder, const std::string &v,
 static Value genRecursiveSpan(OpBuilder &, cudaq::cc::SequenceType, void *,
                               ModuleOp, llvm::DataLayout &);
 static Value genConstant(OpBuilder &, cudaq::cc::SequenceType, void *, ModuleOp,
-                         llvm::DataLayout &);
+                         llvm::DataLayout &, bool hostStructs);
 static Value genConstant(OpBuilder &, cudaq::cc::StructType, void *, ModuleOp,
-                         llvm::DataLayout &);
+                         llvm::DataLayout &, bool hostStructs);
 static Value genConstant(OpBuilder &, cudaq::cc::ArrayType, void *, ModuleOp,
-                         llvm::DataLayout &);
+                         llvm::DataLayout &, bool hostStructs);
 static Value genConstant(OpBuilder &, cudaq::cc::CallableType, void *, ModuleOp,
-                         llvm::DataLayout &);
+                         llvm::DataLayout &, bool hostStructs);
 
 /// Create callee.init_N that initializes the state
 ///
@@ -558,7 +558,7 @@ static bool isSupportedRecursiveSpan(cudaq::cc::SequenceType ty) {
 
 // Recursive step processing of aggregates.
 Value dispatchSubtype(OpBuilder &builder, Type ty, void *p, ModuleOp substMod,
-                      llvm::DataLayout &layout) {
+                      llvm::DataLayout &layout, bool hostStructs) {
   auto *ctx = builder.getContext();
   return TypeSwitch<Type, Value>(ty)
       .Case([&](IntegerType intTy) -> Value {
@@ -601,18 +601,25 @@ Value dispatchSubtype(OpBuilder &builder, Type ty, void *p, ModuleOp substMod,
                            substMod);
       })
       .Case([&](cudaq::cc::SequenceType ty) {
-        return genConstant(builder, ty, p, substMod, layout);
+        return genConstant(builder, ty, p, substMod, layout, hostStructs);
       })
       .Case([&](cudaq::cc::StructType ty) {
-        return genConstant(builder, ty, p, substMod, layout);
+        return genConstant(builder, ty, p, substMod, layout, hostStructs);
       })
       .Case([&](cudaq::cc::ArrayType ty) {
-        return genConstant(builder, ty, p, substMod, layout);
+        return genConstant(builder, ty, p, substMod, layout, hostStructs);
       })
       .Case([&](cudaq::cc::CallableType ty) {
-        return genConstant(builder, ty, p, substMod, layout);
+        return genConstant(builder, ty, p, substMod, layout, hostStructs);
       })
       .Default({});
+}
+
+/// The type whose layout matches the argument data for ty. A struct from the
+/// C++ host holds each vector and string member as the host object, which is
+/// larger than its device type, so the members sit at different offsets.
+static Type getLayoutType(Type ty, ModuleOp mod, bool hostStructs) {
+  return hostStructs ? cudaq::opt::factory::convertToHostSideType(ty, mod) : ty;
 }
 
 // Get the size of \p eleTy on the host side in bytes.
@@ -787,7 +794,8 @@ static Value genConstant(OpBuilder &builder, cudaq::cc::SequenceType ty,
 }
 
 Value genConstant(OpBuilder &builder, cudaq::cc::SequenceType vecTy, void *p,
-                  ModuleOp substMod, llvm::DataLayout &layout) {
+                  ModuleOp substMod, llvm::DataLayout &layout,
+                  bool hostStructs) {
   if (isSupportedRecursiveSpan(vecTy))
     return genRecursiveSpan(builder, vecTy, p, substMod, layout);
   typedef const char *VectorType[3];
@@ -809,7 +817,7 @@ Value genConstant(OpBuilder &builder, cudaq::cc::SequenceType vecTy, void *p,
   for (std::int32_t i = 0; i < vecSize; ++i) {
     if (Value val = dispatchSubtype(
             builder, eleTy, static_cast<void *>(const_cast<char *>(cursor)),
-            substMod, layout)) {
+            substMod, layout, hostStructs)) {
       auto atLoc = cudaq::cc::ComputePtrOp::create(
           builder, loc, elePtrTy, buffer,
           ArrayRef<cudaq::cc::ComputePtrArg>{i});
@@ -822,9 +830,11 @@ Value genConstant(OpBuilder &builder, cudaq::cc::SequenceType vecTy, void *p,
 }
 
 Value genConstant(OpBuilder &builder, cudaq::cc::StructType strTy, void *p,
-                  ModuleOp substMod, llvm::DataLayout &layout) {
+                  ModuleOp substMod, llvm::DataLayout &layout,
+                  bool hostStructs) {
   if (strTy.getMembers().empty())
     return {};
+  Type layoutTy = getLayoutType(strTy, substMod, hostStructs);
   const char *cursor = static_cast<const char *>(p);
   auto loc = builder.getUnknownLoc();
   Value aggie = cudaq::cc::UndefOp::create(builder, loc, strTy);
@@ -833,8 +843,8 @@ Value genConstant(OpBuilder &builder, cudaq::cc::StructType strTy, void *p,
     if (Value v = dispatchSubtype(
             builder, iter.value(),
             static_cast<void *>(const_cast<char *>(
-                cursor + cudaq::opt::getDataOffset(layout, strTy, i))),
-            substMod, layout))
+                cursor + cudaq::opt::getDataOffset(layout, layoutTy, i))),
+            substMod, layout, hostStructs))
       aggie =
           cudaq::cc::InsertValueOp::create(builder, loc, strTy, aggie, v, i);
   }
@@ -842,7 +852,8 @@ Value genConstant(OpBuilder &builder, cudaq::cc::StructType strTy, void *p,
 }
 
 Value genConstant(OpBuilder &builder, cudaq::cc::CallableType callTy, void *p,
-                  ModuleOp substMod, llvm::DataLayout &layout) {
+                  ModuleOp substMod, llvm::DataLayout &layout,
+                  bool hostStructs) {
   if (!p)
     return {};
   auto loc = builder.getUnknownLoc();
@@ -869,7 +880,7 @@ Value genConstant(OpBuilder &builder, cudaq::cc::CallableType callTy, void *p,
         if (hasLiftedArgs) {
           for (unsigned i = liftedPos, j = 0; i < liftedArity; ++i, ++j) {
             Value v = dispatchSubtype(builder, calleeInpTys[i], closureArgs[j],
-                                      substMod, layout);
+                                      substMod, layout, hostStructs);
             assert(v && "lifted argument must be handled");
             args.push_back(v);
           }
@@ -888,7 +899,8 @@ Value genConstant(OpBuilder &builder, cudaq::cc::CallableType callTy, void *p,
 }
 
 Value genConstant(OpBuilder &builder, cudaq::cc::ArrayType arrTy, void *p,
-                  ModuleOp substMod, llvm::DataLayout &layout) {
+                  ModuleOp substMod, llvm::DataLayout &layout,
+                  bool hostStructs) {
   if (arrTy.isUnknownSize())
     return {};
   auto eleTy = arrTy.getElementType();
@@ -900,7 +912,7 @@ Value genConstant(OpBuilder &builder, cudaq::cc::ArrayType arrTy, void *p,
   for (std::size_t i = 0; i < arrSize; ++i) {
     if (Value v = dispatchSubtype(
             builder, eleTy, static_cast<void *>(const_cast<char *>(cursor)),
-            substMod, layout))
+            substMod, layout, hostStructs))
       aggie =
           cudaq::cc::InsertValueOp::create(builder, loc, arrTy, aggie, v, i);
     cursor += eleSize;
@@ -1038,19 +1050,23 @@ void cudaq_internal::compiler::ArgumentConverter::gen(
             .Case([&](cudaq::cc::SequenceType ty) {
               if (hostBoolVectors && holdsBoolVector(ty))
                 return buildSubst(ty, HostBoolVector{argPtr});
-              return buildSubst(ty, argPtr, substModule, dataLayout);
+              return buildSubst(ty, argPtr, substModule, dataLayout,
+                                hostStructs);
             })
             .Case([&](cudaq::cc::StructType ty) {
-              return buildSubst(ty, argPtr, substModule, dataLayout);
+              return buildSubst(ty, argPtr, substModule, dataLayout,
+                                hostStructs);
             })
             .Case([&](cudaq::cc::ArrayType ty) {
-              return buildSubst(ty, argPtr, substModule, dataLayout);
+              return buildSubst(ty, argPtr, substModule, dataLayout,
+                                hostStructs);
             })
             .Case([&](cudaq::cc::IndirectCallableType ty) {
               return buildSubst(ty, argPtr, substModule, dataLayout);
             })
             .Case([&](cudaq::cc::CallableType ty) {
-              return buildSubst(ty, argPtr, substModule, dataLayout);
+              return buildSubst(ty, argPtr, substModule, dataLayout,
+                                hostStructs);
             })
             .Default({});
     if (subst)
