@@ -8,6 +8,8 @@
 
 #undef CUDAQ_LIBRARY_MODE
 #include "DefaultQPU.h"
+#include "common/AnalysisScope.h"
+#include "nvqir/resourcecounter/ResourceCounter.h"
 #include "cudaq/algorithms/get_state.h"
 #include "cudaq/algorithms/observe.h"
 #include "cudaq/algorithms/sample.h"
@@ -95,6 +97,74 @@ TEST_P(MQPUDeviceSelection, ObserveAsyncBindsEachWorkerWithoutWarmup) {
     results.emplace_back(cudaq::observe_async(qpu, kernel, cudaq::spin::z(0)));
   for (auto &result : results)
     EXPECT_NEAR(result.get().expectation(), -1.0, 1e-12);
+}
+
+TEST_P(MQPUDeviceSelection, ObserveAsyncWithRandomSeedDoesNotDeadlock) {
+  struct SeedResetGuard {
+    ~SeedResetGuard() { cudaq::set_random_seed(0); }
+  } guard;
+
+  cudaq::set_random_seed(13);
+  for (int iter = 0; iter < 5; ++iter) {
+    std::vector<cudaq::async_observe_result> results;
+    for (std::size_t qpu = 0; qpu < numDevices; ++qpu)
+      results.emplace_back(
+          cudaq::observe_async(qpu, kernel, cudaq::spin::z(0)));
+    for (auto &result : results)
+      EXPECT_NEAR(result.get().expectation(), -1.0, 1e-12);
+  }
+}
+
+TEST_P(MQPUDeviceSelection, SetRandomSeedBindsEachWorkerDevice) {
+  struct SeedResetGuard {
+    ~SeedResetGuard() { cudaq::set_random_seed(0); }
+  } guard;
+
+  auto &platform = cudaq::get_platform();
+  cudaq::set_random_seed(13);
+  for (std::size_t qpu = 0; qpu < numDevices; ++qpu) {
+    std::promise<int> devicePromise;
+    auto fut = devicePromise.get_future();
+    cudaq::QuantumTask task = [&devicePromise] {
+      devicePromise.set_value(selectedDevice);
+    };
+    platform.enqueueAsyncTask(qpu, task);
+    EXPECT_EQ(fut.get(), static_cast<int>(qpu));
+  }
+}
+
+TEST_P(MQPUDeviceSelection, SetRandomSeedFromWorkerThreadsDoesNotDeadlock) {
+  struct SeedDeviceProbe : nvqir::ResourceCounter {
+    std::optional<int> firstSeedDevice;
+
+    void setRandomSeed(std::size_t) override {
+      if (!firstSeedDevice)
+        firstSeedDevice = selectedDevice;
+    }
+  };
+
+  struct SeedResetGuard {
+    ~SeedResetGuard() { cudaq::set_random_seed(0); }
+  } guard;
+
+  auto &platform = cudaq::get_platform();
+  std::vector<std::future<std::size_t>> futures;
+  for (std::size_t qpu = 0; qpu < numDevices; ++qpu) {
+    std::promise<std::size_t> done;
+    futures.emplace_back(done.get_future());
+    cudaq::QuantumTask task = cudaq::detail::make_copyable_function(
+        [qpu, p = std::move(done)]() mutable {
+          const std::size_t expected = 100 + qpu;
+          SeedDeviceProbe probe;
+          cudaq::detail::AnalysisScope scope("seed-device-probe", probe);
+          cudaq::set_random_seed(expected);
+          EXPECT_EQ(probe.firstSeedDevice, static_cast<int>(qpu));
+          p.set_value(cudaq::get_random_seed());
+        });
+    platform.enqueueAsyncTask(qpu, task);
+  }
+  for (std::size_t qpu = 0; qpu < numDevices; ++qpu)
+    EXPECT_EQ(futures[qpu].get(), 100 + qpu);
 }
 
 TEST_P(MQPUDeviceSelection, SampleAsyncBindsEachWorkerWithoutWarmup) {
