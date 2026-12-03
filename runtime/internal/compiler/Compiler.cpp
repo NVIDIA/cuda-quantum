@@ -212,6 +212,9 @@ cudaq_internal::compiler::Compiler::prepareModule(const std::string &kernelName,
       // `num_qubits` functions and their substitutions created
       // from a kernel and arguments that generated a state argument.
       cudaq_internal::compiler::ArgumentConverter argCon(kernelName, moduleOp);
+      // C++ passes std::vector<bool> as the host object. Python passes bytes.
+      if (!isPython)
+        argCon.readHostBoolVectors();
       // Must stay in scope as `retainCallableArguments` may populate it
       std::vector<void *> closureArgs;
       if (cudaq::opt::factory::isFullySynthesized(epFunc)) {

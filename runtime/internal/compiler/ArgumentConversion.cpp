@@ -721,9 +721,8 @@ static Type convertRecursiveSpanType(Type ty) {
 /// `cc.reify_span` operation. This higher level semantics helps facilitate
 /// constant propagation through the recursive span structure. The reify
 /// operation will be lowered to more primitive ops on an as-needed basis.
-Value genRecursiveSpan(OpBuilder &builder, cudaq::cc::SequenceType ty, void *p,
-                       ModuleOp substMod, llvm::DataLayout &layout) {
-  ArrayAttr constants = genRecursiveConstantArray(builder, ty, p, layout);
+static Value genSpan(OpBuilder &builder, cudaq::cc::SequenceType ty,
+                     ArrayAttr constants) {
   auto loc = builder.getUnknownLoc();
   if (!constants) {
     // Empty vector. Not much to contemplate here.
@@ -736,6 +735,33 @@ Value genRecursiveSpan(OpBuilder &builder, cudaq::cc::SequenceType ty, void *p,
   auto conArr =
       cudaq::cc::ConstantArrayOp::create(builder, loc, arrTy, constants);
   return cudaq::cc::ReifySpanOp::create(builder, loc, ty, conArr);
+}
+
+Value genRecursiveSpan(OpBuilder &builder, cudaq::cc::SequenceType ty, void *p,
+                       ModuleOp substMod, llvm::DataLayout &layout) {
+  return genSpan(builder, ty,
+                 genRecursiveConstantArray(builder, ty, p, layout));
+}
+
+/// A pointer to a C++ host `std::vector<bool>`, which stores bits.
+struct HostBoolVector {
+  void *ptr;
+};
+
+static bool isBoolVector(Type ty) {
+  auto seqTy = dyn_cast<cudaq::cc::SequenceType>(ty);
+  return seqTy && seqTy.getElementType().isInteger(1);
+}
+
+static Value genConstant(OpBuilder &builder, cudaq::cc::SequenceType ty,
+                         HostBoolVector vec) {
+  const auto &bits = *static_cast<const std::vector<bool> *>(vec.ptr);
+  if (bits.empty())
+    return genSpan(builder, ty, {});
+  SmallVector<Attribute> members;
+  for (bool bit : bits)
+    members.push_back(IntegerAttr::get(ty.getElementType(), bit));
+  return genSpan(builder, ty, ArrayAttr::get(builder.getContext(), members));
 }
 
 Value genConstant(OpBuilder &builder, cudaq::cc::SequenceType vecTy, void *p,
@@ -988,6 +1014,8 @@ void cudaq_internal::compiler::ArgumentConverter::gen(
               return {};
             })
             .Case([&](cudaq::cc::SequenceType ty) {
+              if (hostBoolVectors && isBoolVector(ty))
+                return buildSubst(ty, HostBoolVector{argPtr});
               return buildSubst(ty, argPtr, substModule, dataLayout);
             })
             .Case([&](cudaq::cc::StructType ty) {

@@ -161,7 +161,8 @@ void dumpSubstitutionModules(ArgumentConverter &con) {
 
 void doSimpleTest(mlir::MLIRContext *ctx, const std::string &typeName,
                   std::vector<void *> args,
-                  const std::string &additionalCode = "") {
+                  const std::string &additionalCode = "",
+                  bool hostBoolVectors = false) {
   std::string code = additionalCode + R"#(
 func.func private @callee(%0: )#" +
                      typeName + R"#()
@@ -176,6 +177,8 @@ func.func @__nvqpp__mlirgen__testy(%0: )#" +
   auto mod = mlir::parseSourceString<mlir::ModuleOp>(code, ctx);
   llvm::outs() << "Source module:\n" << *mod << '\n';
   ArgumentConverter ab{"testy", *mod};
+  if (hostBoolVectors)
+    ab.readHostBoolVectors();
   // Create the argument conversions
   ab.gen(args);
   // Dump all conversions
@@ -735,6 +738,34 @@ func.func @closure_fn() {
   // CHECK: Callable closure owns its module
 }
 
+void test_host_bool_vectors(mlir::MLIRContext *ctx) {
+  // C++ passes std::vector<bool> as the host object, which stores bits.
+  {
+    std::vector<bool> x = {true, false, true};
+    std::vector<void *> v = {static_cast<void *>(&x)};
+    doSimpleTest(ctx, "!cc.sequence<i1>", v, "", /*hostBoolVectors=*/true);
+  }
+  // clang-format off
+// CHECK-LABEL:   cc.arg_subst[0] {
+// CHECK: %[[VAL_0:.*]] = cc.const_array [true, false, true] : !cc.array<i1 x ?>
+// CHECK: %[[VAL_1:.*]] = cc.reify_span %[[VAL_0]] : (!cc.array<i1 x ?>) -> !cc.sequence<i1>
+// CHECK:         }
+  // clang-format on
+
+  {
+    std::vector<bool> x;
+    std::vector<void *> v = {static_cast<void *>(&x)};
+    doSimpleTest(ctx, "!cc.sequence<i1>", v, "", /*hostBoolVectors=*/true);
+  }
+  // clang-format off
+// CHECK-LABEL:   cc.arg_subst[0] {
+// CHECK: %[[VAL_0:.*]] = arith.constant 0 : i64
+// CHECK: %[[VAL_1:.*]] = cc.cast %[[VAL_0]] : (i64) -> !cc.ptr<i1>
+// CHECK: %[[VAL_2:.*]] = cc.sequence_init %[[VAL_1]], %[[VAL_0]] : (!cc.ptr<i1>, i64) -> !cc.sequence<i1>
+// CHECK:         }
+  // clang-format on
+}
+
 int main() {
   mlir::DialectRegistry registry;
   cudaq::registerAllDialects(registry);
@@ -748,5 +779,6 @@ int main() {
   test_kernel_state(&context);
   test_combinations(&context);
   test_callable_closure_argument(&context);
+  test_host_bool_vectors(&context);
   return 0;
 }
