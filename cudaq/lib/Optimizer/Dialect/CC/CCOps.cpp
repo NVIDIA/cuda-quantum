@@ -2126,9 +2126,16 @@ struct EraseDeadCarriedValues : public OpRewritePattern<cudaq::cc::LoopOp> {
         if (!dead[i])
           continue;
         Value arg = entry.getArgument(i);
-        for (auto *user : arg.getUsers()) {
-          if (llvm::none_of(terminators,
-                            [&](Operation *t) { return t == user; })) {
+        // The only harmless use is forwarding `arg` in place (same slot `i`)
+        // through a terminator. Any other use, including as the condition of
+        // a `cc.condition`, keeps it live.
+        for (auto &use : arg.getUses()) {
+          Operation *user = use.getOwner();
+          bool isCondition = isa<cudaq::cc::ConditionOp>(user);
+          unsigned idx = use.getOperandNumber();
+          // cc.condition's operand 0 is the condition, adjust accordingly
+          if (!llvm::is_contained(terminators, user) ||
+              idx != i + isCondition) {
             dead.reset(i);
             break;
           }
