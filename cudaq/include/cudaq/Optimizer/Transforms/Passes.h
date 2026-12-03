@@ -133,6 +133,9 @@ inline std::unique_ptr<mlir::Pass> createQuantumMemToReg() {
 void registerJITPipelines();
 
 /// Options for `hw-jit-prep-pipeline` and `emul-jit-prep-pipeline`.
+// This type mirrors the options defined in `TargetPrepPipelineOptions` of
+// `Pipelines.cpp`. We don't use the native MLIR PassOptions type because
+// it does not support move or copy, which is inconvenient.
 struct JITPrepPipelineOptions {
   bool eraseNoise = true;
   bool rejectNoise = false;
