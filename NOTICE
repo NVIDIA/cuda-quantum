@@ -73,13 +73,13 @@ The incorporated source code and its license can be found as a submodule on the 
 ----------------------------------------------------------------
 
 Armadillo - Apache License 2.0
-<https://gitlab.com/conradsnicta/armadillo-code>
+<https://gitlab.com/armadillo-lib/armadillo-code>
 
 Copyright 2008-2023 Conrad Sanderson (<https://conradsanderson.id.au>)
 Copyright 2008-2016 National ICT Australia (NICTA)
 Copyright 2017-2023 Data61 / CSIRO
 The incorporated source code and its license can be found as a submodule on the CUDA-Q repository.
-License at <https://gitlab.com/conradsnicta/armadillo-code/-/blob/12.0.x/LICENSE.txt>
+License at <https://gitlab.com/armadillo-lib/armadillo-code/-/blob/12.0.x/LICENSE.txt>
 
 ----------------------------------------------------------------
 
