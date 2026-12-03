@@ -22,16 +22,12 @@ Gadget::Gadget(std::string name, std::vector<const SubsystemCode *> in_codes,
       out_codes(std::move(out_codes)),
       logical_action(std::move(logical_action)),
       realization(std::move(realization)), outcome_map(std::move(outcome_map)) {
-  auto physical = [](const std::vector<const SubsystemCode *> &codes) {
+  // Total physical (or logical) qubits of codes.
+  auto qubits = [](const std::vector<const SubsystemCode *> &codes,
+                   bool logical) {
     std::size_t total = 0;
     for (const SubsystemCode *code : codes)
-      total += code->get_num_qubits();
-    return total;
-  };
-  auto logical = [](const std::vector<const SubsystemCode *> &codes) {
-    std::size_t total = 0;
-    for (const SubsystemCode *code : codes)
-      total += code->get_logicals().size();
+      total += logical ? code->get_logicals().size() : code->get_num_qubits();
     return total;
   };
   auto check = [this](std::size_t wires, std::size_t qubits, const char *what) {
@@ -41,13 +37,13 @@ Gadget::Gadget(std::string name, std::vector<const SubsystemCode *> in_codes,
   };
   const Wires &physical_wires = this->realization.get_wires();
   const Wires &logical_wires = this->logical_action.get_wires();
-  check(physical_wires.q_in.size(), physical(this->in_codes),
+  check(physical_wires.q_in.size(), qubits(this->in_codes, false),
         "realization inputs");
-  check(physical_wires.q_out.size(), physical(this->out_codes),
+  check(physical_wires.q_out.size(), qubits(this->out_codes, false),
         "realization outputs");
-  check(logical_wires.q_in.size(), logical(this->in_codes),
+  check(logical_wires.q_in.size(), qubits(this->in_codes, true),
         "logical action inputs");
-  check(logical_wires.q_out.size(), logical(this->out_codes),
+  check(logical_wires.q_out.size(), qubits(this->out_codes, true),
         "logical action outputs");
 }
 

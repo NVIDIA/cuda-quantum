@@ -23,9 +23,12 @@ inline namespace v0 {
 struct Node {
   const Wires &get_wires() const { return wires; }
 
-  /// Throws std::invalid_argument unless the wires have shape.
-  void check_shape(const Shape &shape) const {
-    if (wires.get_shape() != shape)
+  /// Throws std::invalid_argument unless the wire counts fit signature.
+  void check_signature(const Signature &signature) const {
+    if (wires.q_in.size() != signature.q_in.size() ||
+        wires.q_out.size() != signature.q_out.size() ||
+        wires.c_in.size() != signature.c_in ||
+        wires.c_out.size() != signature.c_out)
       throw std::invalid_argument("wire counts do not match the operation");
   }
 
@@ -53,7 +56,7 @@ struct Circuit {
   }
 
   /// TODO: Throw std::invalid_argument unless:
-  /// - each node fits its operation's shape, as for append;
+  /// - each node fits its operation's signature, as for append;
   /// - each wire is defined once, by an input or a node;
   /// - each qubit wire is consumed once, by a node or an output;
   /// - wires are read only after they are defined;
@@ -68,11 +71,6 @@ protected:
 private:
   Wires wires;
   std::vector<NodeType> nodes;
-};
-
-/// Labels for nodes, by their index in a circuit.
-struct DebugInfo {
-  std::vector<std::pair<std::size_t, std::string>> labels;
 };
 
 } // namespace v0

@@ -26,14 +26,30 @@ enum class PayloadKind : u32 {
   Unitary,
 };
 
+/// Numbers of qubit and classical inputs and outputs.
+struct Counts {
+  std::size_t q_in = 0;
+  std::size_t q_out = 0;
+  std::size_t c_in = 0;
+  std::size_t c_out = 0;
+};
+
 struct Entry {
   Opcode opcode;
   const char *name;
   /// Unused for variable-width opcodes.
-  Shape shape;
+  Counts counts;
+  /// Variable width when the payload is other than a Param.
   std::optional<PayloadKind> payload;
-  bool variable = false;
+  /// The kind of every qubit the opcode touches.
+  QubitKind kind = QubitKind::Real;
 };
+
+Signature make_signature(Counts counts, QubitKind kind = QubitKind::Real) {
+  return {std::vector<QubitKind>(counts.q_in, kind),
+          std::vector<QubitKind>(counts.q_out, kind), counts.c_in,
+          counts.c_out};
+}
 
 constexpr Entry gate(Opcode op, const char *name, std::size_t width) {
   return {op, name, {width, width, 0, 0}, {}};
@@ -48,7 +64,7 @@ constexpr Entry measure(Opcode op, const char *name, std::size_t width) {
   return {op, name, {width, 0, 0, width}, {}};
 }
 constexpr Entry variable(Opcode op, const char *name, PayloadKind payload) {
-  return {op, name, {}, payload, true};
+  return {op, name, {}, payload};
 }
 
 /// Indexed by Opcode.
@@ -77,8 +93,16 @@ constexpr Entry entries[] = {
     gate(Opcode::RESET, "RESET", 1),
     gate(Opcode::IDLE, "IDLE", 1),
     {Opcode::RANDOM_BIT, "RANDOM_BIT", {0, 0, 0, 1}, {}},
-    {Opcode::CREATE_PHANTOM, "CREATE_PHANTOM", {0, 1, 0, 0}, {}},
-    {Opcode::DESTROY_PHANTOM, "DESTROY_PHANTOM", {1, 0, 0, 0}, {}},
+    {Opcode::CREATE_PHANTOM,
+     "CREATE_PHANTOM",
+     {0, 1, 0, 0},
+     {},
+     QubitKind::Phantom},
+    {Opcode::DESTROY_PHANTOM,
+     "DESTROY_PHANTOM",
+     {1, 0, 0, 0},
+     {},
+     QubitKind::Phantom},
     variable(Opcode::PAULI_MEASUREMENT, "PAULI_MEASUREMENT",
              PayloadKind::PauliString),
     variable(Opcode::CONDITIONAL_PAULI, "CONDITIONAL_PAULI",
@@ -124,40 +148,39 @@ static_assert(payload_is<PayloadKind::Param, ParamValue> &&
               payload_is<PayloadKind::Unitary, Unitary>);
 } // namespace
 
-Shape get_shape(Opcode opcode, const std::optional<Payload> &payload) {
+Signature get_signature(Opcode opcode, const std::optional<Payload> &payload) {
   const Entry &entry = entries[static_cast<u32>(opcode)];
   if (payload.has_value() != entry.payload.has_value() ||
       (payload && payload->index() != static_cast<std::size_t>(*entry.payload)))
     throw std::invalid_argument("payload does not match the opcode");
-  if (!entry.variable)
-    return entry.shape;
+  if (!entry.payload || *entry.payload == PayloadKind::Param)
+    return make_signature(entry.counts, entry.kind);
 
+  std::size_t n = 0, c_in = 0, c_out = 0;
   switch (opcode) {
-  case Opcode::CLIFFORD: {
-    std::size_t n = std::get<CliffordImages>(*payload).size();
-    return {n, n, 0, 0};
-  }
+  case Opcode::CLIFFORD:
+    n = std::get<CliffordImages>(*payload).size();
+    break;
   case Opcode::PAULI_MEASUREMENT: {
     const auto &pauli = std::get<PauliString>(*payload);
     if (!pauli.is_hermitian())
       throw std::invalid_argument("measured Pauli must be Hermitian");
-    std::size_t n = pauli.size();
-    return {n, n, 0, n};
+    n = c_out = pauli.size();
+    break;
   }
   case Opcode::CONDITIONAL_PAULI: {
     const auto &conditional = std::get<ConditionalPauli>(*payload);
-    std::size_t n = conditional.pauli.size();
-    return {n, n, conditional.num_bits, 0};
+    n = conditional.pauli.size();
+    c_in = conditional.num_bits;
+    break;
   }
-  case Opcode::DIAGONAL_UNITARY: {
-    std::size_t n = std::get<DiagonalUnitary>(*payload).size();
-    return {n, n, 0, 0};
+  case Opcode::DIAGONAL_UNITARY:
+    n = std::get<DiagonalUnitary>(*payload).size();
+    break;
+  default: // UNITARY
+    n = std::get<Unitary>(*payload).size();
   }
-  default: { // UNITARY
-    std::size_t n = std::get<Unitary>(*payload).size();
-    return {n, n, 0, 0};
-  }
-  }
+  return make_signature({n, n, c_in, c_out});
 }
 
 std::string_view to_string(Opcode opcode) {

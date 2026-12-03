@@ -65,15 +65,20 @@ private:
 struct GadgetContract {
   GadgetContract(const Gadget &target, std::vector<ParityExpr> detectors,
                  std::vector<ParityExpr> inactive_detectors = {},
+                 std::vector<ParityExpr> heralding_detectors = {},
                  std::vector<ParityExpr> output_syndromes = {})
       : target(&target), detectors(std::move(detectors)),
         inactive_detectors(std::move(inactive_detectors)),
+        heralding_detectors(std::move(heralding_detectors)),
         output_syndromes(std::move(output_syndromes)) {}
 
   const Gadget &get_target() const { return *target; }
   const std::vector<ParityExpr> &get_detectors() const { return detectors; }
   const std::vector<ParityExpr> &get_inactive_detectors() const {
     return inactive_detectors;
+  }
+  const std::vector<ParityExpr> &get_heralding_detectors() const {
+    return heralding_detectors;
   }
   const std::vector<ParityExpr> &get_output_syndromes() const {
     return output_syndromes;
@@ -83,6 +88,7 @@ private:
   const Gadget *target;
   std::vector<ParityExpr> detectors;
   std::vector<ParityExpr> inactive_detectors;
+  std::vector<ParityExpr> heralding_detectors;
   std::vector<ParityExpr> output_syndromes;
 };
 

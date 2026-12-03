@@ -20,9 +20,9 @@ Everything builds into one library, `cudaq-gadgets`. Tests are in [test/](test/)
 
 | Structure | Definition |
 | --- | --- |
-| `Pauli`, `PauliString`, `SparsePauliString`, `Shape`, `Wires`, `CliffordImages`, `ConditionalPauli`, `DiagonalUnitary`, `Unitary` | [utils.h](include/cudaq/gadgets/utils.h) |
-| `Opcode`, `Payload`, `get_shape`, `to_string`, `find_opcode`, `OpcodeNode`, `SemanticCircuit` | [circuit/standard.h](include/cudaq/gadgets/circuit/standard.h); table in [standard.cpp](lib/circuit/standard.cpp) |
-| `Node`, `Circuit`, `DebugInfo` | [circuit/circuit.h](include/cudaq/gadgets/circuit/circuit.h) |
+| `Pauli`, `PauliString`, `SparsePauliString`, `QubitKind`, `Signature`, `Wires`, `CliffordImages`, `ConditionalPauli`, `DiagonalUnitary`, `Unitary` | [utils.h](include/cudaq/gadgets/utils.h) |
+| `Opcode`, `Payload`, `get_signature`, `to_string`, `find_opcode`, `OpcodeNode`, `SemanticCircuit` | [circuit/standard.h](include/cudaq/gadgets/circuit/standard.h); table in [standard.cpp](lib/circuit/standard.cpp) |
+| `Node`, `Circuit` | [circuit/circuit.h](include/cudaq/gadgets/circuit/circuit.h) |
 | `InstructionNode`, `InstructionCircuit`, `InstructionSet`, `PhysicalInstructionSet` | [circuit/instructions.h](include/cudaq/gadgets/circuit/instructions.h) |
 | `PhysicalInstructionDefinition` | [circuit/instructions.h](include/cudaq/gadgets/circuit/instructions.h); signature tracing in [instructions.cpp](lib/circuit/instructions.cpp) |
 | `SubsystemCode`, `PauliPair` | [codes/subsystem_code.h](include/cudaq/gadgets/codes/subsystem_code.h) |

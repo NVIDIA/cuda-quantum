@@ -156,8 +156,26 @@ int main() {
     std::vector<std::pair<std::size_t, std::size_t>> port_map = {{0, 1},
                                                                  {2, 2}};
     if (def.get_port_map() != port_map ||
-        def.get_shape() != Shape{3, 3, 0, 1}) {
+        def.get_signature() !=
+            Signature{{QubitKind::Real, QubitKind::Real, QubitKind::Real},
+                      {QubitKind::Real, QubitKind::Real, QubitKind::Real},
+                      0,
+                      1}) {
       std::printf("FAIL: derived signature\n");
+      ++failures;
+    }
+  }
+
+  // Phantom ports: input a is destroyed, output p created.
+  {
+    SemanticCircuit action({{"a", "b"}, {"b", "p"}});
+    action.append(Opcode::DESTROY_PHANTOM, {{"a"}, {}});
+    action.append(Opcode::CREATE_PHANTOM, {{}, {"p"}});
+    PhysicalInstructionDefinition def("phantom", std::move(action));
+    using K = QubitKind;
+    if (def.get_signature() !=
+        Signature{{K::Phantom, K::Real}, {K::Real, K::Phantom}, 0, 0}) {
+      std::printf("FAIL: phantom signature\n");
       ++failures;
     }
   }

@@ -63,13 +63,15 @@ private:
 /// A physical instruction, defined by an action of standard operations whose
 /// boundary wires bind to its ports by index.
 struct PhysicalInstructionDefinition {
-  /// Takes its shape from action's boundary, and derives port_map by tracing
+  /// Takes its signature from action's boundary (each qubit's kind from the
+  /// node that consumes or produces it, else real), and derives port_map by
+  /// tracing
   /// each input to the output it reaches.
   /// TODO: Queries for port flags (prepared, reset, discarded, inactive).
   PhysicalInstructionDefinition(std::string name, SemanticCircuit action);
 
   const std::string &get_name() const { return name; }
-  const Shape &get_shape() const { return shape; }
+  const Signature &get_signature() const { return signature; }
   /// (input port, output port) for each qubit passing through.
   const std::vector<std::pair<std::size_t, std::size_t>> &get_port_map() const {
     return port_map;
@@ -78,7 +80,7 @@ struct PhysicalInstructionDefinition {
 
 private:
   std::string name;
-  Shape shape;
+  Signature signature;
   std::vector<std::pair<std::size_t, std::size_t>> port_map;
   SemanticCircuit action;
 };
@@ -110,10 +112,8 @@ struct InstructionSet {
 
   /// The instruction with this name, or null.
   const Instruction *find(std::string_view name) const {
-    for (const Instruction &instruction : instructions)
-      if (instruction.get_name() == name)
-        return &instruction;
-    return nullptr;
+    std::optional<std::size_t> index = index_of(name);
+    return index ? &instructions[*index] : nullptr;
   }
 
 private:

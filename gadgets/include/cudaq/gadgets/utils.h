@@ -61,18 +61,23 @@ using Param = std::string;
 /// A constant or a parameter name.
 using ParamValue = std::variant<double, Param>;
 
-/// Numbers of qubit and classical inputs and outputs of an operation.
-struct Shape {
-  std::size_t q_in = 0;
-  std::size_t q_out = 0;
+/// Whether a qubit is real or phantom. Only CREATE_PHANTOM and DESTROY_PHANTOM
+/// may touch a phantom qubit.
+enum class QubitKind : std::uint8_t { Real, Phantom };
+
+/// An operation's inputs and outputs: the kind of each qubit, and the number of
+/// classical bits.
+struct Signature {
+  std::vector<QubitKind> q_in;
+  std::vector<QubitKind> q_out;
   std::size_t c_in = 0;
   std::size_t c_out = 0;
 
-  bool operator==(const Shape &other) const {
+  bool operator==(const Signature &other) const {
     return q_in == other.q_in && q_out == other.q_out && c_in == other.c_in &&
            c_out == other.c_out;
   }
-  bool operator!=(const Shape &other) const { return !(*this == other); }
+  bool operator!=(const Signature &other) const { return !(*this == other); }
 };
 
 /// Images of X and Z on each of a Clifford's n qubits.
@@ -144,10 +149,6 @@ struct Wires {
   std::vector<WireId> q_out;
   std::vector<WireId> c_in;
   std::vector<WireId> c_out;
-
-  Shape get_shape() const {
-    return {q_in.size(), q_out.size(), c_in.size(), c_out.size()};
-  }
 };
 
 } // namespace v0

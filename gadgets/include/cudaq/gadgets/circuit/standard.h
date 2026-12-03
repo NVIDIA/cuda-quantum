@@ -77,11 +77,12 @@ enum class Opcode : u32 {
 
 inline constexpr u32 num_opcodes = static_cast<u32>(Opcode::UNITARY) + 1;
 
-/// The opcode's shape given its payload; a variable-width opcode takes its
-/// width from the payload. Input i continues as output i. Throws
-/// std::invalid_argument if the payload does not fit the opcode.
-Shape get_shape(Opcode opcode,
-                const std::optional<Payload> &payload = std::nullopt);
+/// The opcode's signature given its payload; a variable-width opcode takes its
+/// width from the payload. Input i continues as output i. CREATE_PHANTOM
+/// produces and DESTROY_PHANTOM consumes a phantom qubit; all other qubits are
+/// real. Throws std::invalid_argument if the payload does not fit the opcode.
+Signature get_signature(Opcode opcode,
+                        const std::optional<Payload> &payload = std::nullopt);
 
 /// The opcode's name, e.g. "CX".
 std::string_view to_string(Opcode opcode);
@@ -96,7 +97,7 @@ struct OpcodeNode : Node {
   OpcodeNode(Opcode opcode, Wires wires,
              std::optional<Payload> payload = std::nullopt)
       : Node(std::move(wires)), opcode(opcode), payload(std::move(payload)) {
-    check_shape(get_shape(opcode, this->payload));
+    check_signature(get_signature(opcode, this->payload));
   }
   Opcode get_opcode() const { return opcode; }
   const std::optional<Payload> &get_payload() const { return payload; }
