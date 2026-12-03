@@ -287,6 +287,10 @@ protected:
 
 private:
   friend class detail::with_platform_in_library_mode;
+  friend void set_random_seed(std::size_t seed);
+
+  std::optional<std::size_t> getQpuIdForExecutionThread() const;
+  static void prepareCurrentWorkerForSeed();
 
   // Helper to validate QPU Id
   void validateQpuId(std::size_t qpuId) const;
