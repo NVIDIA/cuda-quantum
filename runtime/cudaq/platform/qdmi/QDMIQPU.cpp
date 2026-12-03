@@ -24,22 +24,22 @@
 #include "cudaq/platform/qpu.h"
 #include "cudaq/platform/qpu_utils.h"
 
+#include "mlir/Bytecode/BytecodeWriter.h"
 #include "mlir/IR/BuiltinOps.h"
-#include "mlir/IR/OperationSupport.h"
 
 #include "llvm/ADT/SmallVector.h"
 #include "llvm/Support/raw_ostream.h"
 
 #include <array>
 #include <cstddef>
-#include <cstdint>
 #include <exception>
 #include <future>
 #include <optional>
+#include <ranges>
+#include <span>
 #include <stdexcept>
 #include <string>
 #include <utility>
-#include <vector>
 
 namespace cudaq {
 namespace {
@@ -55,11 +55,15 @@ class Request {
 public:
   Request(const CompiledModule &module, bool observe, std::size_t shots)
       : shots(shots) {
+    mlir::BytecodeWriterConfig config;
+    // Version 4 encodes operation properties as generic attributes.
+    config.setDesiredBytecodeVersion(4);
     for (const auto &[name, artifact] : module.getMlirArtifacts()) {
       llvm::raw_string_ostream output(quake.emplace_back());
-      CompiledModuleHelper::getMlirModuleOp(artifact)->print(
-          output, mlir::OpPrintingFlags().printGenericOpForm());
-      samples.emplace_back(observe ? name : GlobalRegisterName);
+      if (mlir::failed(mlir::writeBytecodeToFile(
+              CompiledModuleHelper::getMlirModuleOp(artifact), output, config)))
+        throw std::runtime_error("Failed to serialize specialized Quake MLIR.");
+      registers.emplace_back(observe ? name : GlobalRegisterName);
     }
   }
 
@@ -67,7 +71,7 @@ public:
     if (quake.empty()) {
       return {};
     }
-    llvm::SmallVector<MqtCudaqQdmiText, 1> programs;
+    llvm::SmallVector<MqtCudaqQdmiBuffer, 1> programs;
     programs.reserve(quake.size());
     for (const auto &source : quake) {
       programs.push_back({.data = source.data(), .size = source.size()});
@@ -85,43 +89,52 @@ public:
         request.custom[i] = options.custom[i]->c_str();
       }
     }
-    mqtCudaqQdmiExecute(&request, this, receive);
+    mqtCudaqQdmiExecuteV1(&request, this, receive);
     if (failure) {
       std::rethrow_exception(failure);
     }
-    sample_result result;
-    for (auto &sample : samples) {
-      result.append(std::move(sample));
-    }
-    return result;
+    return std::move(result);
   }
 
 private:
-  static void receive(void *context, uint8_t kind, std::size_t program,
-                      MqtCudaqQdmiText text, std::size_t count) noexcept {
+  static int receive(void *context, std::size_t program,
+                     const MqtCudaqQdmiReadout *readout,
+                     const char *error) noexcept {
     auto &request = *static_cast<Request *>(context);
-    if (request.failure) {
-      return;
-    }
     try {
-      if (kind == MqtCudaqQdmiError) {
-        throw std::runtime_error(std::string(text.data, text.size));
+      if (error)
+        throw std::runtime_error(error);
+      ExecutionResult sample(std::move(request.registers[program]));
+      sample.counts.reserve(readout->outcomeCount);
+      llvm::SmallVector<const std::string *> keys(
+          readout->orderSize ? readout->outcomeCount : 0);
+      for (std::size_t i = 0; i < readout->outcomeCount; ++i) {
+        const auto [bits, count] = readout->getOutcome(readout->outcomes, i);
+        const auto &key = sample.counts.try_emplace(bits, count).first->first;
+        if (!keys.empty())
+          keys[i] = &key;
       }
-      auto &sample = request.samples[program];
-      if (kind == MqtCudaqQdmiShot) {
-        if (sample.sequentialData.empty())
-          sample.sequentialData.reserve(request.shots);
-        sample.appendResult(std::string(text.data, text.size), count);
+      if (keys.size() == 1) {
+        sample.sequentialData.assign(readout->orderSize, *keys.front());
       } else {
-        sample.counts[std::string(text.data, text.size)] += count;
+        const auto rows = std::span(readout->order, readout->orderSize) |
+                          std::views::transform(
+                              [&](std::size_t index) -> const std::string & {
+                                return *keys[index];
+                              });
+        sample.sequentialData.assign(rows.begin(), rows.end());
       }
+      request.result.append(std::move(sample));
+      return 1;
     } catch (...) {
       request.failure = std::current_exception();
+      return 0;
     }
   }
 
   llvm::SmallVector<std::string, 1> quake;
-  std::vector<ExecutionResult> samples;
+  llvm::SmallVector<std::string, 1> registers;
+  sample_result result;
   std::size_t shots;
   std::exception_ptr failure;
 };
@@ -179,25 +192,22 @@ public:
   sample_result launchKernel(const sample_policy &policy,
                              const CompiledModule &module,
                              KernelArgs /*args*/) override {
-    const auto shots = policy.options.shots;
-    return Request(module, false, shots != 0 ? shots : defaultShots)
+    return Request(module, false, resolveShots(policy.options.shots))
         .execute(options);
   }
 
   async_sample_result launchKernel(const async_sample_policy &policy,
                                    const CompiledModule &module,
                                    KernelArgs /*args*/) override {
-    const auto shots = policy.inner.options.shots;
-    return async_sample_result{
-        submit(Request(module, false, shots != 0 ? shots : defaultShots))};
+    return async_sample_result{submit(
+        Request(module, false, resolveShots(policy.inner.options.shots)))};
   }
 
   observe_result launchKernel(const observe_policy &policy,
                               const CompiledModule &module,
                               KernelArgs /*args*/) override {
-    const auto shots = policy.options.shots;
     return async_observe_result{
-        submit(Request(module, true, shots > 0 ? shots : defaultShots),
+        submit(Request(module, true, resolveShots(policy.options.shots)),
                std::launch::deferred),
         &policy.spin}
         .get();
@@ -206,13 +216,16 @@ public:
   async_observe_result launchKernel(const async_observe_policy &policy,
                                     const CompiledModule &module,
                                     KernelArgs /*args*/) override {
-    const auto shots = policy.inner.options.shots;
     return async_observe_result{
-        submit(Request(module, true, shots > 0 ? shots : defaultShots)),
+        submit(Request(module, true, resolveShots(policy.inner.options.shots))),
         &policy.inner.spin};
   }
 
 private:
+  std::size_t resolveShots(auto shots) const {
+    return shots > 0 ? shots : defaultShots;
+  }
+
   detail::future submit(Request request,
                         std::launch policy = std::launch::async) const {
     // CUDA-Q discards queued tasks when the target changes. This request owns

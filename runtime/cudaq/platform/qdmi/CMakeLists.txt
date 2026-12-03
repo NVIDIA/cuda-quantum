@@ -11,20 +11,22 @@ if(NOT APPLE AND NOT CMAKE_SYSTEM_NAME STREQUAL "Linux")
   message(FATAL_ERROR "The CUDA-Q QDMI target requires Linux or macOS")
 endif()
 set(CUDAQ_MQT_CORE_SOURCE_DIR "" CACHE PATH "Local MQT Core source directory")
-if(CUDAQ_MQT_CORE_SOURCE_DIR)
-  set(source_args SOURCE_DIR "${CUDAQ_MQT_CORE_SOURCE_DIR}")
-elseif(FETCHCONTENT_SOURCE_DIR_MQT_CORE)
-  set(source_args SOURCE_DIR "${FETCHCONTENT_SOURCE_DIR_MQT_CORE}")
-else()
-  set(source_args
-      SOURCE_DIR "${CMAKE_BINARY_DIR}/_deps/mqt_core-src"
-      URL https://codeload.github.com/munich-quantum-toolkit/core/tar.gz/5392e16adbb1e763c264fad6567c0a141a556aa5
-      URL_HASH SHA256=f93440d3184fe37d0ac811872f9e41fdc9b13d77b10abcc9198789b8e89148c9)
+set(core_source "${CUDAQ_MQT_CORE_SOURCE_DIR}")
+if(NOT core_source)
+  set(core_source "${FETCHCONTENT_SOURCE_DIR_MQT_CORE}")
+endif()
+if(NOT core_source)
+  set(core_source "${CMAKE_BINARY_DIR}/_deps/mqt_core-src")
+  set(download
+      URL https://codeload.github.com/munich-quantum-toolkit/core/tar.gz/d7f1a4305328b230fcd90dcad9878d3cb6f449f5
+      URL_HASH SHA256=4d3c39360192c4bd62c9e3a4697755f86a9489f5237bc636b1db9b40a76293a2)
 endif()
 set(CUDAQ_MQT_CORE_TOOLCHAIN_FILE "" CACHE FILEPATH "Optional toolchain for the MQT Core compiler")
-set(core_build "${CMAKE_CURRENT_BINARY_DIR}/mqt-core-build")
-set(private_dir "${core_build}/cudaq-private")
-set(core_args -DCMAKE_BUILD_TYPE=Release "-DCMAKE_INSTALL_PREFIX=<INSTALL_DIR>" -DBUILD_MQT_CORE_TESTS=OFF
+# Each source checkout needs its own CMake cache when switching overrides.
+string(MD5 source_id "${core_source}")
+set(core_build "${CMAKE_CURRENT_BINARY_DIR}/mqt-core-build/${source_id}")
+set(private_dir "${core_build}/bin")
+set(core_args -DCMAKE_BUILD_TYPE=Release "-DCMAKE_INSTALL_PREFIX=<INSTALL_DIR>" -DCMAKE_INSTALL_BINDIR=bin -DBUILD_MQT_CORE_TESTS=OFF
     -DBUILD_MQT_CORE_QDMI_SC_DEVICE=OFF -DMQT_CORE_INSTALL=OFF)
 if(CUDAQ_MQT_CORE_TOOLCHAIN_FILE)
   list(APPEND core_args "-DCMAKE_TOOLCHAIN_FILE=${CUDAQ_MQT_CORE_TOOLCHAIN_FILE}")
@@ -45,7 +47,8 @@ set(bridge
 include(ExternalProject)
 externalproject_add(
   cudaq-mqt-core
-  ${source_args}
+  SOURCE_DIR "${core_source}"
+  ${download}
   BINARY_DIR "${core_build}"
   LIST_SEPARATOR |
   CMAKE_ARGS ${core_args}
@@ -53,16 +56,12 @@ externalproject_add(
   INSTALL_COMMAND ""
   BUILD_ALWAYS TRUE
   BUILD_BYPRODUCTS "${bridge}")
-externalproject_get_property(cudaq-mqt-core SOURCE_DIR)
-
-add_library(cudaq-mqt-qdmi-private SHARED IMPORTED)
-set_target_properties(cudaq-mqt-qdmi-private PROPERTIES IMPORTED_LOCATION "${bridge}")
-add_dependencies(cudaq-mqt-qdmi-private cudaq-mqt-core)
 
 add_library(cudaq-qdmi-qpu SHARED QDMIQPU.cpp)
+add_dependencies(cudaq-qdmi-qpu cudaq-mqt-core)
 target_include_directories(
   cudaq-qdmi-qpu
-  PRIVATE "${PROJECT_SOURCE_DIR}/runtime" "${SOURCE_DIR}/mlir/lib/Runtime/CUDAQ")
+  PRIVATE "${PROJECT_SOURCE_DIR}/runtime" "${core_source}/mlir/lib/Runtime/CUDAQ")
 target_link_libraries(
   cudaq-qdmi-qpu
   PRIVATE
@@ -72,7 +71,7 @@ target_link_libraries(
     cudaq-operator
     cudaq-platform-default
     cudaqMLIR
-    cudaq-mqt-qdmi-private)
+    "${bridge}")
 if(APPLE)
   set(plugin_origin "@loader_path")
 else()
@@ -87,18 +86,16 @@ set_target_properties(
 
 add_target_config(qdmi)
 install(TARGETS cudaq-qdmi-qpu DESTINATION lib COMPONENT Runtime)
-install(
-  DIRECTORY "${private_dir}/"
-  DESTINATION lib/mqt-qdmi
-  COMPONENT Runtime
-  USE_SOURCE_PERMISSIONS
-  FILES_MATCHING
-  PATTERN "*.so*"
-  PATTERN "*.dylib"
-  PATTERN "*.qdmi.json"
-  PATTERN "mqt-core")
-install(
-  FILES "${SOURCE_DIR}/LICENSE"
-  DESTINATION lib/mqt-qdmi
-  COMPONENT Runtime
-  RENAME mqt-core-LICENSE)
+# Concurrent installations share the nested build's component manifest.
+install(CODE "
+  file(LOCK \"${core_build}/cudaq-install.lock\")
+  set(strip_argument)
+  if(CMAKE_INSTALL_DO_STRIP)
+    set(strip_argument --strip)
+  endif()
+  execute_process(COMMAND \"${CMAKE_COMMAND}\" --install \"${core_build}\" --config Release
+    --component CUDAQ --prefix \"\${CMAKE_INSTALL_PREFIX}/lib/mqt-qdmi\" \${strip_argument}
+    COMMAND_ERROR_IS_FATAL ANY)
+  file(STRINGS \"${core_build}/install_manifest_CUDAQ.txt\" installed)
+  list(APPEND CMAKE_INSTALL_MANIFEST_FILES \${installed})
+  file(LOCK \"${core_build}/cudaq-install.lock\" RELEASE)" COMPONENT Runtime)
