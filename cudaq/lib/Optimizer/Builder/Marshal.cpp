@@ -514,6 +514,15 @@ convertAllSequenceBool(Location loc, OpBuilder &builder, ModuleOp module,
       Value toPtr = cudaq::cc::ComputePtrOp::create(
           builder, loc, cudaq::cc::PointerType::get(transientTy), buffer,
           ArrayRef<cudaq::cc::ComputePtrArg>{i});
+      if (!hasSequenceBool(memTy)) {
+        // Nothing to convert. Copy the member as is.
+        if (toPtr.getType() != fromPtr.getType())
+          toPtr =
+              cudaq::cc::CastOp::create(builder, loc, fromPtr.getType(), toPtr);
+        auto val = cudaq::cc::LoadOp::create(builder, loc, fromPtr);
+        cudaq::cc::StoreOp::create(builder, loc, val, toPtr);
+        continue;
+      }
       convertAllSequenceBool(loc, builder, module, fromPtr, memTy, heapTracker,
                              toPtr);
     }
