@@ -77,9 +77,6 @@ struct DispatchWork {
   DeviceRPCFunction func;
   void* rx_slot;
   std::uint8_t* tx_slot;
-  // Captured before the handler runs: on an in-place ring tx_slot aliases
-  // rx_slot, so the request header may be gone by the time the response
-  // header is written.
   std::uint32_t request_id;
   std::uint64_t ptp_timestamp;
 };
@@ -209,9 +206,8 @@ __global__ void dispatch_kernel_device_call_only(
 
     // Same two-pointer call as the host path (host_dispatcher.cpp): the
     // handler reads the request from rx_slot, writes its result after the
-    // RPCResponse in tx_slot and sets response->result_len.  Nothing is
-    // written to tx_slot before the call: on an in-place ring it aliases
-    // rx_slot.  Every thread of the block makes the call; thread 0's return
+    // RPCResponse in tx_slot and sets response->result_len. 
+    // Every thread of the block makes the call; thread 0's return
     // value is the one recorded.
     const int status = work.func(work.rx_slot, work.tx_slot, tx_stride_sz);
 
@@ -381,9 +377,8 @@ __global__ void dispatch_kernel_with_graph(
 
     // Same two-pointer call as the host path (host_dispatcher.cpp): the
     // handler reads the request from rx_slot, writes its result after the
-    // RPCResponse in tx_slot and sets response->result_len.  Nothing is
-    // written to tx_slot before the call: on an in-place ring it aliases
-    // rx_slot.  Every thread of the block makes the call; thread 0's return
+    // RPCResponse in tx_slot and sets response->result_len. 
+    // Every thread of the block makes the call; thread 0's return
     // value is the one recorded.
     int status = work.func(work.rx_slot, work.tx_slot, tx_stride_sz);
 
