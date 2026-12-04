@@ -44,7 +44,7 @@ TEST_F(CuDensityMatExpectationTest, checkCompute) {
                     ->getOpConverter()
                     .convertToCudensitymatOperator({}, op, dims);
 
-  CuDensityMatExpectation expectation(handle_, cudmOp);
+  CuDensityMatExpectation expectation(handle_, std::move(cudmOp));
 
   for (std::size_t stateIdx = 0; stateIdx < dims[0]; ++stateIdx) {
     std::vector<std::complex<double>> initialState(dims[0], 0.0);
@@ -68,7 +68,7 @@ TEST_F(CuDensityMatExpectationTest, checkCompositeSystem) {
                     ->getOpConverter()
                     .convertToCudensitymatOperator({}, op, dims);
 
-  CuDensityMatExpectation expectation(handle_, cudmOp);
+  CuDensityMatExpectation expectation(handle_, std::move(cudmOp));
 
   for (std::size_t stateIdx = 0; stateIdx < dims[1]; ++stateIdx) {
     Eigen::Vector2cd qubit_state;
@@ -100,7 +100,7 @@ TEST_F(CuDensityMatExpectationTest, checkCompositeSystemDensityMatrix) {
                     ->getOpConverter()
                     .convertToCudensitymatOperator({}, op, dims);
 
-  CuDensityMatExpectation expectation(handle_, cudmOp);
+  CuDensityMatExpectation expectation(handle_, std::move(cudmOp));
 
   for (std::size_t stateIdx = 0; stateIdx < dims[1]; ++stateIdx) {
     Eigen::Vector2cd qubit_state;
@@ -134,7 +134,7 @@ TEST_F(CuDensityMatExpectationTest, checkCompositeSystemDensityMatrixKron) {
                     ->getOpConverter()
                     .convertToCudensitymatOperator({}, op, dims);
 
-  CuDensityMatExpectation expectation(handle_, cudmOp);
+  CuDensityMatExpectation expectation(handle_, std::move(cudmOp));
 
   for (std::size_t stateIdx = 0; stateIdx < dims[1]; ++stateIdx) {
     Eigen::Matrix2cd qubit_state;
@@ -167,7 +167,7 @@ TEST_F(CuDensityMatExpectationTest, checkBatchedState1) {
                     ->getOpConverter()
                     .convertToCudensitymatOperator({}, op, dims);
 
-  CuDensityMatExpectation expectation(handle_, cudmOp);
+  CuDensityMatExpectation expectation(handle_, std::move(cudmOp));
 
   std::vector<std::complex<double>> initial_state_zero = {1.0, 0.0};
   std::vector<std::complex<double>> initial_state_one = {0.0, 1.0};
@@ -197,7 +197,7 @@ TEST_F(CuDensityMatExpectationTest, checkBatchedState2) {
   auto cudmOp = cudaq::dynamics::Context::getCurrentContext()
                     ->getOpConverter()
                     .convertToCudensitymatOperator({}, op, dims);
-  CuDensityMatExpectation expectation(handle_, cudmOp);
+  CuDensityMatExpectation expectation(handle_, std::move(cudmOp));
 
   std::vector<CuDensityMatState> initialStates;
   for (int i = 0; i < numStates; ++i) {

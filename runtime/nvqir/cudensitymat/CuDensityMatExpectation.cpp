@@ -13,11 +13,12 @@
 #include "cudaq/runtime/logger/logger.h"
 #include <cstdint>
 namespace cudaq {
-CuDensityMatExpectation::CuDensityMatExpectation(cudensitymatHandle_t handle,
-                                                 cudensitymatOperator_t op)
-    : m_handle(handle), m_hamOp(op) {
+CuDensityMatExpectation::CuDensityMatExpectation(
+    cudensitymatHandle_t handle,
+    std::unique_ptr<dynamics::CuDensityMatOperator> op)
+    : m_handle(handle), m_hamOp(std::move(op)) {
   HANDLE_CUDM_ERROR(
-      cudensitymatCreateExpectation(m_handle, m_hamOp, &m_expectation));
+      cudensitymatCreateExpectation(m_handle, m_hamOp->get(), &m_expectation));
   HANDLE_CUDM_ERROR(cudensitymatCreateWorkspace(m_handle, &m_workspace));
 }
 
@@ -26,6 +27,8 @@ CuDensityMatExpectation::~CuDensityMatExpectation() {
     cudensitymatDestroyWorkspace(m_workspace);
   if (m_expectation)
     cudensitymatDestroyExpectation(m_expectation);
+  // m_hamOp is released after this body, once the expectation that refers to
+  // it has been destroyed.
 }
 
 void CuDensityMatExpectation::prepare(cudensitymatState_t state) {

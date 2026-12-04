@@ -186,6 +186,7 @@ if (CUDA_FOUND AND TARGET nvqir-dynamics)
     dynamics/test_CuDensityMatFabricMemory.cpp
     dynamics/test_CuDensityMatOperatorFusion.cpp
     dynamics/test_CuDensityMatExpectation.cpp
+    dynamics/test_CuDensityMatOperatorResources.cpp
     dynamics/test_EvolveSingle.cpp
     dynamics/test_EvolveApi.cpp
     dynamics/test_EvolveBatchedImpl.cpp

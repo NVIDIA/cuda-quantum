@@ -39,10 +39,11 @@ cudaq::CuDensityMatState *asCudmState(cudaq::state &cudaqState) {
 NB_MODULE(nvqir_dynamics_bindings, m) {
   class PyCuDensityMatTimeStepper : public cudaq::CuDensityMatTimeStepper {
   public:
-    PyCuDensityMatTimeStepper(cudensitymatHandle_t handle,
-                              cudensitymatOperator_t liouvillian,
-                              cudaq::schedule schedule)
-        : cudaq::CuDensityMatTimeStepper(handle, liouvillian),
+    PyCuDensityMatTimeStepper(
+        cudensitymatHandle_t handle,
+        std::unique_ptr<cudaq::dynamics::CuDensityMatOperator> liouvillian,
+        cudaq::schedule schedule)
+        : cudaq::CuDensityMatTimeStepper(handle, std::move(liouvillian)),
           m_schedule(schedule) {}
     cudaq::schedule m_schedule;
   };
@@ -67,7 +68,7 @@ NB_MODULE(nvqir_dynamics_bindings, m) {
                                            is_master_equation);
              new (self) PyCuDensityMatTimeStepper(
                  cudaq::dynamics::Context::getCurrentContext()->getHandle(),
-                 liouvillian, schedule);
+                 std::move(liouvillian), schedule);
            })
       .def("__init__",
            [](PyCuDensityMatTimeStepper *self, cudaq::schedule schedule,
@@ -82,7 +83,7 @@ NB_MODULE(nvqir_dynamics_bindings, m) {
                      .constructLiouvillian({superOp}, modeExtents, params);
              new (self) PyCuDensityMatTimeStepper(
                  cudaq::dynamics::Context::getCurrentContext()->getHandle(),
-                 liouvillian, schedule);
+                 std::move(liouvillian), schedule);
            })
       .def("__init__",
            [](PyCuDensityMatTimeStepper *self, cudaq::schedule schedule,
@@ -104,7 +105,7 @@ NB_MODULE(nvqir_dynamics_bindings, m) {
                                            is_master_equation);
              new (self) PyCuDensityMatTimeStepper(
                  cudaq::dynamics::Context::getCurrentContext()->getHandle(),
-                 liouvillian, schedule);
+                 std::move(liouvillian), schedule);
            })
       .def("__init__",
            [](PyCuDensityMatTimeStepper *self, cudaq::schedule schedule,
@@ -120,7 +121,7 @@ NB_MODULE(nvqir_dynamics_bindings, m) {
                      .constructLiouvillian(superOps, modeExtents, params);
              new (self) PyCuDensityMatTimeStepper(
                  cudaq::dynamics::Context::getCurrentContext()->getHandle(),
-                 liouvillian, schedule);
+                 std::move(liouvillian), schedule);
            })
       .def("compute",
            [](PyCuDensityMatTimeStepper &self, cudaq::state &inputState,
@@ -170,16 +171,19 @@ NB_MODULE(nvqir_dynamics_bindings, m) {
 
   // Expectation calculation
   nanobind::class_<cudaq::CuDensityMatExpectation>(m, "CuDensityMatExpectation")
-      .def("__init__",
-           [](cudaq::CuDensityMatExpectation *self,
-              cudaq::sum_op<cudaq::matrix_handler> &obs,
-              const std::vector<std::int64_t> &modeExtents) {
-             new (self) cudaq::CuDensityMatExpectation(
-                 cudaq::dynamics::Context::getCurrentContext()->getHandle(),
-                 cudaq::dynamics::Context::getCurrentContext()
-                     ->getOpConverter()
-                     .convertToCudensitymatOperator({}, obs, modeExtents));
-           })
+      .def(
+          "__init__",
+          [](cudaq::CuDensityMatExpectation *self,
+             cudaq::sum_op<cudaq::matrix_handler> &obs,
+             const std::vector<std::int64_t> &modeExtents) {
+            auto &opConverter =
+                cudaq::dynamics::Context::getCurrentContext()->getOpConverter();
+            auto obsOp =
+                opConverter.convertToCudensitymatOperator({}, obs, modeExtents);
+            new (self) cudaq::CuDensityMatExpectation(
+                cudaq::dynamics::Context::getCurrentContext()->getHandle(),
+                std::move(obsOp));
+          })
       .def("prepare",
            [](cudaq::CuDensityMatExpectation &self, cudaq::state &state) {
              auto *cudmState = asCudmState(state);

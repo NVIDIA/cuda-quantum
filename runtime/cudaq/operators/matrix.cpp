@@ -239,7 +239,14 @@ cudaq::complex_matrix cudaq::operator*(cudaq::complex_matrix::value_type scalar,
       access(new_data, right.dimensions, i, j, right.internal_order) =
           scalar *
           access(right.data, right.dimensions, i, j, right.internal_order);
-  return {new_data, right.dimensions, right.internal_order};
+  // `new_data` was allocated above, so the matrix must take ownership of it
+  // rather than copy it (a brace-initialized return would pick the copying
+  // constructor that takes a const pointer and leak `new_data`).
+  cudaq::complex_matrix result;
+  result.dimensions = right.dimensions;
+  result.internal_order = right.internal_order;
+  result.swap(new_data);
+  return result;
 }
 
 cudaq::complex_matrix &

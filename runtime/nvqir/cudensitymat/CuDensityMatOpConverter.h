@@ -13,10 +13,74 @@
 #include <cstdint>
 #include <cudensitymat.h>
 #include <deque>
+#include <memory>
 #include <optional>
+#include <type_traits>
 #include <unordered_set>
 
 namespace cudaq::dynamics {
+
+/// @brief Context for the scalar callbacks wrapped by
+/// `CuDensityMatOpConverter`.
+struct ScalarCallBackContext {
+  std::vector<scalar_operator> scalarOps;
+  std::vector<std::string> paramNames;
+  ScalarCallBackContext(const std::vector<scalar_operator> &scalar_ops,
+                        const std::vector<std::string> &paramNames)
+      : scalarOps(scalar_ops), paramNames(paramNames) {};
+};
+
+/// @brief Context for the tensor callbacks wrapped by
+/// `CuDensityMatOpConverter`.
+struct TensorCallBackContext {
+  std::vector<matrix_handler> tensorOps;
+  std::vector<std::string> paramNames;
+  cudaq::dimension_map dimensions;
+
+  TensorCallBackContext(const std::vector<matrix_handler> &tensor_ops,
+                        const std::vector<std::string> &param_names,
+                        const cudaq::dimension_map &dims)
+      : tensorOps(tensor_ops), paramNames(param_names), dimensions(dims) {};
+};
+
+/// @brief Everything `CuDensityMatOpConverter` creates while building one
+/// operator: operator terms, elementary operators, device buffers holding
+/// their data, and the callback contexts passed to cuDensityMat.
+///
+/// The operator references these, so they must stay alive as long as the
+/// operator itself. `CuDensityMatOperator` owns both and releases them in the
+/// required order.
+struct OperatorResources {
+  std::unordered_set<void *> deviceBuffers;
+  std::unordered_set<cudensitymatElementaryOperator_t> elementaryOperators;
+  std::unordered_set<cudensitymatOperatorTerm_t> operatorTerms;
+  std::deque<ScalarCallBackContext> scalarCallbacks;
+  std::deque<TensorCallBackContext> tensorCallbacks;
+};
+
+/// @brief A cuDensityMat operator together with the resources it references.
+///
+/// Each operator has a single owner. Destroying this object releases the
+/// operator first and then the resources it references, which is the order
+/// cuDensityMat requires.
+class CuDensityMatOperator {
+public:
+  /// @brief Take ownership of `op` and of the resources it references.
+  CuDensityMatOperator(cudensitymatOperator_t op, OperatorResources resources);
+  CuDensityMatOperator(const CuDensityMatOperator &) = delete;
+  CuDensityMatOperator &operator=(const CuDensityMatOperator &) = delete;
+  ~CuDensityMatOperator();
+
+  /// @brief The cuDensityMat operator, for calls into the library.
+  cudensitymatOperator_t get() const { return m_op; }
+  /// @brief The resources this operator references.
+  const OperatorResources &resources() const { return m_resources; }
+
+private:
+  cudensitymatOperator_t m_op;
+  OperatorResources m_resources;
+};
+
 class CuDensityMatOpConverter {
 public:
   CuDensityMatOpConverter(cudensitymatHandle_t handle);
@@ -25,12 +89,12 @@ public:
   /// @param parameters The parameters of the operator.
   /// @param ops The matrix operator to convert.
   /// @param modeExtents The extents of the modes.
-  /// @return The converted operator.
-  cudensitymatOperator_t convertToCudensitymatOperator(
+  /// @return The converted operator, owned by the caller.
+  std::unique_ptr<CuDensityMatOperator> convertToCudensitymatOperator(
       const std::unordered_map<std::string, std::complex<double>> &parameters,
       const std::vector<sum_op<cudaq::matrix_handler>> &ops,
       const std::vector<std::int64_t> &modeExtents);
-  cudensitymatOperator_t convertToCudensitymatOperator(
+  std::unique_ptr<CuDensityMatOperator> convertToCudensitymatOperator(
       const std::unordered_map<std::string, std::complex<double>> &parameters,
       const sum_op<cudaq::matrix_handler> &op,
       const std::vector<std::int64_t> &modeExtents) {
@@ -45,8 +109,8 @@ public:
   /// @param modeExtents The extents of the modes.
   /// @param parameters The parameters of the operators.
   /// @param isMasterEquation Whether the Liouvillian is a master equation.
-  /// @return The constructed Liouvillian operator.
-  cudensitymatOperator_t constructLiouvillian(
+  /// @return The constructed Liouvillian operator, owned by the caller.
+  std::unique_ptr<CuDensityMatOperator> constructLiouvillian(
       const std::vector<sum_op<cudaq::matrix_handler>> &hamOperators,
       const std::vector<std::vector<sum_op<cudaq::matrix_handler>>>
           &collapseOperators,
@@ -57,8 +121,8 @@ public:
   /// @param superOps The super operators.
   /// @param modeExtents The extents of the modes.
   /// @param parameters The parameters of the operators.
-  /// @return The constructed Liouvillian operator.
-  cudensitymatOperator_t constructLiouvillian(
+  /// @return The constructed Liouvillian operator, owned by the caller.
+  std::unique_ptr<CuDensityMatOperator> constructLiouvillian(
       const std::vector<super_op> &superOps,
       const std::vector<std::int64_t> &modeExtents,
       const std::unordered_map<std::string, std::complex<double>> &parameters);
@@ -71,6 +135,49 @@ public:
   ~CuDensityMatOpConverter();
 
 private:
+  /// @brief Move the resources created for the operator being built out of the
+  /// converter, so that the operator that is returned is their only owner.
+  OperatorResources takePendingResources();
+
+  /// @brief Destroys the resources collected for the operator being built.
+  void discardPendingResources();
+
+  /// @brief Discards the resources of a build that did not complete. A build
+  /// declares one before its `OperatorHandle`, so that when it throws the
+  /// operator is destroyed first and then the resources. After a successful
+  /// build nothing is left to discard, because the resources have been moved
+  /// into the returned operator.
+  class FailedBuildGuard {
+  public:
+    explicit FailedBuildGuard(CuDensityMatOpConverter &converter)
+        : m_converter(converter) {}
+    FailedBuildGuard(const FailedBuildGuard &) = delete;
+    FailedBuildGuard &operator=(const FailedBuildGuard &) = delete;
+    ~FailedBuildGuard() { m_converter.discardPendingResources(); }
+
+  private:
+    CuDensityMatOpConverter &m_converter;
+  };
+
+  /// @brief Destroys a cuDensityMat operator that no `CuDensityMatOperator`
+  /// owns yet.
+  struct OperatorDeleter {
+    void operator()(cudensitymatOperator_t op) const {
+      if (op)
+        cudensitymatDestroyOperator(op);
+    }
+  };
+
+  /// @brief Owns an operator while it is being built, so that an exception
+  /// thrown midway destroys it. Released into a `CuDensityMatOperator` once
+  /// the operator is complete.
+  using OperatorHandle =
+      std::unique_ptr<std::remove_pointer_t<cudensitymatOperator_t>,
+                      OperatorDeleter>;
+
+  /// @brief Create an empty cuDensityMat operator over the given mode extents.
+  OperatorHandle createOperator(const std::vector<std::int64_t> &modeExtents);
+
   /// @brief A dense matrix acting on a set of degrees, stored in the CUDA-Q
   /// canonical order (ascending degrees, first degree varying fastest).
   struct FusedTerm {
@@ -182,25 +289,6 @@ private:
       const std::unordered_map<std::string, std::complex<double>> &parameters,
       bool includeAntiCommutator = true);
 
-  struct ScalarCallBackContext {
-    std::vector<scalar_operator> scalarOps;
-    std::vector<std::string> paramNames;
-    ScalarCallBackContext(const std::vector<scalar_operator> &scalar_ops,
-                          const std::vector<std::string> &paramNames)
-        : scalarOps(scalar_ops), paramNames(paramNames) {};
-  };
-
-  struct TensorCallBackContext {
-    std::vector<matrix_handler> tensorOps;
-    std::vector<std::string> paramNames;
-    cudaq::dimension_map dimensions;
-
-    TensorCallBackContext(const std::vector<matrix_handler> &tensor_ops,
-                          const std::vector<std::string> &param_names,
-                          const cudaq::dimension_map &dims)
-        : tensorOps(tensor_ops), paramNames(param_names), dimensions(dims) {};
-  };
-
   cudensitymatWrappedScalarCallback_t
   wrapScalarCallback(const std::vector<scalar_operator> &scalarOps,
                      const std::vector<std::string> &paramNames);
@@ -209,7 +297,7 @@ private:
                      const std::vector<std::string> &paramNames,
                      const cudaq::dimension_map &dims);
   void appendToCudensitymatOperator(
-      cudensitymatOperator_t &cudmOperator,
+      cudensitymatOperator_t cudmOperator,
       const std::unordered_map<std::string, std::complex<double>> &parameters,
       const std::vector<sum_op<cudaq::matrix_handler>> &ops,
       const std::vector<std::int64_t> &modeExtents, std::int32_t duality,
