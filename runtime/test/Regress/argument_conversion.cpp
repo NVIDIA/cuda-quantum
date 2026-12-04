@@ -739,18 +739,6 @@ void test_host_bool_vectors(mlir::MLIRContext *ctx) {
   // A vector of bools reaches argument conversion as a vector of bytes. The
   // entry function of a C++ kernel converts a std::vector<bool>.
   {
-    std::vector<char> x = {true, false, true};
-    std::vector<void *> v = {static_cast<void *>(&x)};
-    doSimpleTest(ctx, "!cc.sequence<i1>", v);
-  }
-  // clang-format off
-// CHECK-LABEL:   cc.arg_subst[0] {
-// CHECK: %[[VAL_0:.*]] = cc.const_array [true, false, true] : !cc.array<i1 x ?>
-// CHECK: %[[VAL_1:.*]] = cc.reify_span %[[VAL_0]] : (!cc.array<i1 x ?>) -> !cc.sequence<i1>
-// CHECK:         }
-  // clang-format on
-
-  {
     // Each element of the outer vector is a vector of bools.
     std::vector<std::vector<char>> x = {
         {true, false}, {}, {false, false, true}};

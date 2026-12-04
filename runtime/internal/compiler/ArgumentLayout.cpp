@@ -61,8 +61,8 @@ struct cudaq_internal::compiler::ArgumentLayouts::Translator {
 };
 
 cudaq_internal::compiler::ArgumentLayouts::ArgumentLayouts(
-    ModuleOp mod, const llvm::DataLayout &dataLayout, LayoutTypeFn layoutType)
-    : mod(mod), dataLayout(dataLayout), layoutType(layoutType) {}
+    ModuleOp mod, const llvm::DataLayout &dataLayout)
+    : mod(mod), dataLayout(dataLayout) {}
 
 cudaq_internal::compiler::ArgumentLayouts::~ArgumentLayouts() = default;
 
@@ -76,7 +76,7 @@ llvm::Type *cudaq_internal::compiler::ArgumentLayouts::translateSlow(Type ty) {
   if (!translator)
     translator = std::make_unique<Translator>(ty.getContext());
   auto *llvmTy = translator->translator.translateType(
-      translator->converter.convertType(layoutType(ty, mod)));
+      translator->converter.convertType(getArgumentLayoutType(ty, mod)));
   translated.try_emplace(ty, llvmTy);
   return llvmTy;
 }

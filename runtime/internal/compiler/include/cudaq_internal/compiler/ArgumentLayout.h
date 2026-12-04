@@ -34,12 +34,8 @@ mlir::Type getArgumentLayoutType(mlir::Type ty, mlir::ModuleOp mod);
 /// once and nothing is set up until the first request.
 class ArgumentLayouts {
 public:
-  using LayoutTypeFn = mlir::Type (*)(mlir::Type, mlir::ModuleOp);
-
-  /// \p layoutType maps an argument type to the type that is laid out like its
-  /// data. \p dataLayout must outlive this object.
-  ArgumentLayouts(mlir::ModuleOp mod, const llvm::DataLayout &dataLayout,
-                  LayoutTypeFn layoutType = getArgumentLayoutType);
+  /// \p dataLayout must outlive this object.
+  ArgumentLayouts(mlir::ModuleOp mod, const llvm::DataLayout &dataLayout);
   ~ArgumentLayouts();
 
   /// Size in bytes of the data for an argument of type \p ty.
@@ -62,7 +58,6 @@ private:
 
   mlir::ModuleOp mod;
   const llvm::DataLayout &dataLayout;
-  LayoutTypeFn layoutType;
   std::unique_ptr<Translator> translator;
   llvm::DenseMap<mlir::Type, llvm::Type *> translated;
 };

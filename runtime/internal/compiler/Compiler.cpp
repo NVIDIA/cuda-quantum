@@ -214,7 +214,6 @@ cudaq_internal::compiler::Compiler::prepareModule(const std::string &kernelName,
       cudaq_internal::compiler::ArgumentConverter argCon(kernelName, moduleOp);
       // Argument conversion never reads a std::vector<bool>. The C++ entry
       // function and Python both pass it as a vector of bytes.
-      std::span<void *const> synthArgs = *rawArgs;
       // Must stay in scope as `retainCallableArguments` may populate it
       std::vector<void *> closureArgs;
       if (cudaq::opt::factory::isFullySynthesized(epFunc)) {
@@ -223,9 +222,9 @@ cudaq_internal::compiler::Compiler::prepareModule(const std::string &kernelName,
       } else if (isEntryPoint && !specializesArguments(target, handlers)) {
         // We disable specialization by erasing args that should not be inlined
         isFullySpecialized = cudaq_internal::compiler::retainCallableArguments(
-            synthArgs, closureArgs, epFunc);
+            *rawArgs, closureArgs, epFunc);
       }
-      argCon.gen(synthArgs);
+      argCon.gen(*rawArgs);
 
       // Store kernel and substitution strings on the stack.
       // We pass string references to the `createArgumentSynthesisPass`.

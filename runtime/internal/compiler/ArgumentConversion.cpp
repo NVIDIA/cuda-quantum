@@ -617,19 +617,6 @@ Value dispatchSubtype(OpBuilder &builder, Type ty, void *p, ModuleOp substMod,
       .Default({});
 }
 
-// Get the size in bytes of the argument data for a vector element of type
-// \p eleTy.
-static std::size_t getHostSideElementSize(Type eleTy,
-                                          ArgumentLayouts &layouts) {
-  if (isa<cudaq::cc::SequenceType>(eleTy))
-    return sizeof(std::vector<int>);
-  if (isa<cudaq::cc::CharspanType>(eleTy)) {
-    // char span type is a std::string on host side.
-    return sizeof(std::string);
-  }
-  return layouts.getSize(eleTy);
-}
-
 /// Recursively builds an `ArrayAttr` containing the constants.
 ArrayAttr genRecursiveConstantArray(OpBuilder &builder,
                                     cudaq::cc::SequenceType vecTy, void *p,
@@ -757,7 +744,7 @@ Value genConstant(OpBuilder &builder, cudaq::cc::SequenceType vecTy, void *p,
     return {};
   auto eleTy = vecTy.getElementType();
   auto elePtrTy = cudaq::cc::PointerType::get(eleTy);
-  auto eleSize = getHostSideElementSize(eleTy, layouts);
+  auto eleSize = layouts.getSize(eleTy);
 
   assert(eleSize && "element must have a size");
   auto loc = builder.getUnknownLoc();
