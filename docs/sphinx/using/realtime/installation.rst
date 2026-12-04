@@ -18,17 +18,26 @@ Users may also implement their own transport layer and make it accessible to `cu
 .. tab:: Using Holoscan Sensor Bridge
 
   - CUDA Runtime with version 12.6+ or 13.x
-  - For GPU RoCE: `DOCA 3.4.0 installation <https://developer.nvidia.com/doca-downloads>`__ with `gpunetio` support.
 
-  .. note:: 
+    .. include:: /_mdgen/realtime/installation.md
+       :parser: myst_parser.sphinx_
+       :start-after: <!-- include: nvjitlink -->
+       :end-before: <!-- include: doca -->
 
-    Please make sure `doca-sdk-gpunetio` is installed along with `doca-all`.
-    CPU RoCE uses ``libibverbs`` instead of DOCA. HSB playback requires the
-    CUDA driver library (``libcuda.so.1``) with either bridge.
+  - For RoCE: the ``doca-sdk-gpunetio`` package from DOCA 3.4.0, installed as shown below.
+
+  .. include:: /_mdgen/realtime/installation.md
+     :parser: myst_parser.sphinx_
+     :start-after: <!-- include: doca -->
 
 .. tab:: Using Custom Networking Layer
 
   - CUDA Runtime with version 12.6+ or 13.x
+
+    .. include:: /_mdgen/realtime/installation.md
+       :parser: myst_parser.sphinx_
+       :start-after: <!-- include: nvjitlink -->
+       :end-before: <!-- include: doca -->
 
 .. _realtime-hsb-fpga-artifacts:
 

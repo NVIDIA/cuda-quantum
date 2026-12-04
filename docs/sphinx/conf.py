@@ -123,6 +123,8 @@ exclude_patterns = [
     'examples/python/executing_kernels.ipynb', 'examples/python/operators.ipynb',
     'examples/plugins/README.md', 'examples/plugins/mock_rest/README.md',
     'examples/plugins/mlir_extension/README.md',
+    # Staged copies of realtime/docs, included by the using/realtime pages.
+    '_mdgen/realtime/**',
 ]
 
 compiler_developer_docs = (
