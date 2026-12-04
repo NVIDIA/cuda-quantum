@@ -23,7 +23,6 @@ add_library(cudaq-mlir-runtime
   SHARED
     ArgumentConversion.cpp
     ArgumentLayout.cpp
-    BoolVectorArguments.cpp
     Compiler.cpp
     CompiledModuleHelper.cpp
     JIT.cpp

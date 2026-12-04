@@ -13,7 +13,6 @@
 
 #include "common/ArgumentWrapper.h"
 #include "cudaq_internal/compiler/ArgumentConversion.h"
-#include "cudaq_internal/compiler/BoolVectorArguments.h"
 #include "cudaq/Optimizer/Dialect/CC/CCDialect.h"
 #include "cudaq/Optimizer/Dialect/Quake/QuakeDialect.h"
 #include "cudaq/Optimizer/InitAllDialects.h"
@@ -162,8 +161,7 @@ void dumpSubstitutionModules(ArgumentConverter &con) {
 
 void doSimpleTest(mlir::MLIRContext *ctx, const std::string &typeName,
                   std::vector<void *> args,
-                  const std::string &additionalCode = "",
-                  bool rewriteBoolVectors = false) {
+                  const std::string &additionalCode = "") {
   std::string code = additionalCode + R"#(
 func.func private @callee(%0: )#" +
                      typeName + R"#()
@@ -178,16 +176,8 @@ func.func @__nvqpp__mlirgen__testy(%0: )#" +
   auto mod = mlir::parseSourceString<mlir::ModuleOp>(code, ctx);
   llvm::outs() << "Source module:\n" << *mod << '\n';
   ArgumentConverter ab{"testy", *mod};
-  // C++ arguments that hold a std::vector<bool> are rewritten first, as the
-  // compiler does for a C++ kernel.
-  BoolVectorArguments boolVectors;
-  std::span<void *const> synthArgs = args;
-  if (rewriteBoolVectors) {
-    auto fun = mod->lookupSymbol<mlir::func::FuncOp>("__nvqpp__mlirgen__testy");
-    synthArgs = boolVectors.rewrite(*mod, fun.getFunctionType(), synthArgs);
-  }
   // Create the argument conversions
-  ab.gen(synthArgs);
+  ab.gen(args);
   // Dump all conversions
   dumpSubstitutionModules(ab);
 }
@@ -746,11 +736,12 @@ func.func @closure_fn() {
 }
 
 void test_host_bool_vectors(mlir::MLIRContext *ctx) {
-  // C++ passes a std::vector<bool>, which stores bits.
+  // A vector of bools reaches argument conversion as a vector of bytes. The
+  // entry function of a C++ kernel converts a std::vector<bool>.
   {
-    std::vector<bool> x = {true, false, true};
+    std::vector<char> x = {true, false, true};
     std::vector<void *> v = {static_cast<void *>(&x)};
-    doSimpleTest(ctx, "!cc.sequence<i1>", v, "", /*rewriteBoolVectors=*/true);
+    doSimpleTest(ctx, "!cc.sequence<i1>", v);
   }
   // clang-format off
 // CHECK-LABEL:   cc.arg_subst[0] {
@@ -760,12 +751,11 @@ void test_host_bool_vectors(mlir::MLIRContext *ctx) {
   // clang-format on
 
   {
-    // Each element of the outer vector is a std::vector<bool>.
-    std::vector<std::vector<bool>> x = {
+    // Each element of the outer vector is a vector of bools.
+    std::vector<std::vector<char>> x = {
         {true, false}, {}, {false, false, true}};
     std::vector<void *> v = {static_cast<void *>(&x)};
-    doSimpleTest(ctx, "!cc.sequence<!cc.sequence<i1>>", v, "",
-                 /*rewriteBoolVectors=*/true);
+    doSimpleTest(ctx, "!cc.sequence<!cc.sequence<i1>>", v);
   }
   // clang-format off
 // CHECK-LABEL:   cc.arg_subst[0] {
@@ -775,12 +765,11 @@ void test_host_bool_vectors(mlir::MLIRContext *ctx) {
   // clang-format on
 
   {
-    // Only the innermost vectors are std::vector<bool>.
-    std::vector<std::vector<std::vector<bool>>> x = {{{true}, {false, true}},
+    // Only the innermost vectors hold bools.
+    std::vector<std::vector<std::vector<char>>> x = {{{true}, {false, true}},
                                                      {{true, true, false}}};
     std::vector<void *> v = {static_cast<void *>(&x)};
-    doSimpleTest(ctx, "!cc.sequence<!cc.sequence<!cc.sequence<i1>>>", v, "",
-                 /*rewriteBoolVectors=*/true);
+    doSimpleTest(ctx, "!cc.sequence<!cc.sequence<!cc.sequence<i1>>>", v);
   }
   // clang-format off
 // CHECK-LABEL:   cc.arg_subst[0] {
@@ -790,9 +779,9 @@ void test_host_bool_vectors(mlir::MLIRContext *ctx) {
   // clang-format on
 
   {
-    std::vector<bool> x;
+    std::vector<char> x;
     std::vector<void *> v = {static_cast<void *>(&x)};
-    doSimpleTest(ctx, "!cc.sequence<i1>", v, "", /*rewriteBoolVectors=*/true);
+    doSimpleTest(ctx, "!cc.sequence<i1>", v);
   }
   // clang-format off
 // CHECK-LABEL:   cc.arg_subst[0] {
@@ -879,13 +868,12 @@ void test_struct_layout(mlir::MLIRContext *ctx) {
   // clang-format on
 
   {
-    // A std::vector<bool> member is rewritten as bytes, and the member after
-    // it moves, because the C++ object is larger than other vectors.
+    // A vector of bools member has the size of any other vector.
     struct flags {
       int a;
-      std::vector<bool> f;
+      std::vector<char> f;
       int b;
-      std::vector<std::vector<bool>> g;
+      std::vector<std::vector<char>> g;
       int c;
     };
     flags x = {3, {true, false, true}, 7, {{true}, {false, true}}, 9};
@@ -893,7 +881,7 @@ void test_struct_layout(mlir::MLIRContext *ctx) {
     doSimpleTest(ctx,
                  "!cc.struct<{i32,!cc.sequence<i1>,i32,!cc.sequence<!cc."
                  "sequence<i1>>,i32}>",
-                 v, "", /*rewriteBoolVectors=*/true);
+                 v);
   }
   // clang-format off
 // CHECK-LABEL:   cc.arg_subst[0] {
@@ -914,15 +902,14 @@ void test_struct_layout(mlir::MLIRContext *ctx) {
   // clang-format on
 
   {
-    // Each element of the vector is a C++ struct with a std::vector<bool>.
+    // Each element of the vector is a struct with a vector of bools.
     struct flags {
-      std::vector<bool> f;
+      std::vector<char> f;
       int b;
     };
     std::vector<flags> x = {{{true, true}, 1}, {{false}, 2}};
     std::vector<void *> v = {static_cast<void *>(&x)};
-    doSimpleTest(ctx, "!cc.sequence<!cc.struct<{!cc.sequence<i1>,i32}>>", v, "",
-                 /*rewriteBoolVectors=*/true);
+    doSimpleTest(ctx, "!cc.sequence<!cc.struct<{!cc.sequence<i1>,i32}>>", v);
   }
   // clang-format off
 // CHECK-LABEL:   cc.arg_subst[0] {
