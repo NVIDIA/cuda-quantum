@@ -27,7 +27,7 @@ namespace cudaq_internal::compiler {
 class BoolVectorArguments {
 public:
   /// Returns \p args, with a rewritten copy in place of each argument whose
-  /// type in \p kernelTy holds a vector of bools. The copies belong to this
+  /// type in \p kernelTy holds a vector of `bools`. The copies belong to this
   /// object, and they point into the original arguments, so both must outlive
   /// the use of the result. If there is nothing to rewrite, the result is
   /// \p args itself.

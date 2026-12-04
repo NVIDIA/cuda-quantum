@@ -22,9 +22,9 @@ namespace cudaq_internal::compiler {
 
 /// The type that is laid out like the object argument conversion reads for a
 /// kernel argument of type \p ty. Every vector is three pointers, as a
-/// `std::vector<char>`, and a vector of bools holds one byte per bool. A string
-/// is the C++ string object. A struct holds its members inline, so a member
-/// after a vector or string sits at another offset than in \p ty.
+/// `std::vector<char>`, and a vector of `bools` holds one byte per bool. A
+/// string is the C++ string object. A struct holds its members inline, so a
+/// member after a vector or string sits at another offset than in \p ty.
 ///
 /// Whoever hands arguments to `ArgumentConverter` must build them this way.
 mlir::Type getArgumentLayoutType(mlir::Type ty, mlir::ModuleOp mod);
