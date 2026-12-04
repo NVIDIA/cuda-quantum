@@ -15,7 +15,6 @@
 #include "common/Resources.h"
 #include "common/Timing.h"
 #include "cudaq_internal/compiler/ArgumentConversion.h"
-#include "cudaq_internal/compiler/BoolVectorArguments.h"
 #include "cudaq_internal/compiler/JIT.h"
 #include "cudaq_internal/compiler/PassPipeline.h"
 #include "cudaq_internal/compiler/ResourceCount.h"
@@ -213,13 +212,9 @@ cudaq_internal::compiler::Compiler::prepareModule(const std::string &kernelName,
       // `num_qubits` functions and their substitutions created
       // from a kernel and arguments that generated a state argument.
       cudaq_internal::compiler::ArgumentConverter argCon(kernelName, moduleOp);
-      // Argument conversion never reads a std::vector<bool>. C++ passes one
-      // as it is, so rewrite it as bytes first. Python builds bytes.
-      cudaq_internal::compiler::BoolVectorArguments boolVectors;
+      // Argument conversion never reads a std::vector<bool>. The C++ entry
+      // function and Python both pass it as a vector of bytes.
       std::span<void *const> synthArgs = *rawArgs;
-      if (!isPython)
-        synthArgs =
-            boolVectors.rewrite(moduleOp, epFunc.getFunctionType(), synthArgs);
       // Must stay in scope as `retainCallableArguments` may populate it
       std::vector<void *> closureArgs;
       if (cudaq::opt::factory::isFullySynthesized(epFunc)) {

@@ -38,12 +38,14 @@ using namespace mlir;
 // them together logically with the position. Generates any fixup code that's
 // needed, like when the device side uses a pair of arguments for a single
 // logical device side argument. May drop some arguments on the floor if they
-// cannot be encoded.
+// cannot be encoded. If \p convertedBools is given, it receives the converted
+// value of each argument that held a `std::vector<bool>`, by position.
 template <bool argsAreReferences>
 static SmallVector<std::tuple<unsigned, Value, Type>>
-zipArgumentsWithDeviceTypes(Location loc, OpBuilder &builder, ModuleOp module,
-                            ValueRange args, TypeRange types,
-                            Value heapTracker) {
+zipArgumentsWithDeviceTypes(
+    Location loc, OpBuilder &builder, ModuleOp module, ValueRange args,
+    TypeRange types, Value heapTracker,
+    llvm::DenseMap<unsigned, Value> *convertedBools = nullptr) {
   SmallVector<std::tuple<unsigned, Value, Type>> result;
   if constexpr (argsAreReferences) {
     // Simple case: the number of args must be equal to the types.
@@ -81,6 +83,8 @@ zipArgumentsWithDeviceTypes(Location loc, OpBuilder &builder, ModuleOp module,
       auto pear = cudaq::opt::marshal::unpackAnySequenceBool(
           loc, builder, module, *argIter, devTy, heapTracker);
       if (pear.second) {
+        if (convertedBools)
+          (*convertedBools)[argPos] = pear.first;
         result.emplace_back(argPos, pear.first, devTy);
         continue;
       }
@@ -483,8 +487,10 @@ public:
         cudaq::opt::marshal::isDynamicSignature(devFuncTy);
     Value heapTracker =
         cudaq::opt::marshal::createEmptyHeapTracker(loc, builder);
+    llvm::DenseMap<unsigned, Value> convertedBools;
     auto zippy = zipArgumentsWithDeviceTypes</*argsAreReferences=*/false>(
-        loc, builder, module, blockValues, devFuncTy.getInputs(), heapTracker);
+        loc, builder, module, blockValues, devFuncTy.getInputs(), heapTracker,
+        &convertedBools);
     auto sizeScratch = cudaq::cc::AllocaOp::create(builder, loc, i64Ty);
     auto messageBufferSize = [&]() -> Value {
       if (hasDynamicSignature)
@@ -520,7 +526,6 @@ public:
                                                    msgBufferPrefix, zippy);
       }
 
-      cudaq::opt::marshal::maybeFreeHeapAllocations(loc, builder, heapTracker);
       extendedStructSize = messageBufferSize;
       Value loadThunk =
           func::ConstantOp::create(builder, loc, thunkTy, thunkFunc.getName());
@@ -568,6 +573,13 @@ public:
         auto pos = cudaq::cc::ComputePtrOp::create(
             builder, loc, ptrPtrTy, buffer,
             ArrayRef<cudaq::cc::ComputePtrArg>{i});
+        if (auto conv = convertedBools.find(j); conv != convertedBools.end()) {
+          // Pass the converted argument, never a `std::vector<bool>`.
+          auto castArg =
+              cudaq::cc::CastOp::create(builder, loc, ptrI8Ty, conv->second);
+          cudaq::cc::StoreOp::create(builder, loc, castArg, pos);
+          continue;
+        }
         if (isa<cudaq::cc::PointerType>(blkArg.getType())) {
           auto castArg =
               cudaq::cc::CastOp::create(builder, loc, ptrI8Ty, blkArg);
@@ -671,6 +683,7 @@ public:
           cudaq::runtime::launchKernelHybridFuncName,
           ArrayRef<Value>{castLoadKernName, castLoadThunk, castTemp,
                           extendedStructSize, resultOffset, vecArgPtrs});
+      cudaq::opt::marshal::maybeFreeHeapAllocations(loc, builder, heapTracker);
       decodeLaunchResults(launch.getResult(0));
     } break;
     case 1: {
@@ -680,6 +693,7 @@ public:
           cudaq::runtime::launchKernelFuncName,
           ArrayRef<Value>{castLoadKernName, castLoadThunk, castTemp,
                           extendedStructSize, resultOffset});
+      cudaq::opt::marshal::maybeFreeHeapAllocations(loc, builder, heapTracker);
       decodeLaunchResults(launch.getResult(0));
     } break;
     case 2: {
@@ -687,6 +701,7 @@ public:
       func::CallOp::create(builder, loc, TypeRange{},
                            cudaq::runtime::launchKernelStreamlinedFuncName,
                            ArrayRef<Value>{castLoadKernName, vecArgPtrs});
+      cudaq::opt::marshal::maybeFreeHeapAllocations(loc, builder, heapTracker);
       // For this codegen kind, we drop any results on the floor and return
       // random data in registers and/or off the stack. This maintains parity
       // with any pre-existing kernel launchers.
