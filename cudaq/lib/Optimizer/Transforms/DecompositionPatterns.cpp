@@ -349,24 +349,24 @@ struct ExpPauliDecomposition
               // generated during argument synthesis.
               auto globalName = addr.getGlobalName();
               auto symbol = module.lookupSymbol(globalName);
-              if (auto global = dyn_cast<LLVM::GlobalOp>(symbol)) {
+              if (auto global = dyn_cast<cudaq::cc::GlobalOp>(symbol)) {
                 auto attr = global.getValue();
-                auto strAttr = cast<mlir::StringAttr>(attr.value());
-                optPauliWordStr = strAttr.getValue();
-              } else if (auto global = dyn_cast<cudaq::cc::GlobalOp>(symbol)) {
-                auto attr = global.getValue();
-                auto elementsAttr = cast<mlir::ElementsAttr>(attr.value());
-                auto eleTy = elementsAttr.getElementType();
-                auto values = elementsAttr.getValues<mlir::Attribute>();
+                if (auto strAttr = dyn_cast<mlir::StringAttr>(attr.value()))
+                  optPauliWordStr = strAttr.getValue();
+                else {
+                  auto elementsAttr = cast<mlir::ElementsAttr>(attr.value());
+                  auto eleTy = elementsAttr.getElementType();
+                  auto values = elementsAttr.getValues<mlir::Attribute>();
 
-                std::string pauliWordString;
-                pauliWordString.reserve(values.size());
-                for (auto it = values.begin(); it != values.end(); ++it) {
-                  assert(isa<IntegerType>(eleTy));
-                  char v = static_cast<char>(cast<IntegerAttr>(*it).getInt());
-                  pauliWordString.push_back(v);
+                  std::string pauliWordString;
+                  pauliWordString.reserve(values.size());
+                  for (auto it = values.begin(); it != values.end(); ++it) {
+                    assert(isa<IntegerType>(eleTy));
+                    char v = static_cast<char>(cast<IntegerAttr>(*it).getInt());
+                    pauliWordString.push_back(v);
+                  }
+                  optPauliWordStr = StringRef(pauliWordString);
                 }
-                optPauliWordStr = StringRef(pauliWordString);
               }
             } else if (auto lit = addrOp.getDefiningOp<
                                   cudaq::cc::CreateStringLiteralOp>()) {

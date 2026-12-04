@@ -144,7 +144,7 @@ cudaq::cc::AddressOfOp::verifySymbolUses(SymbolTableCollection &symbolTable) {
   Operation *op = symbolTable.lookupSymbolIn(
       getParentOfType<ModuleOp>(getOperation()), getGlobalNameAttr());
 
-  if (!isa_and_nonnull<func::FuncOp, GlobalOp, LLVM::GlobalOp>(op))
+  if (!isa_and_nonnull<func::FuncOp, GlobalOp>(op))
     return emitOpError("must reference a global");
   return success();
 }
@@ -1250,12 +1250,12 @@ ParseResult cudaq::cc::GlobalOp::parse(OpAsmParser &parser,
                         parser.getBuilder().getUnitAttr());
 
   // Check for the visibility optional keyword third.
+  // A public global prints without a keyword, so the visibility is optional.
   StringRef visibility;
-  if (parser.parseOptionalKeyword(&visibility, {"public", "private", "nested"}))
-    return failure();
-
-  StringAttr visibilityAttr = parser.getBuilder().getStringAttr(visibility);
-  result.addAttribute(SymbolTable::getVisibilityAttrName(), visibilityAttr);
+  if (succeeded(parser.parseOptionalKeyword(&visibility,
+                                            {"public", "private", "nested"})))
+    result.addAttribute(SymbolTable::getVisibilityAttrName(),
+                        parser.getBuilder().getStringAttr(visibility));
 
   // Parse the rest of the global.
   //   @<symbol> ( <initializer-attr> ) : <result-type>
@@ -2126,9 +2126,16 @@ struct EraseDeadCarriedValues : public OpRewritePattern<cudaq::cc::LoopOp> {
         if (!dead[i])
           continue;
         Value arg = entry.getArgument(i);
-        for (auto *user : arg.getUsers()) {
-          if (llvm::none_of(terminators,
-                            [&](Operation *t) { return t == user; })) {
+        // The only harmless use is forwarding `arg` in place (same slot `i`)
+        // through a terminator. Any other use, including as the condition of
+        // a `cc.condition`, keeps it live.
+        for (auto &use : arg.getUses()) {
+          Operation *user = use.getOwner();
+          bool isCondition = isa<cudaq::cc::ConditionOp>(user);
+          unsigned idx = use.getOperandNumber();
+          // cc.condition's operand 0 is the condition, adjust accordingly
+          if (!llvm::is_contained(terminators, user) ||
+              idx != i + isCondition) {
             dead.reset(i);
             break;
           }
