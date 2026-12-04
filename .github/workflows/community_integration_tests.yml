@@ -1,0 +1,158 @@
+# This name is matched by .github/nv-slack-bot.yaml for failure alerts.
+name: Nightly community integration tests
+
+concurrency:
+  group: ${{ github.workflow }}
+  cancel-in-progress: false
+
+# Run on request and every day at 3 AM UTC.
+on:
+  workflow_dispatch:
+    inputs:
+      cudaq_test_image:
+        type: string
+        required: false
+        description: 'CUDA-Q image to test. Defaults to the configured nightly image'
+      commit_sha:
+        type: string
+        required: false
+        description: 'Commit SHA for community examples. Defaults to the source commit recorded in the image'
+  schedule:
+    - cron: 0 4 * * *
+
+permissions:
+  contents: read
+  packages: read
+
+jobs:
+  # Resolve the source image directly without publishing or updating a shared tag.
+  setup:
+    name: Configure jobs
+    runs-on: ubuntu-latest
+    environment:
+      name: ghcr-deployment
+      deployment: false
+    outputs:
+      cudaq_test_image: ${{ steps.image.outputs.image }}
+    steps:
+      - name: Log in to GitHub CR
+        uses: docker/login-action@v4
+        with:
+          registry: ghcr.io
+          username: ${{ github.actor }}
+          password: ${{ github.token }}
+
+      - name: Resolve image digest
+        id: image
+        env:
+          CUDAQ_TEST_IMAGE: ${{ inputs.cudaq_test_image || vars.cudaq_test_image }}
+        run: |
+          retry() { for n in 1 2 3; do "$@" && return 0; [ $n -lt 3 ] && sleep $((15*n*n)); done; return 1; }
+          if [ -z "$CUDAQ_TEST_IMAGE" ]; then
+            echo "::error::Set the cudaq_test_image input or repository/environment variable"
+            exit 1
+          fi
+          retry curl -fL https://github.com/regclient/regclient/releases/latest/download/regctl-linux-amd64 -o regctl
+          chmod 755 regctl
+          digest=$(./regctl image digest "$CUDAQ_TEST_IMAGE")
+          echo "image=${CUDAQ_TEST_IMAGE%@*}@$digest" >> "$GITHUB_OUTPUT"
+
+  metadata:
+    name: Retrieve commit info
+    runs-on: ubuntu-latest
+    needs: setup
+    container:
+      image: ${{ needs.setup.outputs.cudaq_test_image }}
+      options: --user root
+      credentials:
+        username: ${{ github.actor }}
+        password: ${{ github.token }}
+    outputs:
+      cudaq_commit: ${{ steps.commit-sha.outputs.sha }}
+    steps:
+      - name: Get commit SHA
+        id: commit-sha
+        env:
+          COMMIT_SHA: ${{ inputs.commit_sha }}
+        run: |
+          if [ -z "$COMMIT_SHA" ]; then
+            COMMIT_SHA=$(grep -o 'source-sha: \S*' "$CUDA_QUANTUM_PATH/build_info.txt" | cut -d ' ' -f 2)
+          fi
+          test -n "$COMMIT_SHA"
+          echo "sha=$COMMIT_SHA" >> "$GITHUB_OUTPUT"
+
+  # Community projects are discovered from `docs/sphinx/community/*/index.rst`,
+  # so adding a project does not require changes to this workflow.
+  community_matrix_setup:
+    name: Setup community matrix
+    needs: [setup, metadata]
+    runs-on: ubuntu-latest
+    outputs:
+      projects: ${{ steps.discover.outputs.projects }}
+    steps:
+      - name: Get code
+        uses: actions/checkout@v6
+        with:
+          ref: ${{ needs.metadata.outputs.cudaq_commit }}
+          fetch-depth: 1
+          sparse-checkout: docs/sphinx
+
+      - name: Discover community projects
+        id: discover
+        run: |
+          projects=$(python3 -I docs/sphinx/_ext/community_metadata.py docs/sphinx/community --json)
+          echo "projects=$projects" >> $GITHUB_OUTPUT
+
+  # Runs each community example against the CUDA-Q nightly image to detect
+  # breaking changes. Failures are isolated per project.
+  community_test:
+    name: Test community project ${{ matrix.project.name }}
+    needs: [setup, metadata, community_matrix_setup]
+    if: needs.community_matrix_setup.outputs.projects != '[]'
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    strategy:
+      fail-fast: false
+      matrix:
+        project: ${{ fromJson(needs.community_matrix_setup.outputs.projects) }}
+
+    container:
+      image: ${{ needs.setup.outputs.cudaq_test_image }}
+      options: --user root
+      credentials:
+        username: ${{ github.actor }}
+        password: ${{ github.token }}
+
+    steps:
+      - name: Get code
+        uses: actions/checkout@v6
+        with:
+          ref: ${{ needs.metadata.outputs.cudaq_commit }}
+          fetch-depth: 1
+
+      # The `install` value comes from a project's metadata; it is passed via
+      # the environment and word-split (never evaluated by the shell) so that it
+      # can only supply arguments to `pip install`.
+      - name: Install project dependencies
+        if: matrix.project.install != ''
+        env:
+          INSTALL_ARGS: ${{ matrix.project.install }}
+        run: |
+          echo "### Installing ${{ matrix.project.name }}: \`pip install $INSTALL_ARGS\`" >> $GITHUB_STEP_SUMMARY
+          python3 -m pip install $INSTALL_ARGS
+        shell: bash
+
+      - name: Run example
+        env:
+          EXAMPLE: ${{ matrix.project.example }}
+        run: |
+          echo "### Testing community project ${{ matrix.project.name }}" >> $GITHUB_STEP_SUMMARY
+          example="$EXAMPLE"
+          cd "$(dirname "$example")"
+          if python3 "$(basename "$example")"; then
+            echo ":white_check_mark: Successfully ran example: $example" >> $GITHUB_STEP_SUMMARY
+          else
+            echo ":x: Example failed: $example" >> $GITHUB_STEP_SUMMARY
+            exit 1
+          fi
+        shell: bash
