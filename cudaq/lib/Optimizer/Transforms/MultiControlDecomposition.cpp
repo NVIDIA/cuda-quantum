@@ -25,8 +25,10 @@ using namespace mlir;
 //===----------------------------------------------------------------------===//
 
 static Operation *createOperator(Location loc, StringRef name,
-                                 ValueRange parameters, ValueRange controls,
-                                 ValueRange targets, OpBuilder &builder) {
+                                 ValueRange parameters,
+                                 llvm::MutableArrayRef<Value> controls,
+                                 llvm::MutableArrayRef<Value> targets,
+                                 OpBuilder &builder) {
   StringAttr nameAttr = builder.getStringAttr(name);
   SmallVector<Value> operands(parameters);
   operands.append(controls.begin(), controls.end());
@@ -35,9 +37,15 @@ static Operation *createOperator(Location loc, StringRef name,
       {static_cast<std::int32_t>(parameters.size()),
        static_cast<std::int32_t>(controls.size()),
        static_cast<std::int32_t>(targets.size())});
-  auto op = builder.create(loc, nameAttr, operands);
-  op->setAttr(cudaq::runtime::operandSegmentSizes, segmentSizes);
-  return op;
+
+  OperationState state(loc, nameAttr);
+  state.addOperands(operands);
+  state.addTypes(cudaq::quake::getWireResultTypes(controls, targets));
+  state.addAttribute(cudaq::runtime::operandSegmentSizes, segmentSizes);
+  Operation *createdOp = builder.create(state);
+  cudaq::quake::threadWireResults(
+      cast<cudaq::quake::OperatorInterface>(createdOp), controls, targets);
+  return createdOp;
 }
 
 //===----------------------------------------------------------------------===//
@@ -59,11 +67,12 @@ private:
                                 SmallVectorImpl<Value> &newControls,
                                 SmallVectorImpl<bool> &negatedControls);
 
-  ArrayRef<Value> getAncillas(Location loc, std::size_t numAncillas);
+  SmallVector<Value> getAncillas(Location loc, std::size_t numAncillas,
+                                 bool useRefSemantics);
 
   OpBuilder builder;
   Block *entryBlock;
-  SmallVector<Value> allocatedAncillas;
+  SmallVector<Value> allocatedRefAncillas;
 };
 
 } // namespace
@@ -75,32 +84,55 @@ Decomposer::extractControls(cudaq::quake::OperatorInterface op,
   auto negControls = op.getNegatedControls();
   for (auto [index, control] : llvm::enumerate(op.getControls())) {
     size_t size = 1;
-    if (isa<cudaq::quake::RefType>(control.getType())) {
+    Type controlTy = control.getType();
+    if (isa<cudaq::quake::RefType, cudaq::quake::WireType>(controlTy)) {
       newControls.push_back(control);
-    } else if (auto veq = dyn_cast<cudaq::quake::VeqType>(control.getType())) {
+    } else if (auto veq = dyn_cast<cudaq::quake::VeqType>(controlTy)) {
       if (!veq.hasSpecifiedSize())
         return failure();
       size = veq.getSize();
       for (size_t i = 0; i < size; ++i)
         newControls.push_back(cudaq::quake::ExtractRefOp::create(
             builder, op.getLoc(), control, i));
-    }
+    } else
+      return failure();
     if (negControls)
       negatedControls.append(size, (*negControls)[index]);
   }
   return success();
 }
 
-ArrayRef<Value> Decomposer::getAncillas(Location loc, std::size_t numAncillas) {
-  OpBuilder::InsertionGuard g(builder);
-  builder.setInsertionPointToStart(entryBlock);
-  // If we don't have enough ancillas, allocate some more.
-  for (size_t i = allocatedAncillas.size(); i < numAncillas; ++i)
-    allocatedAncillas.push_back(cudaq::quake::AllocaOp::create(builder, loc));
-  return {allocatedAncillas.begin(), allocatedAncillas.begin() + numAncillas};
+/// Reuse cached refs for gates with reference semantics. Create fresh wire
+/// ancillas for gates with wire operands.
+SmallVector<Value> Decomposer::getAncillas(Location loc,
+                                           std::size_t numAncillas,
+                                           bool useRefSemantics) {
+  if (useRefSemantics) {
+    OpBuilder::InsertionGuard g(builder);
+    builder.setInsertionPointToStart(entryBlock);
+    for (size_t i = allocatedRefAncillas.size(); i < numAncillas; ++i) {
+      allocatedRefAncillas.push_back(cudaq::quake::AllocaOp::create(
+          builder, loc, cudaq::quake::RefType::get(builder.getContext())));
+    }
+
+    return {allocatedRefAncillas.begin(),
+            allocatedRefAncillas.begin() + numAncillas};
+  }
+
+  SmallVector<Value> ancillas;
+  auto wireTy = cudaq::quake::WireType::get(builder.getContext());
+  for (size_t i = 0; i < numAncillas; ++i) {
+    ancillas.push_back(cudaq::quake::NullWireOp::create(builder, loc, wireTy));
+  }
+  return ancillas;
 }
 
+/// The decomposition happens in 3 stages:
+/// 1. ancilla preparation
+/// 2. apply original gate
+/// 3. ancilla restoration
 LogicalResult Decomposer::v_decomposition(cudaq::quake::OperatorInterface op) {
+
   builder.setInsertionPoint(op);
   // First, we need to extract controls from any `veq` that might been used as
   // a control for this operation.
@@ -113,7 +145,7 @@ LogicalResult Decomposer::v_decomposition(cudaq::quake::OperatorInterface op) {
   if (controls.size() <= 1)
     return failure();
 
-  // We don't decompose CCX and CCZ as they are handle by another pass.
+  // Leave CCX and CCZ to the gate-basis decomposition pass
   if (controls.size() == 2 && isa<cudaq::quake::XOp, cudaq::quake::ZOp>(op))
     return failure();
 
@@ -121,33 +153,66 @@ LogicalResult Decomposer::v_decomposition(cudaq::quake::OperatorInterface op) {
   Location loc = op->getLoc();
   StringRef name = op->getName().getStringRef();
   ValueRange parameters = op.getParameters();
-  ValueRange targets = op.getTargets();
+  auto originalTargets = op.getTargets();
+  SmallVector<Value> targets(originalTargets.begin(), originalTargets.end());
+  bool operandsAreRefOnly = isAllReferences(op);
 
-  // Compute the required number of ancillas to decompose this operation.
-  // Allocate new qubits if necessary.
+  // Leave two controls on X and Z for the gate-basis decomposition pass.
+  // Reduce other gates to one control.
   size_t requiredAncillas = isa<cudaq::quake::XOp, cudaq::quake::ZOp>(op)
                                 ? controls.size() - 2
                                 : controls.size() - 1;
-  auto ancillas = getAncillas(loc, requiredAncillas);
+  auto ancillas = getAncillas(loc, requiredAncillas, operandsAreRefOnly);
 
-  // Compute intermediate results
-  SmallVector<Operation *> toCleanup;
-  std::array<Value, 2> cs = {controls[0], controls[1]};
-  toCleanup.push_back(cudaq::quake::XOp::create(builder, loc, cs, ancillas[0]));
-  if (!negatedControls.empty() && (negatedControls[0] || negatedControls[1]))
-    toCleanup.back()->setAttr("negated_qubit_controls",
-                              builder.getDenseBoolArrayAttr(
-                                  {negatedControls[0], negatedControls[1]}));
-  for (std::size_t c = 2, a = 0, n = requiredAncillas + 1; c < n; ++c, ++a) {
-    cs = {controls[c], ancillas[a]};
-    toCleanup.push_back(
-        cudaq::quake::XOp::create(builder, loc, cs, ancillas[a + 1]));
-    if (!negatedControls.empty() && negatedControls[c])
-      toCleanup.back()->setAttr("negated_qubit_controls",
-                                builder.getDenseBoolArrayAttr({true, false}));
+  /*** 1. Ancilla Preparation ***/
+  mlir::SmallVector<Value, 2> cs = {controls[0], controls[1]};
+  Value targetAncilla = ancillas[0];
+
+  // special case for seting the first ancilla where we use the first two
+  // controls
+  auto setFirstAncilla = [&](Value &ancilla) -> void {
+    cudaq::quake::createAndThreadGate<cudaq::quake::XOp>(
+        builder, loc,
+        /*isAdj=*/{},
+        /*parameters=*/{}, llvm::MutableArrayRef<Value>(controls.data(), 2),
+        ancilla,
+        !negatedControls.empty() && (negatedControls[0] || negatedControls[1])
+            ? builder.getDenseBoolArrayAttr(
+                  {negatedControls[0], negatedControls[1]})
+            : mlir::DenseBoolArrayAttr());
+  };
+
+  auto setNthAncilla = [&](size_t n) {
+    // to set the n^th ancilla, we need to use the previous ancilla and (n+1)^th
+    // control
+    size_t controlAncillaIdx = n - 1;
+    size_t controlIdx = n + 1;
+
+    cs = {controls[controlIdx], ancillas[controlAncillaIdx]};
+    targetAncilla = ancillas[n];
+    cudaq::quake::createAndThreadGate<cudaq::quake::XOp>(
+        builder, loc,
+        /*isAdj=*/{},
+        /*parameters=*/{}, cs, targetAncilla,
+        !negatedControls.empty() && negatedControls[controlIdx]
+            ? builder.getDenseBoolArrayAttr({true, false})
+            : mlir::DenseBoolArrayAttr());
+
+    if (!operandsAreRefOnly) {
+      controls[controlIdx] = cs[0];
+      ancillas[controlAncillaIdx] = cs[1];
+      ancillas[n] = targetAncilla;
+    }
+  };
+
+  setFirstAncilla(ancillas[0]);
+
+  // handle intermediate controls past the first 2
+  for (size_t aIdx = 1; aIdx < ancillas.size(); ++aIdx) {
+    setNthAncilla(aIdx);
   }
 
-  // Compute output
+  /*** 2. Compute output ***/
   Operation *out;
   if (!isa<cudaq::quake::XOp, cudaq::quake::ZOp>(op)) {
     out = createOperator(loc, name, parameters, ancillas.back(), targets,
@@ -158,15 +223,37 @@ LogicalResult Decomposer::v_decomposition(cudaq::quake::OperatorInterface op) {
     if (!negatedControls.empty() && negatedControls.back())
       out->setAttr("negated_qubit_controls",
                    builder.getDenseBoolArrayAttr({true, false}));
+
+    // Update wire semantics handles for this created gate since we passed
+    // in copies for the controls and not mutable references
+    if (!operandsAreRefOnly) {
+      controls.back() = cs[0];
+      ancillas.back() = cs[1];
+    }
   }
-  // The compute/uncompute ladder is self-inverse, so only the output operator
-  // carries the source operator's adjoint.
+
+  // Preserve the original gate's adjoint on the middle gate.
   if (op.isAdj())
     out->setAttr("is_adj", builder.getUnitAttr());
 
-  // Cleanup intermediate results
-  for (Operation *op : llvm::reverse(toCleanup))
-    builder.clone(*op);
+  /*** 3. Ancilla Restoration ***/
+  // Replay the Toffolis in reverse to restore each ancilla to |0>
+  for (std::size_t aIdx = ancillas.size() - 1; aIdx > 0; --aIdx) {
+    setNthAncilla(aIdx);
+  }
+  // restore first ancilla
+  setFirstAncilla(ancillas[0]);
+
+  // Sink the final ancilla wires and forward the final control and target wires
+  // to the original gate's users.
+  if (!operandsAreRefOnly) {
+    for (Value ancilla : ancillas)
+      cudaq::quake::SinkOp::create(builder, loc, ancilla);
+
+    auto finalWires = cudaq::quake::getWireValues(controls, targets);
+    for (auto [oldWire, finalWire] : llvm::zip_equal(op.getWires(), finalWires))
+      oldWire.replaceAllUsesWith(finalWire);
+  }
 
   return success();
 }
@@ -187,9 +274,6 @@ struct Decomposition
 
     Decomposer decomposer(func);
     func.walk([&](cudaq::quake::OperatorInterface op) {
-      // This pass does not handle Quake's value semantics form.
-      if (!cudaq::quake::isAllReferences(op))
-        return;
       if (failed(decomposer.v_decomposition(op)))
         return;
       op.erase();
