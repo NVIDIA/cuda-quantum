@@ -29,7 +29,7 @@ Everything builds into one library, `cudaq-gadgets`. Tests are in [test/](test/)
 | `ParityExpr`, `OutcomeMap` | [gadget/gadget.h](include/cudaq/gadgets/gadget/gadget.h) |
 | `Gadget`, `GadgetContract`, `GadgetNode`, `GadgetCircuit` | [gadget/gadget.h](include/cudaq/gadgets/gadget/gadget.h) |
 | `NoiseModel`, `InstructionSetNoiseModel`, `ElementaryFault`, `DiscreteDistribution`, `ProbabilityDistribution`, `StochasticPauliNoise`, `GadgetNoise`, `PhysicalInstructionNoise` | [noise/noise.h](include/cudaq/gadgets/noise/noise.h) |
-| `EDEM`, `VerificationReport`, `verify`, `get_edem` | [analysis/analysis.h](include/cudaq/gadgets/analysis/analysis.h) |
+| `EDEM`, `VerificationResult`, `VerificationReport`, `verify`, `get_edem` | [analysis/analysis.h](include/cudaq/gadgets/analysis/analysis.h) |
 
 ## Differences from the spec
 

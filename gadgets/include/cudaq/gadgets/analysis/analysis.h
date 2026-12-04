@@ -17,28 +17,30 @@ inline namespace v0 {
 
 using EDEM = cudaq::edem::PackedEDEM;
 
-enum class VerificationResult : u32 {
-  Proven,
-  Counterexample,
-  SampledPass,
-  Inconclusive,
-  Unsupported
-};
+enum class VerificationResult : u32 { True, False, Unknown };
 
+/// A verification result, with an optional message explaining a False or
+/// Unknown result.
 struct VerificationReport {
-  std::string claim;
-  std::string method;
-  std::string domain;
-  std::vector<std::string> assumptions;
-  VerificationResult result = VerificationResult::Unsupported;
-  std::string evidence;
+  explicit VerificationReport(VerificationResult result,
+                              std::optional<std::string> message = std::nullopt)
+      : result(result), message(std::move(message)) {}
+
+  VerificationResult get_result() const { return result; }
+  const std::optional<std::string> &get_message() const { return message; }
+
+private:
+  VerificationResult result;
+  std::optional<std::string> message;
 };
 
 /// Checks the fault-free realization against the logical action.
 VerificationReport verify(const Gadget &gadget);
 
-/// The gadget's EDEM under noise.
-EDEM get_edem(const Gadget &gadget, const NoiseModel &noise);
+/// The gadget's EDEM under noise, with detectors and output syndromes from
+/// contract.
+EDEM get_edem(const Gadget &gadget, const GadgetContract &contract,
+              const NoiseModel &noise);
 
 } // namespace v0
 } // namespace cudaq::gadgets

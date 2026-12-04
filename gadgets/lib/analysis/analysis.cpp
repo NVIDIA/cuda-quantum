@@ -13,10 +13,11 @@ inline namespace v0 {
 
 VerificationReport verify(const Gadget &) {
   // TODO: Implement verification.
-  return {};
+  return VerificationReport(VerificationResult::Unknown,
+                            "verification is not implemented");
 }
 
-EDEM get_edem(const Gadget &, const NoiseModel &) {
+EDEM get_edem(const Gadget &, const GadgetContract &, const NoiseModel &) {
   // TODO: Implement EDEM generation.
   return {};
 }
