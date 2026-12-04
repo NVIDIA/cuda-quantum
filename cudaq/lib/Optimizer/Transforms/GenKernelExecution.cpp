@@ -412,8 +412,9 @@ public:
   /// in a class, so account for the `this` argument here.
   void genNewHostEntryPoint(Location loc, OpBuilder &builder, ModuleOp module,
                             FunctionType devFuncTy,
-                            LLVM::GlobalOp kernelNameObj, func::FuncOp hostFunc,
-                            bool addThisPtr, cudaq::cc::StructType structTy,
+                            cudaq::cc::GlobalOp kernelNameObj,
+                            func::FuncOp hostFunc, bool addThisPtr,
+                            cudaq::cc::StructType structTy,
                             func::FuncOp thunkFunc, func::FuncOp devFunc) {
     auto *ctx = builder.getContext();
     auto i64Ty = builder.getI64Type();
@@ -609,8 +610,7 @@ public:
 
     // Prepare to call the `launchKernel` runtime library entry point.
     Value loadKernName = cudaq::cc::AddressOfOp::create(
-        builder, loc, cudaq::cc::PointerType::get(kernelNameObj.getType()),
-        kernelNameObj.getSymName());
+        builder, loc, kernelNameObj.getType(), kernelNameObj.getSymName());
     auto castLoadKernName =
         cudaq::cc::CastOp::create(builder, loc, ptrI8Ty, loadKernName);
 
@@ -806,7 +806,7 @@ public:
   /// kernel with the runtime.
   LLVM::LLVMFuncOp registerKernelWithRuntimeForExecution(
       Location loc, OpBuilder &builder, const std::string &classNameStr,
-      LLVM::GlobalOp kernelNameObj, func::FuncOp argsCreatorFunc,
+      cudaq::cc::GlobalOp kernelNameObj, func::FuncOp argsCreatorFunc,
       StringRef mangledName) {
     auto module = getOperation();
     auto *ctx = builder.getContext();
@@ -818,8 +818,7 @@ public:
     auto *initFunEntry = initFun.addEntryBlock(builder);
     builder.setInsertionPointToStart(initFunEntry);
     auto kernRef = cudaq::cc::AddressOfOp::create(
-        builder, loc, cudaq::cc::PointerType::get(kernelNameObj.getType()),
-        kernelNameObj.getSymName());
+        builder, loc, kernelNameObj.getType(), kernelNameObj.getSymName());
     auto castKernRef =
         cudaq::cc::CastOp::create(builder, loc, ptrType, kernRef);
     func::CallOp::create(builder, loc, TypeRange{},
@@ -854,17 +853,13 @@ public:
 
         // Create this global name, it is unique for any lambda
         // bc classNameStr contains the parentFunc + varName
-        auto lambdaName = LLVM::GlobalOp::create(
-            builder, loc,
-            cudaq::opt::factory::getStringType(ctx, demangledName.size() + 1),
-            /*isConstant=*/true, LLVM::Linkage::External,
-            classNameStr + ".lambdaName",
-            builder.getStringAttr(demangledName + '\0'), /*alignment=*/0);
+        auto lambdaName = cudaq::IRBuilder(builder).genStringGlobal(
+            loc, classNameStr + ".lambdaName", demangledName + '\0',
+            /*isPublic=*/true);
 
         builder.restoreInsertionPoint(insertPoint);
         auto lambdaRef = cudaq::cc::AddressOfOp::create(
-            builder, loc, cudaq::cc::PointerType::get(lambdaName.getType()),
-            lambdaName.getSymName());
+            builder, loc, lambdaName.getType(), lambdaName.getSymName());
 
         auto castLambdaRef = cudaq::cc::CastOp::create(
             builder, loc, cudaq::opt::factory::getPointerType(ctx), lambdaRef);
@@ -1118,12 +1113,9 @@ public:
         auto classNameStr = className.str();
 
         // Create a constant with the name of the kernel as a C string.
-        auto kernelNameObj = LLVM::GlobalOp::create(
-            builder, loc,
-            cudaq::opt::factory::getStringType(ctx, className.size() + 1),
-            /*isConstant=*/true, LLVM::Linkage::External,
-            classNameStr + ".kernelName",
-            builder.getStringAttr(classNameStr + '\0'), /*alignment=*/0);
+        auto kernelNameObj = cudaq::IRBuilder(builder).genStringGlobal(
+            loc, classNameStr + ".kernelName", classNameStr + '\0',
+            /*isPublic=*/true);
 
         // Create a new struct type to pass arguments and results.
         auto funcTy = funcOp.getFunctionType();
