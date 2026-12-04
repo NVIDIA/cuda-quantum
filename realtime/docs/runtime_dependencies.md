@@ -1,5 +1,18 @@
 # CUDA-Q Realtime Runtime Dependencies
 
+<!-- include: nvjitlink -->
+GPU dispatch also loads `nvJitLink`. A CUDA toolkit installation includes it.
+Where only the CUDA runtime is installed, add it from the CUDA repository, for
+example:
+
+```bash
+sudo apt-get install -y libnvjitlink-13-0   # Ubuntu, CUDA 13.0
+sudo apt-get install -y libnvjitlink-12-6   # Ubuntu, CUDA 12.6
+sudo dnf install -y libnvjitlink-13-0       # RHEL, CUDA 13.0
+sudo dnf install -y libnvjitlink-12-6       # RHEL, CUDA 12.6
+```
+
+<!-- include: doca -->
 The RoCE bridges need one package from the
 [`DOCA`](https://developer.nvidia.com/doca-downloads) repository,
 `doca-sdk-gpunetio`. It provides `GPUNetIO` for GPU RoCE and pulls in
@@ -50,9 +63,3 @@ sudo dnf install -y doca-sdk-gpunetio
 The GPU RoCE bridge and the `HSB` playback tools also load the CUDA driver
 library, `libcuda.so.1`, which the NVIDIA driver installs. In a container, it
 is available when the container is started with `--gpus`.
-
-Unified GPU dispatch loads `nvJitLink` (`libnvJitLink.so.13` for the CUDA 13
-installer, `libnvJitLink.so.12` for CUDA 12) when it starts. A CUDA toolkit
-installation includes it. Where only the CUDA runtime is installed, add the
-package from the CUDA repository, for example `sudo apt-get install -y
-libnvjitlink-13-0` or `sudo dnf install -y libnvjitlink-13-0`.

@@ -18,15 +18,26 @@ Users may also implement their own transport layer and make it accessible to `cu
 .. tab:: Using Holoscan Sensor Bridge
 
   - CUDA Runtime with version 12.6+ or 13.x
+
+    .. include:: /_mdgen/realtime/installation.md
+       :parser: myst_parser.sphinx_
+       :start-after: <!-- include: nvjitlink -->
+       :end-before: <!-- include: doca -->
+
   - For RoCE: the ``doca-sdk-gpunetio`` package from DOCA 3.4.0, installed as shown below.
 
   .. include:: /_mdgen/realtime/installation.md
      :parser: myst_parser.sphinx_
-     :start-line: 1
+     :start-after: <!-- include: doca -->
 
 .. tab:: Using Custom Networking Layer
 
   - CUDA Runtime with version 12.6+ or 13.x
+
+    .. include:: /_mdgen/realtime/installation.md
+       :parser: myst_parser.sphinx_
+       :start-after: <!-- include: nvjitlink -->
+       :end-before: <!-- include: doca -->
 
 .. _realtime-hsb-fpga-artifacts:
 

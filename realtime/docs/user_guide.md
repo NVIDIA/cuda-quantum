@@ -20,19 +20,12 @@ may not have all the required capabilities.
 
 - CUDA-Q Realtime installer.
 
-- CUDA Runtime (12.6+ and 13.0+)
+- CUDA Runtime (12.6+ and 13.0+), with `nvJitLink` for unified GPU dispatch.
 
-- For GPU RoCE: [`DOCA` 3.4.0 installation](https://developer.nvidia.com/doca-downloads)
-with `gpunetio` support.
+- For RoCE: the `doca-sdk-gpunetio` package from `DOCA` 3.4.0.
 
-> **_NOTE:_** `DOCA` is required for GPU RoCE validation. CPU RoCE requires
-`libibverbs` instead. HSB playback requires the CUDA driver library
-(`libcuda.so.1`) with either bridge.
-
-<!--- -->
-
-> **_NOTE:_** The [runtime dependencies](runtime_dependencies.md) page lists
-the commands that install `doca-sdk-gpunetio`, the one `DOCA` package needed.
+> **_NOTE:_** The [runtime dependencies](runtime_dependencies.md) page gives
+the commands that install them.
 
 ## Setup
 
