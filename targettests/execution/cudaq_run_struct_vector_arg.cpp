@@ -13,7 +13,7 @@
 
 #include <cudaq.h>
 
-// A vector member is larger in the host struct than in the kernel. The members
+// A vector member is larger in the C++ struct than in the kernel. The members
 // after it must reach the kernel intact when the arguments are synthesized into
 // the kernel.
 

@@ -13,6 +13,7 @@
 
 #include "common/ArgumentWrapper.h"
 #include "cudaq_internal/compiler/ArgumentConversion.h"
+#include "cudaq_internal/compiler/BoolVectorArguments.h"
 #include "cudaq/Optimizer/Dialect/CC/CCDialect.h"
 #include "cudaq/Optimizer/Dialect/Quake/QuakeDialect.h"
 #include "cudaq/Optimizer/InitAllDialects.h"
@@ -162,7 +163,7 @@ void dumpSubstitutionModules(ArgumentConverter &con) {
 void doSimpleTest(mlir::MLIRContext *ctx, const std::string &typeName,
                   std::vector<void *> args,
                   const std::string &additionalCode = "",
-                  bool hostBoolVectors = false, bool hostStructs = false) {
+                  bool rewriteBoolVectors = false) {
   std::string code = additionalCode + R"#(
 func.func private @callee(%0: )#" +
                      typeName + R"#()
@@ -177,12 +178,16 @@ func.func @__nvqpp__mlirgen__testy(%0: )#" +
   auto mod = mlir::parseSourceString<mlir::ModuleOp>(code, ctx);
   llvm::outs() << "Source module:\n" << *mod << '\n';
   ArgumentConverter ab{"testy", *mod};
-  if (hostBoolVectors)
-    ab.readHostBoolVectors();
-  if (hostStructs)
-    ab.readHostStructs();
+  // C++ arguments that hold a std::vector<bool> are rewritten first, as the
+  // compiler does for a C++ kernel.
+  BoolVectorArguments boolVectors;
+  std::span<void *const> synthArgs = args;
+  if (rewriteBoolVectors) {
+    auto fun = mod->lookupSymbol<mlir::func::FuncOp>("__nvqpp__mlirgen__testy");
+    synthArgs = boolVectors.rewrite(*mod, fun.getFunctionType(), synthArgs);
+  }
   // Create the argument conversions
-  ab.gen(args);
+  ab.gen(synthArgs);
   // Dump all conversions
   dumpSubstitutionModules(ab);
 }
@@ -741,11 +746,11 @@ func.func @closure_fn() {
 }
 
 void test_host_bool_vectors(mlir::MLIRContext *ctx) {
-  // C++ passes std::vector<bool> as the host object, which stores bits.
+  // C++ passes a std::vector<bool>, which stores bits.
   {
     std::vector<bool> x = {true, false, true};
     std::vector<void *> v = {static_cast<void *>(&x)};
-    doSimpleTest(ctx, "!cc.sequence<i1>", v, "", /*hostBoolVectors=*/true);
+    doSimpleTest(ctx, "!cc.sequence<i1>", v, "", /*rewriteBoolVectors=*/true);
   }
   // clang-format off
 // CHECK-LABEL:   cc.arg_subst[0] {
@@ -760,7 +765,7 @@ void test_host_bool_vectors(mlir::MLIRContext *ctx) {
         {true, false}, {}, {false, false, true}};
     std::vector<void *> v = {static_cast<void *>(&x)};
     doSimpleTest(ctx, "!cc.sequence<!cc.sequence<i1>>", v, "",
-                 /*hostBoolVectors=*/true);
+                 /*rewriteBoolVectors=*/true);
   }
   // clang-format off
 // CHECK-LABEL:   cc.arg_subst[0] {
@@ -775,7 +780,7 @@ void test_host_bool_vectors(mlir::MLIRContext *ctx) {
                                                      {{true, true, false}}};
     std::vector<void *> v = {static_cast<void *>(&x)};
     doSimpleTest(ctx, "!cc.sequence<!cc.sequence<!cc.sequence<i1>>>", v, "",
-                 /*hostBoolVectors=*/true);
+                 /*rewriteBoolVectors=*/true);
   }
   // clang-format off
 // CHECK-LABEL:   cc.arg_subst[0] {
@@ -787,7 +792,7 @@ void test_host_bool_vectors(mlir::MLIRContext *ctx) {
   {
     std::vector<bool> x;
     std::vector<void *> v = {static_cast<void *>(&x)};
-    doSimpleTest(ctx, "!cc.sequence<i1>", v, "", /*hostBoolVectors=*/true);
+    doSimpleTest(ctx, "!cc.sequence<i1>", v, "", /*rewriteBoolVectors=*/true);
   }
   // clang-format off
 // CHECK-LABEL:   cc.arg_subst[0] {
@@ -798,9 +803,9 @@ void test_host_bool_vectors(mlir::MLIRContext *ctx) {
   // clang-format on
 }
 
-void test_host_structs(mlir::MLIRContext *ctx) {
-  // C++ passes a struct as the host object. Its vector member is larger than
-  // in the kernel, so the member after it sits at a different offset.
+void test_struct_layout(mlir::MLIRContext *ctx) {
+  // The caller passes the C++ struct. Its vector member is larger than the
+  // span in the kernel, so the member after it sits at a different offset.
   struct ure {
     int a;
     std::vector<int> v;
@@ -809,8 +814,7 @@ void test_host_structs(mlir::MLIRContext *ctx) {
   {
     ure x = {3, {4, 5, 6}, 7};
     std::vector<void *> v = {static_cast<void *>(&x)};
-    doSimpleTest(ctx, "!cc.struct<{i32,!cc.sequence<i32>,i32}>", v, "",
-                 /*hostBoolVectors=*/false, /*hostStructs=*/true);
+    doSimpleTest(ctx, "!cc.struct<{i32,!cc.sequence<i32>,i32}>", v);
   }
   // clang-format off
 // CHECK-LABEL:   cc.arg_subst[0] {
@@ -826,11 +830,11 @@ void test_host_structs(mlir::MLIRContext *ctx) {
   // clang-format on
 
   {
-    // Each element of the vector is a host struct.
+    // Each element of the vector is a C++ struct.
     std::vector<ure> x = {{1, {8}, 2}, {3, {8, 9}, 4}};
     std::vector<void *> v = {static_cast<void *>(&x)};
     doSimpleTest(ctx, "!cc.sequence<!cc.struct<{i32,!cc.sequence<i32>,i32}>>",
-                 v, "", /*hostBoolVectors=*/false, /*hostStructs=*/true);
+                 v);
   }
   // clang-format off
 // CHECK-LABEL:   cc.arg_subst[0] {
@@ -849,7 +853,7 @@ void test_host_structs(mlir::MLIRContext *ctx) {
   // clang-format on
 
   {
-    // A string member is aligned as the host object, not as its bytes.
+    // A string member is aligned as the C++ object, not as its bytes.
     struct word {
       int a;
       cudaq::pauli_word w;
@@ -857,8 +861,7 @@ void test_host_structs(mlir::MLIRContext *ctx) {
     };
     word x = {3, cudaq::pauli_word{"XYZ"}, 7};
     std::vector<void *> v = {static_cast<void *>(&x)};
-    doSimpleTest(ctx, "!cc.struct<{i32,!cc.charspan,i32}>", v, "",
-                 /*hostBoolVectors=*/false, /*hostStructs=*/true);
+    doSimpleTest(ctx, "!cc.struct<{i32,!cc.charspan,i32}>", v);
   }
   // clang-format off
 // CHECK-LABEL:   cc.arg_subst[0] {
@@ -872,6 +875,66 @@ void test_host_structs(mlir::MLIRContext *ctx) {
 // CHECK: %[[VAL_7:.*]] = cc.insert_value %[[VAL_2]][1], %[[VAL_6]] :
 // CHECK: %[[VAL_8:.*]] = arith.constant 7 : i32
 // CHECK: %[[VAL_9:.*]] = cc.insert_value %[[VAL_7]][2], %[[VAL_8]] :
+// CHECK:         }
+  // clang-format on
+
+  {
+    // A std::vector<bool> member is rewritten as bytes, and the member after
+    // it moves, because the C++ object is larger than other vectors.
+    struct flags {
+      int a;
+      std::vector<bool> f;
+      int b;
+      std::vector<std::vector<bool>> g;
+      int c;
+    };
+    flags x = {3, {true, false, true}, 7, {{true}, {false, true}}, 9};
+    std::vector<void *> v = {static_cast<void *>(&x)};
+    doSimpleTest(ctx,
+                 "!cc.struct<{i32,!cc.sequence<i1>,i32,!cc.sequence<!cc."
+                 "sequence<i1>>,i32}>",
+                 v, "", /*rewriteBoolVectors=*/true);
+  }
+  // clang-format off
+// CHECK-LABEL:   cc.arg_subst[0] {
+// CHECK: %[[VAL_0:.*]] = cc.undef !cc.struct<{i32, !cc.sequence<i1>, i32, !cc.sequence<!cc.sequence<i1>>, i32}>
+// CHECK: %[[VAL_1:.*]] = arith.constant 3 : i32
+// CHECK: %[[VAL_2:.*]] = cc.insert_value %[[VAL_0]][0], %[[VAL_1]] :
+// CHECK: %[[VAL_3:.*]] = cc.const_array [true, false, true] : !cc.array<i1 x ?>
+// CHECK: %[[VAL_4:.*]] = cc.reify_span %[[VAL_3]] : (!cc.array<i1 x ?>) -> !cc.sequence<i1>
+// CHECK: %[[VAL_5:.*]] = cc.insert_value %[[VAL_2]][1], %[[VAL_4]] :
+// CHECK: %[[VAL_6:.*]] = arith.constant 7 : i32
+// CHECK: %[[VAL_7:.*]] = cc.insert_value %[[VAL_5]][2], %[[VAL_6]] :
+// CHECK: %[[VAL_8:.*]] = cc.const_array {{\[\[}}true], [false, true]] : !cc.array<!cc.array<i1 x ?> x ?>
+// CHECK: %[[VAL_9:.*]] = cc.reify_span %[[VAL_8]] :
+// CHECK: %[[VAL_10:.*]] = cc.insert_value %[[VAL_7]][3], %[[VAL_9]] :
+// CHECK: %[[VAL_11:.*]] = arith.constant 9 : i32
+// CHECK: %[[VAL_12:.*]] = cc.insert_value %[[VAL_10]][4], %[[VAL_11]] :
+// CHECK:         }
+  // clang-format on
+
+  {
+    // Each element of the vector is a C++ struct with a std::vector<bool>.
+    struct flags {
+      std::vector<bool> f;
+      int b;
+    };
+    std::vector<flags> x = {{{true, true}, 1}, {{false}, 2}};
+    std::vector<void *> v = {static_cast<void *>(&x)};
+    doSimpleTest(ctx, "!cc.sequence<!cc.struct<{!cc.sequence<i1>,i32}>>", v, "",
+                 /*rewriteBoolVectors=*/true);
+  }
+  // clang-format off
+// CHECK-LABEL:   cc.arg_subst[0] {
+// CHECK: %[[VAL_0:.*]] = cc.alloca !cc.array<!cc.struct<{!cc.sequence<i1>, i32}> x 2>
+// CHECK: %[[VAL_1:.*]] = cc.const_array [true, true] : !cc.array<i1 x ?>
+// CHECK: %[[VAL_2:.*]] = arith.constant 1 : i32
+// CHECK: %[[VAL_3:.*]] = cc.compute_ptr %[[VAL_0]][0] :
+// CHECK: %[[VAL_4:.*]] = cc.const_array [false] : !cc.array<i1 x ?>
+// CHECK: %[[VAL_5:.*]] = arith.constant 2 : i32
+// CHECK: %[[VAL_6:.*]] = cc.compute_ptr %[[VAL_0]][1] :
+// CHECK: %[[VAL_7:.*]] = arith.constant 2 : i64
+// CHECK: %[[VAL_8:.*]] = cc.sequence_init %[[VAL_0]], %[[VAL_7]] :
 // CHECK:         }
   // clang-format on
 }
@@ -890,6 +953,6 @@ int main() {
   test_combinations(&context);
   test_callable_closure_argument(&context);
   test_host_bool_vectors(&context);
-  test_host_structs(&context);
+  test_struct_layout(&context);
   return 0;
 }

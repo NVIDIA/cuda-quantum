@@ -15,6 +15,7 @@
 #include "common/Resources.h"
 #include "common/Timing.h"
 #include "cudaq_internal/compiler/ArgumentConversion.h"
+#include "cudaq_internal/compiler/BoolVectorArguments.h"
 #include "cudaq_internal/compiler/JIT.h"
 #include "cudaq_internal/compiler/PassPipeline.h"
 #include "cudaq_internal/compiler/ResourceCount.h"
@@ -212,12 +213,13 @@ cudaq_internal::compiler::Compiler::prepareModule(const std::string &kernelName,
       // `num_qubits` functions and their substitutions created
       // from a kernel and arguments that generated a state argument.
       cudaq_internal::compiler::ArgumentConverter argCon(kernelName, moduleOp);
-      // C++ passes std::vector<bool> and structs as the host objects. Python
-      // passes bytes and the kernel's struct layout.
-      if (!isPython) {
-        argCon.readHostBoolVectors();
-        argCon.readHostStructs();
-      }
+      // Argument conversion never reads a std::vector<bool>. C++ passes one
+      // as it is, so rewrite it as bytes first. Python builds bytes.
+      cudaq_internal::compiler::BoolVectorArguments boolVectors;
+      std::span<void *const> synthArgs = *rawArgs;
+      if (!isPython)
+        synthArgs =
+            boolVectors.rewrite(moduleOp, epFunc.getFunctionType(), synthArgs);
       // Must stay in scope as `retainCallableArguments` may populate it
       std::vector<void *> closureArgs;
       if (cudaq::opt::factory::isFullySynthesized(epFunc)) {
@@ -226,9 +228,9 @@ cudaq_internal::compiler::Compiler::prepareModule(const std::string &kernelName,
       } else if (isEntryPoint && !specializesArguments(target, handlers)) {
         // We disable specialization by erasing args that should not be inlined
         isFullySpecialized = cudaq_internal::compiler::retainCallableArguments(
-            *rawArgs, closureArgs, epFunc);
+            synthArgs, closureArgs, epFunc);
       }
-      argCon.gen(*rawArgs);
+      argCon.gen(synthArgs);
 
       // Store kernel and substitution strings on the stack.
       // We pass string references to the `createArgumentSynthesisPass`.
