@@ -30,20 +30,8 @@ def test_list_init():
 # CHECK-DAG:       %[[VAL_0:.*]] = arith.constant 1 : i64
 # CHECK-DAG:       %[[VAL_1:.*]] = arith.constant 0 : i64
 # CHECK-DAG:       %[[VAL_2:.*]] = arith.constant 4 : i64
-# CHECK-DAG:       %[[VAL_3:.*]] = arith.constant 4.000000e+00 : f64
-# CHECK-DAG:       %[[VAL_4:.*]] = arith.constant 3.000000e+00 : f64
-# CHECK-DAG:       %[[VAL_5:.*]] = arith.constant 2.000000e+00 : f64
-# CHECK-DAG:       %[[VAL_6:.*]] = arith.constant 1.000000e+00 : f64
 # CHECK-DAG:       %[[VAL_9:.*]] = quake.alloca !quake.veq<6>
-# CHECK-DAG:       %[[VAL_10:.*]] = cc.alloca !cc.array<f64 x 4>
-# CHECK:           %[[VAL_11:.*]] = cc.cast %[[VAL_10]] : (!cc.ptr<!cc.array<f64 x 4>>) -> !cc.ptr<f64>
-# CHECK:           cc.store %[[VAL_6]], %[[VAL_11]] : !cc.ptr<f64>
-# CHECK:           %[[VAL_12:.*]] = cc.compute_ptr %[[VAL_10]][1] : (!cc.ptr<!cc.array<f64 x 4>>) -> !cc.ptr<f64>
-# CHECK:           cc.store %[[VAL_5]], %[[VAL_12]] : !cc.ptr<f64>
-# CHECK:           %[[VAL_13:.*]] = cc.compute_ptr %[[VAL_10]][2] : (!cc.ptr<!cc.array<f64 x 4>>) -> !cc.ptr<f64>
-# CHECK:           cc.store %[[VAL_4]], %[[VAL_13]] : !cc.ptr<f64>
-# CHECK:           %[[VAL_14:.*]] = cc.compute_ptr %[[VAL_10]][3] : (!cc.ptr<!cc.array<f64 x 4>>) -> !cc.ptr<f64>
-# CHECK:           cc.store %[[VAL_3]], %[[VAL_14]] : !cc.ptr<f64>
+# CHECK-DAG:       %[[VAL_10:.*]] = cc.address_of @{{.*}}.rodata_{{[0-9]+}} : !cc.ptr<!cc.array<f64 x 4>>
 # CHECK:           %[[VAL_15:.*]] = cc.loop while ((%[[VAL_16:.*]] = %[[VAL_1]]) -> (i64)) {
 # CHECK:             %[[VAL_19:.*]] = arith.cmpi slt, %[[VAL_16]], %[[VAL_2]] : i64
 # CHECK:             cc.condition %[[VAL_19]](%[[VAL_16]] : i64)
@@ -62,6 +50,7 @@ def test_list_init():
 # CHECK:           quake.dealloc %[[VAL_9]] : !quake.veq<6>
 # CHECK:           return
 # CHECK:         }
+# CHECK:         cc.global constant private @{{.*}}.rodata_{{[0-9]+}} (dense<[1.000000e+00, 2.000000e+00, 3.000000e+00, 4.000000e+00]> : tensor<4xf64>) : !cc.array<f64 x 4>
 
 
 def test_list_conversion_fail():
