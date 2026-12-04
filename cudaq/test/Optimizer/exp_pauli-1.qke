@@ -36,8 +36,8 @@ func.func @ep_1() {
 // CHECK:           %[[VAL_7:.*]] = call @__quantum__rt__array_create_1d(%[[VAL_0]], %[[VAL_4]]) : (i32, i64) -> !cc.ptr<!llvm.struct<"Array", opaque>>
 // CHECK:           %[[VAL_8:.*]] = call @__quantum__rt__array_get_element_ptr_1d(%[[VAL_7]], %[[VAL_2]]) : (!cc.ptr<!llvm.struct<"Array", opaque>>, i64) -> !cc.ptr<!cc.ptr<!llvm.struct<"Qubit", opaque>>>
 // CHECK:           cc.store %[[VAL_6]], %[[VAL_8]] : !cc.ptr<!cc.ptr<!llvm.struct<"Qubit", opaque>>>
-// CHECK:           %[[VAL_9:.*]] = cc.address_of @cstr.5800 : !cc.ptr<!llvm.array<2 x i8>>
-// CHECK:           %[[VAL_10:.*]] = cc.cast %[[VAL_9]] : (!cc.ptr<!llvm.array<2 x i8>>) -> !cc.ptr<i8>
+// CHECK:           %[[VAL_9:.*]] = cc.address_of @cstr.5800 : !cc.ptr<!cc.array<i8 x 2>>
+// CHECK:           %[[VAL_10:.*]] = cc.cast %[[VAL_9]] : (!cc.ptr<!cc.array<i8 x 2>>) -> !cc.ptr<i8>
 // CHECK:           %[[VAL_11:.*]] = cc.cast %[[VAL_5]] : (!cc.ptr<!cc.array<!cc.struct<{!cc.ptr<i8>, i64}> x 1>>) -> !cc.ptr<!cc.ptr<i8>>
 // CHECK:           cc.store %[[VAL_10]], %[[VAL_11]] : !cc.ptr<!cc.ptr<i8>>
 // CHECK:           %[[VAL_12:.*]] = cc.compute_ptr %[[VAL_5]][0, 1] : (!cc.ptr<!cc.array<!cc.struct<{!cc.ptr<i8>, i64}> x 1>>) -> !cc.ptr<i64>
@@ -46,8 +46,8 @@ func.func @ep_1() {
 // CHECK:           call @__quantum__qis__exp_pauli__body(%[[VAL_3]], %[[VAL_7]], %[[VAL_13]]) : (f64, !cc.ptr<!llvm.struct<"Array", opaque>>, !cc.ptr<i8>) -> ()
 // CHECK:           %[[VAL_14:.*]] = cc.cast %[[VAL_2]] : (i64) -> !cc.ptr<!llvm.struct<"Result", opaque>>
 // CHECK:           call @__quantum__qis__mz__body(%[[VAL_6]], %[[VAL_14]]) {registerName = "r00000"} : (!cc.ptr<!llvm.struct<"Qubit", opaque>>, !cc.ptr<!llvm.struct<"Result", opaque>>) -> ()
-// CHECK:           %[[VAL_15:.*]] = cc.address_of @cstr.72303030303000 : !cc.ptr<!llvm.array<7 x i8>>
-// CHECK:           %[[VAL_16:.*]] = cc.cast %[[VAL_15]] : (!cc.ptr<!llvm.array<7 x i8>>) -> !cc.ptr<i8>
+// CHECK:           %[[VAL_15:.*]] = cc.address_of @cstr.72303030303000 : !cc.ptr<!cc.array<i8 x 7>>
+// CHECK:           %[[VAL_16:.*]] = cc.cast %[[VAL_15]] : (!cc.ptr<!cc.array<i8 x 7>>) -> !cc.ptr<i8>
 // CHECK:           call @__quantum__rt__result_record_output(%[[VAL_14]], %[[VAL_16]]) {ResultIndex = 0 : i64, registerName = "r00000"} : (!cc.ptr<!llvm.struct<"Result", opaque>>, !cc.ptr<i8>) -> ()
 // CHECK:           return
 // CHECK:         }
@@ -59,8 +59,8 @@ func.func @ep_1() {
 // CHECK-DAG:       %[[WORD_STORAGE:.*]] = cc.alloca !cc.array<!cc.struct<{!cc.ptr<i8>, i64}> x 1>
 // CHECK:           %[[QUBIT_ARRAY_ADDR:.*]] = cc.address_of @ep_1.rodata_0 : !cc.ptr<!cc.array<i64 x 3>>
 // CHECK:           %[[QUBIT_ARRAY:.*]] = cc.cast %[[QUBIT_ARRAY_ADDR]] : (!cc.ptr<!cc.array<i64 x 3>>) -> !cc.ptr<!llvm.struct<"Array", opaque>>
-// CHECK:           %[[WORD:.*]] = cc.address_of @cstr.58595A00 : !cc.ptr<!llvm.array<4 x i8>>
-// CHECK:           %[[WORD_DATA:.*]] = cc.cast %[[WORD]] : (!cc.ptr<!llvm.array<4 x i8>>) -> !cc.ptr<i8>
+// CHECK:           %[[WORD:.*]] = cc.address_of @cstr.58595A00 : !cc.ptr<!cc.array<i8 x 4>>
+// CHECK:           %[[WORD_DATA:.*]] = cc.cast %[[WORD]] : (!cc.ptr<!cc.array<i8 x 4>>) -> !cc.ptr<i8>
 // CHECK:           %[[WORD_DATA_ADDR:.*]] = cc.cast %[[WORD_STORAGE]] : (!cc.ptr<!cc.array<!cc.struct<{!cc.ptr<i8>, i64}> x 1>>) -> !cc.ptr<!cc.ptr<i8>>
 // CHECK:           cc.store %[[WORD_DATA]], %[[WORD_DATA_ADDR]] : !cc.ptr<!cc.ptr<i8>>
 // CHECK:           %[[WORD_SIZE_ADDR:.*]] = cc.compute_ptr %[[WORD_STORAGE]][0, 1] : (!cc.ptr<!cc.array<!cc.struct<{!cc.ptr<i8>, i64}> x 1>>) -> !cc.ptr<i64>
@@ -70,8 +70,8 @@ func.func @ep_1() {
 // CHECK:           %[[QUBIT:.*]] = cc.cast %[[ZERO]] : (i64) -> !cc.ptr<!llvm.struct<"Qubit", opaque>>
 // CHECK:           %[[RESULT:.*]] = cc.cast %[[ZERO]] : (i64) -> !cc.ptr<!llvm.struct<"Result", opaque>>
 // CHECK:           call @__quantum__qis__mz__body(%[[QUBIT]], %[[RESULT]]) {registerName = "r00000"} : (!cc.ptr<!llvm.struct<"Qubit", opaque>>, !cc.ptr<!llvm.struct<"Result", opaque>>) -> ()
-// CHECK:           %[[REGISTER_ADDR:.*]] = cc.address_of @cstr.72303030303000 : !cc.ptr<!llvm.array<7 x i8>>
-// CHECK:           %[[REGISTER:.*]] = cc.cast %[[REGISTER_ADDR]] : (!cc.ptr<!llvm.array<7 x i8>>) -> !cc.ptr<i8>
+// CHECK:           %[[REGISTER_ADDR:.*]] = cc.address_of @cstr.72303030303000 : !cc.ptr<!cc.array<i8 x 7>>
+// CHECK:           %[[REGISTER:.*]] = cc.cast %[[REGISTER_ADDR]] : (!cc.ptr<!cc.array<i8 x 7>>) -> !cc.ptr<i8>
 // CHECK:           call @__quantum__rt__result_record_output(%[[RESULT]], %[[REGISTER]]) {ResultIndex = 0 : i64, registerName = "r00000"} : (!cc.ptr<!llvm.struct<"Result", opaque>>, !cc.ptr<i8>) -> ()
 // CHECK:           return
 // CHECK:         }

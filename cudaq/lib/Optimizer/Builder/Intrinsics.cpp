@@ -913,19 +913,48 @@ IRBuilder::IRBuilder(const OpBuilder &builder)
   setInsertionPoint(block, point);
 }
 
-LLVM::GlobalOp IRBuilder::genCStringLiteral(Location loc, ModuleOp module,
-                                            llvm::StringRef cstring) {
+cc::GlobalOp IRBuilder::genStringGlobal(Location loc, StringRef name,
+                                        StringRef contents, bool isPublic) {
   auto *ctx = getContext();
-  auto cstringTy = opt::factory::getStringType(ctx, cstring.size());
+  auto stringTy = cc::ArrayType::get(ctx, getI8Type(), contents.size());
+  auto global =
+      cc::GlobalOp::create(*this, loc, stringTy, name, getStringAttr(contents),
+                           /*constant=*/true, /*external=*/false);
+  if (isPublic)
+    global.setPublic();
+  else
+    global.setPrivate();
+  return global;
+}
+
+cc::GlobalOp IRBuilder::genCStringLiteral(Location loc, ModuleOp module,
+                                          llvm::StringRef cstring) {
   auto uniqName = "cstr." + hashStringByContent(cstring);
-  if (auto stringLit = module.lookupSymbol<LLVM::GlobalOp>(uniqName))
+  if (auto stringLit = module.lookupSymbol<cc::GlobalOp>(uniqName))
     return stringLit;
-  auto stringAttr = getStringAttr(cstring);
   OpBuilder::InsertionGuard guard(*this);
   setInsertionPointToEnd(module.getBody());
-  return LLVM::GlobalOp::create(*this, loc, cstringTy, /*isConstant=*/true,
-                                LLVM::Linkage::Private, uniqName, stringAttr,
-                                /*alignment=*/0);
+  return genStringGlobal(loc, uniqName, cstring, /*isPublic=*/false);
+}
+
+StringAttr IRBuilder::genLLVMCStringLiteralAppendNul(Location loc,
+                                                     ModuleOp module,
+                                                     StringRef cstring) {
+  auto buffer = cstring.str();
+  buffer += '\0';
+  auto uniqName =
+      StringAttr::get(getContext(), "cstr." + hashStringByContent(buffer));
+  // Either kind of global defines the name.
+  if (module.lookupSymbol(uniqName))
+    return uniqName;
+  OpBuilder::InsertionGuard guard(*this);
+  setInsertionPointToEnd(module.getBody());
+  LLVM::GlobalOp::create(
+      *this, loc, opt::factory::getStringType(getContext(), buffer.size()),
+      /*isConstant=*/true, LLVM::Linkage::Private, uniqName.getValue(),
+      getStringAttr(buffer),
+      /*alignment=*/0);
+  return uniqName;
 }
 
 std::string IRBuilder::hashStringByContent(StringRef sref) {
