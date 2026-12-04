@@ -7,6 +7,7 @@
  ******************************************************************************/
 
 #include "Future.h"
+#include "JobResultRetriever.h"
 #include "ObserveResult.h"
 #include "RestClient.h"
 #include "ServerHelper.h"
@@ -19,6 +20,11 @@ namespace cudaq::detail {
 sample_result future::get() {
   if (wrapsFutureSampling)
     return inFuture.get();
+
+  if (registry::isRegistered<JobResultRetriever>(qpuName)) {
+    auto retriever = registry::get<JobResultRetriever>(qpuName);
+    return retriever->retrieve(jobs, serverConfig, resultType);
+  }
 
 #ifdef CUDAQ_RESTCLIENT_AVAILABLE
   RestClient client;
@@ -93,29 +99,16 @@ future &future::operator=(future &other) {
   qpuName = other.qpuName;
   serverConfig = other.serverConfig;
   resultType = other.resultType;
-  if (other.wrapsFutureSampling) {
-    wrapsFutureSampling = true;
-    inFuture = std::move(other.inFuture);
-  }
+  wrapsFutureSampling = other.wrapsFutureSampling;
+  inFuture = std::move(other.inFuture);
   inFutureRawOutput = other.inFutureRawOutput;
   return *this;
 }
 
-future &future::operator=(future &&other) {
-  jobs = other.jobs;
-  qpuName = other.qpuName;
-  serverConfig = other.serverConfig;
-  resultType = other.resultType;
-  if (other.wrapsFutureSampling) {
-    wrapsFutureSampling = true;
-    inFuture = std::move(other.inFuture);
-  }
-  inFutureRawOutput = other.inFutureRawOutput;
-  return *this;
-}
+future &future::operator=(future &&other) = default;
 
 std::ostream &operator<<(std::ostream &os, future &f) {
-  if (f.wrapsFutureSampling)
+  if (f.wrapsFutureSampling && f.qpuName.empty())
     throw std::runtime_error(
         "Cannot persist a cudaq::future for a local kernel execution.");
 
@@ -136,11 +129,15 @@ std::istream &operator>>(std::istream &is, future &f) {
     throw std::runtime_error(
         "Formatting error; could not parse input as json.");
   }
-  f.jobs = j["jobs"].get<std::vector<future::Job>>();
-  f.qpuName = j["qpu"].get<std::string>();
-  f.serverConfig = j["config"].get<std::map<std::string, std::string>>();
-  f.resultType = j["resultType"].get<ExecutionContextType>();
+  future restored;
+  restored.jobs = j["jobs"].get<std::vector<future::Job>>();
+  restored.qpuName = j["qpu"].get<std::string>();
+  restored.serverConfig = j["config"].get<std::map<std::string, std::string>>();
+  restored.resultType = j["resultType"].get<ExecutionContextType>();
+  f = std::move(restored);
   return is;
 }
 
 } // namespace cudaq::detail
+
+CUDAQ_INSTANTIATE_REGISTRY(cudaq::detail::JobResultRetriever::RegistryType)

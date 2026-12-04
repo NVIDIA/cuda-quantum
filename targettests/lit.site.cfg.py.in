@@ -123,6 +123,9 @@ if cmake_boolvar_to_bool(config.cudaq_backends_infleqtion):
 else:
   config.substitutions.append(('%infleqtion_avail', 'false'))
 
+if cmake_boolvar_to_bool("@CUDAQ_ENABLE_QDMI_BACKEND@"):
+  config.available_features.add('qdmi')
+
 config.cudaq_stim_backend_disabled = "@CUDAQ_ENABLE_ASSERTIONS@"
 if cmake_boolvar_to_bool(config.cudaq_stim_backend_disabled):
   config.substitutions.append(('%stim_avail', 'false'))

@@ -25,5 +25,5 @@ module {
 
 // CHECK:      OPENQASM 2.0;
 // CHECK:      qreg var0[2];
-// CHECK-NEXT: rz(-1.570796e+00) var0[1];
-// CHECK-NEXT: rz(-7.853982e-01) var0[1];
+// CHECK-NEXT: rz(-1.5707963267948966) var0[1];
+// CHECK-NEXT: rz(-0.78539816339744828) var0[1];

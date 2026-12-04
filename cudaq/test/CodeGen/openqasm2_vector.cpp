@@ -34,10 +34,10 @@ int main() {
 // CHECK:  include "qelib1.inc";
 
 // CHECK:  qreg var0[2];
-// CHECK:  ry(0.000000e+00) var0[1];
-// CHECK:  ry(7.853982e-01) var0[0];
+// CHECK:  ry(0) var0[1];
+// CHECK:  ry(0.78539816339744839) var0[0];
 // CHECK:  cx var0[1], var0[0];
-// CHECK:  ry(7.853982e-01) var0[0];
+// CHECK:  ry(0.78539816339744839) var0[0];
 // CHECK:  cx var0[1], var0[0];
 // CHECK:  creg var3[2];
 // CHECK:  measure var0 -> var3;
