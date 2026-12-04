@@ -347,6 +347,12 @@ jobs:
       image: nvidia/cuda:${{ matrix.cuda_version }}.0-runtime-ubuntu24.04
 
     steps:
+      # For deps_common.sh only: the tests record the absolute path of the cmake
+      # that configured the build tree, so it must be installed the same way.
+      - name: Checkout repository
+        uses: actions/checkout@v6
+        with:
+          sparse-checkout: realtime/scripts
 
       - name: Download binary artifact
         uses: actions/download-artifact@v8
@@ -360,13 +366,9 @@ jobs:
       - name: Test CUDA Quantum Realtime
         shell: bash
         run: |
-          # TODO: use official apt repo once upgraded to Ubuntu 26.04.
-          apt update && apt install -y --no-install-recommends ca-certificates gpg wget
-          wget -qO - https://apt.kitware.com/keys/kitware-archive-latest.asc | gpg --dearmor - \
-            | tee /usr/share/keyrings/kitware-archive-keyring.gpg >/dev/null
-          echo 'deb [signed-by=/usr/share/keyrings/kitware-archive-keyring.gpg] https://apt.kitware.com/ubuntu/ noble main' \
-            | tee /etc/apt/sources.list.d/kitware.list >/dev/null
-          apt update && apt install -y --no-install-recommends binutils kitware-archive-keyring cmake libibverbs1 python3
+          apt update && apt install -y --no-install-recommends binutils ca-certificates curl libibverbs1 python3
+          . "$GITHUB_WORKSPACE/realtime/scripts/deps_common.sh"
+          cudaq_realtime_install_cmake
           cd /workspace/realtime/build
           ctest -V
 
@@ -444,6 +446,13 @@ jobs:
       image: nvidia/cuda:${{ matrix.cuda_version }}.0-runtime-ubuntu24.04
 
     steps:
+      # For deps_common.sh only: the tests record the absolute path of the cmake
+      # that configured the build tree, so it must be installed the same way.
+      - name: Checkout repository
+        uses: actions/checkout@v6
+        with:
+          sparse-checkout: realtime/scripts
+
       - name: Download binary artifact
         uses: actions/download-artifact@v8
         with:
@@ -456,12 +465,8 @@ jobs:
       - name: Test CUDA Quantum Realtime
         shell: bash
         run: |
-          # TODO: use official apt repo once upgraded to Ubuntu 26.04.
-          apt update && apt install -y --no-install-recommends ca-certificates gpg wget
-          wget -qO - https://apt.kitware.com/keys/kitware-archive-latest.asc | gpg --dearmor - \
-            | tee /usr/share/keyrings/kitware-archive-keyring.gpg >/dev/null
-          echo 'deb [signed-by=/usr/share/keyrings/kitware-archive-keyring.gpg] https://apt.kitware.com/ubuntu/ noble main' \
-            | tee /etc/apt/sources.list.d/kitware.list >/dev/null
-          apt update && apt install -y --no-install-recommends binutils kitware-archive-keyring cmake python3
+          apt update && apt install -y --no-install-recommends binutils ca-certificates curl python3
+          . "$GITHUB_WORKSPACE/realtime/scripts/deps_common.sh"
+          cudaq_realtime_install_cmake
           cd /workspace/realtime/build
           ctest -V
