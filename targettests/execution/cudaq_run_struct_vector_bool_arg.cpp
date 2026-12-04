@@ -7,14 +7,15 @@
  ******************************************************************************/
 
 // clang-format off
+// RUN: nvq++ %s -o %t && %t | FileCheck %s
 // RUN: if %quantinuum_avail; then nvq++ --target quantinuum --quantinuum-machine Helios-1SC --emulate %s -o %t && %t | FileCheck %s; fi
 // clang-format on
 
 #include <cudaq.h>
 
 // A std::vector<bool> member stores bits and is larger than other vectors. It
-// must reach the kernel intact, with the members after it, when the arguments
-// are synthesized into the kernel.
+// must reach the kernel intact, with the members around it, on the simulator
+// and when the arguments are synthesized into the kernel.
 struct F {
   int a;
   std::vector<bool> f;
