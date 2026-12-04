@@ -43,13 +43,25 @@ SparsePauliString x(std::vector<std::size_t> qubits) {
 int main() {
   // Repetition code: generators Z0Z1, Z1Z2, and the redundant Z0Z2.
   SubsystemCode rep3("rep3", 3, {zz(0, 1), zz(1, 2), zz(0, 2)}, {0, 1},
-                     {{x({0, 1, 2}), {false, {{P::Z, 0}}}}});
+                     {{x({0, 1, 2}), {false, {{P::Z, 0}}}}}, {});
   if (rep3.get_name() != "rep3" || rep3.get_num_qubits() != 3 ||
       rep3.get_generators().size() != 3 || rep3.get_logicals().size() != 1 ||
       !rep3.get_gauges().empty()) {
     std::printf("FAIL: repetition code\n");
     ++failures;
   }
+
+  // The same code from just its independent generators.
+  SubsystemCode rep3_independent("rep3", 3, {zz(0, 1), zz(1, 2)},
+                                 {{x({0, 1, 2}), {false, {{P::Z, 0}}}}}, {});
+  if (rep3_independent.get_independent() != std::vector<std::size_t>{0, 1}) {
+    std::printf("FAIL: independent generators\n");
+    ++failures;
+  }
+  expect_throw("independent generators do not add up", [] {
+    SubsystemCode("bad", 3, {zz(0, 1), zz(1, 2), zz(0, 2)},
+                  {{x({0, 1, 2}), {false, {{P::Z, 0}}}}}, {});
+  });
 
   // Toy code: stabilizer Z0Z1 and one gauge qubit on two physical qubits.
   SubsystemCode gauge("gauge", 2, {zz(0, 1)}, {0}, {},
@@ -60,12 +72,12 @@ int main() {
   }
 
   expect_throw("independent index out of range",
-               [] { SubsystemCode("bad", 2, {zz(0, 1)}, {0, 1}, {}); });
+               [] { SubsystemCode("bad", 2, {zz(0, 1)}, {0, 1}, {}, {}); });
   expect_throw("qubit outside the code", [] {
-    SubsystemCode("bad", 2, {zz(0, 2)}, {0}, {{x({0}), x({1})}});
+    SubsystemCode("bad", 2, {zz(0, 2)}, {0}, {{x({0}), x({1})}}, {});
   });
   expect_throw("counts do not add up", [] {
-    SubsystemCode("bad", 3, {zz(0, 1)}, {0}, {{x({0}), x({1})}});
+    SubsystemCode("bad", 3, {zz(0, 1)}, {0}, {{x({0}), x({1})}}, {});
   });
 
   return failures;

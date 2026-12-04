@@ -29,24 +29,19 @@ char to_char(Pauli pauli);
 /// Accepts IXYZ, and "_" for I; throws std::invalid_argument otherwise.
 Pauli pauli_from_char(char c);
 
-/// i^phase_exponent * ops[0] (x) ops[1] (x) ..., one op per qubit.
-struct PauliString {
-  std::uint8_t phase_exponent = 0; // 0..3
+/// (-1)^negative * ops[0] (x) ops[1] (x) ..., one op per qubit.
+struct DensePauliString {
+  bool negative = false;
   std::vector<Pauli> ops;
 
   std::size_t size() const { return ops.size(); }
-  /// Whether the phase is real, i.e. +1 or -1.
-  bool is_hermitian() const { return phase_exponent % 2 == 0; }
 
-  /// Phase prefixes, indexed by phase_exponent.
-  static constexpr std::string_view phase_prefixes[] = {"+", "+i", "-", "-i"};
-
-  /// Phase prefix and ops, e.g. "-iXIZ".
+  /// Sign and ops, e.g. "-XIZ".
   std::string to_string() const;
 
-  /// Inverse of to_string; the prefix defaults to "+", and "_" means I.
+  /// Inverse of to_string; the sign defaults to "+", and "_" means I.
   /// Throws std::invalid_argument on bad input.
-  static PauliString from_string(std::string_view text);
+  static DensePauliString from_string(std::string_view text);
 };
 
 /// (-1)^negative times the product of the listed Paulis (X, Y, or Z), each on
@@ -84,28 +79,29 @@ struct Signature {
 struct CliffordImages {
   /// Throws std::invalid_argument unless there are n images of each, all on
   /// n qubits.
-  CliffordImages(std::vector<PauliString> x, std::vector<PauliString> z)
+  CliffordImages(std::vector<DensePauliString> x,
+                 std::vector<DensePauliString> z)
       : x(std::move(x)), z(std::move(z)) {
     bool square = this->z.size() == size();
     for (const auto *side : {&this->x, &this->z})
-      for (const PauliString &image : *side)
+      for (const DensePauliString &image : *side)
         square = square && image.size() == size();
     if (!square)
       throw std::invalid_argument("Clifford images are not n x n");
   }
   std::size_t size() const { return x.size(); }
-  const std::vector<PauliString> &get_x() const { return x; }
-  const std::vector<PauliString> &get_z() const { return z; }
+  const std::vector<DensePauliString> &get_x() const { return x; }
+  const std::vector<DensePauliString> &get_z() const { return z; }
 
 private:
-  std::vector<PauliString> x;
-  std::vector<PauliString> z;
+  std::vector<DensePauliString> x;
+  std::vector<DensePauliString> z;
 };
 
 /// Applies pauli when the parity of the operation's num_bits classical
 /// inputs, flipped if offset, is one.
 struct ConditionalPauli {
-  PauliString pauli;
+  DensePauliString pauli;
   std::size_t num_bits = 0;
   bool offset = false;
 };

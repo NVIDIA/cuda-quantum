@@ -58,7 +58,7 @@ SemanticCircuit bell_correction() {
     ++failures;
   }
   circuit.append(Opcode::CONDITIONAL_PAULI, {{"b1"}, {"b2"}, {"m"}, {}},
-                 ConditionalPauli{PauliString::from_string("+X"), 1});
+                 ConditionalPauli{DensePauliString::from_string("+X"), 1});
   return circuit;
 }
 } // namespace
@@ -85,20 +85,23 @@ int main() {
   expect_throw("wire counts", [] { append(op(Opcode::CX, {"a"}, {"b"})); });
   expect_throw("conditional Pauli width", [] {
     append(OpcodeNode(Opcode::CONDITIONAL_PAULI, {{"a"}, {"b"}},
-                      ConditionalPauli{PauliString::from_string("+ZZ")}));
+                      ConditionalPauli{DensePauliString::from_string("+ZZ")}));
   });
   expect_throw("conditional Pauli bits", [] {
-    append(OpcodeNode(Opcode::CONDITIONAL_PAULI, {{"a"}, {"b"}, {"m", "n"}, {}},
-                      ConditionalPauli{PauliString::from_string("+Z"), 1}));
+    append(
+        OpcodeNode(Opcode::CONDITIONAL_PAULI, {{"a"}, {"b"}, {"m", "n"}, {}},
+                   ConditionalPauli{DensePauliString::from_string("+Z"), 1}));
   });
   expect_throw("Clifford images", [] {
-    CliffordImages({PauliString::from_string("X")},
-                   {PauliString::from_string("ZZ")});
+    CliffordImages({DensePauliString::from_string("X")},
+                   {DensePauliString::from_string("ZZ")});
   });
-  expect_throw("non-Hermitian Pauli", [] {
-    append(OpcodeNode(Opcode::PAULI_MEASUREMENT, {{"a"}, {"b"}, {}, {"m"}},
-                      PauliString::from_string("+iZ")));
-  });
+  expect_throw("imaginary phase", [] { DensePauliString::from_string("+iZ"); });
+  if (DensePauliString::from_string("-XIZ").to_string() != "-XIZ" ||
+      DensePauliString::from_string("Y").to_string() != "+Y") {
+    std::printf("FAIL: Pauli string round trip\n");
+    ++failures;
+  }
   expect_throw("missing param", [] { append(op(Opcode::RX, {"a"}, {"b"})); });
   expect_throw("unexpected payload", [] {
     append(OpcodeNode(Opcode::X, {{"a"}, {"b"}}, ParamValue(1.0)));
@@ -109,19 +112,19 @@ int main() {
   });
   expect_ok("payloads", [] {
     append(OpcodeNode(Opcode::RX, {{"a"}, {"b"}}, ParamValue("theta")));
-    append(OpcodeNode(
-        Opcode::CLIFFORD, {{"a", "b"}, {"c", "d"}},
-        CliffordImages{
-            {PauliString::from_string("IX"), PauliString::from_string("XI")},
-            {PauliString::from_string("IZ"), PauliString::from_string("ZI")}}));
+    append(OpcodeNode(Opcode::CLIFFORD, {{"a", "b"}, {"c", "d"}},
+                      CliffordImages{{DensePauliString::from_string("IX"),
+                                      DensePauliString::from_string("XI")},
+                                     {DensePauliString::from_string("IZ"),
+                                      DensePauliString::from_string("ZI")}}));
     append(OpcodeNode(Opcode::PAULI_MEASUREMENT,
                       {{"a", "b"}, {"c", "d"}, {}, {"m0", "m1"}},
-                      PauliString::from_string("ZZ")));
+                      DensePauliString::from_string("ZZ")));
     append(OpcodeNode(Opcode::DIAGONAL_UNITARY, {{"a"}, {"b"}},
                       DiagonalUnitary({1, {0, 1}})));
-    append(
-        OpcodeNode(Opcode::CONDITIONAL_PAULI, {{"a"}, {"b"}, {"m", "n"}, {}},
-                   ConditionalPauli{PauliString::from_string("+Z"), 2, true}));
+    append(OpcodeNode(
+        Opcode::CONDITIONAL_PAULI, {{"a"}, {"b"}, {"m", "n"}, {}},
+        ConditionalPauli{DensePauliString::from_string("+Z"), 2, true}));
   });
 
   PhysicalInstructionSet native;

@@ -25,7 +25,7 @@ inline namespace v0 {
 using OutcomeRef = std::string;
 
 /// Data a standard operation carries.
-using Payload = std::variant<ParamValue, PauliString, CliffordImages,
+using Payload = std::variant<ParamValue, DensePauliString, CliffordImages,
                              ConditionalPauli, DiagonalUnitary, Unitary>;
 
 /// Standard operations. Variable-width ones take their width from a payload.

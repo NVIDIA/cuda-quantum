@@ -41,7 +41,8 @@ int main() {
       get_signature(Opcode::UNITARY,
                     Unitary(std::vector<std::complex<double>>(16)))
               .q_in.size() != 2 ||
-      get_signature(Opcode::PAULI_MEASUREMENT, PauliString::from_string("ZZZ"))
+      get_signature(Opcode::PAULI_MEASUREMENT,
+                    DensePauliString::from_string("ZZZ"))
               .c_out != 3 ||
       get_signature(Opcode::CREATE_PHANTOM) !=
           Signature{{}, {QubitKind::Phantom}, 0, 0} ||
@@ -56,7 +57,7 @@ int main() {
       "rep3", 3,
       {{false, {{P::Z, 0}, {P::Z, 1}}}, {false, {{P::Z, 1}, {P::Z, 2}}}},
       {0, 1},
-      {{{false, {{P::X, 0}, {P::X, 1}, {P::X, 2}}}, {false, {{P::Z, 0}}}}});
+      {{{false, {{P::X, 0}, {P::X, 1}, {P::X, 2}}}, {false, {{P::Z, 0}}}}}, {});
 
   PhysicalInstructionSet native;
   native.name = "native";

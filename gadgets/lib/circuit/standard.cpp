@@ -19,7 +19,7 @@ namespace {
 /// Payload alternatives, in Payload's order.
 enum class PayloadKind : u32 {
   Param,
-  PauliString,
+  DensePauliString,
   CliffordImages,
   ConditionalPauli,
   DiagonalUnitary,
@@ -104,7 +104,7 @@ constexpr Entry entries[] = {
      {},
      QubitKind::Phantom},
     variable(Opcode::PAULI_MEASUREMENT, "PAULI_MEASUREMENT",
-             PayloadKind::PauliString),
+             PayloadKind::DensePauliString),
     variable(Opcode::CONDITIONAL_PAULI, "CONDITIONAL_PAULI",
              PayloadKind::ConditionalPauli),
     gate(Opcode::T, "T", 1),
@@ -141,7 +141,7 @@ template <PayloadKind kind, typename T>
 constexpr bool payload_is = std::is_same_v<
     std::variant_alternative_t<static_cast<std::size_t>(kind), Payload>, T>;
 static_assert(payload_is<PayloadKind::Param, ParamValue> &&
-              payload_is<PayloadKind::PauliString, PauliString> &&
+              payload_is<PayloadKind::DensePauliString, DensePauliString> &&
               payload_is<PayloadKind::CliffordImages, CliffordImages> &&
               payload_is<PayloadKind::ConditionalPauli, ConditionalPauli> &&
               payload_is<PayloadKind::DiagonalUnitary, DiagonalUnitary> &&
@@ -161,13 +161,9 @@ Signature get_signature(Opcode opcode, const std::optional<Payload> &payload) {
   case Opcode::CLIFFORD:
     n = std::get<CliffordImages>(*payload).size();
     break;
-  case Opcode::PAULI_MEASUREMENT: {
-    const auto &pauli = std::get<PauliString>(*payload);
-    if (!pauli.is_hermitian())
-      throw std::invalid_argument("measured Pauli must be Hermitian");
-    n = c_out = pauli.size();
+  case Opcode::PAULI_MEASUREMENT:
+    n = c_out = std::get<DensePauliString>(*payload).size();
     break;
-  }
   case Opcode::CONDITIONAL_PAULI: {
     const auto &conditional = std::get<ConditionalPauli>(*payload);
     n = conditional.pauli.size();

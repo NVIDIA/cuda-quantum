@@ -32,8 +32,12 @@ struct SubsystemCode {
   SubsystemCode(std::string name, std::size_t num_qubits,
                 std::vector<SparsePauliString> generators,
                 std::vector<std::size_t> independent,
-                std::vector<PauliPair> logicals,
-                std::vector<PauliPair> gauges = {});
+                std::vector<PauliPair> logicals, std::vector<PauliPair> gauges);
+
+  /// As above, with every generator independent.
+  SubsystemCode(std::string name, std::size_t num_qubits,
+                std::vector<SparsePauliString> generators,
+                std::vector<PauliPair> logicals, std::vector<PauliPair> gauges);
 
   /// Unique name, to refer to the code unambiguously.
   const std::string &get_name() const { return name; }
@@ -53,6 +57,10 @@ struct SubsystemCode {
   const std::vector<PauliPair> &get_gauges() const { return gauges; }
 
 private:
+  /// Throws std::invalid_argument unless the code is consistent, as described
+  /// on the constructor.
+  void check() const;
+
   std::string name;
   std::size_t num_qubits;
   std::vector<SparsePauliString> generators;
