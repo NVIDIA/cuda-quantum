@@ -251,8 +251,8 @@ public:
               toGlobalUses.push_back(load);
           continue;
         }
-        LLVM_DEBUG(llvm::dbgs() << "pointer is written or escapes: " << *op
-                                << '\n');
+        LLVM_DEBUG(llvm::dbgs()
+                   << "pointer is written or escapes: " << *op << '\n');
         return false;
       }
       if (auto cast = dyn_cast<cudaq::cc::CastOp>(op)) {
@@ -339,7 +339,8 @@ public:
 /// at a constant index is then an element of the constant array. Replace such a
 /// load with a `cc.extract_value`, and drop the array from memory when nothing
 /// reads it any more. Without this, the reads at constant indices stay as loads
-/// from the array in memory, and so does the constant array that initializes it.
+/// from the array in memory, and so does the constant array that initializes
+/// it.
 class LiftedArrayPattern : public OpRewritePattern<cudaq::cc::AllocaOp> {
 public:
   explicit LiftedArrayPattern(MLIRContext *ctx, DominanceInfo &di)
@@ -427,9 +428,9 @@ private:
   DominanceInfo &dom;
 };
 /// A load of an element of a constant global array, at a constant index, is the
-/// value of that element in the initializer of the global. Replace the load with
-/// the constant. The array is read in place through `cc.address_of`, possibly
-/// through a `cc.cast` to the element type, and possibly through a
+/// value of that element in the initializer of the global. Replace the load
+/// with the constant. The array is read in place through `cc.address_of`,
+/// possibly through a `cc.cast` to the element type, and possibly through a
 /// `cc.compute_ptr` with one constant index. Loop unrolling creates such reads:
 /// a read at the index of the loop becomes a read at a constant index, and the
 /// elements of an array that is read in a loop are, by then, a global.
@@ -474,7 +475,7 @@ public:
       element = *(dense.getValues<Attribute>().begin() + offset);
     } else if (auto array =
                    dyn_cast_if_present<ArrayAttr>(global.getValueAttr())) {
-      if (array.size() != arrTy.getSize())
+      if (array.size() != static_cast<std::size_t>(arrTy.getSize()))
         return failure();
       element = array[offset];
     } else {
