@@ -102,8 +102,7 @@ static Value createGlobalCString(Operation *op, Location loc,
   auto mod = op->getParentOfType<ModuleOp>();
   auto nameObj = irb.genCStringLiteralAppendNul(loc, mod, regName);
   Value nameVal = cudaq::cc::AddressOfOp::create(
-      rewriter, loc, cudaq::cc::PointerType::get(nameObj.getType()),
-      nameObj.getName());
+      rewriter, loc, nameObj.getType(), nameObj.getName());
   auto cstrTy = cudaq::cc::PointerType::get(rewriter.getI8Type());
   return cudaq::cc::CastOp::create(rewriter, loc, cstrTy, nameVal);
 }
@@ -1514,11 +1513,8 @@ struct ExpPauliOpPattern
         auto addrOf = ccCast.getValue();
         auto eleTy =
             cast<cudaq::cc::PointerType>(addrOf.getType()).getElementType();
-        auto llvmArrTy = cast<LLVM::LLVMArrayType>(eleTy);
-        Type arrEleTy = llvmArrTy.getElementType();
-        auto arrSize = llvmArrTy.getNumElements();
-        auto toTy = cudaq::cc::PointerType::get(cudaq::cc::ArrayType::get(
-            rewriter.getContext(), arrEleTy, arrSize));
+        auto toTy =
+            cudaq::cc::PointerType::get(cast<cudaq::cc::ArrayType>(eleTy));
         return cudaq::cc::CastOp::create(rewriter, loc, toTy, glob);
       }
       return adaptor.getPauli();

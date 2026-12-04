@@ -492,13 +492,12 @@ public:
     // a pauli word.
     if (instOp.getPauliLiteralAttr()) {
       auto builder = cudaq::IRBuilder::atBlockEnd(parentModule.getBody());
-      auto pauliConst = builder.genCStringLiteralAppendNul(
+      auto pauliConst = builder.genLLVMCStringLiteralAppendNul(
           loc, parentModule, *instOp.getPauliLiteral());
       // Create a pauli reference and make it the last operand.
       operands.push_back(LLVM::AddressOfOp::create(
-          rewriter, loc,
-          cudaq::opt::factory::getPointerType(pauliConst.getType()),
-          pauliConst.getSymName()));
+          rewriter, loc, cudaq::opt::factory::getPointerType(context),
+          pauliConst));
     }
     auto pauliWord = operands.back();
     if (isa<LLVM::LLVMPointerType>(pauliWord.getType())) {
@@ -1144,7 +1143,7 @@ public:
     // Create the register name global
     auto builder = cudaq::IRBuilder::atBlockEnd(parentModule.getBody());
     auto regNameGlobal =
-        builder.genCStringLiteralAppendNul(loc, parentModule, regNameStr);
+        builder.genLLVMCStringLiteralAppendNul(loc, parentModule, regNameStr);
 
     // Shift back to the function
     rewriter.restoreInsertionPoint(insertPoint);
@@ -1152,7 +1151,7 @@ public:
     // Get the string address and bit cast
     auto regNameRef = LLVM::AddressOfOp::create(
         rewriter, loc, cudaq::opt::factory::getPointerType(context),
-        regNameGlobal.getSymName());
+        regNameGlobal);
     auto castedRegNameRef = LLVM::BitcastOp::create(
         rewriter, loc, cudaq::opt::factory::getPointerType(context),
         regNameRef);
@@ -1401,14 +1400,13 @@ public:
     // Create the custom op name global
     auto builder = cudaq::IRBuilder::atBlockEnd(parentModule.getBody());
     auto opNameGlobal =
-        builder.genCStringLiteralAppendNul(loc, parentModule, customOpName);
+        builder.genLLVMCStringLiteralAppendNul(loc, parentModule, customOpName);
     // Shift back to the function
     rewriter.restoreInsertionPoint(insertPoint);
     // Get the string address and bit cast
     auto opNameRef = LLVM::AddressOfOp::create(
-        rewriter, loc,
-        cudaq::opt::factory::getPointerType(opNameGlobal.getType()),
-        opNameGlobal.getSymName());
+        rewriter, loc, cudaq::opt::factory::getPointerType(context),
+        opNameGlobal);
     auto castedOpNameRef = LLVM::BitcastOp::create(
         rewriter, loc, cudaq::opt::factory::getPointerType(context), opNameRef);
 
