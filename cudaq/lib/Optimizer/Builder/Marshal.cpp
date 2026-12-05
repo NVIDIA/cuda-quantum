@@ -307,11 +307,12 @@ genByteSizeAndElementCount(Location loc, OpBuilder &builder, ModuleOp module,
   // If this is a vector<string>, convert the bytes of string to bytes of length
   // (i64).
   if (isa<cudaq::cc::CharspanType>(eleTy)) {
-    auto arrTy = cudaq::opt::factory::genHostStringType(module);
-    auto words =
-        arith::ConstantIntOp::create(builder, loc, arrTy.getSize() / 8, 64);
-    size = arith::DivSIOp::create(builder, loc, size, words);
+    auto strTy = cudaq::opt::factory::genHostStringType(module);
+    auto strSize =
+        cudaq::cc::SizeOfOp::create(builder, loc, builder.getI64Type(), strTy);
     auto ate = arith::ConstantIntOp::create(builder, loc, 8, 64);
+    Value words = arith::DivSIOp::create(builder, loc, strSize, ate);
+    size = arith::DivSIOp::create(builder, loc, size, words);
     Value count = arith::DivSIOp::create(builder, loc, size, ate);
     return {size, count};
   }
