@@ -47,6 +47,24 @@ def _from_qasm_file(qasm):
 class TestFromQiskit:
     """Tests for cudaq.contrib.from_qiskit()."""
 
+    def test_reuses_references_for_repeated_gate_operands(self):
+        qc = QuantumCircuit(5)
+        qc.h(4)
+        qc.cx(4, 1)
+        qc.cx(1, 4)
+
+        kernel = cudaq.contrib.from_qiskit(qc)
+        assert str(kernel.module).count("quake.extract_ref") == 2
+
+    def test_reuses_equal_angles_and_preserves_signed_zero(self):
+        qc = QuantumCircuit(1)
+        for angle in [0.5, -0.0, 0.0, 0.5]:
+            qc.rz(angle, 0)
+
+        ir = str(cudaq.contrib.from_qiskit(qc).module)
+        assert ir.count(" : f64") == 3
+        assert "arith.constant -0.000000e+00" in ir
+
     def test_single_qubit_h_gate(self):
         """Test conversion of a single H gate."""
         qc = QuantumCircuit(1)
@@ -312,6 +330,8 @@ class TestFromQiskit:
         qc.append(Gate("ctdg", 2, []), [1, 2])
 
         kernel = cudaq.contrib.from_qiskit(qc)
+        # Count the gates as converted. Optimization would remove the reset.
+        kernel.disable_quantum_optimization()
         resources = _resource_counts(kernel)
 
         assert resources.get("r1", 0) == 1
@@ -808,3 +828,71 @@ class TestFromQasm:
                 cudaq.contrib.from_qasm(temp_path)
         finally:
             os.unlink(temp_path)
+
+
+class TestDeprecation:
+    """Tests that the deprecated entry points point users at `cudaq-convert`."""
+
+    def test_from_qiskit_warns(self):
+        """`from_qiskit` emits a `DeprecationWarning` naming the replacement."""
+        qc = QuantumCircuit(1)
+        qc.h(0)
+
+        with pytest.warns(DeprecationWarning, match="cudaq-convert"):
+            cudaq.contrib.from_qiskit(qc)
+
+    def test_from_qasm_warns(self):
+        """`from_qasm` emits a `DeprecationWarning` naming the replacement."""
+        qasm = """
+        OPENQASM 2.0;
+        include "qelib1.inc";
+        qreg q[1];
+        h q[0];
+        """
+        with tempfile.NamedTemporaryFile(mode="w", suffix=".qasm",
+                                         delete=False) as f:
+            f.write(qasm)
+            temp_path = f.name
+
+        try:
+            with pytest.warns(DeprecationWarning, match="cudaq-convert"):
+                cudaq.contrib.from_qasm(temp_path)
+        finally:
+            os.unlink(temp_path)
+
+    def test_from_qasm_warns_only_once(self):
+        """`from_qasm` must not re-warn through its internal conversion step."""
+        qasm = """
+        OPENQASM 2.0;
+        include "qelib1.inc";
+        qreg q[1];
+        h q[0];
+        """
+        with tempfile.NamedTemporaryFile(mode="w", suffix=".qasm",
+                                         delete=False) as f:
+            f.write(qasm)
+            temp_path = f.name
+
+        try:
+            with pytest.warns(DeprecationWarning) as record:
+                cudaq.contrib.from_qasm(temp_path)
+        finally:
+            os.unlink(temp_path)
+
+        deprecations = [
+            w for w in record if issubclass(w.category, DeprecationWarning)
+        ]
+        assert len(deprecations) == 1
+
+    def test_kernel_still_works_after_warning(self):
+        """Deprecation must not change the produced kernel's behavior."""
+        qc = QuantumCircuit(2)
+        qc.h(0)
+        qc.cx(0, 1)
+
+        with pytest.warns(DeprecationWarning):
+            kernel = cudaq.contrib.from_qiskit(qc)
+
+        counts = cudaq.sample(kernel)
+        assert "00" in counts
+        assert "11" in counts

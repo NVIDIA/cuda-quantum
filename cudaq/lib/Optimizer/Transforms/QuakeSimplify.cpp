@@ -6,11 +6,13 @@
  * the terms of the Apache License 2.0 which accompanies this distribution.    *
  ******************************************************************************/
 
+#include "CliffordTAngle.h"
 #include "PassDetails.h"
 #include "PhaseUtilities.h"
 #include "QuakeOperatorCreator.h"
 #include "cudaq/Optimizer/Builder/CompilerNames.h"
 #include "cudaq/Optimizer/Builder/Factory.h"
+#include "cudaq/Optimizer/Builder/OptimizationLevel.h"
 #include "cudaq/Optimizer/Transforms/CommutationAwareRewrite.h"
 #include "cudaq/Optimizer/Transforms/Passes.h"
 #include "llvm/ADT/APFloat.h"
@@ -126,7 +128,7 @@ template <typename QOP>
 static QOP
 getCrossScopePredecessor(QOP later,
                          cudaq::opt::CommutationAwareRewriteMatcher &matcher) {
-  auto laterFlow = cudaq::quake::detail::getScalarWireFlow(later);
+  auto laterFlow = cudaq::quake::detail::getWireFlow(later);
   if (!laterFlow || laterFlow->inputs.empty())
     return {};
 
@@ -147,14 +149,14 @@ getCrossScopePredecessor(QOP later,
 
 template <typename QOP>
 static bool hasOrderedResultThreading(QOP predecessor, QOP later) {
-  auto laterFlow = cudaq::quake::detail::getScalarWireFlow(later);
-  auto predecessorFlow = cudaq::quake::detail::getScalarWireFlow(predecessor);
+  auto laterFlow = cudaq::quake::detail::getWireFlow(later);
+  auto predecessorFlow = cudaq::quake::detail::getWireFlow(predecessor);
   return laterFlow && predecessorFlow &&
          llvm::equal(predecessorFlow->results, laterFlow->inputs);
 }
 
 // Reference-form operators have no results. Value-form operators forward each
-// scalar wire control and target to the result that carries the same qubit.
+// wire control and target to the result that carries the same qubit.
 // Reusable controls are not consumed and therefore have no forwarded result.
 static void eraseOrForward(cudaq::quake::OperatorInterface operation,
                            PatternRewriter &rewriter) {
@@ -171,7 +173,7 @@ static void eraseOrForward(cudaq::quake::OperatorInterface operation,
     if (isa<cudaq::quake::WireType>(target.getType()))
       wires.push_back(target);
   assert(wires.size() == operation->getNumResults() &&
-         "operator results must correspond to scalar wire operands");
+         "operator results must correspond to wire operands");
   rewriter.replaceOp(operation, wires);
 }
 
@@ -245,8 +247,8 @@ private:
 // transposed. Linear use means this is necessarily adjacent.
 static bool hasTransposedTargetsOnEarlierWires(cudaq::quake::SwapOp earlier,
                                                cudaq::quake::SwapOp later) {
-  auto earlierFlow = cudaq::quake::detail::getScalarWireFlow(earlier);
-  auto laterFlow = cudaq::quake::detail::getScalarWireFlow(later);
+  auto earlierFlow = cudaq::quake::detail::getWireFlow(earlier);
+  auto laterFlow = cudaq::quake::detail::getWireFlow(later);
   if (!earlierFlow || !laterFlow)
     return false;
   const auto &laterWires = laterFlow->inputs;
@@ -343,7 +345,9 @@ static bool isIdentityRotation(QOP qop, double threshold) {
   // given one by control synthesis of the function it is in.
   double residual = std::remainder(theta, exactIdentityPeriod<QOP>());
 
-  // A positive threshold permits approximate identity elimination.
+  // A positive threshold permits approximate identity elimination. A merged
+  // sum within roundoff of zero is already exactly zero; see
+  // `createCombinedRotationAngle`.
   return std::abs(residual) <= threshold;
 }
 
@@ -360,12 +364,34 @@ static bool haveExactValue(Value lhs, Value rhs) {
          lhsConstant == rhsConstant;
 }
 
+// Return the value of a constant `angle`, negated for an adjoint rotation.
+static std::optional<APFloat> getSignedConstantAngle(Value angle,
+                                                     bool isAdjoint) {
+  FloatAttr constant;
+  if (!matchPattern(angle, m_Constant(&constant)))
+    return std::nullopt;
+  APFloat value = constant.getValue();
+  if (isAdjoint)
+    value.changeSign();
+  return value;
+}
+
 static Value createCombinedRotationAngle(PatternRewriter &rewriter,
                                          Location location, Value laterAngle,
                                          bool laterIsAdjoint,
                                          Value earlierAngle,
                                          bool earlierIsAdjoint) {
   Type angleType = laterAngle.getType();
+  // Add two constant angles here rather than leaving the sum to the folder, so
+  // that a sum within roundoff of a multiple of pi/4 becomes that multiple on
+  // every target. The exact-mode Clifford+T classifier then recognizes it, and
+  // `isIdentityRotation` sees an exact zero.
+  if (auto later = getSignedConstantAngle(laterAngle, laterIsAdjoint))
+    if (auto earlier = getSignedConstantAngle(earlierAngle, earlierIsAdjoint))
+      return arith::ConstantOp::create(
+          rewriter, location,
+          rewriter.getFloatAttr(
+              angleType, cudaq::opt::detail::addAngles(*later, *earlier)));
   if (laterIsAdjoint)
     laterAngle =
         arith::NegFOp::create(rewriter, location, angleType, laterAngle);
@@ -484,43 +510,76 @@ public:
     }
 
     Value laterAngle = parameters.front();
-    Operation *match = matcher.find_nearest(later, [&](Operation *candidate) {
-      auto earlier = getSameActionEndpoint(later, candidate, matcher);
-      if (!earlier)
-        return false;
-      auto earlierParameters = earlier.getParameters();
-      return earlierParameters.size() == 1 &&
-             earlierParameters.front().getType() == laterAngle.getType();
-    });
-    if (!match)
+    // Collect the whole chain of combinable rotations before rewriting. Each
+    // link commutes back to the previous one, and commutation does not depend
+    // on the angle, so every link may move forward to `later`. Folding the
+    // chain in one rewrite searches each stretch of the block only once.
+    SmallVector<QOP> chain;
+    // Links removed as exact inverse pairs. They contribute no angle.
+    SmallVector<QOP> cancelled;
+    auto findEarlierLink = [&](QOP anchor) {
+      return matcher.find_nearest(anchor, [&](Operation *candidate) {
+        auto earlier = getSameActionEndpoint(anchor, candidate, matcher);
+        if (!earlier)
+          return false;
+        auto earlierParameters = earlier.getParameters();
+        return earlierParameters.size() == 1 &&
+               earlierParameters.front().getType() == laterAngle.getType();
+      });
+    };
+    QOP anchor = later;
+    while (Operation *match = findEarlierLink(anchor)) {
+      anchor = cast<QOP>(match);
+      // An exact inverse of the nearest surviving link cancels without
+      // creating a new angle. Summing the pair instead would leave `x + -x`
+      // for a symbolic angle, which no floating-point fold removes. Every link
+      // commutes forward to `later`, so the pair is adjacent once the links
+      // between them have cancelled.
+      QOP survivor = chain.empty() ? later : chain.back();
+      if (survivor.isAdj() != anchor.isAdj() &&
+          haveExactValue(survivor.getParameters().front(),
+                         anchor.getParameters().front())) {
+        ++combineStat;
+        if (chain.empty()) {
+          cancelPair(anchor, later, rewriter);
+          for (QOP link : cancelled)
+            eraseOrForward(link, rewriter);
+          return success();
+        }
+        cancelled.push_back(chain.pop_back_val());
+        cancelled.push_back(anchor);
+        continue;
+      }
+      chain.push_back(anchor);
+    }
+    if (chain.empty() && cancelled.empty())
       return failure();
 
-    auto earlier = cast<QOP>(match);
-    Value earlierAngle = earlier.getParameters().front();
-    if (later.isAdj() != earlier.isAdj() &&
-        haveExactValue(laterAngle, earlierAngle)) {
-      cancelPair(earlier, later, rewriter);
-      ++combineStat;
-      return success();
-    }
-
-    {
+    if (!chain.empty()) {
       OpBuilder::InsertionGuard guard(rewriter);
       rewriter.setInsertionPoint(later);
-      Value combinedAngle = createCombinedRotationAngle(
-          rewriter, later.getLoc(), laterAngle, later.isAdj(), earlierAngle,
-          earlier.isAdj());
+      Value combinedAngle = laterAngle;
+      bool combinedIsAdjoint = later.isAdj();
+      for (QOP earlier : chain) {
+        LLVM_DEBUG(llvm::dbgs() << "combined: " << earlier << '\n');
+        combinedAngle = createCombinedRotationAngle(
+            rewriter, later.getLoc(), combinedAngle, combinedIsAdjoint,
+            earlier.getParameters().front(), earlier.isAdj());
+        combinedIsAdjoint = false;
+      }
 
-      LLVM_DEBUG(llvm::dbgs() << "combined: " << earlier << '\n'
-                              << later << '\n');
+      LLVM_DEBUG(llvm::dbgs() << "with: " << later << '\n');
       [[maybe_unused]] auto combined = rewriter.replaceOpWithNewOp<QOP>(
           later, later.getResultTypes(), UnitAttr{}, ValueRange{combinedAngle},
           later.getControls(), later.getTargets(),
           later.getNegatedQubitControlsAttr());
       LLVM_DEBUG(llvm::dbgs() << "into: " << combined << '\n');
     }
-    eraseOrForward(earlier, rewriter);
-    ++combineStat;
+    for (QOP earlier : chain)
+      eraseOrForward(earlier, rewriter);
+    for (QOP link : cancelled)
+      eraseOrForward(link, rewriter);
+    combineStat += chain.size();
     return success();
   }
 
@@ -764,7 +823,7 @@ static bool hasExclusiveNullWireLineage(Value wire, Operation *downstream) {
     if (isa<cudaq::quake::NullWireOp>(producer))
       return true;
 
-    auto flow = cudaq::quake::detail::getScalarWireFlow(producer);
+    auto flow = cudaq::quake::detail::getWireFlow(producer);
     if (!flow || flow->inputs.size() != 1 || flow->results.size() != 1 ||
         flow->results.front() != wire)
       return false;
@@ -820,7 +879,7 @@ public:
   using QuakeSimplifyBase::QuakeSimplifyBase;
 
   void runOnOperation() override {
-    if (getOperation()->hasAttr(cudaq::runtime::disableQuantumOpts))
+    if (cudaq::runtime::isQuantumOptimizationDisabled(getOperation()))
       return;
 
     if (!std::isfinite(threshold) || threshold < 0.0 ||

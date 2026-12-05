@@ -29,14 +29,18 @@ void cudaq::DefaultQPU::onRandomSeedSet(std::size_t seed) {
   // QPP's random generator is thread-local. Seed it on the QPU execution
   // thread as well, which is where asynchronous algorithm tasks run.
   if (std::this_thread::get_id() == getExecutionThreadId()) {
+    cudaq::get_platform().prepareExecution(qpu_id);
     nvqir::setRandomSeed(seed);
     return;
   }
 
   std::promise<void> seeded;
   auto completed = seeded.get_future();
-  QuantumTask task = [seed, &seeded]() {
+  auto &platform = cudaq::get_platform();
+  const std::size_t qpuId = qpu_id;
+  QuantumTask task = [seed, qpuId, &platform, &seeded]() {
     try {
+      platform.prepareExecution(qpuId);
       nvqir::setRandomSeed(seed);
       seeded.set_value();
     } catch (...) {
@@ -47,10 +51,10 @@ void cudaq::DefaultQPU::onRandomSeedSet(std::size_t seed) {
   completed.get();
 }
 
-cudaq::KernelThunkResultType
-cudaq::DefaultQPU::unifiedLaunchModule(const cudaq::AnyModule &module,
-                                       cudaq::KernelArgs args) {
-  ScopedTraceWithContext(cudaq::TIMING_LAUNCH, "QPU::unifiedLaunchModule");
+cudaq::KernelThunkResultType cudaq::DefaultQPU::compileAndLaunchKernel(
+    const cudaq::AnyModule &module, cudaq::KernelArgs args,
+    const CompileTarget &target, const CompileOptions &options) {
+  ScopedTraceWithContext(cudaq::TIMING_LAUNCH, "QPU::compileAndLaunchKernel");
 
   if (std::holds_alternative<SourceModule>(module)) {
     auto rawFn = std::get<SourceModule>(module).getFunctionPtr();
@@ -67,6 +71,11 @@ cudaq::DefaultQPU::launchKernel(const cudaq::sample_policy &policy,
                                 const cudaq::CompiledModule &module,
                                 cudaq::KernelArgs args) {
   CUDAQ_INFO("DefaultQPU::launchKernel {}", policy.name);
+  // Put routed results back in the kernel's qubit order, as
+  // `BaseRemoteRESTQPU` does. Explicit measurements are already in execution
+  // order.
+  if (!policy.options.explicit_measurements)
+    policy.reorderIdx = module.getMetadata().reorderIdx;
   return cudaq::ExecutionManager::with_default_em(policy, [&module, &args]() {
     [[maybe_unused]] auto res = executeCompiledModule(module, args);
   });

@@ -85,7 +85,8 @@ public:
   // Note: cutensornetStateApplyControlledTensorOperator can only handle
   // single-target.
   void swap(const std::vector<std::size_t> &ctrlBits, const std::size_t srcIdx,
-            const std::size_t tgtIdx) override;
+            const std::size_t tgtIdx,
+            const std::vector<std::int32_t> &controlValues = {}) override;
 
   void setRandomSeed(std::size_t randomSeed) override;
 
@@ -115,7 +116,7 @@ protected:
 
 private:
   // Helper to apply a Kraus channel
-  void applyKrausChannel(const std::vector<int32_t> &qubits,
+  void applyKrausChannel(const std::vector<std::int32_t> &qubits,
                          const cudaq::kraus_channel &channel);
 
 protected:
@@ -146,3 +147,4 @@ protected:
 } // end namespace nvqir
 
 #include "simulator_cutensornet.inc"
+#include <cstdint>

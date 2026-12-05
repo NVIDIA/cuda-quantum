@@ -66,13 +66,11 @@ declare_mlir_python_extension(CUDAQuantumPythonSources.Extension
   ADD_TO_PARENT CUDAQuantumPythonSources
   SOURCES
     CUDAQuantumExtension.cpp
-    ../runtime/common/py_EstimateResult.cpp
     ../runtime/common/py_ExecutionContext.cpp
     ../runtime/common/py_NoiseModel.cpp
     ../runtime/common/py_EvolveResult.cpp
     ../runtime/common/py_ObserveResult.cpp
     ../runtime/common/py_SampleResult.cpp
-    ../runtime/common/py_Resources.cpp
     ../runtime/common/py_CustomOpRegistry.cpp
     ../runtime/common/py_AnalogHamiltonian.cpp
     ../runtime/cudaq/algorithms/py_draw.cpp
@@ -106,11 +104,8 @@ declare_mlir_python_extension(CUDAQuantumPythonSources.Extension
     ../runtime/cudaq/operators/py_matrix_op.cpp
     ../runtime/cudaq/operators/py_super_op.cpp
     ../runtime/cudaq/operators/py_handlers.cpp
-    ../runtime/cudaq/target/py_compile_target.cpp
     ../runtime/cudaq/target/py_runtime_target.cpp
     ../runtime/cudaq/target/py_testing_utils.cpp
-    ../runtime/cudaq/trace/py_trace.cpp
-    ../runtime/mlir/py_register_dialects.cpp
     ../utils/LinkedLibraryHolder.cpp
     ../../runtime/cudaq/platform/default/python/QPU.cpp
     PythonMLIRHooks.cpp
@@ -118,9 +113,7 @@ declare_mlir_python_extension(CUDAQuantumPythonSources.Extension
   PRIVATE_LINK_LIBS
     cudaqMLIR
     cudaq-mlir-runtime
-    CUDAQTargetConfig
-    CUDAQTargetConfigYaml
-    CUDAQTargetDatabase
+    CUDAQTargetCatalog
     cudaq-python-interop
     cudaq-platform-default
 )
@@ -148,13 +141,14 @@ if (CUDAQ_ENABLE_ORCA_BACKEND)
   target_compile_definitions(CUDAQuantumPythonSources.Extension INTERFACE CUDAQ_ORCA_BACKEND_ENABLED)
 endif()
 
-target_link_libraries(CUDAQuantumPythonSources.Extension INTERFACE 
-    cudaq 
-    cudaq-logger 
-    cudaq-common 
+target_link_libraries(CUDAQuantumPythonSources.Extension INTERFACE
+    cudaq
+    cudaq-logger
+    cudaq-common
     cudaq-em-default
     cudaq-em-photonics
     fmt::fmt-header-only
+    CUDAQTargetPython
 )
 
 ################################################################################
@@ -181,3 +175,8 @@ add_cudaq_python_modules(CUDAQuantumPythonModules
   COMMON_CAPI_LINK_LIBS
     cudaq::cudaqMLIRCAPI
 )
+
+# `dlopen`-ed at runtime into the global scope (see LinkedLibraryHolder.cpp).
+if(TARGET cudaq-nvqpp-capi)
+  add_dependencies(CUDAQuantumPythonModules cudaq-nvqpp-capi)
+endif()

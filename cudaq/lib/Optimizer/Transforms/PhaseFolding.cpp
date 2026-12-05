@@ -10,6 +10,7 @@
 #include "PhaseUtilities.h"
 #include "cudaq/Optimizer/Builder/CompilerNames.h"
 #include "cudaq/Optimizer/Builder/Factory.h"
+#include "cudaq/Optimizer/Builder/OptimizationLevel.h"
 #include "cudaq/Optimizer/Dialect/CC/CCOps.h"
 #include "cudaq/Optimizer/Dialect/Quake/QuakeOps.h"
 #include "cudaq/Optimizer/Transforms/Passes.h"
@@ -425,8 +426,18 @@ static bool isSubCircuitTerminationPoint(Operation *op) {
   auto opi = dyn_cast<cudaq::quake::OperatorInterface>(op);
   if (!opi)
     return true;
-  // Only allow single control (for CNOT/NOT); Z-rotations must be uncontrolled
-  if (opi.getControls().size() > 0 && !isa<cudaq::quake::XOp>(op))
+  if (auto negations = opi.getNegatedControls())
+    if (llvm::is_contained(*negations, true) && !isControlledOp(op))
+      return true;
+  // Allow only an uncontrolled or singly controlled `quake.x`, and only
+  // uncontrolled Z-axis rotations. A `quake.x` with more controls leaves its
+  // target in a state that is not a parity of the inputs, so it ends the
+  // subcircuit.
+  // TODO: Fold through a Toffoli by keeping its controls' phases and giving its
+  // target a fresh phase variable. The walk would then have to follow all three
+  // of its wires.
+  if (opi.getControls().size() > 1 ||
+      (!opi.getControls().empty() && !isa<cudaq::quake::XOp>(op)))
     return true;
   if (isa<RAW_Z_AXIS_ROTATIONS>(op) && !opi.getControls().empty())
     return true;
@@ -467,13 +478,15 @@ protected:
   void addAnchorPoint(Value v) { anchor_points.insert(v); }
   void addTerminationPoint(Value v) { termination_points.insert(v); }
 
-  void calculateSubcircuitForQubitForward(Value v) {
+  // Advance the forward walk by one operation. Return the next wire, or a
+  // null value when the walk ends at `v`.
+  Value stepSubcircuitForQubitForward(Value v) {
     if (seen.contains(v))
-      return;
+      return {};
     seen.insert(v);
     if (!v.hasOneUse()) {
       addTerminationPoint(v);
-      return;
+      return {};
     }
     OpOperand *use = &*v.getUses().begin();
     Operation *op = use->getOwner();
@@ -488,20 +501,19 @@ protected:
           cont.getNumOperands() != scope->getNumResults() ||
           use->getOperandNumber() >= scope->getNumResults()) {
         addTerminationPoint(v);
-        return;
+        return {};
       }
       auto nextResult = scope->getResult(use->getOperandNumber());
       if (!isa<cudaq::quake::WireType>(nextResult.getType())) {
         addTerminationPoint(v);
-        return;
+        return {};
       }
       scope_result_to_continue_operand[nextResult] = use->get();
-      calculateSubcircuitForQubitForward(nextResult);
-      return;
+      return nextResult;
     }
     if (isTerminationPoint(op)) {
       addTerminationPoint(v);
-      return;
+      return {};
     }
     ops.insert(op);
     auto nextResult = getNextResult(v);
@@ -514,12 +526,20 @@ protected:
       else
         addAnchorPoint(control);
     }
-    calculateSubcircuitForQubitForward(nextResult);
+    return nextResult;
   }
 
-  void calculateSubcircuitForQubitBackward(Value v) {
+  // Iterate rather than recurse (a wire can be longer than the stack is deep).
+  void calculateSubcircuitForQubitForward(Value v) {
+    while (v)
+      v = stepSubcircuitForQubitForward(v);
+  }
+
+  // Advance the backward walk by one operation. Return the next wire, or a
+  // null value when the walk ends at `v`.
+  Value stepSubcircuitForQubitBackward(Value v) {
     if (seen.contains(v))
-      return;
+      return {};
     seen.insert(v);
     Operation *op = v.getDefiningOp();
     if (auto scope = dyn_cast_or_null<cudaq::cc::ScopeOp>(op)) {
@@ -529,23 +549,22 @@ protected:
       if (scope.getAtomicQuantumRegionAttr() ||
           !scope.getRegion().hasOneBlock()) {
         addTerminationPoint(v);
-        return;
+        return {};
       }
       auto resultIndex = cast<OpResult>(v).getResultNumber();
       auto continueOp = dyn_cast_or_null<cudaq::cc::ContinueOp>(
           scope.getInitRegion().front().getTerminator());
       if (!continueOp || continueOp.getNumOperands() <= resultIndex) {
         addTerminationPoint(v);
-        return;
+        return {};
       }
       Value continueWire = continueOp.getOperand(resultIndex);
       scope_result_to_continue_operand[v] = continueWire;
-      calculateSubcircuitForQubitBackward(continueWire);
-      return;
+      return continueWire;
     }
     if (isTerminationPoint(op)) {
       addTerminationPoint(v);
-      return;
+      return {};
     }
     ops.insert(op);
     auto nextOperand = getNextOperand(v);
@@ -559,7 +578,13 @@ protected:
       else
         addAnchorPoint(control);
     }
-    calculateSubcircuitForQubitBackward(nextOperand);
+    return nextOperand;
+  }
+
+  // Iterate rather than recurse (a wire can be longer than the stack is deep).
+  void calculateSubcircuitForQubitBackward(Value v) {
+    while (v)
+      v = stepSubcircuitForQubitBackward(v);
   }
 
   void calculateInitialSubcircuit(Operation *op) {
@@ -728,6 +753,9 @@ class PhaseFoldingPass
         Phase ctrlPhase = getWirePhase(opi.getControls().front());
         Phase tgtPhase = getWirePhase(opi.getTarget(0));
         wirePhase[op->getResult(0)] = ctrlPhase;
+        if (auto negations = opi.getNegatedControls())
+          if (negations->front())
+            ctrlPhase = Phase::invert(ctrlPhase);
         wirePhase[op->getResult(1)] = Phase::sum(ctrlPhase, tgtPhase);
       } else if (isa<cudaq::quake::XOp>(op)) {
         // AXIS-SPECIFIC: Would want to handle y and z gates here too
@@ -756,7 +784,7 @@ public:
     auto func = dyn_cast<func::FuncOp>(getOperation());
     if (!func)
       return;
-    if (func->hasAttr(cudaq::runtime::disableQuantumOpts))
+    if (cudaq::runtime::isQuantumOptimizationDisabled(func))
       return;
 
     DominanceInfo domInfo(func);

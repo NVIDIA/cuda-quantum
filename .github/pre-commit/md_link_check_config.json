@@ -25,12 +25,20 @@
         "pattern": "^https://gcc.gnu.org/"
       },
       {
+        "_comment": "Connections from CI runners time out (ETIMEDOUT) although the site is live.",
+        "pattern": "^https://gmplib\\.org/"
+      },
+      {
         "_comment": "Cloudflare blocks programmatic clients (TLS fingerprint, not UA); no header workaround possible. Verified with curl + lychee + markdown-link-check across multiple UAs.",
         "pattern": "^https://en\\.cppreference\\.com/"
       },
       {
         "_comment": "Cloudflare returns 403 to programmatic clients regardless of User-Agent.",
         "pattern": "^https://www\\.quantum-machines\\.co/"
+      },
+      {
+        "_comment": "Returns 403 to GitHub runners (checked 2026-10-28) although the pages are live.",
+        "pattern": "^https://www\\.scaleway\\.com/"
       },
       {
         "pattern": "^https://epubs.siam.org/doi/10.1137/S0097539796300921"
@@ -47,6 +55,10 @@
       {
         "_comment": "Requires an NGC login. Returns 401 to unauthenticated clients even though the page is live.",
         "pattern": "^https://ngc\\.nvidia\\.com/setup/api-key"
+      },
+      {
+        "_comment": "Requires an IQM Resonance login. Returns 401 to unauthenticated clients even though the page is live.",
+        "pattern": "^https://resonance\\.iqm\\.tech/"
       },
       {
         "pattern": "microsoft.com/"

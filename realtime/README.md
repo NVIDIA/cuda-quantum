@@ -14,6 +14,9 @@ data round trips between FPGA and GPU.
 
 ## Getting Started
 
+Start with the [architecture overview](docs/architecture.md): what CUDA-Q
+Realtime is, in a few diagrams.
+
 To learn more about how to work with CUDA-Q Realtime,
 please take a look at the [user guide](docs/user_guide.md).
 
@@ -28,7 +31,15 @@ and host API are available:
 
 - [Message protocol](docs/cudaq_realtime_message_protocol.md)
 
+- [Running validation](docs/user_guide.md#setup)
+
+- [Validation architecture](docs/validation_workflow.md)
+
 - [Realtime host API](docs/cudaq_realtime_host_api.md)
+
+## Examples
+
+- [Application-provided GPU grid dispatcher](docs/gpu_unified_grid_dispatch_example.md)
 
 ## Feedback
 

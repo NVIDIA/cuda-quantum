@@ -16,8 +16,13 @@
 #include "cudaq/qis/qudit.h"
 #include "cudaq/qis/state.h"
 #include "cudaq/runtime/logger/logger.h"
+#include <algorithm>
 #include <cmath>
 #include <complex>
+#include <cstdarg>
+#include <cstdint>
+#include <memory>
+#include <mutex>
 #include <sstream>
 #include <string>
 #include <type_traits>
@@ -33,6 +38,10 @@
 #define QIS_FUNCTION_NAME(GATENAME) CONCAT(__quantum__qis__, GATENAME)
 #define QIS_FUNCTION_CTRL_NAME(GATENAME)                                       \
   CONCAT(CONCAT(__quantum__qis__, GATENAME), __ctl)
+// Note: Explicit control values use NVQIR extension symbols so the existing
+// `__quantum__qis__` function signatures stay unchanged.
+#define QIS_FUNCTION_CTRL_VALUES_NAME(GATENAME)                                \
+  CONCAT(CONCAT(__nvqir__qis__, GATENAME), __ctl_values)
 #define QIS_FUNCTION_BODY_NAME(GATENAME)                                       \
   CONCAT(CONCAT(__quantum__qis__, GATENAME), __body)
 
@@ -51,16 +60,70 @@ static thread_local std::map<Result *, Qubit *> measRes2QB;
 static thread_local std::map<Result *, Result> measRes2Val;
 static thread_local std::vector<std::int64_t> measHandle2Index;
 
-/// @brief Provide a holder for externally created
-/// CircuitSimulator pointers (like from Python) that
-/// will invoke clone on the simulator when requested, which
-/// in turn will create the simulator if there isn't one on the
-/// current thread, otherwise it will reuse the existing one
-struct ExternallyProvidedSimGenerator {
-  nvqir::CircuitSimulator *simulator;
-  ExternallyProvidedSimGenerator(nvqir::CircuitSimulator *sim)
-      : simulator(sim) {}
-  auto operator()() { return simulator->clone(); }
+/// @brief Hands each thread its own simulator by cloning an externally
+/// provided prototype (for example from Python). The prototype is thread_local
+/// to the thread that set it. If that thread exits, a new one is built from
+/// `factory`.
+class ExternallyProvidedSimGenerator {
+public:
+  using Factory = nvqir::CircuitSimulator *(*)();
+
+  ExternallyProvidedSimGenerator(nvqir::CircuitSimulator *sim, Factory factory)
+      : prototype(sim), factory(factory) {
+    std::lock_guard<std::mutex> lock(mutex());
+    adoptOnCurrentThread();
+  }
+  ~ExternallyProvidedSimGenerator() {
+    std::lock_guard<std::mutex> lock(mutex());
+    if (owner)
+      owner->generator = nullptr;
+  }
+
+  nvqir::CircuitSimulator *operator()() {
+    std::lock_guard<std::mutex> lock(mutex());
+    if (prototype)
+      return prototype->clone();
+    if (!factory)
+      throw std::runtime_error(
+          "The circuit simulator was configured on a thread that has since "
+          "exited. Set the target again to configure a new simulator.");
+    // The owning thread exited so adopt this thread's instance.
+    prototype = factory();
+    adoptOnCurrentThread();
+    return prototype;
+  }
+
+private:
+  /// Clears the prototype when its owning thread exits.
+  struct OwnerGuard {
+    ExternallyProvidedSimGenerator *generator = nullptr;
+    ~OwnerGuard() {
+      std::lock_guard<std::mutex> lock(mutex());
+      if (generator && generator->owner == this) {
+        generator->owner = nullptr;
+        generator->prototype = nullptr;
+      }
+    }
+  };
+
+  static std::mutex &mutex() {
+    // Leaked so it outlives static destruction.
+    static auto *m = new std::mutex;
+    return *m;
+  }
+
+  // Requires `mutex()` to be held.
+  void adoptOnCurrentThread() {
+    thread_local OwnerGuard guard;
+    if (owner)
+      owner->generator = nullptr;
+    owner = &guard;
+    owner->generator = this;
+  }
+
+  nvqir::CircuitSimulator *prototype;
+  Factory factory;
+  OwnerGuard *owner = nullptr;
 };
 static std::unique_ptr<ExternallyProvidedSimGenerator> externSimGenerator;
 
@@ -71,15 +134,25 @@ static std::unique_ptr<ExternallyProvidedSimGenerator> externSimGenerator;
 static void (*simulatorInitCallback)() = nullptr;
 
 extern "C" {
-void __nvqir__setCircuitSimulator(nvqir::CircuitSimulator *sim) {
+static void
+setExternalCircuitSimulator(nvqir::CircuitSimulator *sim,
+                            ExternallyProvidedSimGenerator::Factory factory) {
   simulator = sim;
-  // If we had been given one before, reset the holder
-  if (externSimGenerator) {
-    auto ptr = externSimGenerator.release();
-    delete ptr;
-  }
-  externSimGenerator = std::make_unique<ExternallyProvidedSimGenerator>(sim);
+  externSimGenerator.reset();
+  externSimGenerator =
+      std::make_unique<ExternallyProvidedSimGenerator>(sim, factory);
   CUDAQ_INFO("[runtime] Setting the circuit simulator to {}.", sim->name());
+}
+
+void __nvqir__setCircuitSimulator(nvqir::CircuitSimulator *sim) {
+  setExternalCircuitSimulator(sim, nullptr);
+}
+
+/// Like `__nvqir__setCircuitSimulator`, but can recover if the calling thread
+/// exits.
+void __nvqir__setCircuitSimulatorFactory(
+    nvqir::CircuitSimulator *(*factory)()) {
+  setExternalCircuitSimulator(factory(), factory);
 }
 
 void __nvqir__setSimulatorInitCallback(void (*callback)()) {
@@ -243,19 +316,6 @@ std::unique_ptr<std::complex<To>[]> convertToComplex(From *data,
         std::complex<To>{static_cast<To>(data[i]), static_cast<To>(0.0)};
   return convertData;
 }
-
-// Util function to access the current QIR output.
-// Note: as the QIR output is attached to a specific simulator backend instance,
-// the QIR output must be retrieved from the same thread as each thread will
-// have a different simulator instance, e.g., async. execution.
-std::string_view getQirOutputLog() {
-  auto *circuitSimulator = nvqir::getCircuitSimulatorInternal();
-  return circuitSimulator->outputLog;
-}
-void clearQirOutputLog() {
-  auto *circuitSimulator = nvqir::getCircuitSimulatorInternal();
-  return circuitSimulator->outputLog.clear();
-}
 } // namespace nvqir
 
 using namespace nvqir;
@@ -288,7 +348,7 @@ void __quantum__rt__set_dynamic_qubit_management(bool isDynamic) {
 }
 
 /// @brief QIR Initialization function
-void __quantum__rt__initialize(int argc, int8_t **argv) {
+void __quantum__rt__initialize(int argc, std::int8_t **argv) {
   if (!initialized) {
     // We may need this init function later....
     initialized = true;
@@ -378,7 +438,7 @@ __quantum__rt__qubit_allocate_array_with_cudaq_state_ptr(std::uint64_t,
 }
 
 Array *__quantum__rt__qubit_allocate_array_with_state_complex32(
-    uint64_t numQubits, std::complex<float> *data) {
+    std::uint64_t numQubits, std::complex<float> *data) {
   ScopedTraceWithContext("NVQIR::qubit_allocate_array_with_data_complex32",
                          numQubits);
   __quantum__rt__initialize(0, nullptr);
@@ -398,8 +458,9 @@ Array *__quantum__rt__qubit_allocate_array_with_state_complex32(
   return vectorSizetToArray(qubitIdxs);
 }
 
-Array *__quantum__rt__qubit_allocate_array_with_state_fp32(uint64_t numQubits,
-                                                           float *data) {
+Array *
+__quantum__rt__qubit_allocate_array_with_state_fp32(std::uint64_t numQubits,
+                                                    float *data) {
   ScopedTraceWithContext("NVQIR::qubit_allocate_array_with_data_fp32",
                          numQubits);
   if (nvqir::getCircuitSimulatorInternal()->isSinglePrecision()) {
@@ -477,37 +538,41 @@ void __quantum__rt__array_record_output(std::uint64_t len, const char *label) {
 // Runtime helpers for logging a dynamic-size span of primitive values. These
 // are called from kernels whose return type is a vector with a size that is
 // only known at runtime (i.e. not a compile-time constant).
-void __quantum__rt__bool_span_record_output(int8_t *data, int64_t count) {
+void __quantum__rt__bool_span_record_output(std::int8_t *data,
+                                            std::int64_t count) {
   std::string arrLabel =
       std::string("array<i1 x ") + std::to_string(count) + ">";
   __quantum__rt__array_record_output(count, arrLabel.c_str());
-  for (int64_t i = 0; i < count; ++i) {
+  for (std::int64_t i = 0; i < count; ++i) {
     std::string elemLabel = std::string("[") + std::to_string(i) + "]";
     __quantum__rt__bool_record_output(data[i] != 0, elemLabel.c_str());
   }
 }
 
-void __quantum__rt__int_span_record_output(int8_t *data, int64_t count,
-                                           int32_t elemSizeBytes) {
+void __quantum__rt__int_span_record_output(std::int8_t *data,
+                                           std::int64_t count,
+                                           std::int32_t elemSizeBytes) {
   std::string typeStr = std::string("i") + std::to_string(elemSizeBytes * 8);
   std::string arrLabel =
       std::string("array<") + typeStr + " x " + std::to_string(count) + ">";
   __quantum__rt__array_record_output(count, arrLabel.c_str());
-  for (int64_t i = 0; i < count; ++i) {
+  for (std::int64_t i = 0; i < count; ++i) {
     std::string elemLabel = std::string("[") + std::to_string(i) + "]";
-    int64_t val = 0;
+    std::int64_t val = 0;
     switch (elemSizeBytes) {
     case 1:
-      val = static_cast<int64_t>(data[i]);
+      val = static_cast<std::int64_t>(data[i]);
       break;
     case 2:
-      val = static_cast<int64_t>(*reinterpret_cast<int16_t *>(data + i * 2));
+      val = static_cast<std::int64_t>(
+          *reinterpret_cast<std::int16_t *>(data + i * 2));
       break;
     case 4:
-      val = static_cast<int64_t>(*reinterpret_cast<int32_t *>(data + i * 4));
+      val = static_cast<std::int64_t>(
+          *reinterpret_cast<std::int32_t *>(data + i * 4));
       break;
     case 8:
-      val = *reinterpret_cast<int64_t *>(data + i * 8);
+      val = *reinterpret_cast<std::int64_t *>(data + i * 8);
       break;
     default:
       throw std::runtime_error("int_span_record_output: unknown data kind.");
@@ -516,13 +581,14 @@ void __quantum__rt__int_span_record_output(int8_t *data, int64_t count,
   }
 }
 
-void __quantum__rt__float_span_record_output(int8_t *data, int64_t count,
-                                             int32_t elemSizeBytes) {
+void __quantum__rt__float_span_record_output(std::int8_t *data,
+                                             std::int64_t count,
+                                             std::int32_t elemSizeBytes) {
   std::string typeStr = std::string("f") + std::to_string(elemSizeBytes * 8);
   std::string arrLabel =
       std::string("array<") + typeStr + " x " + std::to_string(count) + ">";
   __quantum__rt__array_record_output(count, arrLabel.c_str());
-  for (int64_t i = 0; i < count; ++i) {
+  for (std::int64_t i = 0; i < count; ++i) {
     std::string elemLabel = std::string("[") + std::to_string(i) + "]";
     double val = 0.0;
     switch (elemSizeBytes) {
@@ -539,6 +605,34 @@ void __quantum__rt__float_span_record_output(int8_t *data, int64_t count,
   }
 }
 
+static std::vector<std::size_t> safeArrayToVectorSizeT(Array *arr) {
+  if (!arr)
+    return {};
+  return arrayToVectorSizeT(arr);
+}
+
+// This C ABI requires one value per control. In the C++ simulator API,
+// empty values mean the gate acts only when every control qubit is |1>.
+// The caller's values buffer need only remain valid until this call returns.
+// Queued operations own copies of qubit identities and required values.
+static std::vector<std::int32_t> readControlValues(Array *controls,
+                                                   const std::int32_t *values,
+                                                   std::int64_t valueCount) {
+  if (valueCount < 0 || static_cast<std::uint64_t>(valueCount) !=
+                            (controls ? controls->size() : 0)) {
+    throw std::invalid_argument(
+        "required control value count does not match control count");
+  }
+  if (valueCount == 0)
+    return {};
+  if (!values)
+    throw std::invalid_argument(
+        "required control values pointer is null for non-empty controls");
+  std::vector<std::int32_t> result(values, values + valueCount);
+  nvqir::CircuitSimulator::validateControlValues(controls->size(), result);
+  return result;
+}
+
 #define ONE_QUBIT_QIS_FUNCTION(GATENAME)                                       \
   void QIS_FUNCTION_NAME(GATENAME)(Qubit * qubit) {                            \
     auto targetIdx = qubitToSizeT(qubit);                                      \
@@ -551,6 +645,14 @@ void __quantum__rt__float_span_record_output(int8_t *data, int64_t count,
     ScopedTraceWithContext("NVQIR::ctrl-" + std::string(#GATENAME), ctrlIdxs,  \
                            targetIdx);                                         \
     nvqir::getCircuitSimulatorInternal()->GATENAME(ctrlIdxs, targetIdx);       \
+  }                                                                            \
+  void QIS_FUNCTION_CTRL_VALUES_NAME(GATENAME)(                                \
+      Array * ctrlQubits, const std::int32_t *requiredValues,                  \
+      std::int64_t valueCount, Qubit *qubit) {                                 \
+    auto values = readControlValues(ctrlQubits, requiredValues, valueCount);   \
+    auto ctrlIdxs = safeArrayToVectorSizeT(ctrlQubits);                        \
+    nvqir::getCircuitSimulatorInternal()->GATENAME(                            \
+        ctrlIdxs, qubitToSizeT(qubit), values);                                \
   }                                                                            \
   void QIS_FUNCTION_BODY_NAME(GATENAME)(Qubit * qubit) {                       \
     QIS_FUNCTION_NAME(GATENAME)(qubit);                                        \
@@ -593,6 +695,14 @@ void __quantum__qis__s__adj(Qubit *qubit) {
                            ctrlIdxs, targetIdx);                               \
     nvqir::getCircuitSimulatorInternal()->GATENAME(param, ctrlIdxs,            \
                                                    targetIdx);                 \
+  }                                                                            \
+  void QIS_FUNCTION_CTRL_VALUES_NAME(GATENAME)(                                \
+      double param, Array *ctrlQubits, const std::int32_t *requiredValues,     \
+      std::int64_t valueCount, Qubit *qubit) {                                 \
+    auto values = readControlValues(ctrlQubits, requiredValues, valueCount);   \
+    auto ctrlIdxs = safeArrayToVectorSizeT(ctrlQubits);                        \
+    nvqir::getCircuitSimulatorInternal()->GATENAME(                            \
+        param, ctrlIdxs, qubitToSizeT(qubit), values);                         \
   }
 
 ONE_QUBIT_PARAM_QIS_FUNCTION(rx);
@@ -618,6 +728,16 @@ void __quantum__qis__swap__body(Qubit *q, Qubit *r) {
   __quantum__qis__swap(q, r);
 }
 
+void __nvqir__qis__swap__ctl_values(Array *ctrls,
+                                    const std::int32_t *requiredValues,
+                                    std::int64_t valueCount, Qubit *q,
+                                    Qubit *r) {
+  auto values = readControlValues(ctrls, requiredValues, valueCount);
+  auto ctrlIdxs = safeArrayToVectorSizeT(ctrls);
+  nvqir::getCircuitSimulatorInternal()->swap(ctrlIdxs, qubitToSizeT(q),
+                                             qubitToSizeT(r), values);
+}
+
 void __quantum__qis__cphase(double d, Qubit *q, Qubit *r) {
   auto qI = qubitToSizeT(q);
   auto rI = qubitToSizeT(r);
@@ -632,6 +752,24 @@ void __quantum__qis__phased_rx(double theta, double phi, Qubit *q) {
 
 void __quantum__qis__phased_rx__body(double theta, double phi, Qubit *q) {
   __quantum__qis__phased_rx(theta, phi, q);
+}
+
+void __nvqir__qis__phased_rx__ctl_values(double theta, double phi, Array *ctrls,
+                                         const std::int32_t *requiredValues,
+                                         std::int64_t valueCount, Qubit *q) {
+  auto values = readControlValues(ctrls, requiredValues, valueCount);
+  auto ctrlIdxs = safeArrayToVectorSizeT(ctrls);
+  nvqir::getCircuitSimulatorInternal()->phased_rx(theta, phi, ctrlIdxs,
+                                                  qubitToSizeT(q), values);
+}
+
+void __nvqir__qis__u2__ctl_values(double phi, double lambda, Array *ctrls,
+                                  const std::int32_t *requiredValues,
+                                  std::int64_t valueCount, Qubit *q) {
+  auto values = readControlValues(ctrls, requiredValues, valueCount);
+  auto ctrlIdxs = safeArrayToVectorSizeT(ctrls);
+  nvqir::getCircuitSimulatorInternal()->u2(phi, lambda, ctrlIdxs,
+                                           qubitToSizeT(q), values);
 }
 
 auto u3_matrix = [](double theta, double phi, double lambda) {
@@ -656,6 +794,16 @@ void __quantum__qis__u3__ctl(double theta, double phi, double lambda,
 }
 
 // ASKME: Do we need `__quantum__qis__u3__body(...)`?
+
+void __nvqir__qis__u3__ctl_values(double theta, double phi, double lambda,
+                                  Array *ctrls,
+                                  const std::int32_t *requiredValues,
+                                  std::int64_t valueCount, Qubit *q) {
+  auto values = readControlValues(ctrls, requiredValues, valueCount);
+  auto ctrlIdxs = safeArrayToVectorSizeT(ctrls);
+  nvqir::getCircuitSimulatorInternal()->u3(theta, phi, lambda, ctrlIdxs,
+                                           qubitToSizeT(q), values);
+}
 
 void __quantum__qis__cnot(Qubit *q, Qubit *r) {
   auto qI = qubitToSizeT(q);
@@ -745,32 +893,37 @@ std::int64_t __quantum__qis__mz_handle__to__register(Qubit *q,
   return handle;
 }
 
-void __quantum__qis__exp_pauli(double theta, Array *qubits, char *pauliWord) {
+static void applyExpPauli(double theta, Array *ctrls, Array *qubits,
+                          char *pauliWord,
+                          const std::vector<std::int32_t> &controlValues = {}) {
   struct CLikeString {
     char *ptr = nullptr;
-    int64_t length = 0;
+    std::int64_t length = 0;
   };
   auto *castedString = reinterpret_cast<CLikeString *>(pauliWord);
   std::string pauliWordStr(castedString->ptr, castedString->length);
+  auto ctrlQubitsVec = safeArrayToVectorSizeT(ctrls);
   auto qubitsVec = arrayToVectorSizeT(qubits);
   nvqir::getCircuitSimulatorInternal()->applyExpPauli(
-      theta, {}, qubitsVec, cudaq::spin_op::from_word(pauliWordStr));
-  return;
+      theta, ctrlQubitsVec, qubitsVec, cudaq::spin_op::from_word(pauliWordStr),
+      controlValues);
+}
+
+void __quantum__qis__exp_pauli(double theta, Array *qubits, char *pauliWord) {
+  applyExpPauli(theta, nullptr, qubits, pauliWord);
 }
 
 void __quantum__qis__exp_pauli__ctl(double theta, Array *ctrls, Array *qubits,
                                     char *pauliWord) {
-  struct CLikeString {
-    char *ptr = nullptr;
-    int64_t length = 0;
-  };
-  auto *castedString = reinterpret_cast<CLikeString *>(pauliWord);
-  std::string pauliWordStr(castedString->ptr, castedString->length);
-  auto ctrlQubitsVec = arrayToVectorSizeT(ctrls);
-  auto qubitsVec = arrayToVectorSizeT(qubits);
-  nvqir::getCircuitSimulatorInternal()->applyExpPauli(
-      theta, ctrlQubitsVec, qubitsVec, cudaq::spin_op::from_word(pauliWordStr));
-  return;
+  applyExpPauli(theta, ctrls, qubits, pauliWord);
+}
+
+void __nvqir__qis__exp_pauli__ctl_values(double theta, Array *ctrls,
+                                         const std::int32_t *requiredValues,
+                                         std::int64_t valueCount, Array *qubits,
+                                         char *pauliWord) {
+  auto values = readControlValues(ctrls, requiredValues, valueCount);
+  applyExpPauli(theta, ctrls, qubits, pauliWord, values);
 }
 
 void __quantum__qis__exp_pauli__body(double theta, Array *qubits,
@@ -778,7 +931,7 @@ void __quantum__qis__exp_pauli__body(double theta, Array *qubits,
   return __quantum__qis__exp_pauli(theta, qubits, pauliWord);
 }
 
-void __quantum__rt__result_record_output(Result *r, int8_t *name) {
+void __quantum__rt__result_record_output(Result *r, std::int8_t *name) {
   if (nvqir::getCircuitSimulatorInternal()->getExecutionContextType() ==
       cudaq::detail::ExecutionContextType::run) {
 
@@ -800,12 +953,6 @@ void __quantum__rt__result_record_output(Result *r, int8_t *name) {
                                      reinterpret_cast<const char *>(name));
 }
 
-static std::vector<std::size_t> safeArrayToVectorSizeT(Array *arr) {
-  if (!arr)
-    return {};
-  return arrayToVectorSizeT(arr);
-}
-
 // Each `Result*` in the incoming buffer is the bit pattern of an `i64` measure
 // handle. Handles produced by `mz_handle__to__register` are resolved through
 // `measHandle2Index`; hand-written QIR that already uses chronological indices
@@ -819,7 +966,7 @@ static inline std::int64_t resultPtrToMeasureIndex(Result *r) {
 }
 
 // Validate the `(results, count)` pair from the QIR side and return the
-// indices as `std::vector<int64_t>`.
+// indices as `std::vector<std::int64_t>`.
 static std::vector<std::int64_t> resultArrayToIndices(Result **results,
                                                       std::int64_t count) {
   if (count < 0)
@@ -1042,7 +1189,7 @@ void __quantum__qis__apply_kraus_channel_generalized(
 
 namespace details {
 struct FakeQubit {
-  std::int8_t *id;
+  std::size_t id;
   bool negated;
 };
 static_assert(sizeof(FakeQubit) == sizeof(cudaq::qudit<2>) &&
@@ -1052,10 +1199,10 @@ static_assert(sizeof(FakeQubit) == sizeof(cudaq::qudit<2>) &&
 std::vector<details::FakeQubit> *
 __quantum__qis__convert_array_to_stdvector(Array *arr) {
   const std::size_t size = arr->size();
-  std::vector<details::FakeQubit> *result = new std::vector<details::FakeQubit>;
-  result->reserve(size);
+  std::vector<details::FakeQubit> *result =
+      new std::vector<details::FakeQubit>(size);
   for (std::size_t i = 0; i < size; ++i) {
-    (*result)[i].id = (*arr)[i];
+    (*result)[i].id = qubitToSizeT(*reinterpret_cast<Qubit **>((*arr)[i]));
     (*result)[i].negated = false;
   }
   return result;
@@ -1066,9 +1213,10 @@ void __quantum__qis__free_converted_stdvector(
   delete veq;
 }
 
-void __quantum__qis__custom_unitary(std::complex<double> *unitary,
-                                    Array *controls, Array *targets,
-                                    const char *name) {
+static void
+applyCustomUnitary(std::complex<double> *unitary, Array *controls,
+                   Array *targets, const char *name, bool adjoint,
+                   const std::vector<std::int32_t> &controlValues = {}) {
   auto ctrlsVec = safeArrayToVectorSizeT(controls);
   auto tgtsVec = arrayToVectorSizeT(targets);
   auto numQubits = tgtsVec.size();
@@ -1079,37 +1227,46 @@ void __quantum__qis__custom_unitary(std::complex<double> *unitary,
   auto numElements = nToPowTwo * nToPowTwo;
   std::vector<std::complex<double>> unitaryMatrix(unitary,
                                                   unitary + numElements);
+  if (adjoint) {
+    for (auto &element : unitaryMatrix)
+      element = std::conj(element);
+    for (std::size_t r = 0; r < nToPowTwo; ++r)
+      for (std::size_t c = 0; c < r; ++c)
+        std::swap(unitaryMatrix[r * nToPowTwo + c],
+                  unitaryMatrix[c * nToPowTwo + r]);
+  }
   nvqir::getCircuitSimulatorInternal()->applyCustomOperation(
-      unitaryMatrix, ctrlsVec, tgtsVec, name);
+      unitaryMatrix, ctrlsVec, tgtsVec, name, controlValues);
+}
+
+void __quantum__qis__custom_unitary(std::complex<double> *unitary,
+                                    Array *controls, Array *targets,
+                                    const char *name) {
+  applyCustomUnitary(unitary, controls, targets, name, /*adjoint=*/false);
 }
 
 void __quantum__qis__custom_unitary__adj(std::complex<double> *unitary,
                                          Array *controls, Array *targets,
                                          const char *name) {
-  auto ctrlsVec = safeArrayToVectorSizeT(controls);
-  auto tgtsVec = arrayToVectorSizeT(targets);
-  auto numQubits = tgtsVec.size();
-  // 4^N matrix entries must fit in size_t; 4^32 == 2^64 overflows.
-  if (numQubits >= 32)
-    throw std::invalid_argument("Too many qubits (>=32), not supported");
-  auto nToPowTwo = (1ULL << numQubits);
+  applyCustomUnitary(unitary, controls, targets, name, /*adjoint=*/true);
+}
 
-  std::vector<std::vector<std::complex<double>>> unitaryConj2D;
-  for (std::size_t r = 0; r < nToPowTwo; r++) {
-    std::vector<std::complex<double>> row;
-    for (std::size_t c = 0; c < nToPowTwo; c++)
-      row.push_back(std::conj(unitary[r * nToPowTwo + c]));
-    unitaryConj2D.push_back(row);
-  }
-  for (std::size_t r = 0; r < nToPowTwo; r++)
-    for (std::size_t c = 0; c < r; c++)
-      std::swap(unitaryConj2D[r][c], unitaryConj2D[c][r]);
-  std::vector<std::complex<double>> unitaryFlattened;
-  for (auto const &row : unitaryConj2D)
-    unitaryFlattened.insert(unitaryFlattened.end(), row.begin(), row.end());
+void __nvqir__qis__custom_unitary__ctl_values(
+    std::complex<double> *unitary, Array *controls,
+    const std::int32_t *requiredValues, std::int64_t valueCount, Array *targets,
+    const char *name) {
+  auto values = readControlValues(controls, requiredValues, valueCount);
+  applyCustomUnitary(unitary, controls, targets, name, /*adjoint=*/false,
+                     values);
+}
 
-  nvqir::getCircuitSimulatorInternal()->applyCustomOperation(
-      unitaryFlattened, ctrlsVec, tgtsVec, name);
+void __nvqir__qis__custom_unitary__adj__ctl_values(
+    std::complex<double> *unitary, Array *controls,
+    const std::int32_t *requiredValues, std::int64_t valueCount, Array *targets,
+    const char *name) {
+  auto values = readControlValues(controls, requiredValues, valueCount);
+  applyCustomUnitary(unitary, controls, targets, name, /*adjoint=*/true,
+                     values);
 }
 
 /// @brief Map an Array pointer containing Paulis to a vector of Paulis.
@@ -1261,29 +1418,22 @@ void __quantum__rt__clear_result_maps() {
   measHandle2Index.clear();
 }
 
-/// This is the generalized version of invoke that does not use a va_list
-/// argument. It provides a general interface to allow invoking a general
-/// quantum operation, which may contain some number of rotation arguments
-/// (double), control arguments (either qubits or arrays), and target arguments
-/// (qubits). \p numRotationOperands and \p numTargetOperands must be no more
-/// than 2. \p numTargetOperands must be at least 1. The arguments are passed as
-/// arrays (built by the caller on the stack) as: \p params, \p controls, and \p
-/// targets. \p isArrayAndLength is a buffer used to determine the type of the
-/// control arguments and must be present if \p numControlOperands is non-zero.
-/// The length of \p isArrayAndLength must also be \p numControlOperands.
-static void commonInvokeWithRotationsControlsTargets(
-    std::size_t numRotationOperands, double *params,
-    std::size_t numControlOperands, std::size_t *isArrayAndLength,
-    Qubit **controls, std::size_t numTargetOperands, Qubit **targets,
-    void (*QISFunction)()) {
+static void validateInvokeOperandCounts(std::size_t numRotationOperands,
+                                        std::size_t numTargetOperands) {
   if (numRotationOperands > 3)
     throw std::runtime_error("Invoke has invalid number of rotations.");
   if (numTargetOperands < 1 || numTargetOperands > 2)
     throw std::runtime_error("Invoke has invalid number of targets.");
-  assert(numRotationOperands == 0 || params);
-  assert(numControlOperands == 0 || (isArrayAndLength && controls));
-  assert(numTargetOperands && targets);
+}
 
+/// Packs \p numControlOperands control operands into one Array. A nonzero
+/// \p isArrayAndLength entry marks an Array of that length, and zero marks a
+/// Qubit. With \p operandValues, \p controlValues receives the value of each
+/// operand once per qubit that the operand holds.
+static std::unique_ptr<Array>
+packControls(std::size_t numControlOperands, std::size_t *isArrayAndLength,
+             Qubit **controls, const std::vector<std::int32_t> *operandValues,
+             std::vector<std::int32_t> &controlValues) {
   std::size_t numControls = 0;
   for (std::size_t i = 0; i < numControlOperands; i++)
     numControls += isArrayAndLength[i] ? isArrayAndLength[i] : 1;
@@ -1291,8 +1441,16 @@ static void commonInvokeWithRotationsControlsTargets(
   // Create the Control Array *, This should
   // be deallocated upon function exit.
   auto ctrlArray = std::make_unique<Array>(numControls, sizeof(std::size_t));
+  if (operandValues)
+    controlValues.reserve(numControls);
 
+  // Register values expand beside their qubits so mixed scalar and register
+  // operands retain their original control/value pairing.
   for (std::size_t counter = 0, i = 0; i < numControlOperands; i++) {
+    if (operandValues)
+      controlValues.insert(controlValues.end(),
+                           isArrayAndLength[i] ? isArrayAndLength[i] : 1,
+                           (*operandValues)[i]);
     if (auto numQubitsInArray = isArrayAndLength[i]) {
       // this is an array
       Array *array = reinterpret_cast<Array *>(controls[i]);
@@ -1311,47 +1469,72 @@ static void commonInvokeWithRotationsControlsTargets(
       *ctrliRawPtr = ctrli;
     }
   }
+  return ctrlArray;
+}
 
-  // Should be one more arg in there
+/// This is the generalized version of invoke that does not use a va_list
+/// argument. It provides a general interface to allow invoking a general
+/// quantum operation, which may contain some number of rotation arguments
+/// (double), control arguments (either qubits or arrays), and target arguments
+/// (qubits). \p numRotationOperands must be no more than 3, and
+/// \p numTargetOperands must be 1 or 2. The arguments are passed as
+/// arrays (built by the caller on the stack) as: \p params, \p controls, and \p
+/// targets. \p isArrayAndLength is a buffer used to determine the type of the
+/// control arguments and must be present if \p numControlOperands is non-zero.
+/// The length of \p isArrayAndLength must also be \p numControlOperands.
+/// A non-null \p operandValues selects the callback ABI with values and count,
+/// even when there are no controls. Null selects the legacy callback ABI.
+static void commonInvokeWithRotationsControlsTargets(
+    std::size_t numRotationOperands, double *params,
+    std::size_t numControlOperands, std::size_t *isArrayAndLength,
+    Qubit **controls, std::size_t numTargetOperands, Qubit **targets,
+    void (*QISFunction)(),
+    const std::vector<std::int32_t> *operandValues = nullptr) {
+  validateInvokeOperandCounts(numRotationOperands, numTargetOperands);
+  assert(numRotationOperands == 0 || params);
+  assert(numControlOperands == 0 || (isArrayAndLength && controls));
+  assert(numTargetOperands && targets);
 
-  // Invoke the function. Only the control arguments are passed as a group to a
-  // QIR function. That implies 6 cases must be generated.
+  std::vector<std::int32_t> controlValues;
+  auto ctrlArray = packControls(numControlOperands, isArrayAndLength, controls,
+                                operandValues, controlValues);
+
+  const auto invoke = [&](auto... rotations) {
+    if (operandValues) {
+      const auto count = static_cast<std::int64_t>(controlValues.size());
+      if (numTargetOperands == 1)
+        reinterpret_cast<void (*)(decltype(rotations)..., Array *,
+                                  const std::int32_t *, std::int64_t, Qubit *)>(
+            QISFunction)(rotations..., ctrlArray.get(), controlValues.data(),
+                         count, targets[0]);
+      else
+        reinterpret_cast<void (*)(decltype(rotations)..., Array *,
+                                  const std::int32_t *, std::int64_t, Qubit *,
+                                  Qubit *)>(QISFunction)(
+            rotations..., ctrlArray.get(), controlValues.data(), count,
+            targets[0], targets[1]);
+    } else {
+      if (numTargetOperands == 1)
+        reinterpret_cast<void (*)(decltype(rotations)..., Array *, Qubit *)>(
+            QISFunction)(rotations..., ctrlArray.get(), targets[0]);
+      else
+        reinterpret_cast<void (*)(decltype(rotations)..., Array *, Qubit *,
+                                  Qubit *)>(QISFunction)(
+            rotations..., ctrlArray.get(), targets[0], targets[1]);
+    }
+  };
   switch (numRotationOperands) {
-  case 0: // No rotations.
-    if (numTargetOperands == 1)
-      reinterpret_cast<void (*)(Array *, Qubit *)>(QISFunction)(ctrlArray.get(),
-                                                                targets[0]);
-    else
-      reinterpret_cast<void (*)(Array *, Qubit *, Qubit *)>(QISFunction)(
-          ctrlArray.get(), targets[0], targets[1]);
+  case 0:
+    invoke();
     break;
-  case 1: // One rotation.
-    if (numTargetOperands == 1)
-      reinterpret_cast<void (*)(double, Array *, Qubit *)>(QISFunction)(
-          params[0], ctrlArray.get(), targets[0]);
-    else
-      reinterpret_cast<void (*)(double, Array *, Qubit *, Qubit *)>(
-          QISFunction)(params[0], ctrlArray.get(), targets[0], targets[1]);
+  case 1:
+    invoke(params[0]);
     break;
-  case 2: // Two rotations.
-    if (numTargetOperands == 1)
-      reinterpret_cast<void (*)(double, double, Array *, Qubit *)>(QISFunction)(
-          params[0], params[1], ctrlArray.get(), targets[0]);
-    else
-      reinterpret_cast<void (*)(double, double, Array *, Qubit *, Qubit *)>(
-          QISFunction)(params[0], params[1], ctrlArray.get(), targets[0],
-                       targets[1]);
+  case 2:
+    invoke(params[0], params[1]);
     break;
-  case 3: // Three rotations.
-    if (numTargetOperands == 1)
-      reinterpret_cast<void (*)(double, double, double, Array *, Qubit *)>(
-          QISFunction)(params[0], params[1], params[2], ctrlArray.get(),
-                       targets[0]);
-    else
-      reinterpret_cast<void (*)(double, double, double, Array *, Qubit *,
-                                Qubit *)>(QISFunction)(
-          params[0], params[1], params[2], ctrlArray.get(), targets[0],
-          targets[1]);
+  case 3:
+    invoke(params[0], params[1], params[2]);
     break;
   }
 }
@@ -1394,6 +1577,159 @@ void generalizedInvokeWithRotationsControlsTargets(
       numRotationOperands, parameters, numPackedControls, arrayAndLength,
       controls, numTargetOperands, targets,
       reinterpret_cast<void (*)()>(QISFunction));
+}
+
+// The control-value invokers take one control-polarity mask word per this many
+// control operands. `ConvertToQIRAPI.cpp` emits the same width.
+static constexpr std::size_t invokeMaskWordBits = 64;
+
+static constexpr std::size_t
+numInvokeMaskWords(std::size_t numControlOperands) {
+  return (numControlOperands + invokeMaskWordBits - 1) / invokeMaskWordBits;
+}
+
+/// Reads the control-polarity mask words of a control-value invoker. Bit k
+/// marks control operand k, counting arrays first, as requiring |0> on every
+/// qubit it holds.
+static void readControlMask(va_list &args, std::size_t numControlOperands,
+                            std::uint64_t *openMask) {
+  for (std::size_t i = 0; i < numInvokeMaskWords(numControlOperands); ++i)
+    openMask[i] = static_cast<std::uint64_t>(va_arg(args, std::int64_t));
+}
+
+/// Reads \p numControlArrayOperands (std::size_t length, Array *) pairs, then
+/// \p numControlQubitOperands Qubit *, as the legacy invoker does. \p values
+/// receives the required value of each operand from \p openMask. Returns the
+/// number of operands written, which excludes empty arrays.
+static std::size_t
+readControlOperands(va_list &args, std::size_t numControlArrayOperands,
+                    std::size_t numControlQubitOperands,
+                    const std::uint64_t *openMask, std::size_t *arrayAndLength,
+                    Qubit **controls, std::vector<std::int32_t> &values) {
+  const auto requiredValue = [&](std::size_t operand) -> std::int32_t {
+    const auto word = openMask[operand / invokeMaskWordBits];
+    return (word >> (operand % invokeMaskWordBits)) & 1 ? 0 : 1;
+  };
+  std::size_t numPackedControls = 0;
+  for (std::size_t i = 0; i < numControlArrayOperands; ++i) {
+    const auto length = va_arg(args, std::size_t);
+    auto *controlArray = va_arg(args, Qubit *);
+    // Zero marks a scalar in the common helper, so omit empty arrays.
+    if (length == 0) {
+      continue;
+    }
+    arrayAndLength[numPackedControls] = length;
+    controls[numPackedControls++] = controlArray;
+    values.push_back(requiredValue(i));
+  }
+  for (std::size_t i = 0; i < numControlQubitOperands; ++i) {
+    arrayAndLength[numPackedControls] = 0;
+    controls[numPackedControls++] = va_arg(args, Qubit *);
+    values.push_back(requiredValue(numControlArrayOperands + i));
+  }
+  return numPackedControls;
+}
+
+/// Version 2 of generalizedInvokeWithRotationsControlsTargets adds control
+/// values. One std::int64_t mask word per 64 control operands precedes the
+/// rotations. Bit k marks control operand k, counting arrays first, as
+/// requiring |0> on every qubit it holds. \p QISFunction is a
+/// `__nvqir__qis__<gate>__ctl_values` function. It receives the packed
+/// controls, their std::int32_t required values, and their std::int64_t count
+/// between its rotations and targets, and it must copy these buffers if it
+/// defers execution.
+void generalizedInvokeWithRotationsControlsTargets_v2(
+    std::size_t numRotationOperands, std::size_t numControlArrayOperands,
+    std::size_t numControlQubitOperands, std::size_t numTargetOperands,
+    void (*QISFunction)(...), ...) {
+  const std::size_t totalControls =
+      numControlArrayOperands + numControlQubitOperands;
+  std::uint64_t openMask[numInvokeMaskWords(totalControls)];
+  double parameters[numRotationOperands];
+  std::size_t arrayAndLength[totalControls];
+  Qubit *controls[totalControls];
+  Qubit *targets[numTargetOperands];
+  std::vector<std::int32_t> values;
+  values.reserve(totalControls);
+  va_list args;
+  va_start(args, QISFunction);
+  readControlMask(args, totalControls, openMask);
+  for (std::size_t i = 0; i < numRotationOperands; ++i)
+    parameters[i] = va_arg(args, double);
+  const auto numPackedControls = readControlOperands(
+      args, numControlArrayOperands, numControlQubitOperands, openMask,
+      arrayAndLength, controls, values);
+  for (std::size_t i = 0; i < numTargetOperands; ++i)
+    targets[i] = va_arg(args, Qubit *);
+  va_end(args);
+
+  commonInvokeWithRotationsControlsTargets(
+      numRotationOperands, parameters, numPackedControls, arrayAndLength,
+      controls, numTargetOperands, targets,
+      reinterpret_cast<void (*)()>(QISFunction), &values);
+}
+
+/// Reads the mask words and control operands that the custom-operation
+/// invokers take after their fixed arguments, and packs the controls.
+/// \p controlValues receives one required value per control qubit.
+static std::unique_ptr<Array>
+readPackedControls(va_list &args, std::size_t numControlArrayOperands,
+                   std::size_t numControlQubitOperands,
+                   std::vector<std::int32_t> &controlValues) {
+  const std::size_t totalControls =
+      numControlArrayOperands + numControlQubitOperands;
+  std::uint64_t openMask[numInvokeMaskWords(totalControls)];
+  std::size_t arrayAndLength[totalControls];
+  Qubit *controls[totalControls];
+  std::vector<std::int32_t> values;
+  values.reserve(totalControls);
+  readControlMask(args, totalControls, openMask);
+  const auto numPackedControls = readControlOperands(
+      args, numControlArrayOperands, numControlQubitOperands, openMask,
+      arrayAndLength, controls, values);
+  return packControls(numPackedControls, arrayAndLength, controls, &values,
+                      controlValues);
+}
+
+/// The varargs are the controls of
+/// generalizedInvokeWithRotationsControlsTargets_v2: its mask words,
+/// \p numControlArrayOperands (std::size_t length, Array *) pairs, then
+/// \p numControlQubitOperands Qubit *. \p QISFunction selects the forward or
+/// adjoint operation, and it must copy the packed controls and values if it
+/// defers execution.
+void invokeCustomUnitaryWithControlValues(
+    std::size_t numControlArrayOperands, std::size_t numControlQubitOperands,
+    std::complex<double> *unitary, Array *targets, const char *name,
+    void (*QISFunction)(std::complex<double> *, Array *, const std::int32_t *,
+                        std::int64_t, Array *, const char *),
+    ...) {
+  std::vector<std::int32_t> controlValues;
+  va_list args;
+  va_start(args, QISFunction);
+  auto ctrlArray = readPackedControls(args, numControlArrayOperands,
+                                      numControlQubitOperands, controlValues);
+  va_end(args);
+  QISFunction(unitary, ctrlArray.get(), controlValues.data(),
+              static_cast<std::int64_t>(controlValues.size()), targets, name);
+}
+
+/// The varargs are controls in the layout of
+/// invokeCustomUnitaryWithControlValues.
+/// __nvqir__qis__exp_pauli__ctl_values copies these temporary buffers before
+/// returning.
+void invokeExpPauliWithControlValues(std::size_t numControlArrayOperands,
+                                     std::size_t numControlQubitOperands,
+                                     double theta, Array *targets,
+                                     char *pauliWord, ...) {
+  std::vector<std::int32_t> controlValues;
+  va_list args;
+  va_start(args, pauliWord);
+  auto ctrlArray = readPackedControls(args, numControlArrayOperands,
+                                      numControlQubitOperands, controlValues);
+  va_end(args);
+  __nvqir__qis__exp_pauli__ctl_values(
+      theta, ctrlArray.get(), controlValues.data(),
+      static_cast<std::int64_t>(controlValues.size()), targets, pauliWord);
 }
 
 /// @brief Utility function used by Quake->QIR to invoke a QIR QIS function

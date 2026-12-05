@@ -8,9 +8,10 @@
 
 #include "cudaq/runtime/logger/chrome_tracer.h"
 #include "cudaq/runtime/logger/logger.h"
-
 #include <nlohmann/json.hpp>
 
+#include <cstdint>
+#include <cstdio>
 #include <fstream>
 #include <unistd.h>
 #include <utility>
@@ -32,7 +33,7 @@ ChromeTraceBackend::~ChromeTraceBackend() {
 
 void ChromeTraceBackend::onBegin(const TraceEvent &) {}
 
-void ChromeTraceBackend::onEnd(const TraceEvent &e, uint64_t durUs) {
+void ChromeTraceBackend::onEnd(const TraceEvent &e, std::uint64_t durUs) {
   Event ev;
   ev.name.assign(e.name);
   ev.category.assign(e.category);
@@ -65,6 +66,7 @@ std::string ChromeTraceBackend::toJson() {
 
   nlohmann::json doc = {
       {"displayTimeUnit", "ms"},
+      {"otherData", {{"cudaq_trace_version", 1}}},
       {"traceEvents", std::move(traceEvents)},
   };
   return doc.dump();
@@ -78,6 +80,12 @@ void ChromeTraceBackend::writeFile(std::optional<std::string> path) {
   }
 
   const std::string json = toJson();
+  if (target == "-") {
+    std::fprintf(stderr, "%s\n", json.c_str());
+    std::fflush(stderr);
+    return;
+  }
+
   std::ofstream os(target, std::ios::trunc);
   if (!os.is_open()) {
     CUDAQ_WARN("Chrome trace backend failed to open {} for writing.", target);

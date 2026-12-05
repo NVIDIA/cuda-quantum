@@ -14,7 +14,6 @@
 #include "runtime/common/py_ExecutionContext.h"
 #include "runtime/common/py_NoiseModel.h"
 #include "runtime/common/py_ObserveResult.h"
-#include "runtime/common/py_Resources.h"
 #include "runtime/common/py_SampleResult.h"
 #include "runtime/cudaq/algorithms/py_draw.h"
 #include "runtime/cudaq/algorithms/py_evolve.h"
@@ -43,12 +42,9 @@
 #include "runtime/cudaq/platform/py_alt_launch_kernel.h"
 #include "runtime/cudaq/qis/py_execution_manager.h"
 #include "runtime/cudaq/qis/py_pauli_word.h"
-#include "runtime/cudaq/target/py_compile_target.h"
 #include "runtime/cudaq/target/py_runtime_target.h"
 #include "runtime/cudaq/target/py_testing_utils.h"
-#include "runtime/cudaq/trace/py_trace.h"
 #include "runtime/interop/PythonCppInteropDecls.h"
-#include "runtime/mlir/py_register_dialects.h"
 #include "utils/LinkedLibraryHolder.h"
 #include "utils/OpaqueArguments.h"
 #include "cudaq/Support/Version.h"
@@ -59,6 +55,7 @@
 #include "mlir/IR/Diagnostics.h"
 #include "mlir/Parser/Parser.h"
 #include "mlir/Target/LLVMIR/Dialect/LLVMIR/LLVMToLLVMIRTranslation.h"
+#include <algorithm>
 #include <nanobind/stl/complex.h>
 #include <nanobind/stl/map.h>
 #include <nanobind/stl/optional.h>
@@ -66,6 +63,7 @@
 #include <nanobind/stl/string.h>
 #include <nanobind/stl/tuple.h>
 #include <nanobind/stl/vector.h>
+#include <type_traits>
 
 using namespace cudaq;
 
@@ -75,12 +73,77 @@ namespace cudaq_internal::compiler {
 void installPythonMLIRHooks();
 } // namespace cudaq_internal::compiler
 
+// The shared extensions' public attributes are their export contract. Forward
+// the same objects, including submodule import aliases, without duplicating a
+// list of binding names here. Private helpers must use underscore-prefixed
+// names.
+static void reexportBindings(nanobind::module_ source,
+                             nanobind::module_ destination) {
+  auto bindings = nanobind::cast<nanobind::dict>(source.attr("__dict__"));
+  auto modules = nanobind::cast<nanobind::dict>(
+      nanobind::module_::import_("sys").attr("modules"));
+  auto destinationName =
+      nanobind::cast<std::string>(destination.attr("__name__"));
+  for (auto [key, value] : bindings) {
+    auto name = nanobind::cast<std::string>(key);
+    if (name.empty() || name.front() == '_')
+      continue;
+    auto qualifiedName = destinationName + "." + name;
+    if (nanobind::hasattr(destination, name.c_str()))
+      throw std::runtime_error(
+          "Shared binding conflicts with frontend binding: " + qualifiedName);
+    destination.attr(name.c_str()) = value;
+    if (nanobind::isinstance<nanobind::module_>(value)) {
+      if (modules.contains(qualifiedName.c_str()) &&
+          !modules[qualifiedName.c_str()].is(value))
+        throw std::runtime_error(
+            "Shared binding conflicts with module alias: " + qualifiedName);
+      modules[qualifiedName.c_str()] = value;
+    }
+  }
+}
+
+// `cudaq.mpi.all_gather` has an `int` and a `float` overload. On its own rank,
+// an empty list matches the first one (`float`), and a rank with integers
+// picks `int` while a rank with floats picks `float`. So that every rank
+// gathers the same MPI datatype, the ranks first agree on the element type:
+// `float` if any rank has floats, else `int` if any rank has integers.
+template <typename T>
+static nanobind::object pyAllGather(std::size_t globalVectorSize,
+                                    const std::vector<T> &local) {
+  static_assert(std::is_same_v<T, int> || std::is_same_v<T, double>,
+                "pyAllGather supports only int and double elements");
+  // Element kind of each rank: 0 = empty, 1 = int, 2 = float.
+  constexpr int ownKind = std::is_same_v<T, int> ? 1 : 2;
+  std::vector<int> kinds(mpi::num_ranks());
+  mpi::all_gather(kinds, std::vector<int>{local.empty() ? 0 : ownKind});
+  if (*std::max_element(kinds.begin(), kinds.end()) == 1) {
+    // Every non-empty rank has integers. With `T = double`, `local` is empty.
+    std::vector<int> global(globalVectorSize);
+    if constexpr (std::is_same_v<T, int>)
+      mpi::all_gather(global, local);
+    else
+      mpi::all_gather(global, std::vector<int>{});
+    return nanobind::cast(std::move(global));
+  }
+  std::vector<double> global(globalVectorSize);
+  if constexpr (std::is_same_v<T, double>)
+    mpi::all_gather(global, local);
+  else
+    mpi::all_gather(global, std::vector<double>(local.begin(), local.end()));
+  return nanobind::cast(std::move(global));
+}
+
 NB_MODULE(_quakeDialects, m) {
   cudaq_internal::compiler::installPythonMLIRHooks();
+  cudaq_internal::compiler::initializeMLIR();
 
   holder = std::make_unique<LinkedLibraryHolder>();
 
-  bindRegisterDialects(m);
+  // Register shared types before defining frontend bindings that use them.
+  auto dialects =
+      nanobind::module_::import_("cudaq.mlir._mlir_libs._quakeDialectsCore");
+  auto backends = nanobind::module_::import_("cudaq.mlir._mlir_libs._backends");
 
   auto cudaqRuntime = m.def_submodule("cudaq_runtime");
   cudaqRuntime.def(
@@ -114,10 +177,8 @@ NB_MODULE(_quakeDialects, m) {
       nanobind::arg("target") = nanobind::none(),
       "Initialize the CUDA-Q environment.");
 
-  bindCompileTarget(cudaqRuntime);
   bindRuntimeTarget(cudaqRuntime, *holder.get());
   bindMeasureCounts(cudaqRuntime);
-  bindResources(cudaqRuntime);
   bindObserveResult(cudaqRuntime);
   bindComplexMatrix(cudaqRuntime);
   bindScalarWrapper(cudaqRuntime);
@@ -154,7 +215,6 @@ NB_MODULE(_quakeDialects, m) {
   bindRuntimeEndpoint(cudaqRuntime);
   bindTestUtils(cudaqRuntime, *holder.get());
   bindCustomOpRegistry(cudaqRuntime);
-  bindTrace(cudaqRuntime);
 
   cudaqRuntime.def(
       "set_random_seed", &set_random_seed,
@@ -181,23 +241,23 @@ NB_MODULE(_quakeDialects, m) {
   mpiSubmodule.def(
       "all_gather",
       [](std::size_t globalVectorSize, std::vector<double> &local) {
-        std::vector<double> global(globalVectorSize);
-        mpi::all_gather(global, local);
-        return global;
+        return pyAllGather(globalVectorSize, local);
       },
       "Gather and scatter the `local` list of floating-point numbers, "
       "returning a concatenation of all "
-      "lists across all ranks. The total global list size must be provided.");
+      "lists across all ranks. The total global list size must be provided. "
+      "The lists may differ in size, and a list may be empty. If any rank "
+      "has floating-point numbers, the result holds floating-point numbers.");
   mpiSubmodule.def(
       "all_gather",
       [](std::size_t globalVectorSize, std::vector<int> &local) {
-        std::vector<int> global(globalVectorSize);
-        mpi::all_gather(global, local);
-        return global;
+        return pyAllGather(globalVectorSize, local);
       },
       "Gather and scatter the `local` list of integers, returning a "
       "concatenation of all "
-      "lists across all ranks. The total global list size must be provided.");
+      "lists across all ranks. The total global list size must be provided. "
+      "The lists may differ in size, and a list may be empty. If any rank "
+      "has floating-point numbers, the result holds floating-point numbers.");
   mpiSubmodule.def(
       "broadcast",
       [](std::vector<double> &data, std::size_t bcastSize, int rootRank) {
@@ -523,4 +583,9 @@ When using ``mpi4py``, keep the communicator object alive while CUDA-Q uses it.)
         opt::factory::mergeModules(toMod, unwrap(from));
       },
       "Merge the `from` module into the `to` module, overwriting `name`.");
+
+  // Publish shared exports last so a conflicting frontend binding is an error,
+  // rather than silently replacing either definition.
+  reexportBindings(dialects, m);
+  reexportBindings(backends, cudaqRuntime);
 }

@@ -15,6 +15,7 @@
 #include "llvm/ADT/STLExtras.h"
 #include "llvm/ADT/TypeSwitch.h"
 #include "mlir/Analysis/CallGraph.h"
+#include <cstdint>
 
 using namespace mlir;
 
@@ -272,7 +273,7 @@ static LogicalResult emitOperation(cudaq::Emitter &emitter, func::FuncOp op) {
 
 static LogicalResult emitOperation(cudaq::Emitter &emitter,
                                    cudaq::quake::ExtractRefOp op) {
-  std::optional<int64_t> index = std::nullopt;
+  std::optional<std::int64_t> index = std::nullopt;
   if (op.hasConstantIndex())
     index = op.getConstantIndex();
   else
@@ -382,6 +383,8 @@ static LogicalResult emitOperation(cudaq::Emitter &emitter, Operation &op) {
       .Case<func::ReturnOp>([&](auto op) { return success(); })
       .Case<arith::ConstantOp>([&](auto op) { return success(); })
       .Case<cudaq::cc::AllocaOp>([&](auto op) { return success(); })
+      // Constant data, e.g., register names, is not translated.
+      .Case<cudaq::cc::GlobalOp>([&](auto op) { return success(); })
       .Case<cudaq::cc::StoreOp>([&](auto op) { return success(); })
       .Case<cudaq::cc::CastOp>([&](auto op) { return success(); })
       .Case<cudaq::cc::ComputePtrOp>([&](auto op) { return success(); })
