@@ -21,6 +21,7 @@ import pytest
 from cudaq._experimental import CompileTarget, CustomTarget
 from cudaq._experimental.runtime_endpoint import (
     RuntimeEndpoint,
+    SupportsRun,
     SupportsSample,
     SupportsObserve,
     SupportsDem,
@@ -46,6 +47,20 @@ def kernel(n_qubits: int, array: list[int]):
 def returning_kernel() -> int:
     q = cudaq.qubit()
     return 1
+
+
+@cudaq.kernel
+def return_bit() -> bool:
+    q = cudaq.qubit()
+    h(q)
+    return mz(q)
+
+
+@cudaq.kernel
+def return_bits() -> list[bool]:
+    q = cudaq.qvector(2)
+    h(q[0])
+    return mz(q)
 
 
 def set_custom_target(endpoint, compile_target=None):
@@ -93,6 +108,7 @@ class DemoEndpoint(RuntimeEndpoint):
 
 def test_protocol_conformance():
     endpoint = DemoEndpoint()
+    assert isinstance(BooleanRunEndpoint([]), SupportsRun)
     assert isinstance(endpoint, SupportsSample)
     assert isinstance(endpoint, SupportsObserve)
     assert isinstance(endpoint, SupportsDem)
@@ -144,6 +160,135 @@ def test_sample_launch():
     # The counts produced by the endpoint reach the caller.
     assert result["00"] == 12
     assert isinstance(endpoint.mlir_module, mlir.Module)
+
+
+class BooleanRunEndpoint(RuntimeEndpoint):
+
+    def __init__(self, batches, *, batched=False, jit=True):
+        self.batches = iter(batches)
+        self.calls = []
+        self.is_emulated = batched
+        self.supports_jit = jit
+
+    def run(self, module, args, *, shots_count, noise_model):
+        assert noise_model is None
+        self.calls.append(shots_count)
+        return next(self.batches)
+
+
+@pytest.mark.parametrize("kernel,results", [
+    (return_bit, [True, False, True]),
+    (return_bits, [[], [True], [False, True, False]]),
+])
+@pytest.mark.parametrize("batched", [True, False])
+@pytest.mark.parametrize("jit", [True, False])
+def test_run_returns_typed_shots(kernel, results, batched, jit):
+    batches = [results] if batched else [[shot] for shot in results]
+    endpoint = BooleanRunEndpoint(batches, batched=batched, jit=jit)
+    set_custom_target(endpoint)
+    assert cudaq.run(kernel, shots_count=3) == results
+    assert endpoint.calls == ([3] if batched else [1, 1, 1])
+
+
+class ListSubclass(list):
+    pass
+
+
+@pytest.mark.parametrize("kernel,batch,error,message", [
+    (return_bit, (True,), TypeError, "list of shots, got 'tuple'"),
+    (return_bit, ListSubclass(
+        [True]), TypeError, "list of shots, got 'ListSubclass'"),
+    (return_bit, [], ValueError, "batch length 0 does not match shot count 1"),
+    (return_bits, [[], []
+                  ], ValueError, "batch length 2 does not match shot count 1"),
+    (return_bit, [1], TypeError, "Expected a bool for shot 0, got 'int'"),
+    (return_bits, [True], TypeError, "list of bools for shot 0, got 'bool'"),
+    (return_bits, [ListSubclass([True])
+                  ], TypeError, "list of bools for shot 0, got 'ListSubclass'"),
+    (return_bits, [[True, 1]], TypeError,
+     "Expected a bool for shot 0, element 1, got 'int'"),
+])
+def test_run_rejects_invalid_results(kernel, batch, error, message):
+    set_custom_target(BooleanRunEndpoint([batch], batched=True))
+    with pytest.raises(error, match=message):
+        cudaq.run(kernel, shots_count=1)
+
+
+def test_run_checks_kernel_type_before_calling_endpoint():
+    endpoint = BooleanRunEndpoint([[True]])
+    set_custom_target(endpoint)
+    with pytest.raises(TypeError,
+                       match="kernel 'returning_kernel' has return type 'i64'"):
+        cudaq.run(returning_kernel, shots_count=1)
+    assert endpoint.calls == []
+
+
+def test_remote_endpoint_does_not_dispatch_synchronous_run():
+    endpoint = BooleanRunEndpoint([])
+    endpoint.is_remote = True
+    set_custom_target(endpoint)
+    with pytest.raises(RuntimeError, match="run.*not yet supported"):
+        cudaq.run(return_bit, shots_count=1)
+    assert endpoint.calls == []
+
+
+def test_run_async_does_not_dispatch_synchronous_run():
+    endpoint = BooleanRunEndpoint([])
+    set_custom_target(endpoint)
+    with pytest.raises(RuntimeError, match="does not support enqueueAsyncTask"):
+        cudaq.run_async(return_bit, shots_count=1).get()
+    assert endpoint.calls == []
+
+
+def test_run_rejects_noise_before_calling_endpoint():
+    endpoint = BooleanRunEndpoint([])
+    set_custom_target(endpoint)
+    noise = cudaq.NoiseModel()
+    noise.add_all_qubit_channel("h", cudaq.BitFlipChannel(0.01))
+    with pytest.raises(RuntimeError, match="does not support set_noise"):
+        cudaq.run(return_bit, shots_count=1, noise_model=noise)
+    assert endpoint.calls == []
+
+
+def test_run_rejects_invalid_element_in_a_later_shot():
+    set_custom_target(BooleanRunEndpoint([[True, False, 1]], batched=True))
+    with pytest.raises(TypeError,
+                       match="Expected a bool for shot 2, got 'int'"):
+        cudaq.run(return_bit, shots_count=3)
+
+
+@pytest.mark.parametrize("fail", [False, True])
+def test_run_arguments_are_valid_only_during_callback(fail):
+
+    @cudaq.kernel
+    def with_argument(count: int) -> bool:
+        q = cudaq.qubit()
+        if count > 2:
+            x(q)
+        return mz(q)
+
+    class RetainingEndpoint(RuntimeEndpoint):
+        supports_jit = False
+
+        def run(self, module, args, **kwargs):
+            self.args = args
+            self.value = args[0]
+            if fail:
+                raise ValueError("endpoint failed")
+            return [True]
+
+    endpoint = RetainingEndpoint()
+    set_custom_target(endpoint)
+    if fail:
+        with pytest.raises(ValueError, match="endpoint failed"):
+            cudaq.run(with_argument, 5, shots_count=1)
+    else:
+        assert cudaq.run(with_argument, 5, shots_count=1) == [True]
+    assert endpoint.value == 5
+    with pytest.raises(RuntimeError, match="unknown number of arguments"):
+        len(endpoint.args)
+    with pytest.raises(RuntimeError, match="unknown argument type"):
+        endpoint.args[0]
 
 
 def test_observe_launch():

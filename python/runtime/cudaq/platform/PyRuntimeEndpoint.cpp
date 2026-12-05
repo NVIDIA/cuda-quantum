@@ -7,6 +7,7 @@
  ******************************************************************************/
 
 #include "PyRuntimeEndpoint.h"
+#include "common/FmtCore.h"
 #include "common/KernelArgs.h"
 #include "common/NoiseModel.h"
 #include "cudaq_internal/compiler/CompiledModuleHelper.h"
@@ -16,9 +17,11 @@
 #include "cudaq/algorithms/estimate/policy.h"
 #include "cudaq/algorithms/observe/policy.h"
 #include "cudaq/algorithms/policies.h"
+#include "cudaq/algorithms/run/policy.h"
 #include "cudaq/algorithms/sample/policy.h"
 #include "cudaq/platform.h"
 #include "cudaq/runtime/logger/logger.h"
+#include "cudaq/utils/cudaq_utils.h"
 #include "mlir/IR/BuiltinOps.h"
 #include "mlir/IR/BuiltinTypes.h"
 #include <memory>
@@ -29,6 +32,7 @@
 #include <span>
 #include <stdexcept>
 #include <string>
+#include <string_view>
 #include <vector>
 
 using namespace cudaq;
@@ -79,6 +83,18 @@ static PyObj makeEndpointHandle(nanobind::object obj) {
 }
 
 namespace {
+
+/// Find the kernel in the compiled module's MLIR, if available.
+mlir::func::FuncOp lookupKernel(const CompiledModule &compiled) {
+  auto artifact = compiled.getMlir();
+  if (!artifact) {
+    return {};
+  }
+  auto module = cudaq_internal::compiler::CompiledModuleHelper::getMlirModuleOp(
+      *artifact);
+  return module ? getKernelFuncOp</*noThrow=*/true>(module, compiled.getName())
+                : mlir::func::FuncOp{};
+}
 
 /// The `cudaq::KernelArgs` view handed to a Python endpoint.
 ///
@@ -171,6 +187,126 @@ struct PyProtocol<sample_policy> {
 };
 
 template <>
+struct PyProtocol<run_policy> {
+  static constexpr const char *Method = "run";
+
+  static nanobind::dict kwargs(const run_policy &policy) {
+    nanobind::dict kw;
+    kw["shots_count"] = policy.shots;
+    kw["noise_model"] =
+        nanobind::cast(policy.noiseModel, nanobind::rv_policy::copy);
+    return kw;
+  }
+
+  /// Read the return type that the frontend recorded before lowering the
+  /// kernel.
+  static mlir::Type readReturnType(const CompiledModule &module,
+                                   const std::string &name) {
+    auto function = lookupKernel(module);
+    // GenKernelExecution annotates the generated .run wrapper. A native C++
+    // caller dispatches its original entry and does not expose this schema.
+    if (function && function.getName().ends_with(".run")) {
+      auto types =
+          function->getAttrOfType<mlir::ArrayAttr>(runtime::enableCudaqRun);
+      if (types && types.size() == 1) {
+        if (auto attr = mlir::dyn_cast<mlir::TypeAttr>(types[0])) {
+          return attr.getValue();
+        }
+      }
+    }
+    throw std::runtime_error(
+        fmt::format("Python run endpoints require a compiled .run entry with "
+                    "return type metadata for kernel '{}'",
+                    name));
+  }
+
+  /// Select the Boolean result shape that the Python endpoint can return.
+  static bool resultSchema(const run_policy &policy,
+                           const CompiledModule &module) {
+    // The Python frontend appends a process-specific address and run suffix.
+    auto name = policy.kernelName.substr(0, policy.kernelName.find(".."));
+    if (name.ends_with(".run")) {
+      name.resize(name.size() - std::string_view(".run").size());
+    }
+    auto returnType = readReturnType(module, name);
+    if (returnType.isInteger(1)) {
+      return false;
+    }
+    if (auto sequence = mlir::dyn_cast<cc::SequenceType>(returnType)) {
+      if (sequence.getElementType().isInteger(1)) {
+        return true;
+      }
+    }
+    throw nanobind::type_error(
+        fmt::format("Python run endpoints require a kernel returning bool or "
+                    "list[bool], but kernel '{}' has return type '{}'",
+                    name, mlirTypeToString(returnType))
+            .c_str());
+  }
+
+  /// Encode a Python bool. Diagnostics use tp_name to identify extension types.
+  static const char *checkedBit(nanobind::handle value, std::size_t shot,
+                                std::optional<std::size_t> element = {}) {
+    if (!PyBool_Check(value.ptr())) {
+      throw nanobind::type_error(
+          fmt::format("Expected a bool for shot {}{}, got '{}'", shot,
+                      element ? fmt::format(", element {}", *element) : "",
+                      Py_TYPE(value.ptr())->tp_name)
+              .c_str());
+    }
+    return value.ptr() == Py_True ? "true" : "false";
+  }
+
+  /// Encode the endpoint's shot values in CUDA-Q's output-record format.
+  static run_result convertResult(const run_policy &policy, bool listResult,
+                                  const nanobind::object &result) {
+    const auto shots = policy.shots;
+    if (!PyList_CheckExact(result.ptr())) {
+      throw nanobind::type_error(
+          fmt::format("Expected the run endpoint to return a built-in list of "
+                      "shots, got '{}'",
+                      Py_TYPE(result.ptr())->tp_name)
+              .c_str());
+    }
+    const auto batch = nanobind::borrow<nanobind::list>(result);
+    if (batch.size() != shots) {
+      throw nanobind::value_error(
+          fmt::format(
+              "Run endpoint batch length {} does not match shot count {}",
+              batch.size(), shots)
+              .c_str());
+    }
+
+    // Match __quantum__rt__bool_record_output and
+    // __quantum__rt__bool_span_record_output in NVQIR.cpp. RecordLogParser
+    // reads these labels and element indexes.
+    std::string log;
+    for (std::size_t i = 0; i < shots; ++i) {
+      auto shot = batch[i];
+      if (!listResult) {
+        log += fmt::format("OUTPUT\tBOOL\t{}\ti1\n", checkedBit(shot, i));
+        continue;
+      }
+      if (!PyList_CheckExact(shot.ptr())) {
+        throw nanobind::type_error(
+            fmt::format(
+                "Expected a built-in list of bools for shot {}, got '{}'", i,
+                Py_TYPE(shot.ptr())->tp_name)
+                .c_str());
+      }
+      auto values = nanobind::borrow<nanobind::list>(shot);
+      log += fmt::format("OUTPUT\tARRAY\t{}\tarray<i1 x {}>\n", values.size(),
+                         values.size());
+      for (std::size_t j = 0; j < values.size(); ++j) {
+        log += fmt::format("OUTPUT\tBOOL\t{}\t[{}]\n",
+                           checkedBit(values[j], i, j), j);
+      }
+    }
+    return {std::move(log)};
+  }
+};
+
+template <>
 struct PyProtocol<observe_policy> {
   static constexpr const char *Method = "observe";
 
@@ -234,7 +370,6 @@ static typename Policy::result_type
 pyLaunch(std::any &impl, const Policy &policy, const CompiledModule &module,
          KernelArgs args) {
   using Protocol = PyProtocol<Policy>;
-  using Result = typename Policy::result_type;
 
   nanobind::gil_scoped_acquire gil;
 
@@ -261,21 +396,32 @@ pyLaunch(std::any &impl, const Policy &policy, const CompiledModule &module,
                                nanobind::rv_policy::move);
 
   auto kwargs = Protocol::kwargs(policy);
-  auto result = obj.attr(Protocol::Method)(pyModule, pyArgs, **kwargs);
-
-  if (!nanobind::isinstance<Result>(result)) {
-    auto got = getPythonClassName(result);
-    auto expected = getBoundTypeName<Result>();
-    std::stringstream errMsg;
-    errMsg << "Expected runtime endpoint method '" << Protocol::Method
-           << "' to return a " << expected;
-    if (!got.empty())
-      errMsg << ", but got '" << got << "'";
-    errMsg << ".";
-    throw nanobind::type_error(errMsg.str().c_str());
+  if constexpr (requires { Protocol::resultSchema(policy, module); }) {
+    const auto schema = Protocol::resultSchema(policy, module);
+    auto result = detail::try_finally(
+        [&] { return obj.attr(Protocol::Method)(pyModule, pyArgs, **kwargs); },
+        [&] {
+          // The endpoint may retain this view after the launch releases its
+          // arguments.
+          *nanobind::inst_ptr<PyKernelArgs>(pyArgs) = {};
+        });
+    return Protocol::convertResult(policy, schema, result);
+  } else {
+    using Result = typename Policy::result_type;
+    auto result = obj.attr(Protocol::Method)(pyModule, pyArgs, **kwargs);
+    if (!nanobind::isinstance<Result>(result)) {
+      auto got = getPythonClassName(result);
+      auto expected = getBoundTypeName<Result>();
+      std::stringstream errMsg;
+      errMsg << "Expected runtime endpoint method '" << Protocol::Method
+             << "' to return a " << expected;
+      if (!got.empty())
+        errMsg << ", but got '" << got << "'";
+      errMsg << ".";
+      throw nanobind::type_error(errMsg.str().c_str());
+    }
+    return nanobind::cast<Result>(result);
   }
-
-  return nanobind::cast<typename Policy::result_type>(result);
 }
 
 static bool getAttrOrDefault(const nanobind::object &obj, const char *attr,

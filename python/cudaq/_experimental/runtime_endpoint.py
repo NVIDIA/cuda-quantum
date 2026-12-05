@@ -72,6 +72,7 @@ __all__ = [
     "SupportsDem",
     "SupportsEstimate",
     "SupportsObserve",
+    "SupportsRun",
     "SupportsSample",
 ]
 
@@ -86,6 +87,30 @@ class SupportsSample(RuntimeEndpoint, Protocol):
 
         Keyword arguments: ``shots_count`` (int) and ``explicit_measurements``
         (bool).
+        """
+        ...
+
+
+@runtime_checkable
+class SupportsRun(RuntimeEndpoint, Protocol):
+    """An endpoint that can serve synchronous ``cudaq.run``."""
+
+    def run(self, module: CompiledModule, args: KernelArgs,
+            **kwargs) -> list[bool] | list[list[bool]]:
+        """Return one value per shot in execution order.
+
+        For a Python kernel returning ``bool``, return a list of Booleans.
+        For a kernel returning ``list[bool]``, return a list of Boolean lists.
+        Inner lengths may differ, including zero. Use the built-in ``list``
+        and ``bool`` types throughout. Raise an exception if a shot fails.
+
+        Read ``args`` during the callback. Its values expire on return.
+        Keyword arguments include ``shots_count`` (int) and ``noise_model``
+        (currently always ``None``). CUDA-Q calls the endpoint once per shot
+        unless ``is_emulated = True`` batches all requested shots into one call.
+        With ``is_remote = True``, synchronous run raises ``RuntimeError``.
+        ``cudaq.run_async`` also raises ``RuntimeError`` on a run-only endpoint.
+        Neither calls this method.
         """
         ...
 
@@ -139,4 +164,5 @@ class SupportsEstimate(RuntimeEndpoint, Protocol):
         ...
 
 
-_PROTOCOLS = (SupportsSample, SupportsObserve, SupportsDem, SupportsEstimate)
+_PROTOCOLS = (SupportsSample, SupportsRun, SupportsObserve, SupportsDem,
+              SupportsEstimate)
