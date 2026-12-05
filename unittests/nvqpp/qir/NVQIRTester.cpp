@@ -18,6 +18,7 @@
 #include <complex>
 #include <cstdint>
 #include <limits>
+#include <stdexcept>
 #include <thread>
 #include <utility>
 #include <vector>
@@ -174,6 +175,22 @@ Array *__quantum__rt__array_slice_1d(Array *array, std::int64_t range_start,
 Array *__quantum__rt__array_copy(Array *array, bool forceNewInstance);
 Array *__quantum__rt__array_concatenate(Array *head, Array *tail);
 void __nvqir_cleanupArrays();
+}
+
+CUDAQ_TEST(NVQIRTester, checkArrayAllocationBounds) {
+  EXPECT_THROW(__quantum__rt__array_create_1d(8, -1), std::invalid_argument);
+  EXPECT_THROW(__quantum__rt__array_create_1d(
+                   8, std::numeric_limits<std::int64_t>::min()),
+               std::invalid_argument);
+  EXPECT_THROW(__quantum__rt__array_create_1d(8, std::int64_t{1} << 61),
+               std::length_error);
+  EXPECT_THROW(__quantum__rt__array_create_1d(0, 0), std::invalid_argument);
+  EXPECT_THROW(__quantum__rt__array_create_1d(-1, 0), std::invalid_argument);
+
+  auto *empty = __quantum__rt__array_create_1d(8, 0);
+  ASSERT_NE(empty, nullptr);
+  EXPECT_EQ(__quantum__rt__array_get_size_1d(empty), 0);
+  __quantum__rt__array_release(empty);
 }
 
 CUDAQ_TEST(NVQIRTester, checkArrayIndexBoundsBeforeByteOffset) {
