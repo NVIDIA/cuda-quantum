@@ -513,3 +513,20 @@ func.func @invalid_mpp_no_word(%q: !quake.ref) {
   %0 = "quake.mpp"(%q) <{operandSegmentSizes = array<i32: 1, 0>}> : (!quake.ref) -> !quake.measure
   return
 }
+
+// -----
+
+// Generic assembly can omit the selector required by the custom parser.
+func.func @apply_noise_missing_function_and_key(%qubit: !quake.ref) {
+  // expected-error@+1 {{must have a noise function or a key}}
+  "quake.apply_noise"(%qubit) {operandSegmentSizes = array<i32: 0, 0, 1>} : (!quake.ref) -> ()
+  return
+}
+
+// -----
+
+func.func @apply_noise_function_and_key(%key: i64, %qubit: !quake.ref) {
+  // expected-error@+1 {{cannot have a noise function and a key}}
+  "quake.apply_noise"(%key, %qubit) {noise_func = @noise, operandSegmentSizes = array<i32: 1, 0, 1>} : (i64, !quake.ref) -> ()
+  return
+}
