@@ -71,12 +71,12 @@ public:
     if (quake.empty()) {
       return {};
     }
-    llvm::SmallVector<MqtCudaqQdmiBuffer, 1> programs;
+    llvm::SmallVector<MQT_CUDAQ_Buffer, 1> programs;
     programs.reserve(quake.size());
     for (const auto &source : quake) {
       programs.push_back({.data = source.data(), .size = source.size()});
     }
-    MqtCudaqQdmiRequest request{
+    MQT_CUDAQ_Request request{
         .device = options.device.c_str(),
         .format = options.format.c_str(),
         .custom = {},
@@ -89,7 +89,7 @@ public:
         request.custom[i] = options.custom[i]->c_str();
       }
     }
-    mqtCudaqQdmiExecuteV1(&request, this, receive);
+    executeMQTCUDAQRequestV1(&request, this, receive);
     if (failure) {
       std::rethrow_exception(failure);
     }
@@ -98,7 +98,7 @@ public:
 
 private:
   static int receive(void *context, std::size_t program,
-                     const MqtCudaqQdmiReadout *readout,
+                     const MQT_CUDAQ_Readout *readout,
                      const char *error) noexcept {
     auto &request = *static_cast<Request *>(context);
     try {
