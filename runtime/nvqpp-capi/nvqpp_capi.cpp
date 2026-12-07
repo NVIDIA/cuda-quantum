@@ -25,34 +25,25 @@
 // Kernel launch
 //===----------------------------------------------------------------------===//
 
-static cudaq::KernelThunkResultType
-launchKernelImpl(const char *kernelName, cudaq::KernelThunkType thunk,
-                 void *packedArgs, std::uint64_t argsSize,
-                 std::uint64_t resultOffset,
-                 const std::vector<void *> *rawArgs) {
-  const cudaq::InvocationContext ctx = cudaq::claimInvocationContext();
-  std::span<void *const> rawArgsSpan =
-      rawArgs ? *rawArgs : std::span<void *const>{};
-  cudaq::KernelArgs args{{packedArgs, packedArgs ? argsSize : 0, resultOffset},
-                         rawArgsSpan};
-  auto module = thunk ? cudaq::SourceModule{kernelName, thunk}
-                      : cudaq::SourceModule{kernelName};
-  // TODO: if required JIT compile here before launching
-  return cudaq::launchKernel(module, args, ctx);
-}
-
 cudaq::KernelThunkResultType
 __cudaq_altLaunchKernel(const char *kernelName, cudaq::KernelThunkType kernel,
                         void *args, std::uint64_t argsSize,
                         std::uint64_t resultOffset) {
-  return launchKernelImpl(kernelName, kernel, args, argsSize, resultOffset,
-                          nullptr);
+  const cudaq::InvocationContext ctx = cudaq::claimInvocationContext();
+  cudaq::KernelArgs kernelArgs{{args, argsSize, resultOffset}, {}};
+  auto module = cudaq::SourceModule{kernelName, kernel};
+  // TODO: if required JIT compile here before launching
+  return cudaq::launchKernel(module, kernelArgs, ctx);
 }
 
 cudaq::KernelThunkResultType
 __cudaq_streamlinedLaunchKernel(const char *kernelName,
                                 const std::vector<void *> &rawArgs) {
-  return launchKernelImpl(kernelName, nullptr, nullptr, 0, 0, &rawArgs);
+  const cudaq::InvocationContext ctx = cudaq::claimInvocationContext();
+  std::span<void *const> rawArgsSpan = rawArgs;
+  auto module = cudaq::SourceModule{kernelName};
+  // TODO: if required JIT compile here before launching
+  return cudaq::launchKernel(module, {rawArgsSpan}, ctx);
 }
 
 cudaq::KernelThunkResultType
@@ -60,8 +51,12 @@ __cudaq_hybridLaunchKernel(const char *kernelName,
                            cudaq::KernelThunkType kernel, void *args,
                            std::uint64_t argsSize, std::uint64_t resultOffset,
                            const std::vector<void *> &rawArgs) {
-  return launchKernelImpl(kernelName, kernel, args, argsSize, resultOffset,
-                          &rawArgs);
+  const cudaq::InvocationContext ctx = cudaq::claimInvocationContext();
+  std::span<void *const> rawArgsSpan = rawArgs;
+  cudaq::KernelArgs kernelArgs{{args, argsSize, resultOffset}, rawArgsSpan};
+  auto module = cudaq::SourceModule{kernelName, kernel};
+  // TODO: if required JIT compile here before launching
+  return cudaq::launchKernel(module, kernelArgs, ctx);
 }
 
 //===----------------------------------------------------------------------===//
