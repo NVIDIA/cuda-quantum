@@ -13,10 +13,6 @@
 #include <future>
 #include <map>
 #include <memory>
-#include <optional>
-#include <string>
-#include <utility>
-#include <vector>
 
 namespace cudaq {
 
@@ -40,9 +36,9 @@ enum class ExecutionContextType : int { other = 0, sample = 1, observe, run };
 /// information needed to retrieve the results later from the server.
 /// This type can be persisted to file and read in later to retrieve
 /// execution results.
-/// It can also wrap a std::future<T> as a same-process fast path. Such a future
-/// can be persisted only when provider job metadata is present for reopening
-/// it in another process.
+/// It also optionally wraps a std::future<T> type, and in this case,
+/// persistence to file is not allowed, .get() must be invoked at some
+/// later point within the same runtime context.
 class future {
 public:
   using Job = std::pair<std::string, std::string>;
@@ -85,15 +81,6 @@ public:
   future(std::future<sample_result> &&f) : inFuture(std::move(f)) {
     wrapsFutureSampling = true;
   }
-
-  /// Same-process fast path plus all data required to persist and reopen the
-  /// provider job in a later process.
-  future(std::future<sample_result> &&f, std::vector<Job> jobs,
-         std::string qpuName, std::map<std::string, std::string> config,
-         ExecutionContextType type)
-      : jobs(std::move(jobs)), qpuName(std::move(qpuName)),
-        serverConfig(std::move(config)), inFuture(std::move(f)),
-        wrapsFutureSampling(true), resultType(type) {}
 
   /// @brief The constructor, takes all info required to
   /// be able to retrieve results at a later date, even after file persistence.

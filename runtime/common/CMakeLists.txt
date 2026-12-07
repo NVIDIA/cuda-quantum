@@ -80,18 +80,6 @@ if(OPENSSL_FOUND AND CUDAQ_ENABLE_REST)
   else()
     target_link_libraries(${LIBRARY_NAME} PRIVATE cpr::cpr -Wl,--start-group ZLIB::ZLIB ${CMAKE_DL_LIBS})
   endif()
-  if(CMAKE_SYSTEM_NAME STREQUAL "Linux")
-    # Keep private static HTTP and TLS libraries from binding provider calls.
-    if(TARGET libcurl)
-      set(rest_curl_target libcurl)
-    else()
-      set(rest_curl_target CURL::libcurl)
-    endif()
-    target_link_options(${LIBRARY_NAME} PRIVATE
-      "LINKER:--exclude-libs,$<TARGET_FILE_NAME:${rest_curl_target}>"
-      "LINKER:--exclude-libs,$<TARGET_FILE_NAME:OpenSSL::SSL>"
-      "LINKER:--exclude-libs,$<TARGET_FILE_NAME:OpenSSL::Crypto>")
-  endif()
   target_compile_definitions(${LIBRARY_NAME} PRIVATE -DCUDAQ_RESTCLIENT_AVAILABLE)
 endif()
 

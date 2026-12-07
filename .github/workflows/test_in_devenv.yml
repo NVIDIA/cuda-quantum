@@ -34,7 +34,6 @@ jobs:
     runs-on: ${{ (contains(inputs.platform, 'arm') && 'linux-arm64-cpu32') || 'linux-amd64-cpu16' }}
     permissions:
       contents: read
-      pull-requests: read
       packages: write
 
     steps:
@@ -95,26 +94,8 @@ jobs:
         with:
           enable-apt: true
 
-      - name: Detect QDMI changes
-        if: inputs.platform == 'linux/amd64' && inputs.toolchain == 'llvm'
-        id: qdmi
-        uses: ./.github/actions/check-changed-paths
-        with:
-          paths: |
-            runtime/cudaq/platform/qdmi/
-            runtime/common/CMakeLists.txt
-            runtime/common/Future
-            runtime/common/JobResultRetriever.h
-            targettests/qdmi/
-            python/tests/backends/test_IQM.py
-            python/tests/utils/mock_qpu/iqm/
-            docker/build/cudaq.dev.Dockerfile
-            .github/workflows/test_in_devenv.yml
-
       - name: Build CUDA Quantum
         id: build
-        env:
-          qdmi_sdk: ${{ steps.qdmi.outputs.matched == 'true' && 'pinned-qdmi-sdk' || 'no-qdmi-sdk' }}
         run: |
           if ${{ steps.restore_devdeps.outcome != 'skipped' }}; then
             load_output=`docker load --input "${{ inputs.devdeps_archive }}"`
@@ -129,14 +110,13 @@ jobs:
           fi
 
           echo "base_image=$base_image" >> $GITHUB_OUTPUT
-          echo "qdmi_sdk=$qdmi_sdk" >> "$GITHUB_ENV"
 
           docker buildx build --platform ${{ inputs.platform }} \
             -f docker/build/cudaq.dev.Dockerfile . \
             --build-context ccache-data=/tmp/ccache-data \
             --build-arg base_image=$base_image \
             --build-arg install="CMAKE_BUILD_TYPE=Debug" \
-            --build-arg qdmi_sdk --build-arg mpi="${{ inputs.mpi }}" \
+            --build-arg mpi="${{ inputs.mpi }}" \
             --build-arg run_tests=true \
             --target devbuild
 
@@ -177,7 +157,7 @@ jobs:
             --build-context ccache-data=/tmp/ccache-data
             --build-arg base_image=${{ steps.build.outputs.base_image }}
             --build-arg install="CMAKE_BUILD_TYPE=Debug"
-            --build-arg qdmi_sdk --build-arg mpi="${{ inputs.mpi }}"
+            --build-arg mpi="${{ inputs.mpi }}"
             --build-arg run_tests=true)
           stage() { # stage <name> <target> [extra buildx args]
             local name=$1 target=$2
@@ -213,7 +193,7 @@ jobs:
             --build-context ccache-data=/tmp/ccache-data \
             --build-arg base_image=${{ steps.build.outputs.base_image }} \
             --build-arg install="CMAKE_BUILD_TYPE=Debug" \
-            --build-arg qdmi_sdk --build-arg mpi="${{ inputs.mpi }}" \
+            --build-arg mpi="${{ inputs.mpi }}" \
             --target ccache-export \
             --output type=local,dest=/tmp/ccache-export \
             2>&1 | tail -20
@@ -246,7 +226,7 @@ jobs:
             --build-context ccache-data=/tmp/ccache-data \
             --build-arg base_image=${{ steps.build.outputs.base_image }} \
             --build-arg install="CMAKE_BUILD_TYPE=Debug" \
-            --build-arg qdmi_sdk --build-arg mpi="${{ inputs.mpi }}"
+            --build-arg mpi="${{ inputs.mpi }}"
 
           docker run --name cuda-quantum-dev cuda-quantum-dev:local
           docker export cuda-quantum-dev > $output_directory/$filename.tar

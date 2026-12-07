@@ -6,10 +6,7 @@
 # the terms of the Apache License 2.0 which accompanies this distribution.     #
 # ============================================================================ #
 
-import json
 import os
-import subprocess
-import sys
 import tempfile
 from typing import List
 from multiprocessing import Process
@@ -50,23 +47,23 @@ def startUpMockServer():
     p = Process(target=startServer, args=(port,))
     p.start()
 
-    try:
-        if not check_server_connection(port):
-            pytest.exit("Mock server did not start in time, skipping tests.",
-                        returncode=1)
-
-        cudaq.set_random_seed(13)
-        with pytest.MonkeyPatch.context() as env:
-            env.setenv("IQM_SERVER_URL", "http://localhost:{}".format(port))
-            env.setenv("IQM_TOKENS_FILE", tmp_tokens_file.name)
-            env.delenv("IQM_TOKEN", raising=False)
-            cudaq.set_target("iqm")
-            yield
-    finally:
+    if not check_server_connection(port):
         p.terminate()
-        p.join()
-        os.remove(tmp_tokens_file.name)
-        cudaq.reset_target()
+        pytest.exit("Mock server did not start in time, skipping tests.",
+                    returncode=1)
+
+    cudaq.set_random_seed(13)
+    # Set the targeted QPU
+    os.environ["IQM_TOKENS_FILE"] = tmp_tokens_file.name
+    cudaq.set_target("iqm", url="http://localhost:{}".format(port))
+
+    yield "Running the tests."
+
+    # Kill the server, remove the tokens file
+    p.terminate()
+    os.remove(tmp_tokens_file.name)
+
+    cudaq.reset_target()
 
 
 def test_iqm_ghz():
@@ -401,68 +398,6 @@ def test_IQM_qubit_order_named_measurements():
         #      f" {"PASS" if most_dominant == expected else "FAIL"}")
 
         assert (most_dominant == expected)
-
-
-@pytest.mark.skipif(not cudaq.has_target("qdmi"), reason="QDMI is not enabled")
-def test_qdmi_iqm_async_recovery(monkeypatch, tmp_path):
-    iqm_qdmi = pytest.importorskip("iqm.qdmi")
-    manifest = iqm_qdmi.IQM_QDMI_LIBRARY_PATH.with_name(
-        "iqm-qdmi-device.qdmi.json")
-    monkeypatch.setenv("MQT_CORE_QDMI_CONFIG_FILE", str(manifest))
-    url = "http://localhost:{}".format(get_backend_port("iqm"))
-    monkeypatch.setenv(
-        "MQT_CORE_QDMI_CONFIG_JSON",
-        json.dumps({
-            "schema-version": 1,
-            "qdmi": {
-                "devices": [{
-                    "id": "iqm.default",
-                    "session": {
-                        "base-url": url,
-                        "custom2": "mock-qpu",
-                        "token": "good_access_token"
-                    }
-                }]
-            }
-        }))
-
-    @cudaq.kernel
-    def circuit():
-        qubits = cudaq.qvector(3)
-        x(qubits[0])
-        last = mz(qubits[2])
-        first = mz(qubits[0])
-
-    try:
-        with pytest.raises(RuntimeError, match="QDMI result_order"):
-            cudaq.set_target("qdmi",
-                             device="iqm.default",
-                             result_order="invalid")
-        cudaq.set_target("qdmi", device="iqm.default")
-        future = cudaq.sample_async(circuit, shots_count=8)
-        saved = tmp_path / "job.json"
-        saved.write_text(str(future), encoding="utf-8")
-        result = future.get()
-        assert result.count("10") == 8
-        assert result.get_sequential_data() == ["10"] * 8
-
-        subprocess.run([
-            sys.executable, "-c", """
-import sys
-from pathlib import Path
-import cudaq
-
-cudaq.set_target("qdmi", device="iqm.default")
-result = cudaq.AsyncSampleResult(Path(sys.argv[1]).read_text(encoding="utf-8")).get()
-assert result.count("10") == 8
-assert result.get_sequential_data() == ["10"] * 8
-""",
-            str(saved)
-        ],
-                       check=True,
-                       timeout=60)
-    finally:
-        cudaq.set_target("iqm")
 
 
 # leave for gdb debugging

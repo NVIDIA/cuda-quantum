@@ -51,7 +51,6 @@ ConnectX
 CuDensityMat
 CuPy
 DCO
-DDSIM
 DEMs
 DEP
 DGX
@@ -146,7 +145,6 @@ MPI
 MPICH
 MPPs
 MPS
-MQT
 MSB
 MUNGE
 MacOS
@@ -205,7 +203,6 @@ QASM
 QBRAID
 QCI
 QCaaS
-QDMI
 QEC
 QIR
 QIS

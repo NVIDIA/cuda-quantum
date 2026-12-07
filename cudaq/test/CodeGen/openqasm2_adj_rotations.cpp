@@ -49,12 +49,12 @@ int main() {
 // CHECK: qreg var0[6];
 // CHECK: x var0[5];
 // CHECK: ch var0[4], var0[5];
-// CHECK: rx(-0.67000000000000004) var0[4];
+// CHECK: rx(-6.700000e-01) var0[4];
 // CHECK: x var0[3];
 // CHECK: ch var0[2], var0[3];
-// CHECK: ry(-0.67000000000000004) var0[2];
+// CHECK: ry(-6.700000e-01) var0[2];
 // CHECK: x var0[1];
 // CHECK: ch var0[0], var0[1];
-// CHECK: rz(-0.67000000000000004) var0[0];
+// CHECK: rz(-6.700000e-01) var0[0];
 // CHECK: creg var7[6];
 // CHECK: measure var0 -> var7;

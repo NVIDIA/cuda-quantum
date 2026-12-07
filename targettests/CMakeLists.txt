@@ -35,9 +35,6 @@ set(CUDAQ_TEST_DEPENDS
     FileCheck
     CustomPassPlugin
 )
-if (TARGET cudaq-qdmi-qpu)
-  list(APPEND CUDAQ_TEST_DEPENDS cudaq-qdmi-qpu)
-endif()
 # We require split-file, which should be installed along with FileCheck, but
 # the CI doesn't do it. Comment this out and open a bug.
 #   split-file

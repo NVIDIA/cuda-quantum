@@ -843,20 +843,3 @@ jobs:
           # Clean up
           rm -f "$HOME/.anyon_config" "$HOME/.quantinuum_config"
         shell: bash
-
-      - name: Run QDMI on IQM Resonance
-        if: matrix.provider == 'iqm'
-        env:
-          IQM_QDMI_MACHINE: ${{ inputs.target_machine || 'emerald:mock' }}
-          QDMI_TEST: ${{ inputs.single_test_name || 'targettests/iqm/cudaq_observe.cpp' }}
-        shell: bash
-        run: |
-          if ! test -f "$CUDA_QUANTUM_PATH/lib/libcudaq-qdmi-qpu.so"; then
-            echo "This image was built without QDMI."
-            exit 0
-          fi
-          python3 -m pip install iqm-qdmi==1.6.1 --break-system-packages
-          iqm_library=$(python3 -m iqm.qdmi --lib_path)
-          export MQT_CORE_QDMI_CONFIG_FILE="${iqm_library%/*}/iqm-qdmi-device.qdmi.json"
-          nvq++ -DSYNTAX_CHECK --target qdmi --qdmi-device "iqm.${IQM_QDMI_MACHINE/:/.}" "$QDMI_TEST" -o qdmi-test
-          ./qdmi-test

@@ -11,7 +11,6 @@
 #include "cudaq/Optimizer/Builder/RuntimeNames.h"
 #include "cudaq/Optimizer/CodeGen/Emitter.h"
 #include "cudaq/Optimizer/CodeGen/OpenQASMEmitter.h"
-#include "llvm/ADT/APFloat.h"
 #include "llvm/ADT/PostOrderIterator.h"
 #include "llvm/ADT/STLExtras.h"
 #include "llvm/ADT/TypeSwitch.h"
@@ -63,7 +62,7 @@ static LogicalResult printParameters(cudaq::Emitter &emitter,
       isFailure = true;
       return;
     }
-    llvm::APFloat(*parameter).print(emitter.os);
+    emitter.os << *parameter;
   });
   emitter.os << ')';
   // TODO: emit error here?

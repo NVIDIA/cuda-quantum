@@ -24,5 +24,5 @@ module {
 // CHECK: qreg [[NEGATIVE:var[0-9]+]][1];
 
 // CHECK: x [[NEGATIVE]][0];
-// CHECK-NEXT: cu1(0.5) [[NEGATIVE]][0], [[POSITIVE]][0];
+// CHECK-NEXT: cu1(5.000000e-01) [[NEGATIVE]][0], [[POSITIVE]][0];
 // CHECK-NEXT: x [[NEGATIVE]][0];
