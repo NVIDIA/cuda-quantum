@@ -199,6 +199,8 @@ jobs:
           # Build the test example that uses the installed CUDA Quantum Realtime
           cd realtime/examples/gpu_dispatch
           mkdir -p build && cd build
+          # This image has no Hololink, DOCA or libibverbs, so the package must
+          # be usable without the RoCE dependencies.
           cmake .. 
           make -j$(nproc)
           ./dispatch_kernel
@@ -256,6 +258,55 @@ jobs:
           bash /opt/nvidia/cudaq/realtime/validate.sh --udp
           # Validate UDP with unified CPU receive, dispatch and transmit execution.
           bash /opt/nvidia/cudaq/realtime/validate.sh --udp --dispatch=unified
+
+      # The RoCE dependencies are needed only when a RoCE provider is selected,
+      # and then their absence must be a reported error, not a crash.
+      - name: Check that RoCE providers fail cleanly without their dependencies
+        shell: bash
+        run: |
+          set -uo pipefail
+          unset LD_LIBRARY_PATH
+          prefix=/opt/nvidia/cudaq/realtime
+          for provider in cpu-roce gpu-roce; do
+            library=$prefix/lib/libcudaq-realtime-bridge-$provider.so
+            status=0
+            output=$("$prefix/bin/validation_app" --cpu --bridge="$library" 2>&1) || status=$?
+            echo "$output"
+            if (( status == 0 || status > 128 )); then
+              echo "::error::Loading $library ended with status $status, expected a reported error."
+              exit 1
+            fi
+            if ! grep -q "Failed to load bridge library" <<< "$output" ||
+               ! grep -q "cannot open shared object file" <<< "$output"; then
+              echo "::error::Loading $library did not report the missing dependency."
+              exit 1
+            fi
+          done
+
+      # Only the RoCE and HSB providers may need RDMA, DOCA or CUDA libraries to
+      # load; everything else must load on this plain image.
+      - name: Check load-time dependencies of the installed libraries
+        shell: bash
+        run: |
+          set -euo pipefail
+          if command -v apt-get >/dev/null; then
+            apt-get install -y --no-install-recommends binutils
+          else
+            dnf install -y binutils
+          fi
+          allowed='^libcudaq-(realtime-bridge-(cpu|gpu)-roce|playback-provider-hsb)\.so'
+          failed=0
+          for library in /opt/nvidia/cudaq/realtime/lib/*.so*; do
+            needed=$(readelf -d "$library" | sed -n 's/.*Shared library: \[\(.*\)\]/\1/p')
+            restricted=$(grep -E '^(libibverbs|libdoca|libcuda\.so|libcudart\.so)' <<< "$needed" || true)
+            [[ -n "$restricted" ]] || continue
+            echo "${library##*/} needs: $(tr '\n' ' ' <<< "$restricted")"
+            if ! [[ "${library##*/}" =~ $allowed ]]; then
+              echo "::error::${library##*/} must not need $(tr '\n' ' ' <<< "$restricted")"
+              failed=1
+            fi
+          done
+          exit $failed
 
   build_realtime:
     name: Build
