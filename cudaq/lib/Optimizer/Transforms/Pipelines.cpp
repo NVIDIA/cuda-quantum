@@ -41,6 +41,29 @@ struct TargetPrepPipelineOptions
       *this, "no-loop-unroll",
       llvm::cl::desc("Disable loop unrolling and preserve cc.loop operations."),
       llvm::cl::init(false)};
+  PassOptions::Option<bool> lowerGates{
+      *this, "lower-gates",
+      llvm::cl::desc("Rewrite custom unitaries and state initialization as "
+                     "gates. A target turns this off when it applies both "
+                     "directly."),
+      llvm::cl::init(true)};
+  PassOptions::Option<bool> normalize{
+      *this, "normalize",
+      llvm::cl::desc("Optimize the classical code. A target turns this off "
+                     "when its stages normalize the kernel."),
+      llvm::cl::init(true)};
+
+  /// Get `this` as a `JITPrepPipelineOptions` object
+  cudaq::opt::JITPrepPipelineOptions getJITPrepPipelineOptions() const {
+    return {.eraseNoise = eraseNoise,
+            .rejectNoise = rejectNoise,
+            .eraseQEC = eraseQEC,
+            .applyConstProp = applyConstProp,
+            .allowEarlyExit = allowEarlyExit,
+            .disableLoopUnrolling = disableLoopUnrolling,
+            .lowerGates = lowerGates,
+            .normalize = normalize};
+  }
 };
 
 struct TargetDeployPipelineOptions
@@ -78,6 +101,12 @@ struct TargetFinalizationJitPipelineOptions
       *this, "lower-device-calls",
       llvm::cl::desc(
           "Lower device calls (to normal function calls) in JIT pipeline."),
+      llvm::cl::init(true)};
+  PassOptions::Option<bool> normalize{
+      *this, "normalize",
+      llvm::cl::desc("Inline calls, expand negated controls, and "
+                     "canonicalize. A target turns this off when its stages "
+                     "normalize the kernel."),
       llvm::cl::init(true)};
 };
 
@@ -152,11 +181,17 @@ void cudaq::opt::registerConvertToLinearValuesPipeline() {
       addConvertToLinearValues);
 }
 
-/// Build the prep pipeline that every target runs. A target sets `erase-noise`
-/// or `erase-qec` to false when its consumer has to see those operations, and
-/// sets `reject-noise` when a kernel that applies noise must fail to compile.
-static void createTargetPrepPipeline(OpPassManager &pm,
-                                     const TargetPrepPipelineOptions &options) {
+/// Build the prep pipeline that every target runs. The options switch its
+/// steps. A target turns off `erase-noise` or `erase-qec` when its consumer has
+/// to see those operations, and sets `reject-noise` when a kernel that applies
+/// noise must fail to compile. It turns off `lower-gates` when it applies
+/// custom unitaries and state initialization directly, and `normalize` when
+/// its stages normalize the kernel.
+// TODO: Remove `lower-gates` and `normalize`, here and on the finalize
+// pipeline, once prep and finalize are composed from separately scheduled
+// steps, as `PassPipeline.cpp` describes.
+void cudaq::opt::addJITPrepPipeline(OpPassManager &pm,
+                                    const JITPrepPipelineOptions &options) {
   if (options.rejectNoise)
     pm.addNestedPass<func::FuncOp>(cudaq::opt::createVerifyNoNoise());
   if (options.eraseNoise)
@@ -170,21 +205,26 @@ static void createTargetPrepPipeline(OpPassManager &pm,
   pm.addNestedPass<func::FuncOp>(cudaq::opt::createUnwindLowering());
   pm.addNestedPass<func::FuncOp>(createCanonicalizerPass());
   pm.addNestedPass<func::FuncOp>(cudaq::opt::createClassicalMemToReg());
-  cudaq::opt::createClassicalOptimizationPipeline(
-      pm, std::nullopt, {options.allowEarlyExit}, std::nullopt,
-      {options.disableLoopUnrolling});
+  if (options.normalize)
+    cudaq::opt::createClassicalOptimizationPipeline(
+        pm, std::nullopt, {options.allowEarlyExit}, std::nullopt,
+        {options.disableLoopUnrolling});
   pm.addPass(cudaq::opt::createGlobalizeArrayValues());
   pm.addNestedPass<func::FuncOp>(createCanonicalizerPass());
-  // Synthesis creates ApplyOps, which activate only when every control is |1>.
-  // Expand negated controls into X conjugation before creating those calls.
-  pm.addNestedPass<func::FuncOp>(cudaq::opt::createExpandControlNegations());
-  pm.addPass(cudaq::opt::createUnitarySynthesis());
+  if (options.lowerGates) {
+    // Synthesis creates ApplyOps, which activate only when every control is
+    // |1>. Expand negated controls into X conjugation before creating those
+    // calls.
+    pm.addNestedPass<func::FuncOp>(cudaq::opt::createExpandControlNegations());
+    pm.addPass(cudaq::opt::createUnitarySynthesis());
+  }
   pm.addNestedPass<func::FuncOp>(createCanonicalizerPass());
   pm.addNestedPass<func::FuncOp>(cudaq::opt::createLoopInductionFusion());
   pm.addPass(cudaq::opt::createApplySpecialization(
       {.constantPropagation = options.applyConstProp}));
   cudaq::opt::addAggressiveInlining(pm);
-  pm.addNestedPass<func::FuncOp>(cudaq::opt::createStatePreparation());
+  if (options.lowerGates)
+    pm.addNestedPass<func::FuncOp>(cudaq::opt::createStatePreparation());
 }
 
 /// Register the standard initial pipeline run for ALL target machines, as
@@ -193,12 +233,13 @@ static void createTargetPrepPipeline(OpPassManager &pm,
 /// between the JIT high-level and JIT mid-level target-specific pipelines from
 /// the `.yml` file. The two differ only in the options the compiler passes.
 static void registerTargetPrepPipelines() {
+  auto build = [](OpPassManager &pm, const TargetPrepPipelineOptions &opts) {
+    cudaq::opt::addJITPrepPipeline(pm, opts.getJITPrepPipelineOptions());
+  };
   PassPipelineRegistration<TargetPrepPipelineOptions>(
-      "hw-jit-prep-pipeline", "Prep for any hardware target.",
-      createTargetPrepPipeline);
+      "hw-jit-prep-pipeline", "Prep for any hardware target.", build);
   PassPipelineRegistration<TargetPrepPipelineOptions>(
-      "emul-jit-prep-pipeline", "Prep for any emulation target.",
-      createTargetPrepPipeline);
+      "emul-jit-prep-pipeline", "Prep for any emulation target.", build);
 }
 
 void cudaq::opt::addDecomposition(OpPassManager &pm,
@@ -224,33 +265,36 @@ static void addSharedCleanup(OpPassManager &funcPM,
 }
 
 /// Reduce the T count and non-Clifford rotations before Clifford+T synthesis.
-/// Level 1 only cleans up. Level 2 also fuses one-qubit chains, folds phases,
-/// and snaps angles within `approximation-tolerance` of a Clifford+T value. No
-/// pass erases a rotation larger than that tolerance.
-static void
-addCliffordTOptimization(OpPassManager &pm,
-                         const CliffordTOptimizationPipelineOptions &options) {
-  if (options.level == 0)
+/// Level 1 only cleans up. Level 2 also fuses one-qubit chains, folds
+/// phases, and snaps angles within `approximation-tolerance` of a Clifford+T
+/// value. No pass erases a rotation larger than that tolerance.
+void cudaq::opt::addCliffordTOptimizationPipeline(
+    OpPassManager &pm, unsigned level, double approximationTolerance) {
+  if (level == 0)
     return;
-  auto &funcPM = pm.nest<func::FuncOp>();
-  addSharedCleanup(funcPM, options.approximationTolerance);
-  if (options.level == 1)
+  auto &cleanupPM = pm.nest<func::FuncOp>();
+  addSharedCleanup(cleanupPM, approximationTolerance);
+  if (level == 1)
     return;
 
-  cudaq::opt::FuseSingleQubitChainsForCliffordTOptions chainOpts;
-  chainOpts.epsilon = options.approximationTolerance;
-  funcPM.addPass(
-      cudaq::opt::createFuseSingleQubitChainsForCliffordT(chainOpts));
-  // Merge the constants that fusion creates.
+  cudaq::opt::Fuse1QToU3Options fuseOpts;
+  fuseOpts.cost = "clifford-t-free";
+  fuseOpts.epsilon = approximationTolerance;
+  cleanupPM.addPass(cudaq::opt::createFuse1QToU3(fuseOpts));
+  // Expand each fused u3 into the form the fusion chose, so that phase
+  // folding and snapping see rotations.
+  cudaq::opt::addDecomposition(pm, {"U3ToRotations"});
+  auto &funcPM = pm.nest<func::FuncOp>();
+  // Merge the constants that the fusion creates.
   funcPM.addPass(createCanonicalizerPass());
   // Fold phases before snapping to expose shared rotations, and again at the
   // end to capture the exact phase terms that Clifford+T normalization exposes.
   funcPM.addPass(cudaq::opt::createPhaseFolding());
   funcPM.addPass(createCanonicalizerPass());
   cudaq::opt::QuakeSimplifyOptions snapOpts;
-  snapOpts.threshold = options.approximationTolerance;
+  snapOpts.threshold = approximationTolerance;
   snapOpts.rotationsToCliffordT = true;
-  snapOpts.cliffordTEpsilon = options.approximationTolerance;
+  snapOpts.cliffordTEpsilon = approximationTolerance;
   funcPM.addPass(cudaq::opt::createQuakeSimplify(snapOpts));
   funcPM.addPass(cudaq::opt::createNormalizePhasePlacement());
   funcPM.addPass(cudaq::opt::createLowerPhase());
@@ -261,15 +305,15 @@ addCliffordTOptimization(OpPassManager &pm,
 }
 
 /// Reduce the two-qubit gate count before mapping. Level 1 runs the shared
-/// cleanup, which erases no rotation, and level 2 also folds phases.
-static void addTwoQubitGateCountOptimization(
-    OpPassManager &pm,
-    const TwoQubitGateCountOptimizationPipelineOptions &options) {
-  if (options.level == 0)
+/// cleanup, which removes a rotation only when it is exactly the identity, and
+/// level 2 also folds phases.
+void cudaq::opt::addTwoQubitGateCountOptimizationPipeline(OpPassManager &pm,
+                                                          unsigned level) {
+  if (level == 0)
     return;
   auto &funcPM = pm.nest<func::FuncOp>();
   addSharedCleanup(funcPM, /*approximationTolerance=*/0.0);
-  if (options.level == 1)
+  if (level == 1)
     return;
   funcPM.addPass(cudaq::opt::createPhaseFolding());
   addSharedCleanup(funcPM, /*approximationTolerance=*/0.0);
@@ -279,11 +323,18 @@ void cudaq::opt::registerTwoQubitGateCountOptimizationPipeline() {
   PassPipelineRegistration<TwoQubitGateCountOptimizationPipelineOptions>(
       "two-qubit-gate-count-optimization-pipeline",
       "Reduce the two-qubit gate count before mapping.",
-      addTwoQubitGateCountOptimization);
+      [](OpPassManager &pm,
+         const TwoQubitGateCountOptimizationPipelineOptions &opts) {
+        addTwoQubitGateCountOptimizationPipeline(pm, opts.level);
+      });
 }
 
 bool cudaq::opt::canOptimizeTwoQubitGateCount(ArrayRef<std::string> basis) {
   return basis.empty() || cudaq::canDecomposeTo("x(1)", basis);
+}
+
+bool cudaq::opt::canFuseToU3(ArrayRef<std::string> basis) {
+  return basis.empty() || cudaq::canDecomposeTo("u3", basis);
 }
 
 /// Simplify and normalize the Clifford+T words that synthesis emits.
@@ -317,6 +368,8 @@ cudaq::opt::cliffordTDecompositionBasis(std::span<const std::string> basis) {
 }
 
 bool cudaq::opt::needsCliffordTSynthesis(std::span<const std::string> basis) {
+  if (llvm::is_contained(basis, "u3") || llvm::is_contained(basis, "u3(n)"))
+    return false;
   return basis.empty() ||
          llvm::none_of(cliffordTRotations, [&](StringRef rotation) {
            return cudaq::canDecomposeTo(rotation, {basis.data(), basis.size()});
@@ -327,21 +380,22 @@ bool cudaq::opt::needsCliffordTSynthesis(std::span<const std::string> basis) {
 /// as Clifford+T gates within `approximation-tolerance`, on references or
 /// wires. From level 2,
 /// also simplify and normalize the emitted Clifford+T words.
-static void
-addCliffordTSynthesis(OpPassManager &pm,
-                      const CliffordTSynthesisPipelineOptions &options) {
+void cudaq::opt::addCliffordTSynthesisPipeline(OpPassManager &pm,
+                                               ArrayRef<std::string> basis,
+                                               unsigned level,
+                                               double approximationTolerance,
+                                               std::uint64_t seed) {
   // A target basis that expresses any of these rotations exactly keeps that
   // rotation exact rather than approximating it. For example, `r1` in a basis
   // without `rz` stays exact, although synthesis would lower it to `rz` first.
   // Another rotation that such a basis cannot take fails in `basis-conversion`
   // either way.
-  ArrayRef<std::string> basis = options.basis;
   if (!cudaq::opt::needsCliffordTSynthesis(basis))
     return;
   cudaq::opt::addDecomposition(pm, {"RxToRz", "RyToRz", "R1ToRz"});
   cudaq::opt::CliffordTSynthesisOptions synthesisOpts;
-  synthesisOpts.epsilon = options.approximationTolerance;
-  synthesisOpts.seed = options.seed;
+  synthesisOpts.epsilon = approximationTolerance;
+  synthesisOpts.seed = seed;
   // The optimizer erases small rotations, bounded by the same tolerance.
   synthesisOpts.skipBelow = 0;
   // TODO: Synthesize controlled rotations once controlled Clifford+T synthesis
@@ -353,20 +407,27 @@ addCliffordTSynthesis(OpPassManager &pm,
   // Erase the uncontrolled omega phase of each Clifford+T word.
   pm.addNestedPass<func::FuncOp>(cudaq::opt::createLowerPhase());
   pm.addNestedPass<func::FuncOp>(createCanonicalizerPass());
-  if (options.level >= 2)
-    addCliffordTCleanup(pm.nest<func::FuncOp>(),
-                        options.approximationTolerance);
+  if (level >= 2)
+    addCliffordTCleanup(pm.nest<func::FuncOp>(), approximationTolerance);
 }
 
 void cudaq::opt::registerCliffordTPipelines() {
   PassPipelineRegistration<CliffordTOptimizationPipelineOptions>(
       "clifford-t-optimization-pipeline",
       "Reduce the T count and non-Clifford rotations before synthesis.",
-      addCliffordTOptimization);
+      [](OpPassManager &pm, const CliffordTOptimizationPipelineOptions &opts) {
+        addCliffordTOptimizationPipeline(pm, opts.level,
+                                         opts.approximationTolerance);
+      });
   PassPipelineRegistration<CliffordTSynthesisPipelineOptions>(
       "clifford-t-synthesis-pipeline",
       "Rewrite constant-angle rotations as Clifford+T gates.",
-      addCliffordTSynthesis);
+      [](OpPassManager &pm, const CliffordTSynthesisPipelineOptions &opts) {
+        const std::vector<std::string> basis(opts.basis.begin(),
+                                             opts.basis.end());
+        addCliffordTSynthesisPipeline(pm, basis, opts.level,
+                                      opts.approximationTolerance, opts.seed);
+      });
 }
 
 void cudaq::opt::addPhaseLifecycle(OpPassManager &pm) {
@@ -376,9 +437,8 @@ void cudaq::opt::addPhaseLifecycle(OpPassManager &pm) {
   pm.addNestedPass<func::FuncOp>(mlir::createCanonicalizerPass());
 }
 
-static void
-createTargetDeployPipeline(OpPassManager &pm,
-                           const TargetDeployPipelineOptions &options) {
+void cudaq::opt::addJITDeployPipeline(OpPassManager &pm,
+                                      const JITDeployPipelineOptions &options) {
   cudaq::opt::createClassicalOptimizationPipeline(
       pm, std::nullopt, std::nullopt, std::nullopt,
       {options.disableLoopUnrolling});
@@ -396,7 +456,8 @@ static void registerTargetDeployPipeline() {
   PassPipelineRegistration<TargetDeployPipelineOptions>(
       "jit-deploy-pipeline", "Standard deployment pipeline for all targets.",
       [](OpPassManager &pm, const TargetDeployPipelineOptions &options) {
-        ::createTargetDeployPipeline(pm, options);
+        cudaq::opt::addJITDeployPipeline(
+            pm, {.disableLoopUnrolling = options.disableLoopUnrolling});
       });
 }
 
@@ -406,10 +467,16 @@ void cudaq::opt::createTargetFinalizePipeline(OpPassManager &pm) {
   pm.addPass(createSymbolDCEPass());
 }
 
-static void createJITTargetFinalizePipeline(
-    OpPassManager &pm, const TargetFinalizationJitPipelineOptions &options) {
+void cudaq::opt::addJITFinalizePipeline(
+    OpPassManager &pm, const JITFinalizePipelineOptions &options) {
   if (options.lowerDeviceCalls)
     pm.addPass(cudaq::opt::createQIRDeviceCall());
+  // Without normalization, finalize only lowers device calls and erases
+  // unused symbols.
+  if (!options.normalize) {
+    pm.addPass(createSymbolDCEPass());
+    return;
+  }
   cudaq::opt::addAggressiveInlining(pm);
   pm.addNestedPass<func::FuncOp>(cudaq::opt::createExpandControlNegations());
   cudaq::opt::createTargetFinalizePipeline(pm);
@@ -423,7 +490,9 @@ static void registerTargetFinalizePipeline() {
       "Standard JIT finalization pipeline for all targets.",
       [](OpPassManager &pm,
          const TargetFinalizationJitPipelineOptions &options) {
-        createJITTargetFinalizePipeline(pm, options);
+        cudaq::opt::addJITFinalizePipeline(
+            pm, {.lowerDeviceCalls = options.lowerDeviceCalls,
+                 .normalize = options.normalize});
       });
 }
 

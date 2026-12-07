@@ -26,6 +26,11 @@
 
 using namespace cudaq_internal::compiler;
 
+// The current ABI version of the runtime. This ensures that an nvq++-produced
+// binary compiled for an outdated (or future) version of the runtime fails at
+// link time.
+extern "C" const unsigned __cudaq_runtime_abi_v1 = 0;
+
 CUDAQ_INSTANTIATE_REGISTRY(cudaq::QPU::RegistryType)
 
 // Bridge so the Python extension can register QPU subtypes (e.g. RemoteRESTQPU)
@@ -377,10 +382,34 @@ RuntimeEndpoint &quantum_platform::getRuntimeEndpoint(std::size_t qpuId) {
   return runtimeEndpoints[qpuId];
 }
 
+std::optional<std::size_t>
+quantum_platform::getQpuIdForExecutionThread() const {
+  const auto thisThread = std::this_thread::get_id();
+  for (std::size_t qpuId = 0; qpuId < runtimeEndpoints.size(); ++qpuId) {
+    const auto *qpu = runtimeEndpoints[qpuId].getQPU();
+    if (qpu && qpu->getExecutionThreadId() == thisThread)
+      return qpuId;
+  }
+  return std::nullopt;
+}
+
+void quantum_platform::prepareCurrentWorkerForSeed() {
+  // A worker already has a platform. Leave lazy initialization on the calling
+  // thread to NVQIR, which may initialize both the simulator and the platform.
+  if (!platform)
+    return;
+  if (auto qpuId = platform->getQpuIdForExecutionThread())
+    platform->prepareExecution(*qpuId);
+}
+
 void quantum_platform::onRandomSeedSet(std::size_t seed) {
+  if (auto qpuId = getQpuIdForExecutionThread()) {
+    runtimeEndpoints[*qpuId].getQPU()->onRandomSeedSet(seed);
+    return;
+  }
   // Send on the notification to all QPUs.
   for (std::size_t qpuId = 0; qpuId < runtimeEndpoints.size(); ++qpuId) {
-    auto qpu = runtimeEndpoints[qpuId].getQPU();
+    auto *qpu = runtimeEndpoints[qpuId].getQPU();
     if (!qpu)
       continue;
     qpu->onRandomSeedSet(seed);

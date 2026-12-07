@@ -286,11 +286,9 @@ public:
   matchAndRewrite(cudaq::quake::DiscriminateOp discr, OpAdaptor adaptor,
                   ConversionPatternRewriter &rewriter) const override {
     auto m = adaptor.getMeasurement();
-    // `MeasureRewrite` produces `i1` for legacy `!quake.measure` results
-    // and `i64` for `!cc.measure_handle` results. The discriminated outcome is
-    // held in the low bit of the payload, so truncate when the upstream value
-    // was widened. Forward the value untouched in the legacy case so we don't
-    // add a no-op cast that would defeat downstream pattern matching.
+    // `MeasureRewrite` produces an `i64` for `!quake.measure` results. The
+    // discriminated outcome is held in the low bit of the payload, so truncate
+    // when the upstream value was widened.
     if (isa<IntegerType>(m.getType()) &&
         cast<IntegerType>(m.getType()).getWidth() != 1)
       m = LLVM::TruncOp::create(rewriter, discr.getLoc(), rewriter.getI1Type(),
@@ -494,13 +492,12 @@ public:
     // a pauli word.
     if (instOp.getPauliLiteralAttr()) {
       auto builder = cudaq::IRBuilder::atBlockEnd(parentModule.getBody());
-      auto pauliConst = builder.genCStringLiteralAppendNul(
+      auto pauliConst = builder.genLLVMCStringLiteralAppendNul(
           loc, parentModule, *instOp.getPauliLiteral());
       // Create a pauli reference and make it the last operand.
       operands.push_back(LLVM::AddressOfOp::create(
-          rewriter, loc,
-          cudaq::opt::factory::getPointerType(pauliConst.getType()),
-          pauliConst.getSymName()));
+          rewriter, loc, cudaq::opt::factory::getPointerType(context),
+          pauliConst));
     }
     auto pauliWord = operands.back();
     if (isa<LLVM::LLVMPointerType>(pauliWord.getType())) {
@@ -1146,7 +1143,7 @@ public:
     // Create the register name global
     auto builder = cudaq::IRBuilder::atBlockEnd(parentModule.getBody());
     auto regNameGlobal =
-        builder.genCStringLiteralAppendNul(loc, parentModule, regNameStr);
+        builder.genLLVMCStringLiteralAppendNul(loc, parentModule, regNameStr);
 
     // Shift back to the function
     rewriter.restoreInsertionPoint(insertPoint);
@@ -1154,7 +1151,7 @@ public:
     // Get the string address and bit cast
     auto regNameRef = LLVM::AddressOfOp::create(
         rewriter, loc, cudaq::opt::factory::getPointerType(context),
-        regNameGlobal.getSymName());
+        regNameGlobal);
     auto castedRegNameRef = LLVM::BitcastOp::create(
         rewriter, loc, cudaq::opt::factory::getPointerType(context),
         regNameRef);
@@ -1178,15 +1175,11 @@ public:
         LLVM::BitcastOp::create(rewriter, loc, i1PtrTy, callOp.getResult());
     Value loaded = LLVM::LoadOp::create(rewriter, loc, i1Ty, cast);
 
-    // The legacy QIR call returns an opaque `Result*`; loading the result
-    // bitcast as `i1` is the discriminated outcome regardless of whether
-    // the source-level result type was `!quake.measure` or
-    // `!cc.measure_handle`.
-    Value replacement = loaded;
-    if (isa<cudaq::cc::MeasureHandleType>(measure.getMeasOut().getType())) {
-      replacement =
-          LLVM::ZExtOp::create(rewriter, loc, rewriter.getI64Type(), loaded);
-    }
+    // The QIR call returns an opaque `Result*`; loading the result bitcast as
+    // `i1` is the discriminated outcome, which is carried in the low bit of
+    // the `i64` that `!quake.measure` converts to.
+    Value replacement =
+        LLVM::ZExtOp::create(rewriter, loc, rewriter.getI64Type(), loaded);
     rewriter.replaceOp(measure, replacement);
 
     return success();
@@ -1407,14 +1400,13 @@ public:
     // Create the custom op name global
     auto builder = cudaq::IRBuilder::atBlockEnd(parentModule.getBody());
     auto opNameGlobal =
-        builder.genCStringLiteralAppendNul(loc, parentModule, customOpName);
+        builder.genLLVMCStringLiteralAppendNul(loc, parentModule, customOpName);
     // Shift back to the function
     rewriter.restoreInsertionPoint(insertPoint);
     // Get the string address and bit cast
     auto opNameRef = LLVM::AddressOfOp::create(
-        rewriter, loc,
-        cudaq::opt::factory::getPointerType(opNameGlobal.getType()),
-        opNameGlobal.getSymName());
+        rewriter, loc, cudaq::opt::factory::getPointerType(context),
+        opNameGlobal);
     auto castedOpNameRef = LLVM::BitcastOp::create(
         rewriter, loc, cudaq::opt::factory::getPointerType(context), opNameRef);
 

@@ -31,21 +31,7 @@ void registerAggressiveInliningPipeline();
 
 void registerUnrollingPipeline();
 void registerClassicalOptimizationPipeline();
-void registerMappingPipeline();
 void registerToCFGPipeline();
-
-/// Register `clifford-t-optimization-pipeline` and
-/// `clifford-t-synthesis-pipeline`.
-void registerCliffordTPipelines();
-
-/// Register `two-qubit-gate-count-optimization-pipeline`.
-void registerTwoQubitGateCountOptimizationPipeline();
-
-/// Whether a stage with output basis \p basis can run
-/// `two-qubit-gate-count-optimization-pipeline`. The pipeline works on
-/// controlled `x` gates, so the basis has to be able to express one. An empty
-/// basis allows any gate.
-bool canOptimizeTwoQubitGateCount(mlir::ArrayRef<std::string> basis);
 
 /// Convert supported Quake IR to explicit linear values. This splits
 /// fixed-size allocations, expands vector controls, and threads reusable
@@ -77,7 +63,6 @@ void addDecomposition(mlir::OpPassManager &pm,
 void addPhaseLifecycle(mlir::OpPassManager &pm);
 
 void registerAOTPipelines();
-void registerJITPipelines();
 
 /// Add a pass pipeline to apply the requisite passes to optimize classical
 /// code. When converting to a quantum circuit, the static control program is
@@ -85,14 +70,18 @@ void registerJITPipelines();
 /// Default values are threshold = 1024, allow break = true, and allow closed
 /// interval = true. If loop unrolling is disabled (`disableLoopUnrolling` =
 /// true), the pipeline keeps cc.loop operations. The two selective unrolling
-/// options mirror the cc-loop-unroll options of the same name.
+/// options mirror the cc-loop-unroll options of the same name. Unless
+/// `uniqueRegisterNames` is false, the pipeline ends with
+/// `update-register-names`, which gives each measurement that shares a
+/// register name a unique name.
 void createClassicalOptimizationPipeline(
     mlir::OpPassManager &pm, std::optional<unsigned> threshold = std::nullopt,
     std::optional<bool> allowBreak = std::nullopt,
     std::optional<bool> allowClosedInterval = std::nullopt,
     std::optional<bool> disableLoopUnrolling = std::nullopt,
     std::optional<bool> unrollOnlyAliasingQuantumAccessLoops = std::nullopt,
-    std::optional<bool> unrollOnlyIndexUseLoops = std::nullopt);
+    std::optional<bool> unrollOnlyIndexUseLoops = std::nullopt,
+    std::optional<bool> uniqueRegisterNames = std::nullopt);
 
 std::unique_ptr<mlir::Pass> createExpandMeasurementsPass();
 void addLowerToCFG(mlir::OpPassManager &pm);
@@ -136,6 +125,107 @@ inline std::unique_ptr<mlir::Pass> createQuantumMemToReg() {
   MemToRegOptions m2rOpt = {/*classical=*/false, /*quantum=*/true};
   return createMemToReg(m2rOpt);
 }
+
+//======================== Standard JIT pipelines ========================
+
+/// Register `hw-jit-prep-pipeline`, `emul-jit-prep-pipeline`,
+/// `jit-deploy-pipeline`, and `jit-finalize-pipeline`.
+void registerJITPipelines();
+
+/// Options for `hw-jit-prep-pipeline` and `emul-jit-prep-pipeline`.
+// This type mirrors the options defined in `TargetPrepPipelineOptions` of
+// `Pipelines.cpp`. We don't use the native MLIR PassOptions type because
+// it does not support move or copy, which is inconvenient.
+struct JITPrepPipelineOptions {
+  bool eraseNoise = true;
+  bool rejectNoise = false;
+  bool eraseQEC = true;
+  bool applyConstProp = true;
+  bool allowEarlyExit = false;
+  bool disableLoopUnrolling = false;
+  /// Rewrite custom unitaries and state initialization as gates. A target
+  /// turns this off when it applies both directly.
+  bool lowerGates = true;
+  /// Optimize the classical code. A target turns this off when its stages
+  /// normalize the kernel.
+  bool normalize = true;
+};
+/// Append the prep pipeline that every JIT target runs.
+void addJITPrepPipeline(mlir::OpPassManager &pm,
+                        const JITPrepPipelineOptions &options);
+
+/// Options for `jit-deploy-pipeline`.
+struct JITDeployPipelineOptions {
+  bool disableLoopUnrolling = false;
+};
+/// Append the deploy pipeline that every JIT target runs.
+void addJITDeployPipeline(mlir::OpPassManager &pm,
+                          const JITDeployPipelineOptions &options);
+
+/// Options for `jit-finalize-pipeline`.
+struct JITFinalizePipelineOptions {
+  bool lowerDeviceCalls = true;
+  bool normalize = true;
+};
+/// Append the finalize pipeline that every JIT target runs.
+void addJITFinalizePipeline(mlir::OpPassManager &pm,
+                            const JITFinalizePipelineOptions &options);
+
+//==================== Clifford+T optimization pipelines ====================
+
+/// Register `clifford-t-optimization-pipeline` and
+/// `clifford-t-synthesis-pipeline`.
+void registerCliffordTPipelines();
+
+/// Append `clifford-t-optimization-pipeline`, which reduces the T count and
+/// the non-Clifford rotations at optimization level \p level, erasing no
+/// rotation larger than \p approximationTolerance.
+void addCliffordTOptimizationPipeline(mlir::OpPassManager &pm, unsigned level,
+                                      double approximationTolerance);
+
+/// Append `clifford-t-synthesis-pipeline`, which rewrites the constant-angle
+/// rotations that \p basis cannot express exactly as Clifford+T gates within
+/// \p approximationTolerance, using random seed \p seed. From \p level 2, it
+/// also cleans up the Clifford+T words it emits.
+void addCliffordTSynthesisPipeline(mlir::OpPassManager &pm,
+                                   mlir::ArrayRef<std::string> basis,
+                                   unsigned level,
+                                   double approximationTolerance,
+                                   std::uint64_t seed);
+
+//===================== CX optimization pipelines =======================
+
+/// Register `two-qubit-gate-count-optimization-pipeline`.
+void registerTwoQubitGateCountOptimizationPipeline();
+
+/// Append `two-qubit-gate-count-optimization-pipeline`, which reduces the
+/// two-qubit gate count at optimization level \p level.
+void addTwoQubitGateCountOptimizationPipeline(mlir::OpPassManager &pm,
+                                              unsigned level);
+
+/// Whether a stage with output basis \p basis can run
+/// `two-qubit-gate-count-optimization-pipeline`. The pipeline works on
+/// controlled `x` gates, so the basis has to be able to express one. An empty
+/// basis allows any gate.
+bool canOptimizeTwoQubitGateCount(mlir::ArrayRef<std::string> basis);
+
+/// Whether `fuse-1q-to-u3` should run for a target with basis \p basis. Each
+/// fused sequence becomes a `u3`, so CUDA-Q has to be able to decompose `u3`s
+/// back into basis gates.
+///
+/// If `basis` is empty, it is assumed that any gate is allowed.
+bool canFuseToU3(mlir::ArrayRef<std::string> basis);
+
+//====================== Mapping pipelines ===============================
+
+/// Register `qubit-mapping`.
+void registerMappingPipeline();
+
+/// Append the `qubit-mapping` pipeline: `qubit-mapping-prep` with the
+/// `device` and `nonComposable` (`raise-fatal-errors`) fields of \p options,
+/// then `qubit-mapping-func` with all of them.
+void addMappingPipeline(mlir::OpPassManager &pm,
+                        const MappingFuncOptions &options);
 
 /// Name of `quake.wire_set` generated prior to mapping
 static constexpr const char topologyAgnosticWiresetName[] = "wires";

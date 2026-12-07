@@ -240,8 +240,8 @@ module {
     %0 = quake.null_wire
     %1 = quake.null_wire
     %m, %w = quake.mz %0
-        : (!quake.wire) -> (!cc.measure_handle, !quake.wire)
-    %condition = quake.discriminate %m : (!cc.measure_handle) -> i1
+        : (!quake.wire) -> (!quake.measure, !quake.wire)
+    %condition = quake.discriminate %m : (!quake.measure) -> i1
     %result = cc.if (%condition) ((%arg = %1)) -> (!quake.wire) {
       // expected-error@+1 {{nested adaptive control is outside the Quake-to-P0 contract; flatten or outline the nested region}}
       %inner = cc.if (%condition) ((%nested = %arg)) -> (!quake.wire) {
@@ -294,8 +294,8 @@ module {
   func.func @__nvqpp__mlirgen__array_member() -> i1
       attributes {"cudaq-entrypoint", "cudaq-kernel"} {
     %0 = quake.null_wire
-    %m, %w = quake.mz %0 : (!quake.wire) -> (!cc.measure_handle, !quake.wire)
-    %bit = quake.discriminate %m : (!cc.measure_handle) -> i1
+    %m, %w = quake.mz %0 : (!quake.wire) -> (!quake.measure, !quake.wire)
+    %bit = quake.discriminate %m : (!quake.measure) -> i1
     %1 = cc.undef !cc.array<i1 x 1>
     // expected-error@+1 {{Quake-to-P0 supports cc.insert_value only into a struct built from cc.undef}}
     %2 = cc.insert_value %1[0], %bit : (!cc.array<i1 x 1>, i1) -> !cc.array<i1 x 1>
@@ -311,8 +311,8 @@ module {
   func.func @__nvqpp__mlirgen__nested_member() -> i1
       attributes {"cudaq-entrypoint", "cudaq-kernel"} {
     %0 = quake.null_wire
-    %m, %w = quake.mz %0 : (!quake.wire) -> (!cc.measure_handle, !quake.wire)
-    %bit = quake.discriminate %m : (!cc.measure_handle) -> i1
+    %m, %w = quake.mz %0 : (!quake.wire) -> (!quake.measure, !quake.wire)
+    %bit = quake.discriminate %m : (!quake.measure) -> i1
     %1 = cc.undef !cc.struct<{!cc.struct<{i1}>}>
     // expected-error@+1 {{Quake-to-P0 supports cc.insert_value only at a top-level struct member}}
     %2 = cc.insert_value %1[0, 0], %bit : (!cc.struct<{!cc.struct<{i1}>}>, i1) -> !cc.struct<{!cc.struct<{i1}>}>
@@ -328,8 +328,8 @@ module {
   func.func @__nvqpp__mlirgen__partial_tuple() -> !cc.struct<"tuple" {i1, i1}>
       attributes {"cudaq-entrypoint", "cudaq-kernel"} {
     %0 = quake.null_wire
-    %m, %w = quake.mz %0 : (!quake.wire) -> (!cc.measure_handle, !quake.wire)
-    %bit = quake.discriminate %m : (!cc.measure_handle) -> i1
+    %m, %w = quake.mz %0 : (!quake.wire) -> (!quake.measure, !quake.wire)
+    %bit = quake.discriminate %m : (!quake.measure) -> i1
     %1 = cc.undef !cc.struct<"tuple" {i1, i1}>
     %2 = cc.insert_value %1[0], %bit : (!cc.struct<"tuple" {i1, i1}>, i1) -> !cc.struct<"tuple" {i1, i1}>
     quake.sink %w : !quake.wire
@@ -348,7 +348,7 @@ module {
     return
   }
   // expected-error@+1 {{unexpected top-level operation at the Quake-to-P0 boundary}}
-  llvm.mlir.global external constant @other.kernelName("other\00") {addr_space = 0 : i32}
+  cc.global constant @other.kernelName ("other\00") : !cc.array<i8 x 6>
 }
 
 // -----
@@ -407,15 +407,15 @@ module {
       attributes {"cudaq-entrypoint", "cudaq-kernel"} {
     return
   }
-  func.func private @cudaqRegisterKernelName(!cc.ptr<i8>)
+  func.func private @__cudaq_registerKernelName(!cc.ptr<i8>)
   // expected-error@+1 {{unexpected top-level operation at the Quake-to-P0 boundary}}
   llvm.func @entry.kernelRegFunc() {
-    %0 = llvm.mlir.addressof @other.kernelName : !llvm.ptr
-    %1 = cc.cast %0 : (!llvm.ptr) -> !cc.ptr<i8>
-    func.call @cudaqRegisterKernelName(%1) : (!cc.ptr<i8>) -> ()
+    %0 = cc.address_of @other.kernelName : !cc.ptr<!cc.array<i8 x 6>>
+    %1 = cc.cast %0 : (!cc.ptr<!cc.array<i8 x 6>>) -> !cc.ptr<i8>
+    func.call @__cudaq_registerKernelName(%1) : (!cc.ptr<i8>) -> ()
     llvm.return
   }
-  llvm.mlir.global external constant @other.kernelName("other\00") {addr_space = 0 : i32}
+  cc.global constant @other.kernelName ("other\00") : !cc.array<i8 x 6>
 }
 
 // -----
@@ -427,7 +427,7 @@ module {
     return
   }
   // expected-error@+1 {{unexpected top-level operation at the Quake-to-P0 boundary}}
-  llvm.mlir.global external constant @entry.kernelName("other\00") {addr_space = 0 : i32}
+  cc.global constant @entry.kernelName ("other\00") : !cc.array<i8 x 6>
 }
 
 // -----
@@ -438,7 +438,7 @@ module {
     return
   }
   // expected-error@+1 {{unexpected top-level operation at the Quake-to-P0 boundary}}
-  llvm.mlir.global internal constant @entry.kernelName(42 : i64) : i64
+  cc.global constant @entry.kernelName (42 : i64) : i64
 }
 
 // -----
@@ -449,5 +449,5 @@ module {
     return
   }
   // expected-error@+1 {{unexpected top-level operation at the Quake-to-P0 boundary}}
-  llvm.mlir.global external @entry.kernelName("entry\00") {addr_space = 0 : i32}
+  cc.global @entry.kernelName ("entry\00") : !cc.array<i8 x 6>
 }

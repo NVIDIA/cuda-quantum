@@ -383,6 +383,8 @@ static LogicalResult emitOperation(cudaq::Emitter &emitter, Operation &op) {
       .Case<func::ReturnOp>([&](auto op) { return success(); })
       .Case<arith::ConstantOp>([&](auto op) { return success(); })
       .Case<cudaq::cc::AllocaOp>([&](auto op) { return success(); })
+      // Constant data, e.g., register names, is not translated.
+      .Case<cudaq::cc::GlobalOp>([&](auto op) { return success(); })
       .Case<cudaq::cc::StoreOp>([&](auto op) { return success(); })
       .Case<cudaq::cc::CastOp>([&](auto op) { return success(); })
       .Case<cudaq::cc::ComputePtrOp>([&](auto op) { return success(); })

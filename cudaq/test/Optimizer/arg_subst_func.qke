@@ -47,8 +47,8 @@ func.func @testy1(%arg0: !cc.charspan) {
 
 // CHECK-LABEL:   func.func @testy1() {
 // CHECK:           %[[VAL_0:.*]] = arith.constant 10 : i64
-// CHECK:           %[[VAL_1:.*]] = cc.address_of @cstr.48692C2074686572652100 : !cc.ptr<!llvm.array<11 x i8>>
-// CHECK:           %[[VAL_2:.*]] = cc.cast %[[VAL_1]] : (!cc.ptr<!llvm.array<11 x i8>>) -> !cc.ptr<i8>
+// CHECK:           %[[VAL_1:.*]] = cc.address_of @cstr.48692C2074686572652100 : !cc.ptr<!cc.array<i8 x 11>>
+// CHECK:           %[[VAL_2:.*]] = cc.cast %[[VAL_1]] : (!cc.ptr<!cc.array<i8 x 11>>) -> !cc.ptr<i8>
 // CHECK:           %[[VAL_3:.*]] = cc.sequence_init %[[VAL_2]], %[[VAL_0]] : (!cc.ptr<i8>, i64) -> !cc.charspan
 // CHECK:           call @callee1(%[[VAL_3]]) : (!cc.charspan) -> ()
 // CHECK:           return

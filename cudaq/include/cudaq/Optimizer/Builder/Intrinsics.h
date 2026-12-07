@@ -45,40 +45,39 @@ static constexpr const char realtimeUnpackBits[] = "__nvqpp_RealtimeUnpackBits";
 // Convert a sequence of booleans (as bytes) into a std::vector<bool> (which is
 // typically specialized to be bit packed).
 static constexpr const char sequenceBoolCtorFromInitList[] =
-    "__nvqpp_initializer_list_to_vector_bool";
+    "__cudaq_initializerListToVectorBool";
 
 // Convert a (likely packed) std::vector<bool> into a sequence of bytes, each
 // holding a boolean value.
 static constexpr const char sequenceBoolUnpackToInitList[] =
-    "__nvqpp_vector_bool_to_initializer_list";
+    "__cudaq_vectorBoolToInitializerList";
 
 // Free any temporary buffers used to hold std::vector<bool> data.
 static constexpr const char sequenceBoolFreeTemporaryLists[] =
-    "__nvqpp_vector_bool_free_temporary_initlists";
+    "__cudaq_vectorBoolFreeTemporaryInitLists";
 
 // Destroy a host std::vector<bool> in place, releasing its storage. The layout
 // of the host's std::vector<bool> specialization is not known to the compiler,
 // so this must be done by the library that was built with that specialization.
-static constexpr const char sequenceBoolDestroy[] =
-    "__nvqpp_vector_bool_destroy";
+static constexpr const char sequenceBoolDestroy[] = "__cudaq_vectorBoolDestroy";
 
 // The internal data of the cudaq::state object must be `2**n` in length. This
 // function returns the value `n`.
 static constexpr const char getNumQubitsFromCudaqState[] =
-    "__nvqpp_cudaq_state_numberOfQubits";
+    "__cudaq_stateNumberOfQubits";
 
 // Create a new state from data.
 static constexpr const char createCudaqStateFromDataComplexF64[] =
-    "__nvqpp_cudaq_state_createFromData_complex_f64";
+    "__cudaq_stateCreateFromDataComplexF64";
 static constexpr const char createCudaqStateFromDataComplexF32[] =
-    "__nvqpp_cudaq_state_createFromData_complex_f32";
+    "__cudaq_stateCreateFromDataComplexF32";
 static constexpr const char createCudaqStateFromDataF64[] =
-    "__nvqpp_cudaq_state_createFromData_f64";
+    "__cudaq_stateCreateFromDataF64";
 static constexpr const char createCudaqStateFromDataF32[] =
-    "__nvqpp_cudaq_state_createFromData_f32";
+    "__cudaq_stateCreateFromDataF32";
 
 // Delete a state created by the runtime functions above.
-static constexpr const char deleteCudaqState[] = "__nvqpp_cudaq_state_delete";
+static constexpr const char deleteCudaqState[] = "__cudaq_stateDelete";
 
 // LLVM intrinsics to save and restore the stack pointer.
 static constexpr const char llvmStackSave[] = "llvm.stacksave.p0";
@@ -110,20 +109,33 @@ public:
   /// Create a global for a C-style string. (A pointer to a NUL terminated
   /// sequence of bytes.) `cstring` must have the NUL character appended \b
   /// prior to calling this builder function.
-  mlir::LLVM::GlobalOp genCStringLiteral(mlir::Location loc,
-                                         mlir::ModuleOp module,
-                                         llvm::StringRef cstring);
+  cc::GlobalOp genCStringLiteral(mlir::Location loc, mlir::ModuleOp module,
+                                 llvm::StringRef cstring);
+
+  /// Create a constant global named \p name, at the current insertion point,
+  /// that holds the bytes of \p contents as a `!cc.array<i8 x N>`. A public
+  /// global has external linkage once lowered to LLVM; otherwise it is private.
+  cc::GlobalOp genStringGlobal(mlir::Location loc, llvm::StringRef name,
+                               llvm::StringRef contents, bool isPublic);
 
   /// Helper function to create a C-style string from a string that is not
   /// already NUL terminated. No checks are made, so if the string already is
   /// NUL terminated, a second NUL is appended.
-  mlir::LLVM::GlobalOp genCStringLiteralAppendNul(mlir::Location loc,
-                                                  mlir::ModuleOp module,
-                                                  llvm::StringRef cstring) {
+  cc::GlobalOp genCStringLiteralAppendNul(mlir::Location loc,
+                                          mlir::ModuleOp module,
+                                          llvm::StringRef cstring) {
     auto buffer = cstring.str();
     buffer += '\0';
     return genCStringLiteral(loc, module, buffer);
   }
+
+  /// Like `genCStringLiteralAppendNul`, but for code that is itself being
+  /// converted to the LLVM dialect, where a `cc.global` created now would not
+  /// be converted. Creates an `llvm.mlir.global` (unless a global of that name
+  /// exists already) and returns its symbol name.
+  mlir::StringAttr genLLVMCStringLiteralAppendNul(mlir::Location loc,
+                                                  mlir::ModuleOp module,
+                                                  llvm::StringRef cstring);
 
   cc::GlobalOp genVectorOfConstants(mlir::Location loc, mlir::ModuleOp module,
                                     llvm::StringRef name,
