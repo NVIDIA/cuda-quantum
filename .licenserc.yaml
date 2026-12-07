@@ -1,5 +1,5 @@
 header:
-- license:
+  license:
     spdx-id: Apache-2.0
     copyright-owner: NVIDIA Corporation & Affiliates
     software-name: CUDA-Q
@@ -53,17 +53,7 @@ header:
     - 'cudaq/include/cudaq/Optimizer/CodeGen/OptUtils.h'
     - 'cudaq/lib/Optimizer/CodeGen/OptUtils.cpp'
     - 'runtime/cudaq/algorithms/optimizers/nlopt/nlopt-src'
-    - 'runtime/cudaq/platform/qdmi/**'
-    - 'targettests/qdmi/sample_observe.cpp'
 
   comment: on-failure
 
   license-location-threshold: 80
-
-- license:
-    spdx-id: MIT
-    copyright-owner: Chair for Design Automation, TUM and Munich Quantum Software Company GmbH
-    pattern: 'SPDX-License-Identifier: MIT'
-  paths:
-    - 'runtime/cudaq/platform/qdmi/**'
-    - 'targettests/qdmi/sample_observe.cpp'
