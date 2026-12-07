@@ -38,14 +38,12 @@ using namespace mlir;
 // them together logically with the position. Generates any fixup code that's
 // needed, like when the device side uses a pair of arguments for a single
 // logical device side argument. May drop some arguments on the floor if they
-// cannot be encoded. If \p convertedBools is given, it receives the converted
-// value of each argument that held a `std::vector<bool>`, by position.
+// cannot be encoded.
 template <bool argsAreReferences>
 static SmallVector<std::tuple<unsigned, Value, Type>>
-zipArgumentsWithDeviceTypes(
-    Location loc, OpBuilder &builder, ModuleOp module, ValueRange args,
-    TypeRange types, Value heapTracker,
-    llvm::DenseMap<unsigned, Value> *convertedBools = nullptr) {
+zipArgumentsWithDeviceTypes(Location loc, OpBuilder &builder, ModuleOp module,
+                            ValueRange args, TypeRange types,
+                            Value heapTracker) {
   SmallVector<std::tuple<unsigned, Value, Type>> result;
   if constexpr (argsAreReferences) {
     // Simple case: the number of args must be equal to the types.
@@ -83,8 +81,6 @@ zipArgumentsWithDeviceTypes(
       auto pear = cudaq::opt::marshal::unpackAnySequenceBool(
           loc, builder, module, *argIter, devTy, heapTracker);
       if (pear.second) {
-        if (convertedBools)
-          (*convertedBools)[argPos] = pear.first;
         result.emplace_back(argPos, pear.first, devTy);
         continue;
       }
@@ -487,10 +483,8 @@ public:
         cudaq::opt::marshal::isDynamicSignature(devFuncTy);
     Value heapTracker =
         cudaq::opt::marshal::createEmptyHeapTracker(loc, builder);
-    llvm::DenseMap<unsigned, Value> convertedBools;
     auto zippy = zipArgumentsWithDeviceTypes</*argsAreReferences=*/false>(
-        loc, builder, module, blockValues, devFuncTy.getInputs(), heapTracker,
-        &convertedBools);
+        loc, builder, module, blockValues, devFuncTy.getInputs(), heapTracker);
     auto sizeScratch = cudaq::cc::AllocaOp::create(builder, loc, i64Ty);
     auto messageBufferSize = [&]() -> Value {
       if (hasDynamicSignature)
@@ -573,10 +567,10 @@ public:
         auto pos = cudaq::cc::ComputePtrOp::create(
             builder, loc, ptrPtrTy, buffer,
             ArrayRef<cudaq::cc::ComputePtrArg>{i});
-        if (auto conv = convertedBools.find(j); conv != convertedBools.end()) {
-          // Pass the converted argument, never a `std::vector<bool>`.
-          auto castArg =
-              cudaq::cc::CastOp::create(builder, loc, ptrI8Ty, conv->second);
+        if (cudaq::opt::marshal::hasSequenceBool(devFuncTy.getInput(j))) {
+          // Pass the argument as unpacked above, never a `std::vector<bool>`.
+          auto castArg = cudaq::cc::CastOp::create(builder, loc, ptrI8Ty,
+                                                   std::get<Value>(zippy[j]));
           cudaq::cc::StoreOp::create(builder, loc, castArg, pos);
           continue;
         }
