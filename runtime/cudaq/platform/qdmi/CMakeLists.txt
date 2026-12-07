@@ -18,8 +18,8 @@ endif()
 if(NOT core_source)
   set(core_source "${CMAKE_BINARY_DIR}/_deps/mqt_core-src")
   set(download
-      URL https://codeload.github.com/munich-quantum-toolkit/core/tar.gz/c951693e7afd16a9dd25f052e7074bfbd6bdf9c9
-      URL_HASH SHA256=cf828c5c84ec77099f22b8fdaf4d30262771f6a27e4b0358bb40286a858b0bb4)
+      URL https://codeload.github.com/munich-quantum-toolkit/core/tar.gz/f45ced2f1ab65b75e0fe988506ccc4bcaa4ffb55
+      URL_HASH SHA256=ea71d97f7f3206d0a0a00e6ba8aad67607eec9d14a0d46cdd0936d74e6058303)
 endif()
 set(CUDAQ_MQT_CORE_TOOLCHAIN_FILE "" CACHE FILEPATH "Optional toolchain for the MQT Core compiler")
 # Each source checkout needs its own CMake cache when switching overrides.

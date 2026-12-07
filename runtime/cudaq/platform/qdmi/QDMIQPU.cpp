@@ -93,7 +93,7 @@ public:
         request.custom[i] = {custom->data(), custom->size()};
       }
     }
-    executeMQTCUDAQRequestV3(&request, this, receive);
+    executeMQTCUDAQRequestV1(&request, this, receive);
     if (failure) {
       std::rethrow_exception(failure);
     }
