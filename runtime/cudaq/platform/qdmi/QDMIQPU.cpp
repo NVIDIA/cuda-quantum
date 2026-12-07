@@ -34,9 +34,8 @@
 #include <cstddef>
 #include <exception>
 #include <future>
+#include <limits>
 #include <optional>
-#include <ranges>
-#include <span>
 #include <stdexcept>
 #include <string>
 #include <utility>
@@ -54,8 +53,11 @@ struct Options {
 
 class Request {
 public:
-  Request(const CompiledModule &module, bool observe, std::size_t shots)
-      : shots(shots) {
+  Request(const CompiledModule &module, bool observe, auto shots)
+      : shots(shots > 0 && std::cmp_less(
+                               shots, std::numeric_limits<std::size_t>::max())
+                  ? shots
+                  : DEFAULT_NUM_SHOTS) {
     mlir::BytecodeWriterConfig config;
     // Version 4 encodes operation properties as generic attributes.
     config.setDesiredBytecodeVersion(4);
@@ -116,16 +118,9 @@ private:
         if (!keys.empty())
           keys[i] = &key;
       }
-      if (keys.size() == 1) {
-        sample.sequentialData.assign(readout->orderSize, *keys.front());
-      } else {
-        const auto rows = std::span(readout->order, readout->orderSize) |
-                          std::views::transform(
-                              [&](std::size_t index) -> const std::string & {
-                                return *keys[index];
-                              });
-        sample.sequentialData.assign(rows.begin(), rows.end());
-      }
+      sample.sequentialData.reserve(readout->orderSize);
+      for (std::size_t i = 0; i < readout->orderSize; ++i)
+        sample.sequentialData.push_back(*keys[readout->order[i]]);
       request.result.append(std::move(sample));
       return 1;
     } catch (...) {
@@ -147,10 +142,6 @@ public:
 
   bool isRemote() override { return true; }
   bool isSimulator() override { return false; }
-  void setShots(int shots) override {
-    defaultShots = shots > 0 ? shots : DEFAULT_NUM_SHOTS;
-  }
-  void clearShots() override { defaultShots = DEFAULT_NUM_SHOTS; }
 
   void setTargetBackend(const std::string &backend) override {
     if (detail::getBackendConfigOption(backend, "emulate") == "true") {
@@ -203,22 +194,21 @@ public:
   sample_result launchKernel(const sample_policy &policy,
                              const CompiledModule &module,
                              KernelArgs /*args*/) override {
-    return Request(module, false, resolveShots(policy.options.shots))
-        .execute(options);
+    return Request(module, false, policy.options.shots).execute(options);
   }
 
   async_sample_result launchKernel(const async_sample_policy &policy,
                                    const CompiledModule &module,
                                    KernelArgs /*args*/) override {
-    return async_sample_result{submit(
-        Request(module, false, resolveShots(policy.inner.options.shots)))};
+    return async_sample_result{
+        submit(Request(module, false, policy.inner.options.shots))};
   }
 
   observe_result launchKernel(const observe_policy &policy,
                               const CompiledModule &module,
                               KernelArgs /*args*/) override {
     return async_observe_result{
-        submit(Request(module, true, resolveShots(policy.options.shots)),
+        submit(Request(module, true, policy.options.shots),
                std::launch::deferred),
         &policy.spin}
         .get();
@@ -228,15 +218,11 @@ public:
                                     const CompiledModule &module,
                                     KernelArgs /*args*/) override {
     return async_observe_result{
-        submit(Request(module, true, resolveShots(policy.inner.options.shots))),
+        submit(Request(module, true, policy.inner.options.shots)),
         &policy.inner.spin};
   }
 
 private:
-  std::size_t resolveShots(auto shots) const {
-    return shots > 0 ? shots : defaultShots;
-  }
-
   detail::future submit(Request request,
                         std::launch policy = std::launch::async) const {
     // CUDA-Q discards queued tasks when the target changes. This request owns
@@ -248,7 +234,6 @@ private:
   }
 
   Options options;
-  std::size_t defaultShots = DEFAULT_NUM_SHOTS;
 };
 } // namespace
 } // namespace cudaq

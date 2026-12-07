@@ -13,9 +13,6 @@ endif()
 set(CUDAQ_MQT_CORE_SOURCE_DIR "" CACHE PATH "Local MQT Core source directory")
 set(core_source "${CUDAQ_MQT_CORE_SOURCE_DIR}")
 if(NOT core_source)
-  set(core_source "${FETCHCONTENT_SOURCE_DIR_MQT_CORE}")
-endif()
-if(NOT core_source)
   set(core_source "${CMAKE_BINARY_DIR}/_deps/mqt_core-src")
   set(download
       URL https://codeload.github.com/munich-quantum-toolkit/core/tar.gz/36665c2334511995871f08047df885176950975a

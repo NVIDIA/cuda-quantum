@@ -15,6 +15,7 @@
 
 #include <cudaq.h>
 #include <iostream>
+#include <limits>
 
 struct SparseReadout {
   void operator()() __qpu__ {
@@ -39,6 +40,9 @@ struct Eigenstate {
 int main() {
   auto counts = cudaq::sample(16, SparseReadout{});
   if (counts.sequential_data() != std::vector<std::string>(16, "10"))
+    return 1;
+  if (cudaq::sample(std::numeric_limits<std::size_t>::max(), SparseReadout{})
+          .count("10") != DEFAULT_NUM_SHOTS)
     return 1;
   auto sampled = cudaq::sample_async(16, 0, SparseReadout{});
   if (sampled.get() != counts)
