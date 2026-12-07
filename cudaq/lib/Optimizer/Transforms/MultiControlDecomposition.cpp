@@ -9,7 +9,6 @@
 #include "DecompositionPatterns.h"
 #include "PassDetails.h"
 #include "cudaq/Optimizer/Builder/CompilerNames.h"
-#include "cudaq/Optimizer/Builder/RuntimeNames.h"
 #include "cudaq/Optimizer/Dialect/Quake/QuakeInterfaces.h"
 #include "cudaq/Optimizer/Transforms/Passes.h"
 
@@ -132,7 +131,6 @@ SmallVector<Value> Decomposer::getAncillas(Location loc,
 /// 2. apply original gate
 /// 3. ancilla restoration
 LogicalResult Decomposer::v_decomposition(cudaq::quake::OperatorInterface op) {
-
   builder.setInsertionPoint(op);
   // First, we need to extract controls from any `veq` that might been used as
   // a control for this operation.
@@ -168,7 +166,7 @@ LogicalResult Decomposer::v_decomposition(cudaq::quake::OperatorInterface op) {
   mlir::SmallVector<Value, 2> cs = {controls[0], controls[1]};
   Value targetAncilla = ancillas[0];
 
-  // special case for seting the first ancilla where we use the first two
+  // special case for setting the first ancilla where we use the first two
   // controls
   auto setFirstAncilla = [&](Value &ancilla) -> void {
     cudaq::quake::createAndThreadGate<cudaq::quake::XOp>(
