@@ -664,15 +664,50 @@ of the program.
 It first raises unless the registry is well formed: a window commits no more
 columns than it has and its rows name its columns, a placement binds every
 row, logical row and column, a fault is in at most one column of a
-placement, and a detector map gives, through each placement's measurements,
-the program's parity of each detector. Writing the registry makes the same
-test. It then raises unless every fault that flips a detector is committed
-by exactly
-one placed window, every column does in the program what the window says,
-and a committed column does nothing else. It returns, for each placement, the
+placement, a committed column names at least one fault, and a detector map
+gives, through each placement's measurements, the program's parity of each
+detector. Writing the registry makes the same test. It then raises unless
+every fault that flips a detector is committed by exactly one placed window,
+every column does in the program what the window says, and a committed
+column does nothing else. It returns, for each placement, the
 placements whose committed faults it must hear about before it is decoded: a
 fault that flips one of its rows without being one of its columns is
 committed by one of them.
+
+Two columns of a window that flip the same rows look alike to a decoder,
+which picks one by its prior. `registry.check` accepts them only where the
+choice changes nothing, and raises in two cases:
+
+- Both are committed and flip different observables of the program. The
+  logical result would depend on the decoder's choice.
+- One is committed and the other is not, and the other does something else
+  in the program: it flips a detector outside the window or other
+  observables, or it names no fault. What the window commits would depend on
+  the decoder's choice.
+
+The message names the placed window, the two columns, the program detectors
+of their rows, and what the second column does beyond them, for example:
+
+```text
+placed window 0: columns 792 and 846 flip the same rows (detectors [56] of
+the program), but column 792 is committed and column 846 is not, and column
+846 also flips detectors [72] outside the window and flips observables [],
+where column 792 flips []. A decoder cannot tell them apart, so what the
+window commits would depend on which one it picks. Give the window rows
+that tell them apart, or commit both or neither
+```
+
+More buffer gives the window the rows that tell the two apart. The
+`by-detector` rule does not commit a fault whose only rows lie in a buffer,
+so it avoids the second case; `by-source` can run into it, as it does here
+before a transversal CX with one round of buffer. A column that is not
+committed and does in the program exactly what a committed one does is the
+same event under another name, and is accepted.
+
+A column that is not committed may name no fault of the program. It stands
+for what the window does not know, such as a neighbor that is not placed
+yet, and `registry.check` takes its prior as given instead of comparing it
+with the program.
 
 A placement settles a detector if it reads it and commits every one of its
 columns that flips it. Whatever else flips the detector reaches that
@@ -718,7 +753,8 @@ binding:
 Each entry of `placed` names a `window` and binds it: `detectors` has the
 program detector of each row, `observables` the program observables that a
 flip of each logical row flips, and `faults` the program faults that each
-column stands for; a fault is in at most one column. `detector_maps` is
+column stands for; a fault is in at most one column, and only a column
+that is not committed may have none. `detector_maps` is
 optional. If present it has one entry per window, in the order of `windows`:
 per row, `[measurements, constant]` over measurements numbered within the
 window, and each entry of `placed` then has `measurements`, the program
@@ -737,6 +773,13 @@ hands on what its committed columns do to its rows. A flip on a logical row
 reaches the program observables that `observables` lists; here the first
 logical coordinate of the wire leaving the later window's commit parts
 reaches the readout's observable, and the second reaches none.
+
+Every window here is placed before the program runs. Choosing and placing
+windows while a program runs, for a program that branches on a decoded
+result, comes later. A window already names nothing of a program; what is
+missing is a placement made per shot, a check at each cut in place of the
+check against the whole program, and a delta handed over as the state of a
+code-bundle wire, which needs no detector numbering that both windows share.
 
 ### Contract checks during derivation
 

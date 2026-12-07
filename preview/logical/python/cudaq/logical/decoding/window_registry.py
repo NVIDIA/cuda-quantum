@@ -781,8 +781,8 @@ class WindowRegistry:
         columns and its logical rows its committed columns, each once, and
         its priors are probabilities. A placed window names a detector per
         row, the observables of each logical row and the faults of each
-        column; the detectors are distinct, and a fault is in at most one
-        column. If the registry has detector maps, the map of a window
+        column; the detectors are distinct, a fault is in at most one
+        column, and a committed column names at least one fault. If the registry has detector maps, the map of a window
         has a parity per row, and through the measurements of each of its
         placements it gives the program's parity of each detector.
         ``check`` and ``data`` call this.
@@ -839,6 +839,11 @@ class WindowRegistry:
             if len(set(faults)) != len(faults):
                 raise ValueError(f"placed window {index} has a fault in two "
                                  "of its columns")
+            if any(not column for column in placed.faults[:window.committed]):
+                raise ValueError(
+                    f"a committed column of placed window {index} names no "
+                    "fault of the program; only a column that is not "
+                    "committed may stand for something outside the program")
             detector_map = self.detector_maps.get(placed.window)
             if detector_map is None or placed.measurements is None:
                 continue
@@ -879,6 +884,11 @@ class WindowRegistry:
         window does, on its rows, what its faults do in the program, has the
         probability that an odd number of them occur, and, if committed,
         does nothing else and flips the observables its logical rows say;
+        a column that is not committed may name no fault, and then stands
+        for something outside the program with the prior it was given; no
+        two columns of a placed window flip the same rows unless a
+        decoder's choice between them changes neither what the window
+        commits nor the observables it flips;
         every other fault that flips a row of a placed window is committed
         by a placed window that commits no fault this window holds as a
         column; and those dependencies have an order. Returns, per placed
@@ -936,6 +946,11 @@ class WindowRegistry:
                 for column in columns:
                     said[column].symmetric_difference_update(entry)
             for column, faults in enumerate(placed.faults):
+                if not faults:
+                    # A column that stands for something outside the
+                    # program, such as an unknown neighbor: its prior is
+                    # taken as given.
+                    continue
                 even = 1.0
                 for fault in faults:
                     even *= 1 - 2 * effects[fault][2]
@@ -945,6 +960,58 @@ class WindowRegistry:
                     raise ValueError(
                         f"a column of window {index} does not have the "
                         "probability that its faults give in the program")
+            # Columns with the same rows look alike to a decoder. Which of
+            # them it picks must change neither what the window commits nor
+            # the observables it flips. A column that is not committed and
+            # does in the program exactly what a committed one does is the
+            # same event under another name, and is no conflict.
+            alike = {}
+            for column in range(window.columns):
+                if flips[column]:
+                    alike.setdefault(tuple(flips[column]), []).append(column)
+            for rows, columns in alike.items():
+                first = columns[0]
+                if first >= window.committed:
+                    continue
+                detectors = [placed.detectors[row] for row in rows]
+                for other in columns[1:]:
+                    if other < window.committed:
+                        if said[first] == said[other]:
+                            continue
+                        raise ValueError(
+                            f"placed window {index}: committed columns "
+                            f"{first} and {other} flip the same rows "
+                            f"(detectors {detectors} of the program) but "
+                            f"different observables ({sorted(said[first])} "
+                            f"and {sorted(said[other])}). A decoder cannot "
+                            "tell them apart, so the logical result would "
+                            "depend on which one it picks. Give the window "
+                            "rows that tell them apart")
+                    if placed.faults[other] and all(
+                            set(effects[fault][0]) == set(detectors) and
+                            effects[fault][1] == said[first]
+                            for fault in placed.faults[other]):
+                        continue
+                    beyond = sorted(set().union(*(
+                        effects[fault][0] for fault in placed.faults[other])) -
+                                    set(detectors))
+                    flipped = sorted(set().union(
+                        *(effects[fault][1] for fault in placed.faults[other])))
+                    does = ("stands for something outside the program"
+                            if not placed.faults[other] else
+                            f"also flips detectors {beyond} outside the "
+                            f"window and flips observables {flipped}, where "
+                            f"column {first} flips {sorted(said[first])}")
+                    raise ValueError(
+                        f"placed window {index}: columns {first} and "
+                        f"{other} flip the same rows (detectors "
+                        f"{detectors} of the program), but column {first} "
+                        f"is committed and column {other} is not, and "
+                        f"column {other} {does}. A decoder cannot tell "
+                        "them apart, so what the window commits would "
+                        "depend on which one it picks. Give the window "
+                        "rows that tell them apart, or commit both or "
+                        "neither")
             # Only these faults can flip a row or be a column of the window.
             near = set(held[index]).union(
                 *(flipping.get(detector, ()) for detector in placed.detectors))

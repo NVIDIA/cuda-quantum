@@ -470,6 +470,122 @@ def test_a_fault_is_in_at_most_one_column_of_a_placed_window(surface_program):
         registry.data()
 
 
+def test_columns_that_a_decoder_cannot_tell_apart_are_refused(surface_program):
+    """Two columns with the same rows look alike to a decoder. That is
+    accepted only if its choice changes nothing."""
+    plan = surface_program(LAYERS)[2]
+    priors = {
+        fault: prior for occurrence in range(LAYERS) for fault, _, _, prior in
+        cql.decoding.WindowRegistry(plan).composition.columns(occurrence)
+    }
+
+    def split():
+        """The whole program as one window, with one fault of a column
+        that has several moved to a new last column with the same rows and
+        the same logical effect."""
+        registry = cql.decoding.WindowRegistry(plan)
+        registry.place(
+            registry.window([
+                (occurrence.edem, "commit") for occurrence in plan.occurrences
+            ]), range(LAYERS))
+        window, placed = registry.windows[0], registry.placed[0]
+        assert window.committed == window.columns
+        column = next(
+            column for column, faults in enumerate(placed.faults)
+            if len(faults) > 1 and any(column in row for row in window.checks))
+        moved, kept = placed.faults[column][0], placed.faults[column][1:]
+        even = 1.0
+        for fault in kept:
+            even *= 1 - 2 * priors[fault]
+        new = window.columns
+
+        def twin(rows):
+            return tuple((*row, new) if column in row else row for row in rows)
+
+        registry.windows[0] = dataclasses.replace(
+            window,
+            checks=twin(window.checks),
+            logical=twin(window.logical),
+            priors=(*window.priors[:column], (1 - even) / 2,
+                    *window.priors[column + 1:], priors[moved]),
+            committed=new + 1)
+        registry.placed[0] = dataclasses.replace(
+            placed,
+            faults=(*placed.faults[:column], kept, *placed.faults[column + 1:],
+                    (moved,)))
+        return registry, new
+
+    # Two committed columns that flip the same observables: no conflict.
+    registry, new = split()
+    assert registry.check() == (frozenset(),)
+
+    # They flip different observables: the logical result would depend on
+    # the decoder's choice.
+    registry, new = split()
+    window = registry.windows[0]
+    row = next(row for row, entry in enumerate(registry.placed[0].observables)
+               if entry)
+    logical = list(window.logical)
+    logical[row] = (tuple(
+        c for c in logical[row] if c != new) if new in logical[row] else
+                    (*logical[row], new))
+    tamper(registry, 0, logical=tuple(logical))
+    with pytest.raises(ValueError,
+                       match="placed window 0: committed columns .* flip "
+                       "the same rows .* but different observables .* A "
+                       "decoder cannot tell them apart"):
+        registry.check()
+
+
+def test_a_column_may_stand_for_something_outside_the_program(surface_program):
+    """A column that is not committed may name no fault. It stands for
+    what the window does not know, such as a neighbor that is not there
+    yet, and its prior is taken as given."""
+    plan = surface_program(LAYERS)[2]
+
+    def with_column(rows, placed=0):
+        registry = two_layers(plan)
+        window = registry.windows[registry.placed[placed].window]
+        new = window.columns
+        tamper(registry,
+               placed,
+               checks=tuple((*row, new) if index in rows else row
+                            for index, row in enumerate(window.checks)),
+               priors=(*window.priors, 0.01))
+        registry.placed[placed] = dataclasses.replace(
+            registry.placed[placed],
+            faults=(*registry.placed[placed].faults, ()))
+        return registry
+
+    # On the last row of the first window, which is buffer.
+    window = two_layers(plan).windows[0]
+    last = len(window.checks) - 1
+    assert any(column >= window.committed for column in window.checks[last])
+    registry = with_column({last})
+    assert registry.check() == two_layers(plan).check()
+    assert list(registry.data()["placed"][0]["faults"][-1]) == []
+
+    # Not with the rows of a committed column: the decoder could not tell
+    # the two apart.
+    rows = {row for row, columns in enumerate(window.checks) if 0 in columns}
+    with pytest.raises(ValueError,
+                       match="column 0 is committed and column .* is not, "
+                       "and column .* stands for something outside the "
+                       "program"):
+        with_column(rows).check()
+
+    # A committed column names a fault.
+    registry = two_layers(plan)
+    placed = registry.placed[0]
+    registry.placed[0] = dataclasses.replace(placed,
+                                             faults=((), *placed.faults[1:]))
+    for refused in (registry.check, registry.data):
+        with pytest.raises(ValueError,
+                           match="a committed column of placed window 0 "
+                           "names no fault of the program"):
+            refused()
+
+
 def test_a_window_must_be_well_formed_to_be_checked_or_written(
         surface_program, tmp_path):
     plan = surface_program(LAYERS)[2]
@@ -859,6 +975,18 @@ def test_windows_before_and_after_a_gate(surface_program, rule):
     before, after = registry.structures[0], registry.structures[1]
     registry.place(0, range(0, 11))
     registry.place(1, range(6, 15))
+    if rule == "by-source":
+        # A fault of the last round before the gate and a fault of the
+        # gate flip the same single row of the window before the gate. The
+        # first is committed there. The second is not, and it also flips a
+        # detector beyond the window, so the window cannot tell whether to
+        # commit.
+        with pytest.raises(ValueError,
+                           match="flip the same rows .* also flips "
+                           "detectors .* outside the window .* A decoder "
+                           "cannot tell them apart"):
+            registry.check()
+        return
     assert registry.check() == (frozenset(), frozenset({0}))
 
     # Before the gate: the rows of the three rounds and of the round after
