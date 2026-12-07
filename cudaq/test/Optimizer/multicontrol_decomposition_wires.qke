@@ -35,13 +35,13 @@ func.func @mixed_ccr1(%c0: !quake.ref, %c1: !quake.wire, %t: !quake.wire)
 }
 // CHECK-LABEL: func.func @mixed_ccr1(
 // CHECK-SAME: %[[REF:[^ :]+]]: !quake.ref, %[[CTRL:[^ :]+]]: !quake.wire, %[[TARGET:[^ :]+]]: !quake.wire
-// CHECK: %[[M_ANGLE:[^ ]+]] = arith.constant
-// CHECK-NEXT: %[[M_ANC:[^ ]+]] = quake.null_wire
-// CHECK-NEXT: %[[M_COMPUTE:[^ :]+]]:2 = quake.x [%[[REF]], %[[CTRL]]] %[[M_ANC]]
-// CHECK-NEXT: %[[M_APPLY:[^ :]+]]:2 = quake.r1 (%[[M_ANGLE]]) [%[[M_COMPUTE]]#1] %[[TARGET]]
-// CHECK-NEXT: %[[M_UNCOMPUTE:[^ :]+]]:2 = quake.x [%[[REF]], %[[M_COMPUTE]]#0] %[[M_APPLY]]#0
-// CHECK-NEXT: quake.sink %[[M_UNCOMPUTE]]#1 : !quake.wire
-// CHECK-NEXT: return %[[M_UNCOMPUTE]]#0, %[[M_APPLY]]#1 : !quake.wire, !quake.wire
+// CHECK: %[[ANGLE:[^ ]+]] = arith.constant
+// CHECK-NEXT: %[[ANC:[^ ]+]] = quake.null_wire
+// CHECK-NEXT: %[[COMPUTE:[^ :]+]]:2 = quake.x [%[[REF]], %[[CTRL]]] %[[ANC]]
+// CHECK-NEXT: %[[APPLY:[^ :]+]]:2 = quake.r1 (%[[ANGLE]]) [%[[COMPUTE]]#1] %[[TARGET]]
+// CHECK-NEXT: %[[UNCOMPUTE:[^ :]+]]:2 = quake.x [%[[REF]], %[[COMPUTE]]#0] %[[APPLY]]#0
+// CHECK-NEXT: quake.sink %[[UNCOMPUTE]]#1 : !quake.wire
+// CHECK-NEXT: return %[[UNCOMPUTE]]#0, %[[APPLY]]#1 : !quake.wire, !quake.wire
 
 // Since CCX (and similarly CCZ) is handled by the gate-basis decomposition pass, we decompose the CCCCX gate into
 // - 2 ancilla prep ops
@@ -64,3 +64,56 @@ func.func @wire_ccccx(%a: !quake.wire, %b: !quake.wire, %c: !quake.wire, %d: !qu
 // CHECK-NEXT: quake.sink %[[UNDO0]]#2 : !quake.wire
 // CHECK-NEXT: quake.sink %[[UNDO1]]#2 : !quake.wire
 // CHECK-NEXT: return %[[UNDO0]]#0, %[[UNDO0]]#1, %[[UNDO1]]#0, %[[X_APPLY]]#0, %[[X_APPLY]]#2
+
+// Preserve the polarity of each original control during compute and uncompute.
+func.func @wire_ccccx_negated(%control0: !quake.wire, %control1: !quake.wire, %control2: !quake.wire, %control3: !quake.wire, %t: !quake.wire)
+    -> (!quake.wire, !quake.wire, !quake.wire, !quake.wire, !quake.wire) {
+  %r:5 = quake.x [%control0, %control1, %control2, %control3 neg [false, true, true, true]] %t : (!quake.wire, !quake.wire, !quake.wire, !quake.wire, !quake.wire) -> (!quake.wire, !quake.wire, !quake.wire, !quake.wire, !quake.wire)
+  return %r#0, %r#1, %r#2, %r#3, %r#4 : !quake.wire, !quake.wire, !quake.wire, !quake.wire, !quake.wire
+}
+// CHECK-LABEL: func.func @wire_ccccx_negated(
+// CHECK-SAME: %[[CONTROL0:[^ :]+]]: !quake.wire, %[[CONTROL1:[^ :]+]]: !quake.wire, %[[CONTROL2:[^ :]+]]: !quake.wire, %[[CONTROL3:[^ :]+]]: !quake.wire, %[[T:[^ :]+]]: !quake.wire
+// CHECK-NEXT: %[[ANC0:[^ ]+]] = quake.null_wire
+// CHECK-NEXT: %[[ANC1:[^ ]+]] = quake.null_wire
+// CHECK-NEXT: %[[STEP0:[^ :]+]]:3 = quake.x [%[[CONTROL0]], %[[CONTROL1]] neg [false, true]] %[[ANC0]]
+// CHECK-NEXT: %[[STEP1:[^ :]+]]:3 = quake.x [%[[CONTROL2]], %[[STEP0]]#2 neg [true, false]] %[[ANC1]]
+// CHECK-NEXT: %[[APPLY:[^ :]+]]:3 = quake.x [%[[CONTROL3]], %[[STEP1]]#2 neg [true, false]] %[[T]]
+// CHECK-NEXT: %[[UNDO1:[^ :]+]]:3 = quake.x [%[[STEP1]]#0, %[[STEP1]]#1 neg [true, false]] %[[APPLY]]#1
+// CHECK-NEXT: %[[UNDO0:[^ :]+]]:3 = quake.x [%[[STEP0]]#0, %[[STEP0]]#1 neg [false, true]] %[[UNDO1]]#1
+// CHECK-NEXT: quake.sink %[[UNDO0]]#2 : !quake.wire
+// CHECK-NEXT: quake.sink %[[UNDO1]]#2 : !quake.wire
+// CHECK-NEXT: return %[[UNDO0]]#0, %[[UNDO0]]#1, %[[UNDO1]]#0, %[[APPLY]]#0, %[[APPLY]]#2
+
+// The adjoint belongs on the middle gate.
+func.func @wire_ccr1_adj(%c0: !quake.wire, %c1: !quake.wire, %t: !quake.wire)
+    -> (!quake.wire, !quake.wire, !quake.wire) {
+  %angle = arith.constant 1.0 : f64
+  %r:3 = quake.r1<adj> (%angle) [%c0, %c1] %t : (f64, !quake.wire, !quake.wire, !quake.wire) -> (!quake.wire, !quake.wire, !quake.wire)
+  return %r#0, %r#1, %r#2 : !quake.wire, !quake.wire, !quake.wire
+}
+// CHECK-LABEL: func.func @wire_ccr1_adj(
+// CHECK-SAME: %[[C0:[^ :]+]]: !quake.wire, %[[C1:[^ :]+]]: !quake.wire, %[[T:[^ :]+]]: !quake.wire
+// CHECK-NEXT: %[[ANGLE:[^ ]+]] = arith.constant
+// CHECK-NEXT: %[[ANC:[^ ]+]] = quake.null_wire
+// CHECK-NEXT: %[[COMPUTE:[^ :]+]]:3 = quake.x [%[[C0]], %[[C1]]] %[[ANC]]
+// CHECK-NEXT: %[[APPLY:[^ :]+]]:2 = quake.r1<adj> (%[[ANGLE]]) [%[[COMPUTE]]#2] %[[T]]
+// CHECK-NEXT: %[[UNCOMPUTE:[^ :]+]]:3 = quake.x [%[[COMPUTE]]#0, %[[COMPUTE]]#1] %[[APPLY]]#0
+// CHECK-NEXT: quake.sink %[[UNCOMPUTE]]#2 : !quake.wire
+// CHECK-NEXT: return %[[UNCOMPUTE]]#0, %[[UNCOMPUTE]]#1, %[[APPLY]]#1 : !quake.wire, !quake.wire, !quake.wire
+
+// Expand a negated veq into two negated ref controls and return only wire results.
+func.func @mixed_cccx_veq(%c: !quake.wire, %v: !quake.veq<2>, %t: !quake.wire)
+    -> (!quake.wire, !quake.wire) {
+  %r:2 = quake.x [%c, %v neg [false, true]] %t : (!quake.wire, !quake.veq<2>, !quake.wire) -> (!quake.wire, !quake.wire)
+  return %r#0, %r#1 : !quake.wire, !quake.wire
+}
+// CHECK-LABEL: func.func @mixed_cccx_veq(
+// CHECK-SAME: %[[CTRL:[^ :]+]]: !quake.wire, %[[VEQ:[^ :]+]]: !quake.veq<2>, %[[TARGET:[^ :]+]]: !quake.wire
+// CHECK-NEXT: %[[REF0:[^ ]+]] = quake.extract_ref %[[VEQ]][0]
+// CHECK-NEXT: %[[REF1:[^ ]+]] = quake.extract_ref %[[VEQ]][1]
+// CHECK-NEXT: %[[ANC:[^ ]+]] = quake.null_wire
+// CHECK-NEXT: %[[COMPUTE:[^ :]+]]:2 = quake.x [%[[CTRL]], %[[REF0]] neg [false, true]] %[[ANC]]
+// CHECK-NEXT: %[[APPLY:[^ :]+]]:2 = quake.x [%[[REF1]], %[[COMPUTE]]#1 neg [true, false]] %[[TARGET]]
+// CHECK-NEXT: %[[UNCOMPUTE:[^ :]+]]:2 = quake.x [%[[COMPUTE]]#0, %[[REF0]] neg [false, true]] %[[APPLY]]#0
+// CHECK-NEXT: quake.sink %[[UNCOMPUTE]]#1 : !quake.wire
+// CHECK-NEXT: return %[[UNCOMPUTE]]#0, %[[APPLY]]#1 : !quake.wire, !quake.wire
