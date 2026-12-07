@@ -12,9 +12,12 @@ from pathlib import Path
 from .compose import Composition, program_diagram
 from .program_dem import ProgramDem
 from .plan import (PROGRAM_GRID_SCHEMA, PROGRAM_SCHEMA, DecodingPlan,
-                   Occurrence, Task)
+                   MeasurementMaps, Occurrence, Task)
 from .policies import monolithic, program_only
 from .qec import to_qec_config
+from .window_registry import (COMMIT_RULES, KINDS, REGIONS, WINDOWS_SCHEMA,
+                              Part, PlacedWindow, Port, Window, WindowRegistry,
+                              WindowStructure)
 
 
 def emit_task_graph(contracts,
@@ -67,16 +70,46 @@ def emit_program(calls,
     return plan
 
 
+def emit_windows(registry: WindowRegistry,
+                 directory,
+                 *,
+                 zero_residual: bool = True) -> Path:
+    """Write a window registry next to the program bundle it belongs to.
+
+    Writes the program bundle, ``program.json`` and the packed gadget EDEMs,
+    as ``DecodingPlan.write_program`` does, and ``windows.json`` beside it:
+    the windows, their placements, and what a task graph needs of the
+    program to use them. The registry is checked against the detector error model of the
+    program first, with ``zero_residual`` as ``WindowRegistry.check`` takes
+    it. Returns the path of ``windows.json``.
+    """
+    registry.check(zero_residual=zero_residual)
+    registry.plan.write_program(directory)
+    return registry.write(directory)
+
+
 __all__ = [
+    "COMMIT_RULES",
+    "KINDS",
+    "REGIONS",
     "PROGRAM_GRID_SCHEMA",
     "PROGRAM_SCHEMA",
+    "WINDOWS_SCHEMA",
     "Composition",
     "DecodingPlan",
+    "MeasurementMaps",
     "Occurrence",
+    "Part",
+    "PlacedWindow",
+    "Port",
     "ProgramDem",
     "Task",
+    "Window",
+    "WindowRegistry",
+    "WindowStructure",
     "emit_program",
     "emit_task_graph",
+    "emit_windows",
     "monolithic",
     "program_diagram",
     "program_only",

@@ -549,6 +549,195 @@ circuit from the same pairs, with observables numbered by occurrence, and
 `cql.compiler.resolve_program` returns the carrier and measurement layout
 both share.
 
+#### Decode a program in windows
+
+A decoding window is a small detector error model and the part of it that
+the window answers for. It has `checks`, the columns that flip each of its
+rows; `priors`, the probability of each column; `committed`, the number of
+leading columns it answers for; and `logical`, what those columns do to its
+logical rows. It names nothing of a program. A placed window binds it: the
+program detector of each row, the program observables that each logical row
+flips, and the program faults that each column stands for. A window registry
+holds the distinct windows and their placements. The order in which windows
+are decoded and what one hands to another are not in it; a task graph derives
+them.
+
+`cql.decoding.WindowRegistry` also builds windows from the gadget EDEMs of a
+plan of `program_only`. Such a window is described as a small diagram of
+gadget EDEMs, its parts, wired as the program wires them. Each part lies in
+a region of the window: `commit`, or a buffer, which the window reads but
+does not answer for. A `buffer` is outgoing: its faults are columns the
+window does not commit, and what the window commits may reach into it. An
+`incoming-buffer`,
+used under the `by-source` rule, is a part whose faults other windows commit
+first; they are not columns, and what they do arrives as a delta. Each open
+code bundle of the diagram is a port, rough or smooth. A rough port leads to
+something the window does not know; a smooth port leads to something other
+windows decide first. The kind of a port says what is done with a fault that
+straddles it when the window is built, and is apart from buffers: a port of
+either kind may lie next to a commit part. The window's rows are the
+detectors of its parts, except those that compare with a measurement from
+before the window, and its
+columns are the faults of its parts that flip a row. A commit rule decides
+which columns the window commits: `by-detector` commits a column that flips a
+detector of a commit part, and `by-source` commits the faults of the commit
+parts.
+
+Here a memory of eleven layers is split into three sliding windows. The first
+commits the preparation and three rounds, the next three more rounds, and the
+last three rounds and the readout. Toward a rough port each keeps three
+rounds of buffer. A later window starts with the last round that the window
+before it commits, which has no rows and is there for its faults:
+
+```python
+import json
+
+noise = cql.compiler.StandardDepolarizingNoise(
+    after_clifford_depolarization=.001,
+    before_measure_flip_probability=.002,
+    after_reset_flip_probability=.003)
+memory = cql.decoding.program_only([(prepare, (0,))] + [(extract, (0,))] * 9 +
+                                   [(read, (0,))],
+                                   noise=noise)
+start, middle, end = (memory.occurrences[i].edem for i in (0, 1, 10))
+
+registry = cql.decoding.WindowRegistry(memory)
+first = registry.window([(start, "commit")] + [(middle, "commit")] * 3 +
+                        [(middle, "buffer")] * 3)
+later = registry.window([(middle, "buffer")] + [(middle, "commit")] * 3 +
+                        [(middle, "buffer")] * 3,
+                        past="smooth")
+last = registry.window([(middle, "buffer")] + [(middle, "commit")] * 3 +
+                       [(end, "commit")],
+                       past="smooth")
+registry.place(first, range(0, 7))
+registry.place(later, range(3, 10))
+registry.place(last, range(6, 11))
+assert registry.check() == (frozenset(), frozenset({0}), frozenset({1}))
+
+window, structure = registry.windows[later], registry.structures[later]
+assert len(window.checks) == 6 * 8 and window.committed < window.columns
+assert [(port.label, port.kind) for port in structure.ports
+       ] == [("past[0]", "smooth"), ("future[0]", "rough")]
+assert structure.logical_rows == (("wire", 3, 0, 0), ("wire", 3, 0, 1))
+assert registry.structures[last].logical_rows == (("observable", 4, 0),)
+
+placed = registry.placed[1]
+assert placed.detectors[0] == 28 and len(placed.detectors) == 6 * 8
+assert placed.observables == ((0,), ())
+assert len(placed.faults) == window.columns
+
+# The window's rows as parities of its own measurements, which the placement
+# names in the program.
+local, constant = registry.detector_maps[later][0]
+assert sorted(placed.measurements[m] for m in local
+             ) == sorted(memory.occurrences[4].detectors[0])
+```
+
+`registry.window` takes `(edem, region)` pairs, which form a chain unless
+`wires` lists `(part, output bundle, part, input bundle)` for a part on
+several code blocks; `past` and `future` give the kinds of the ports, and
+`rule` names the commit rule. It builds each distinct window once and raises
+if the commit rule refuses a column, for example where a window needs more
+buffer. How a window was built is kept beside it and is not part of it:
+`registry.structures` has the parts, wires, ports and rule, with the detector
+`(part, detector)` of each row and the meaning of each logical row, and
+`registry.decompositions` has the faults `(part, fault)` of each column.
+`registry.place` names the occurrence of each part and works out the
+placement from them, so a window can be placed many times. A window made in
+another way is appended to `registry.windows`, and a
+`cql.decoding.PlacedWindow` for it to `registry.placed`.
+
+A registry may also hold a detector map per window, in
+`registry.detector_maps`: each row of the window as a parity
+`(measurements, constant)` of measurements that are numbered within the
+window. A placement names the program measurement of each in its
+`measurements`. `registry.place` writes both, numbering the measurements of
+the window's parts in order, so the map is stated once however often the
+window is placed. A task can then find the detector values of a placed
+window from that window's measurements alone. The maps are optional: a
+window made in another way may go without, and they are written to the file
+only when every window has one.
+
+`registry.check` compares the placed windows with the detector error model
+of the program.
+It first raises unless the registry is well formed: a window commits no more
+columns than it has and its rows name its columns, a placement binds every
+row, logical row and column, a fault is in at most one column of a
+placement, and a detector map gives, through each placement's measurements,
+the program's parity of each detector. Writing the registry makes the same
+test. It then raises unless every fault that flips a detector is committed
+by exactly
+one placed window, every column does in the program what the window says,
+and a committed column does nothing else. It returns, for each placement, the
+placements whose committed faults it must hear about before it is decoded: a
+fault that flips one of its rows without being one of its columns is
+committed by one of them.
+
+A placement settles a detector if it reads it and commits every one of its
+columns that flips it. Whatever else flips the detector reaches that
+placement as a delta, so the committed parts of all estimates add up to the
+detector's value once every window has explained its syndrome.
+`registry.check` raises if a detector is left that no placement settles, and
+`registry.unsettled()` lists them. Windows that are decoded without waiting
+for each other leave such detectors where they overlap, and a residual may
+remain there; `registry.check(zero_residual=False)` accepts them.
+
+`cql.decoding.emit_windows` checks the registry, writes the program bundle as
+`emit_program` does, and writes `windows.json` beside it:
+
+```python
+directory = tempfile.mkdtemp()
+data = json.loads(cql.decoding.emit_windows(registry, directory).read_text())
+assert data["schema"] == "cudaq.logical.window-registry/v1"
+assert set(data["windows"][later]
+          ) == {"checks", "priors", "logical", "committed"}
+assert set(data["placed"][1]) == {
+    "window", "detectors", "observables", "faults", "measurements"
+}
+assert len(data["detector_maps"]) == len(data["windows"])
+
+program = data["program"]
+measurements, constant = program["detectors"][28]
+assert not constant
+assert measurements == sorted(memory.occurrences[4].detectors[0])
+```
+
+`windows.json` has the schema `cudaq.logical.window-registry/v1`. Each entry
+of `windows` is one window. Windows that are equal, with equal detector maps
+if those are written, are written once, so a window's index in the file may
+differ from its index in `registry.windows`; each placement keeps its own
+binding:
+
+- `checks` has one list of columns per row: the columns that flip it.
+- `priors` has one probability per column.
+- `committed` is the number of columns the window answers for; they come
+  first.
+- `logical` has, per logical row, the committed columns that flip it.
+
+Each entry of `placed` names a `window` and binds it: `detectors` has the
+program detector of each row, `observables` the program observables that a
+flip of each logical row flips, and `faults` the program faults that each
+column stands for; a fault is in at most one column. `detector_maps` is
+optional. If present it has one entry per window, in the order of `windows`:
+per row, `[measurements, constant]` over measurements numbered within the
+window, and each entry of `placed` then has `measurements`, the program
+measurement of each. `program` has what a task graph needs of the program:
+`measurement_count`, `detector_count`, `observable_count` and `fault_count`;
+the measurement maps `detectors` and `observables`, which give each detector
+and the raw value of each observable as `[measurements, constant]`, the
+parity of those measurements of the stream, flipped once more if `constant`
+is `true`; and `digest`, `sha256:` followed by the SHA-256 of `program.json`,
+which ties the two files together.
+
+A task for a placed window takes its rows' values from the program's
+detectors, or finds them from its own measurements if the registry has
+detector maps, adds the deltas of the placed windows it depends on, decodes, and
+hands on what its committed columns do to its rows. A flip on a logical row
+reaches the program observables that `observables` lists; here the first
+logical coordinate of the wire leaving the later window's commit parts
+reaches the readout's observable, and the second reaches none.
+
 ### Contract checks during derivation
 
 `edem_from_gadget` checks the contract against the realization before deriving
