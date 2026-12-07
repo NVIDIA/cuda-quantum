@@ -15,8 +15,8 @@ from .plan import (PROGRAM_GRID_SCHEMA, PROGRAM_SCHEMA, DecodingPlan,
                    MeasurementMaps, Occurrence, Task)
 from .policies import monolithic, program_only
 from .qec import to_qec_config
-from .window_registry import (COMMIT_RULES, KINDS, REGIONS, WINDOWS_SCHEMA,
-                              Part, PlacedWindow, Port, Window, WindowRegistry,
+from .window_registry import (COMMIT_RULES, KINDS, WINDOWS_SCHEMA, ZONES, Part,
+                              PlacedWindow, Port, Window, WindowRegistry,
                               WindowStructure)
 
 
@@ -91,10 +91,10 @@ def emit_windows(registry: WindowRegistry,
 __all__ = [
     "COMMIT_RULES",
     "KINDS",
-    "REGIONS",
     "PROGRAM_GRID_SCHEMA",
     "PROGRAM_SCHEMA",
     "WINDOWS_SCHEMA",
+    "ZONES",
     "Composition",
     "DecodingPlan",
     "MeasurementMaps",

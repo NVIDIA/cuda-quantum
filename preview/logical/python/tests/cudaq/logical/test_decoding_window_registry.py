@@ -20,10 +20,10 @@ import cudaq.logical as cql
 LAYERS = 18
 
 
-def regions():
-    """One function per region, from an EDEM to a part."""
-    return ((lambda edem, region=region: (edem, region))
-            for region in cql.decoding.REGIONS)
+def zones():
+    """One function per zone, from an EDEM to a part."""
+    return (
+        (lambda edem, zone=zone: (edem, zone)) for zone in cql.decoding.ZONES)
 
 
 def memory_edems(plan):
@@ -43,7 +43,7 @@ def two_layers(plan, rule="by-detector"):
     to it are incoming buffers.
     """
     prepare, extract, measure = memory_edems(plan)
-    commit, buffer, incoming = regions()
+    commit, buffer, incoming = zones()
     registry = cql.decoding.WindowRegistry(plan)
     first = registry.window(
         [commit(prepare), commit(extract),
@@ -182,7 +182,7 @@ def test_a_layer_b_window_commits_every_column_it_has(registry):
     assert registry.placed[3].window == registry.placed[4].window
     index = registry.placed[3].window
     between, structure = registry.windows[index], registry.structures[index]
-    assert [part.region for part in structure.parts
+    assert [part.zone for part in structure.parts
            ] == ["buffer", "commit", "commit", "commit"]
     assert [port.kind for port in structure.ports] == ["smooth"] * 2
     assert len(structure.rows) == len(between.checks) == 24
@@ -320,7 +320,7 @@ def test_the_commit_rule_is_a_pass_that_can_be_exchanged(surface_program):
     assert committed_reach(registry, index) == ({4, 5, 6, 7}, {4, 5, 6})
     index = registry.placed[3].window
     between, structure = registry.windows[index], registry.structures[index]
-    assert [part.region for part in structure.parts] == [
+    assert [part.zone for part in structure.parts] == [
         "incoming-buffer", "commit", "commit", "commit", "incoming-buffer"
     ]
     # It reads the layer after its commit parts, where their faults land.
@@ -605,7 +605,7 @@ def test_sliding_windows_under_the_by_source_rule(surface_program):
     assert registry.check() == (frozenset(),
                                 *(frozenset({index}) for index in range(5)))
     later = registry.placed[1].window
-    assert [part.region for part in registry.structures[later].parts
+    assert [part.zone for part in registry.structures[later].parts
            ] == ["incoming-buffer"] + ["commit"] * 3 + ["buffer"] * 3
     # It commits the faults of its commit parts and nothing else; they flip
     # the rows of the commit parts and of the first buffer part.
@@ -658,7 +658,7 @@ def test_a_structure_must_be_well_formed(surface_program):
         registry.structure(parts, wires=[(0, 0, 1, 0), (0, 0, 2, 0)])
     with pytest.raises(ValueError, match="1 past ports, not 2"):
         registry.structure(parts, past=["rough", "rough"])
-    with pytest.raises(ValueError, match="unknown region"):
+    with pytest.raises(ValueError, match="unknown zone"):
         registry.structure([(extract, "maybe")])
     with pytest.raises(ValueError, match="unknown port kind"):
         registry.structure(parts, future="soft")

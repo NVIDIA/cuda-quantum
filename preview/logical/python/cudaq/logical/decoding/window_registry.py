@@ -45,7 +45,7 @@ port. They are apart from buffers: a port of either kind may lie next to a
 commit part.
 
 Which of the remaining columns a window commits is decided by a commit rule,
-a named pass over the columns. For it each part lies in a region of the
+a named pass over the columns. For it each part lies in a zone of the
 window: ``commit``, or a buffer, which the window reads but does not answer
 for. A ``buffer``
 is outgoing: its faults are columns that the window does not commit, and
@@ -61,7 +61,7 @@ delta. The direction is that of the deltas and not of time.
 
 A window built this way needs no gadget EDEM from outside its own diagram,
 and is placed by naming the occurrence of each part. The diagram, the
-regions, the ports and the rule are how the window was made; they are kept
+zones, the ports and the rule are how the window was made; they are kept
 in the registry's ``structures`` and are not part of the window.
 
 Nothing here chooses windows. ``WindowRegistry.window`` builds the window that
@@ -88,7 +88,7 @@ _DETECTOR, _OBSERVABLE = edem.PortKind.DETECTOR, edem.PortKind.OBSERVABLE
 _SYNDROME, _VIRTUAL = edem.PortKind.SYNDROME, edem.PortKind.VIRTUAL
 _LOGICAL = edem.PortKind.LOGICAL
 
-REGIONS = ("commit", "buffer", "incoming-buffer")
+ZONES = ("commit", "buffer", "incoming-buffer")
 KINDS = ("rough", "smooth")
 
 
@@ -96,12 +96,12 @@ KINDS = ("rough", "smooth")
 class Fault:
     """What a commit rule is told about one fault of a window.
 
-    ``region`` is that of the fault's part. ``rows`` are the rows it flips
+    ``zone`` is that of the fault's part. ``rows`` are the rows it flips
     and ``commit_rows`` whether one of them is a detector of a commit part.
     ``rough`` and ``smooth`` say whether it crosses a port of that kind.
     """
 
-    region: str
+    zone: str
     rows: Row
     commit_rows: bool
     rough: bool
@@ -115,7 +115,7 @@ def _by_detector(fault: Fault) -> str:
     that crosses a rough port is a boundary column and may flip no detector
     of a commit part.
     """
-    if fault.region == "incoming-buffer" or not fault.rows or fault.smooth:
+    if fault.zone == "incoming-buffer" or not fault.rows or fault.smooth:
         return "leave"
     if fault.rough:
         if fault.commit_rows:
@@ -133,9 +133,9 @@ def _by_source(fault: Fault) -> str:
     incoming buffer are left to the windows that commit them, and no other
     column may cross a smooth port.
     """
-    if fault.region == "incoming-buffer":
+    if fault.zone == "incoming-buffer":
         return "leave"
-    if fault.region == "commit":
+    if fault.zone == "commit":
         if fault.rough or fault.smooth:
             raise ValueError(
                 "a fault of a commit part reaches beyond the window; it "
@@ -155,14 +155,14 @@ COMMIT_RULES = {"by-detector": _by_detector, "by-source": _by_source}
 
 @dataclass(frozen=True, slots=True)
 class Part:
-    """One gadget EDEM in a window's diagram and the region of the window it
+    """One gadget EDEM in a window's diagram and the zone of the window it
     lies in.
 
     ``edem`` indexes the EDEMs of the registry's program.
     """
 
     edem: int
-    region: str
+    zone: str
 
 
 @dataclass(frozen=True, slots=True)
@@ -428,31 +428,31 @@ class WindowRegistry:
                   past="rough",
                   future="rough",
                   rule="by-detector") -> WindowStructure:
-        """A window structure from ``(edem, region)`` pairs.
+        """A window structure from ``(edem, zone)`` pairs.
 
         Without ``wires`` the parts are a chain: bundle zero of each part
         feeds bundle zero of the next. ``past`` and ``future`` give the kinds
         of the open input and output bundles, one kind for all of them or one
         per bundle in the order of their labels. ``rule`` names the commit
-        rule, one of ``COMMIT_RULES``. The region ``incoming-buffer``
+        rule, one of ``COMMIT_RULES``. The zone ``incoming-buffer``
         needs the ``by-source`` rule, and a window needs at least one commit
         part.
         """
         if rule not in COMMIT_RULES:
             raise ValueError(f"unknown commit rule {rule!r}")
-        parts = tuple(Part(edem, region) for edem, region in parts)
+        parts = tuple(Part(edem, zone) for edem, zone in parts)
         if not parts:
             raise ValueError("a window needs at least one part")
         for part in parts:
-            if part.region not in REGIONS:
-                raise ValueError(f"unknown region {part.region!r}")
+            if part.zone not in ZONES:
+                raise ValueError(f"unknown zone {part.zone!r}")
             if not 0 <= part.edem < len(self.plan.edems):
                 raise ValueError("a part names an EDEM the program lacks")
-            if part.region == "incoming-buffer" and rule != "by-source":
+            if part.zone == "incoming-buffer" and rule != "by-source":
                 raise ValueError(
-                    "the region 'incoming-buffer' needs the by-source "
+                    "the zone 'incoming-buffer' needs the by-source "
                     "rule")
-        if not any(part.region == "commit" for part in parts):
+        if not any(part.zone == "commit" for part in parts):
             raise ValueError("a window needs at least one commit part")
         gadgets = [self._gadget(part.edem) for part in parts]
         if wires is None:
@@ -495,7 +495,7 @@ class WindowRegistry:
         # logical coordinates of the wires that leave them, whether or not a
         # column flips them.
         commit = [
-            index for index, part in enumerate(parts) if part.region == "commit"
+            index for index, part in enumerate(parts) if part.zone == "commit"
         ]
         target = {(part, output): later for part, output, later, _ in wires}
         logical_rows = [("observable", part, index)
@@ -567,8 +567,8 @@ class WindowRegistry:
             for detector, bundles in self._read(gadgets, flow)[1].items()
         }
         row_of = {row: index for index, row in enumerate(rows)}
-        commit = frozenset(index for index, part in enumerate(parts)
-                           if part.region == "commit")
+        commit = frozenset(
+            index for index, part in enumerate(parts) if part.zone == "commit")
         commit_rows = {
             index for (part, _), index in row_of.items() if part in commit
         }
@@ -598,7 +598,7 @@ class WindowRegistry:
                     }
                     try:
                         decision = decide(
-                            Fault(region=parts[part].region,
+                            Fault(zone=parts[part].zone,
                                   rows=flipped,
                                   commit_rows=any(
                                       row in commit_rows for row in flipped),
@@ -1093,6 +1093,6 @@ class WindowRegistry:
 
 
 __all__ = [
-    "COMMIT_RULES", "KINDS", "REGIONS", "WINDOWS_SCHEMA", "Fault", "Part",
+    "COMMIT_RULES", "KINDS", "WINDOWS_SCHEMA", "ZONES", "Fault", "Part",
     "PlacedWindow", "Port", "Window", "WindowRegistry", "WindowStructure"
 ]

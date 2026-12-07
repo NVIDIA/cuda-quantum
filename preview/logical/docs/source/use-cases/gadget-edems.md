@@ -565,7 +565,7 @@ them.
 `cql.decoding.WindowRegistry` also builds windows from the gadget EDEMs of a
 plan of `program_only`. Such a window is described as a small diagram of
 gadget EDEMs, its parts, wired as the program wires them. Each part lies in
-a region of the window: `commit`, or a buffer, which the window reads but
+a zone of the window: `commit`, or a buffer, which the window reads but
 does not answer for. A `buffer` is outgoing: its faults are columns the
 window does not commit, and what the window commits may reach into it. An
 `incoming-buffer`,
@@ -634,7 +634,7 @@ assert sorted(placed.measurements[m] for m in local
              ) == sorted(memory.occurrences[4].detectors[0])
 ```
 
-`registry.window` takes `(edem, region)` pairs, which form a chain unless
+`registry.window` takes `(edem, zone)` pairs, which form a chain unless
 `wires` lists `(part, output bundle, part, input bundle)` for a part on
 several code blocks; `past` and `future` give the kinds of the ports, and
 `rule` names the commit rule. It builds each distinct window once and raises
