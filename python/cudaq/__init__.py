@@ -372,6 +372,12 @@ def set_target(target, *, compile_target=None, **extra_config):
         # ever importing cudaq._experimental, so that module being
         # unavailable (e.g. not staged into an incremental build) can't
         # break ordinary target selection.
+        name = target if isinstance(target, str) else target.name
+        if name == "qdmi" and "__qdmi_manifests" not in extra_config:
+            from importlib.util import find_spec
+            if find_spec("cudaq._qdmi_discovery") is not None:
+                from ._qdmi_discovery import cudaq_manifest_option
+                extra_config["__qdmi_manifests"] = cudaq_manifest_option()
         return cudaq_runtime.set_target(target,
                                         compile_target=compile_target,
                                         **extra_config)

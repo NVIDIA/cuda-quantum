@@ -46,6 +46,7 @@ namespace {
 using cudaq_internal::compiler::CompiledModuleHelper;
 
 struct Options {
+  std::string manifests;
   std::string device;
   std::string format;
   std::array<std::optional<std::string>, 5> custom;
@@ -77,6 +78,7 @@ public:
       programs.push_back({.data = source.data(), .size = source.size()});
     }
     MQT_CUDAQ_Request request{
+        .manifests = {options.manifests.data(), options.manifests.size()},
         .device = options.device.c_str(),
         .format = options.format.c_str(),
         .custom = {},
@@ -89,7 +91,7 @@ public:
         request.custom[i] = options.custom[i]->c_str();
       }
     }
-    executeMQTCUDAQRequestV1(&request, this, receive);
+    executeMQTCUDAQRequestV2(&request, this, receive);
     if (failure) {
       std::rethrow_exception(failure);
     }
@@ -174,6 +176,9 @@ public:
       throw std::runtime_error(
           "Specify a QDMI device ID with the device option.");
     }
+    options.manifests =
+        detail::getBackendConfigOption(backend, "__qdmi_manifests")
+            .value_or("");
     options.device = *device;
     options.format = detail::getBackendConfigOption(backend, "program_format")
                          .value_or("auto");
