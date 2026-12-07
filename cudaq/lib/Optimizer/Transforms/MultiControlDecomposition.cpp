@@ -196,11 +196,11 @@ LogicalResult Decomposer::v_decomposition(cudaq::quake::OperatorInterface op) {
             ? builder.getDenseBoolArrayAttr({true, false})
             : mlir::DenseBoolArrayAttr());
 
-    if (!operandsAreRefOnly) {
-      controls[controlIdx] = cs[0];
-      ancillas[controlAncillaIdx] = cs[1];
-      ancillas[n] = targetAncilla;
-    }
+    // update control and ancilla values; for ref semantics, these are
+    // effectively no-ops
+    controls[controlIdx] = cs[0];
+    ancillas[controlAncillaIdx] = cs[1];
+    ancillas[n] = targetAncilla;
   };
 
   setFirstAncilla(ancillas[0]);
