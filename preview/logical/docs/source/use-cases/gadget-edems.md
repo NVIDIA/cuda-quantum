@@ -1,4 +1,4 @@
-# Derive an error model from gadgets
+# Derive a detector error model from gadgets
 
 A **detector error model (DEM)** lists an experiment's possible faults. For
 each fault it gives the detectors and logical observables the fault flips and
@@ -6,23 +6,23 @@ the fault's probability. Samplers and decoders take a DEM as input. Stim
 derives one by analyzing a complete circuit, such as the one exported in
 [Stim emission](stim-emission.md).
 
-CUDA-Q Logical can instead build the model gadget by gadget. An **extended
+CUDA-Q Logical can instead build the DEM gadget by gadget. An **extended
 detector error model (EDEM)** describes the faults of a single gadget while its
 encoded input and output remain open. Besides detectors and observables, it
 records how each fault changes the error carried into the next gadget. This
 lets you:
 
-- derive each gadget's model once and reuse it wherever the gadget repeats;
-- compose the models in execution order;
+- derive each gadget's EDEM once and reuse it wherever the gadget repeats;
+- compose the EDEMs in execution order;
 - **project** the result to an ordinary DEM once preparation and readout close
   both ends.
 
 No circuit simulation is involved. For the surface-memory experiment from the
-Stim tutorial, the projected model is the DEM that Stim derives from the
+Stim tutorial, the projected result is the DEM that Stim derives from the
 exported circuit; the test suite checks that the two agree.
 
 This page first shows what an EDEM records for one gadget. It then derives,
-inspects, saves, and samples the surface-memory model. The final section covers
+inspects, saves, and samples the surface-memory DEM. The final section covers
 custom faults, derivation one stage at a time, and the checks that run during
 derivation.
 
@@ -50,9 +50,9 @@ def bare_h(block: cql.patch[cql.codes.BareQubit]) -> cql.patch[cql.codes.BareQub
 
 # An empty insertion site denotes the input boundary.
 faults = FaultSet().pauli_error("", 0, "x", 0.01)
-model = edem_from_gadget(
+bare_h_edem = edem_from_gadget(
     bare_h, contract=cql.gadgets.GadgetContract(bare_h), faults=faults)
-assert model.apply([1, 0, 0]) == [0, 1]
+assert bare_h_edem.apply([1, 0, 0]) == [0, 1]
 ```
 
 `edem_from_gadget` accepts the gadget directly and compiles its declared
@@ -61,8 +61,8 @@ so its explicit contract has no detector or syndrome declarations. For a
 custom gadget with measurements, declare those relations as described in
 [Declare a contract](../reference/detector-contracts.md#declare-a-contract).
 
-`model.apply` maps the bits entering the gadget to the bits leaving it, over
-GF(2):
+`bare_h_edem.apply` maps the bits entering the gadget to the bits leaving it,
+over GF(2):
 
 - **Input `[1, 0, 0]`.** The first bit is the fault indicator: the X fault
   occurred. The remaining bits describe the error already on the incoming
@@ -87,19 +87,19 @@ Composition connects these coordinates. One gadget's output error becomes the
 next gadget's input error, which is how a fault in one gadget can flip a later
 gadget's detectors. A preparation has no encoded input and a destructive
 readout has no encoded output. A chain that starts with one and ends with the
-other is therefore **closed**: no boundary coordinates remain, and its model
+other is therefore **closed**: no boundary coordinates remain, and its EDEM
 can be projected to a DEM.
 
-## Derive a surface-memory model
+## Derive a surface-memory DEM
 
 This tutorial uses ideal MPP stabilizer measurements and explicit data noise.
 The [physical-memory introduction](examples/gadget-surface-memory.md) uses
 standard gate, reset and measurement noise. The advanced
 [reference comparison](examples/surface-memory-circuit.md) additionally exports
-individual gadget models and compares them with Stim's generated
+individual gadget EDEMs and compares them with Stim's generated
 rotated-memory circuit.
 
-Surface-library gadgets carry their declared contracts, so deriving one model
+Surface-library gadgets carry their declared contracts, so deriving one EDEM
 with standard noise needs only the gadget and noise policy:
 
 ```python
@@ -108,7 +108,7 @@ from cudaq.logical.architectures import surface
 implementation = surface.interleaved_nz_definitions(3)
 noise = cql.compiler.StandardDepolarizingNoise(
     after_clifford_depolarization=0.001)
-memory_model = edem_from_gadget(implementation.syndrome_extraction, noise=noise)
+memory_edem = edem_from_gadget(implementation.syndrome_extraction, noise=noise)
 ```
 
 For other gadgets, pass `contract=` explicitly or declare a default with
@@ -118,7 +118,7 @@ relations are never inferred. `faults=` supplies an explicit fault set, while
 set cannot be combined with either standard-noise argument.
 
 The [memory experiment](../../../examples/gadgets/03_custom_noise.py)
-derives the model for the surface-memory experiment in the Stim tutorial:
+derives the DEM for the surface-memory experiment in the Stim tutorial:
 prepare logical zero, measure the stabilizers for several rounds, and read out
 logical Z. Run it from the repository root:
 
@@ -131,7 +131,7 @@ Exported d=3, rounds=3: 20 detectors, 1 observable, 81 fault indicators
 Model: memory-edem/memory.edemb
 ```
 
-To also sample the model with Stim, see [Sample the model](#sample-the-model).
+To also sample the DEM with Stim, see [Sample the DEM](#sample-the-dem).
 The following
 steps explain the example's `# %%` cells so you can modify the experiment. Run
 the full script, or work through its cells interactively.
@@ -182,14 +182,14 @@ channels. Useful changes include:
   round.
 - Set `noisy_data_qubits = (0, 1)` to restrict noise to two data qubits.
 - Change `data_pauli_probabilities` to compare symmetric and Z-biased noise.
-  The model and saved file represent biased channels exactly. Keep `shots = 0`
+  The DEM and saved file represent biased channels exactly. Keep `shots = 0`
   for categorical laws that lack a supported exact factorization. Biased
   independent errors can be sampled directly.
 - Increase `distance` or `rounds` to change the experiment size.
 
 ### Select the gadget contracts
 
-The model uses the same three recipe gadgets and contracts as the Stim tutorial:
+The DEM uses the same three recipe gadgets and contracts as the Stim tutorial:
 
 ```{eval-rst}
 .. literalinclude:: ../../../examples/gadgets/03_custom_noise.py
@@ -235,7 +235,7 @@ noise just before it:
 
 `pauli_channel` adds one channel per data qubit. Its X, Y, and Z alternatives
 are mutually exclusive, and each one becomes a **fault indicator**, a column
-of the model that is 1 when that fault occurs. With the defaults, there are
+of the DEM that is 1 when that fault occurs. With the defaults, there are
 9 data qubits × 3 alternatives × 3 noisy rounds = 81 fault indicators.
 
 With `data_noise_kind="independent_pauli"`, the factory instead uses
@@ -255,7 +255,7 @@ For the standard noise policy, you can skip the factory. Pass
 The two styles can't be combined. To insert other faults, such as measurement
 flips or correlated errors, see [Specify faults](#specify-faults).
 
-### Derive and compose the model
+### Derive and compose the EDEMs
 
 Pass the contracts and the factory to `derive_edem_chain`, then project the
 result:
@@ -269,12 +269,12 @@ result:
 
 `derive_edem_chain` derives one EDEM for each distinct pair of gadget and
 fault set. Here the two memory rounds receive identical faults, so they share
-one derived model. Composition then gives every occurrence its own fault
+one derived EDEM. Composition then gives every occurrence its own fault
 indicators, so faults in different rounds stay independent. Because the chain
 starts with a preparation and ends with a readout, it is closed, and
 `edem.project_DEM` turns it into a DEM.
 
-### Inspect the model
+### Inspect the DEM
 
 <!--
 % invisible-code-block: python
@@ -284,7 +284,7 @@ starts with a preparation and ends with a readout, it is closed, and
 %     "projected")
 -->
 
-The projected model groups its detectors and fault indicators by occurrence:
+The projected DEM groups its detectors and fault indicators by occurrence:
 
 ```python
 assert projected.inputs == projected.outputs == []
@@ -293,7 +293,7 @@ assert projected.observables == [1]
 assert [fault.size for fault in projected.faults] == [27, 27, 27]
 ```
 
-- Empty `inputs` and `outputs` mean the model is closed.
+- Empty `inputs` and `outputs` mean the DEM is closed.
 - The 4 + 8 + 8 detectors are the same 20 described in the Stim tutorial's
   [Read the exported circuit](stim-emission.md#read-the-exported-circuit).
 - Each noisy occurrence contributes 27 fault indicators. Readout has none.
@@ -312,9 +312,9 @@ This fault fires detector 0, the first-round check `Z0*Z1*Z3*Z4`, and flips the
 logical-Z observable. Indicator 2, the Z alternative on the same qubit, flips
 nothing, because the X-type checks only set a baseline in the first round.
 
-### Save and reload the model
+### Save and reload the DEM
 
-Save the projected model to `memory-edem/memory.edemb`:
+Save the projected DEM to `memory-edem/memory.edemb`:
 
 ```{eval-rst}
 .. literalinclude:: ../../../examples/gadgets/03_custom_noise.py
@@ -331,14 +331,14 @@ definitions or CUDA-Q Logical installation:
 from pathlib import Path
 from cudaq_edem import DEM
 
-model = DEM.from_bytes(Path("memory-edem/memory.edemb").read_bytes())
-assert model.to_bytes() == projected.to_bytes()
+reloaded = DEM.from_bytes(Path("memory-edem/memory.edemb").read_bytes())
+assert reloaded.to_bytes() == projected.to_bytes()
 ```
 
-### Sample the model
+### Sample the DEM
 
-The script's last cell converts the model to a Stim DEM and samples it. To
-enable it, install Stim and set `shots` to a positive number, such as `100`:
+The script's last cell converts the projected DEM to a Stim DEM and samples it.
+To enable it, install Stim and set `shots` to a positive number, such as `100`:
 
 ```bash
 python3 -m pip install 'stim>=1.16,<2'
@@ -362,7 +362,7 @@ Stim samples independent errors, so the conversion takes three steps:
 The exact factorization exists for uniform one- and two-qubit Pauli channels,
 with total error probability up to `3/4` and `15/16`, respectively. Other
 channels, such as the Z-biased example, make `factorize_dem` raise
-`ValueError`. Models with postselection can't be converted.
+`ValueError`. DEMs with postselection can't be converted.
 
 Each shot reports which detectors fired and whether the logical-Z observable
 flipped. These counts are uncorrected; to estimate a logical error rate after
@@ -398,7 +398,7 @@ last_check_site = round_projection.instructions[-1].site_id
 data_carrier = round_projection.interface.inputs[0].data_carriers[0]
 faults = FaultSet().record_flip(round_projection.interface.measurements[0].record, 0.01)
 faults = faults.pauli_error(last_check_site, data_carrier, "x", 0.02)
-model = edem_from_gadget(
+noisy_round_edem = edem_from_gadget(
     round_profile.gadget, contract=round_profile, faults=faults)
 ```
 
@@ -427,7 +427,7 @@ operations, static calls and repeats, Pauli errors, and record flips. Erasures,
 subsystem codes, dynamic feedback, and non-Clifford operations are
 unsupported.
 
-### Derive models stage by stage
+### Derive EDEMs stage by stage
 
 `derive_edem_chain` packages a sequence of steps you can also run yourself:
 derive each gadget's EDEM with its contract and noise policy, then compose the
@@ -440,21 +440,21 @@ prep_profile, round_profile, *_, readout_profile = profiles
 noise = cql.compiler.StandardDepolarizingNoise()
 
 
-def gadget_model(profile):
+def gadget_edem(profile):
     return cql.analysis.edem_from_gadget(
         profile.gadget, contract=profile, noise=noise)
 
 
-round_model = gadget_model(round_profile)
+round_edem = gadget_edem(round_profile)
 chain = edem.compose_chain([
-    gadget_model(prep_profile), round_model, round_model,
-    gadget_model(readout_profile)
+    gadget_edem(prep_profile), round_edem, round_edem,
+    gadget_edem(readout_profile)
 ])
 assert sum(edem.project_DEM(chain).detectors) == 20
 ```
 
 The `noise=` argument applies the same noise policy as `compiler.emit_stim`.
-Use `faults=` with your own `FaultSet` to model other faults, obtaining a
+Use `faults=` with your own `FaultSet` to describe other faults, obtaining a
 Clifford projection first when you need instruction sites or record indices.
 `compose_chain` supports serial chains in which adjacent boundaries use the
 same code presentation, meaning the same code and stabilizer ordering. Call
@@ -488,14 +488,14 @@ assert plan.observables == ((24,),)
 
 - `decoders.yaml` is a configuration for `decoding_server --config`. It holds
   one `single_window` task-graph node around the named decoder plugin, with
-  the projected model as flat matrices: each fault's detector and observable
+  the projected DEM as flat matrices: each fault's detector and observable
   responses, its probability, and the measurements that form each detector.
 - `program.json` and one packed EDEM per distinct gadget describe the program
   independently of how decoding is split: the occurrences in order, their
   measurements, and their detector rows. They suffice to regenerate the
   configuration.
 
-The model is factorized exactly and its equal columns are merged, as for
+The DEM is factorized exactly and its equal columns are merged, as for
 sampling. Choose a decoder that accepts the result. A matching decoder needs
 every fault to flip at most two detectors; some faults in this chain flip
 four.
@@ -543,7 +543,7 @@ assert program.tasks == () and len(program.observables) == 2
 `cql.decoding.emit_program` writes `program.json` and the packed gadget EDEMs
 only. Each occurrence carries its blocks and its layer, which is one more
 than the latest layer on its blocks. No decoder problem is composed and no
-decoder configuration is written: a composer builds the model of any decoding
+decoder configuration is written: a composer builds the DEM of any decoding
 window from these files. `cql.compiler.emit_stim` exports the matching Stim
 circuit from the same pairs, with observables numbered by occurrence, and
 `cql.compiler.resolve_program` returns the carrier and measurement layout
@@ -551,8 +551,8 @@ both share.
 
 ### Contract checks during derivation
 
-`edem_from_gadget` checks the contract against the realization before deriving a
-model. Declared detectors must be zero without faults, and outgoing virtual
+`edem_from_gadget` checks the contract against the realization before deriving
+an EDEM. Declared detectors must be zero without faults, and outgoing virtual
 syndromes must match the measured stabilizers. The contract must also account
 for every deterministic measurement relation. An inconsistent or incomplete
 contract is rejected.

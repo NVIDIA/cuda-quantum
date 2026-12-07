@@ -28,10 +28,9 @@ NOISE = cql.compiler.StandardDepolarizingNoise(
 @lru_cache(maxsize=None)
 def gadgets(distance):
     recipe = surface.interleaved_nz_definitions(distance)
-    prep, sec, readout = map(
-        surface.gadget_contract,
-        (recipe.prepare_zero, recipe.syndrome_extraction,
-         recipe.measure_z_with_syndrome))
+    prep, sec, readout = map(surface.gadget_contract,
+                             (recipe.prepare_zero, recipe.syndrome_extraction,
+                              recipe.measure_z_with_syndrome))
     return prep, sec, readout, surface.gadget_contract(
         surface.definitions(distance).transversal_cx)
 
@@ -56,7 +55,8 @@ def two_blocks(distance, layers=6, gate=2):
                 cql.compiler.project_clifford(cql.compile(contract),
                                               gadget=contract.gadget.name),
                 .004)
-        for index, (contract, _) in enumerate(calls) if contract is not cx
+        for index, (contract, _) in enumerate(calls)
+        if contract is not cx
     }
     arguments = {"noise": NOISE, "depolarizations": depolarizations}
     circuit = stim.Circuit(cql.compiler.emit_stim(calls, **arguments))
@@ -94,15 +94,22 @@ def test_two_block_program_matches_its_circuit(distance):
     calls, _, circuit, plan = two_blocks(distance)
     program = cql.compiler.resolve_program(calls)
     assert (program.blocks, program.layers) == (2, 6)
-    assert [(o.blocks, o.layer) for o in program.occurrences] == [
-        ((0,), 0), ((1,), 0), ((0,), 1), ((1,), 1), ((0, 1), 2), ((0,), 3),
-        ((1,), 3), ((0,), 4), ((1,), 4), ((0,), 5), ((1,), 5)
-    ]
+    assert [(o.blocks, o.layer) for o in program.occurrences] == [((0,), 0),
+                                                                  ((1,), 0),
+                                                                  ((0,), 1),
+                                                                  ((1,), 1),
+                                                                  ((0, 1), 2),
+                                                                  ((0,), 3),
+                                                                  ((1,), 3),
+                                                                  ((0,), 4),
+                                                                  ((1,), 4),
+                                                                  ((0,), 5),
+                                                                  ((1,), 5)]
     gate = program.occurrences[4]
     assert gate.measurement_count == 0 and gate.detectors == ()
     # The two patches use disjoint carriers, and the gate acts on both.
-    first, second = (set(program.occurrences[i].carriers.values())
-                     for i in (0, 1))
+    first, second = (
+        set(program.occurrences[i].carriers.values()) for i in (0, 1))
     assert not first & second
     assert set(gate.carriers.values()) <= first | second
     assert [index for index, _ in program.observables] == [0, 1]
@@ -135,29 +142,28 @@ def test_two_block_program_matches_its_circuit(distance):
            ] == [sum(counts[:i]) for i in range(len(counts))]
     assert [(o.blocks, o.layer) for o in plan.occurrences
            ] == [(o.blocks, o.layer) for o in program.occurrences]
-    assert len(plan.models) == 4
+    assert len(plan.edems) == 4
     for occurrence in plan.occurrences:
-        model = plan.models[occurrence.model]
-        assert sum(model.detectors) == len(occurrence.detectors)
-        assert {len(model.inputs), len(model.outputs)} <= {
-            0, len(occurrence.blocks)
-        }
+        gadget_edem = plan.edems[occurrence.edem]
+        assert sum(gadget_edem.detectors) == len(occurrence.detectors)
+        assert {len(gadget_edem.inputs),
+                len(gadget_edem.outputs)} <= {0, len(occurrence.blocks)}
 
 
 @pytest.mark.skipif(not hasattr(edem, "Diagram"),
                     reason="this cudaq-edem has no diagram contraction")
 @pytest.mark.parametrize("distance", [3, 5])
-def test_two_block_models_compose_to_the_circuits_error_model(distance):
-    """The gadget models, wired block by block, contract to Stim's model."""
+def test_two_block_edems_compose_to_the_circuits_dem(distance):
+    """The gadget EDEMs, wired block by block, contract to Stim's DEM."""
     _, _, circuit, plan = two_blocks(distance)
     diagram, last = edem.Diagram(), {}
     for node, occurrence in enumerate(plan.occurrences):
-        model = plan.models[occurrence.model]
-        diagram.add(model)
+        gadget_edem = plan.edems[occurrence.edem]
+        diagram.add(gadget_edem)
         for bundle, block in enumerate(occurrence.blocks):
-            if model.inputs:
+            if gadget_edem.inputs:
                 diagram.connect(*last.pop(block), node, bundle)
-            if model.outputs:
+            if gadget_edem.outputs:
                 last[block] = (node, bundle)
     assert not last
     reduced, _ = edem.coalesce_dem_columns(
@@ -196,8 +202,8 @@ def test_emit_program_writes_the_grid_bundle(tmp_path):
            ] == [(o.layer, list(o.blocks)) for o in plan.occurrences]
     assert program["observables"] == [list(row) for row in plan.observables]
     assert program["models"] == [f"gadget-{i}.edemb" for i in range(4)]
-    for name, model in zip(program["models"], plan.models):
-        assert (tmp_path / name).read_bytes() == model.to_bytes()
+    for name, gadget_edem in zip(program["models"], plan.edems):
+        assert (tmp_path / name).read_bytes() == gadget_edem.to_bytes()
     # Data only: the bundle names no decoder.
     assert sorted(path.name for path in tmp_path.iterdir()) == sorted(
         [*program["models"], "program.json"])
@@ -207,13 +213,13 @@ def test_emit_program_writes_the_grid_bundle(tmp_path):
     chain = cql.decoding.monolithic((prep, sec, readout)).program()
     assert chain["schema"] == cql.decoding.PROGRAM_SCHEMA
     assert "layers" not in chain and "blocks" not in chain
-    assert all("layer" not in o and "blocks" not in o
-               for o in chain["occurrences"])
+    assert all(
+        "layer" not in o and "blocks" not in o for o in chain["occurrences"])
     # A chain given block by block is a program on one block.
     grid = cql.decoding.program_only([(prep, (0,)), (sec, (0,)),
                                       (readout, (0,))]).program()
-    assert (grid["schema"], grid["layers"], grid["blocks"]) == (
-        cql.decoding.PROGRAM_GRID_SCHEMA, 3, 1)
+    assert (grid["schema"], grid["layers"],
+            grid["blocks"]) == (cql.decoding.PROGRAM_GRID_SCHEMA, 3, 1)
     assert [o["detectors"] for o in grid["occurrences"]
            ] == [o["detectors"] for o in chain["occurrences"]]
 
@@ -244,8 +250,9 @@ def test_programs_that_are_refused():
         ([(prep, (0,)), (readout, (0,)), (readout, (0,))], "not live"),
         ([(prep, (0,)), (prep, (1,)), (readout, (0,))], "[1] are live"),
     ):
-        with pytest.raises((TypeError, ValueError), match=message.replace(
-                "[", r"\[").replace("]", r"\]")):
+        with pytest.raises((TypeError, ValueError),
+                           match=message.replace("[",
+                                                 r"\[").replace("]", r"\]")):
             resolve(calls)
     # A block may be prepared again once it has been read out.
     again = resolve([(prep, (0,)), (readout, (0,)), (prep, (0,)),
@@ -255,13 +262,12 @@ def test_programs_that_are_refused():
 
     occurrence = cql.decoding.Occurrence("g", 0, 0, 0, (), 0, (0,))
     plain = cql.decoding.Occurrence("g", 0, 0, 0, ())
-    model = edem.EDEM()
+    gadget_edem = edem.EDEM()
     with pytest.raises(ValueError, match="names its blocks"):
-        cql.decoding.DecodingPlan((model,), (occurrence, plain), (), 0, None,
-                                  ())
+        cql.decoding.DecodingPlan((gadget_edem,), (occurrence, plain), (), 0,
+                                  None, ())
     with pytest.raises(ValueError, match="names its blocks"):
         cql.decoding.DecodingPlan(
-            (model,),
-            (occurrence, cql.decoding.Occurrence("g", 0, 0, 0,
-                                                 (), None, (0,))), (), 0, None,
-            ())
+            (gadget_edem,),
+            (occurrence, cql.decoding.Occurrence("g", 0, 0, 0, (), None,
+                                                 (0,))), (), 0, None, ())

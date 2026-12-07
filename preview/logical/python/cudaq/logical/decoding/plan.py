@@ -48,7 +48,8 @@ class Task:
         if len(self.detectors) != len(self.checks):
             raise ValueError("a task needs one measurement row per detector")
         if any(not 0 <= column < len(self.priors)
-               for row in (*self.checks, *self.observables) for column in row):
+               for row in (*self.checks, *self.observables)
+               for column in row):
             raise ValueError("a response references a missing fault column")
 
     @property
@@ -57,18 +58,18 @@ class Task:
         return 1 + max((i for row in self.detectors for i in row), default=-1)
 
     @classmethod
-    def from_dem(cls, model: edem.DEM, detectors) -> Task:
-        """Flatten a closed model of independent mechanisms.
+    def from_dem(cls, dem: edem.DEM, detectors) -> Task:
+        """Flatten a closed DEM of independent mechanisms.
 
         Run ``cudaq_edem.factorize_dem`` first. Fault columns and global
-        detector and observable rows keep the model's order.
+        detector and observable rows keep the DEM's order.
         """
-        if not model.is_dem:
+        if not dem.is_dem:
             raise ValueError("a task requires closed code boundaries")
-        if any(model.successes):
+        if any(dem.successes):
             raise ValueError("decoding tasks do not support postselection")
         offsets, priors = [], []
-        for fault in model.faults:
+        for fault in dem.faults:
             offsets.append(len(priors))
             priors.extend([0.0] * fault.size)
             for group in fault.groups:
@@ -79,18 +80,18 @@ class Task:
                                                group.probabilities):
                     priors[offsets[-1] + column] = probability
         rows, starts = {}, {}
-        for kind, sizes in ((edem.PortKind.DETECTOR, model.detectors),
-                            (edem.PortKind.OBSERVABLE, model.observables)):
+        for kind, sizes in ((edem.PortKind.DETECTOR, dem.detectors),
+                            (edem.PortKind.OBSERVABLE, dem.observables)):
             rows[kind] = [[] for _ in range(sum(sizes))]
             start = 0
             for index, size in enumerate(sizes):
                 starts[kind, index] = start
                 start += size
-        for block in model.blocks:
+        for block in dem.blocks:
             kind, offset = block.output.kind, offsets[block.input.index]
             for row, column in block.matrix.entries:
-                rows[kind][starts[kind, block.output.index] + row].append(
-                    offset + column)
+                rows[kind][starts[kind, block.output.index] +
+                           row].append(offset + column)
 
         def freeze(kind):
             return tuple(tuple(sorted(row)) for row in rows[kind])
@@ -103,7 +104,7 @@ class Task:
 class MeasurementMaps:
     """What the measurements of one gadget say, in the gadget's coordinates.
 
-    ``detectors`` and ``observables`` follow the order of the gadget's model.
+    ``detectors`` and ``observables`` follow the order of the gadget's EDEM.
     ``outputs`` has, per output bundle, the virtual outcome of each generator
     that the gadget hands to the next one on that bundle. ``measurements`` is
     the number of the gadget's measurements.
@@ -117,11 +118,11 @@ class MeasurementMaps:
 
 @dataclass(frozen=True, slots=True)
 class Occurrence:
-    """One gadget occurrence: its model, measurements, and detector rows.
+    """One gadget occurrence: its EDEM, measurements, and detector rows.
 
-    ``model`` indexes ``DecodingPlan.models``. Local measurement ``i`` is
+    ``edem`` indexes ``DecodingPlan.edems``. Local measurement ``i`` is
     stream measurement ``measurement_offset + i``. ``detectors`` lists the
-    stream measurements of each detector, in the model's detector order.
+    stream measurements of each detector, in the EDEM's detector order.
 
     In a program on several code blocks, ``blocks`` names the blocks of the
     occurrence's code bundles, in bundle order, and ``layer`` is its depth.
@@ -130,7 +131,7 @@ class Occurrence:
     """
 
     gadget: str
-    model: int
+    edem: int
     measurement_offset: int
     measurement_count: int
     detectors: tuple[Row, ...]
@@ -142,7 +143,7 @@ class Occurrence:
 class DecodingPlan:
     """A gadget program and the decoder problems that cover it.
 
-    The program part (``models``, ``occurrences``, ``observables`` and the
+    The program part (``edems``, ``occurrences``, ``observables`` and the
     measurement layout) is independent of how decoding is split. ``tasks`` is
     one such split; it can be regenerated from the program part. A plan may
     hold the program part alone, with no task.
@@ -152,12 +153,12 @@ class DecodingPlan:
     carries one more bit at that index, which is always one. Raw observable
     values are the parities of the ``observables`` rows.
 
-    ``maps``, when present, has the measurement maps of each model's gadget,
+    ``maps``, when present, has the measurement maps of each EDEM's gadget,
     in the gadget's own coordinates; the rows above are what they give once
     the virtual outcomes of the program's wires are substituted.
     """
 
-    models: tuple[edem.EDEM, ...]
+    edems: tuple[edem.EDEM, ...]
     occurrences: tuple[Occurrence, ...]
     observables: tuple[Row, ...]
     measurement_count: int
@@ -166,28 +167,29 @@ class DecodingPlan:
     maps: tuple[MeasurementMaps, ...] = ()
 
     def __post_init__(self):
-        rows = (*self.observables,
-                *(row for occurrence in self.occurrences
-                  for row in occurrence.detectors),
+        rows = (*self.observables, *(row for occurrence in self.occurrences
+                                     for row in occurrence.detectors),
                 *(row for task in self.tasks for row in task.detectors))
-        if any(not 0 <= i < self.measurement_count for row in rows
+        if any(not 0 <= i < self.measurement_count
+               for row in rows
                for i in row):
             raise ValueError("a row references a missing measurement")
-        if any(len(task.observables) != len(self.observables)
-               for task in self.tasks):
+        if any(
+                len(task.observables) != len(self.observables)
+                for task in self.tasks):
             raise ValueError("every task must respond to every observable")
         grid = [o.blocks is not None for o in self.occurrences]
-        if any(grid) and not all(
-                o.blocks and o.layer is not None for o in self.occurrences):
+        if any(grid) and not all(o.blocks and o.layer is not None
+                                 for o in self.occurrences):
             raise ValueError(
                 "every occurrence of a multi-block program names its blocks "
                 "and its layer")
-        if self.maps and len(self.maps) != len(self.models):
-            raise ValueError("a plan has measurement maps for every model or "
+        if self.maps and len(self.maps) != len(self.edems):
+            raise ValueError("a plan has measurement maps for every EDEM or "
                              "for none")
 
     def program(self) -> dict:
-        """The program part as JSON data; models are named by file.
+        """The program part as JSON data; EDEMs are named by file.
 
         A program whose occurrences name their blocks is written in the grid
         form: each occurrence carries ``layer`` and ``blocks``, and the
@@ -198,7 +200,7 @@ class DecodingPlan:
         def occurrence_data(occurrence):
             data = {
                 "gadget": occurrence.gadget,
-                "model": occurrence.model,
+                "model": occurrence.edem,
                 "measurement_offset": occurrence.measurement_offset,
                 "measurement_count": occurrence.measurement_count,
                 "detectors": occurrence.detectors,
@@ -212,19 +214,15 @@ class DecodingPlan:
             "blocks": 1 + max(b for o in self.occurrences for b in o.blocks),
         } if grid else {}
         return {
-            "schema":
-                PROGRAM_GRID_SCHEMA if grid else PROGRAM_SCHEMA,
-            "measurement_count":
-                self.measurement_count,
-            "constant_measurement":
-                self.constant_measurement,
+            "schema": PROGRAM_GRID_SCHEMA if grid else PROGRAM_SCHEMA,
+            "measurement_count": self.measurement_count,
+            "constant_measurement": self.constant_measurement,
             **shape,
-            "models": [f"gadget-{i}.edemb" for i in range(len(self.models))],
+            "models": [f"gadget-{i}.edemb" for i in range(len(self.edems))],
             "occurrences": [
                 occurrence_data(occurrence) for occurrence in self.occurrences
             ],
-            "observables":
-                self.observables,
+            "observables": self.observables,
         }
 
     def program_text(self) -> str:
@@ -236,8 +234,8 @@ class DecodingPlan:
         directory = Path(directory)
         directory.mkdir(parents=True, exist_ok=True)
         program = self.program()
-        for name, model in zip(program["models"], self.models):
-            (directory / name).write_bytes(model.to_bytes())
+        for name, gadget_edem in zip(program["models"], self.edems):
+            (directory / name).write_bytes(gadget_edem.to_bytes())
         path = directory / "program.json"
         path.write_text(self.program_text())
         return path

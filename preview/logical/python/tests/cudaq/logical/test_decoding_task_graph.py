@@ -28,10 +28,9 @@ NOISE = cql.compiler.StandardDepolarizingNoise(
 @lru_cache(maxsize=None)
 def memory(distance, rounds):
     recipe = surface.interleaved_nz_definitions(distance)
-    prep, sec, readout = map(
-        surface.gadget_contract,
-        (recipe.prepare_zero, recipe.syndrome_extraction,
-         recipe.measure_z_with_syndrome))
+    prep, sec, readout = map(surface.gadget_contract,
+                             (recipe.prepare_zero, recipe.syndrome_extraction,
+                              recipe.measure_z_with_syndrome))
     contracts = (prep, *((sec,) * (rounds - 2)), readout)
     depolarizations = {
         index:
@@ -39,8 +38,7 @@ def memory(distance, rounds):
                 contract,
                 cql.compiler.project_clifford(cql.compile(contract),
                                               gadget=contract.gadget.name),
-                .004)
-        for index, contract in enumerate(contracts)
+                .004) for index, contract in enumerate(contracts)
     }
     arguments = {"noise": NOISE, "depolarizations": depolarizations}
     circuit = stim.Circuit(cql.compiler.emit_stim(contracts, **arguments))
@@ -95,21 +93,21 @@ def test_monolithic_plan_matches_stim_circuit(distance, rounds):
     assert (parities(task.detectors, measurements) == detectors).all()
     assert (parities(plan.observables, measurements) == observables).all()
 
-    # The fault columns reproduce the circuit's detector error model.
+    # The fault columns reproduce the circuit's detector error gadget_edem.
     assert task_errors(task) == pytest.approx(circuit_errors(circuit),
                                               abs=1e-12,
                                               rel=0)
 
-    # Occurrences tile the stream and own their detectors in model order.
+    # Occurrences tile the stream and own their detectors in EDEM order.
     assert [o.gadget for o in plan.occurrences
            ] == [contract.gadget.name for contract in contracts]
     offsets = [o.measurement_offset for o in plan.occurrences]
     counts = [o.measurement_count for o in plan.occurrences]
     assert offsets == [sum(counts[:i]) for i in range(len(counts))]
     assert sum(counts) == plan.measurement_count
-    assert tuple(row for o in plan.occurrences
-                 for row in o.detectors) == task.detectors
-    assert len(plan.models) == (3 if rounds > 2 else 2)
+    assert tuple(
+        row for o in plan.occurrences for row in o.detectors) == task.detectors
+    assert len(plan.edems) == (3 if rounds > 2 else 2)
 
 
 def test_qec_config_encodes_task_matrices():
@@ -117,7 +115,7 @@ def test_qec_config_encodes_task_matrices():
                              checks=((0,), (0, 1), (1,)),
                              observables=((1,),),
                              priors=(.25, .125))
-    plan = cql.decoding.DecodingPlan(models=(),
+    plan = cql.decoding.DecodingPlan(edems=(),
                                      occurrences=(),
                                      observables=((2,),),
                                      measurement_count=3,
@@ -156,20 +154,19 @@ decoders:
 
 def test_bundle_regenerates_the_decoder_problem(tmp_path):
     contracts, arguments, _, expected = memory(3, 4)
-    plan = cql.decoding.emit_task_graph(
-        contracts,
-        tmp_path,
-        decoder="single_error_lut",
-        **arguments)
+    plan = cql.decoding.emit_task_graph(contracts,
+                                        tmp_path,
+                                        decoder="single_error_lut",
+                                        **arguments)
     assert (plan.tasks, plan.occurrences) == (expected.tasks,
                                               expected.occurrences)
-    assert [model.to_bytes() for model in plan.models
-           ] == [model.to_bytes() for model in expected.models]
+    assert [gadget_edem.to_bytes() for gadget_edem in plan.edems
+           ] == [gadget_edem.to_bytes() for gadget_edem in expected.edems]
 
     program = json.loads((tmp_path / "program.json").read_text())
     assert program["schema"] == cql.decoding.PROGRAM_SCHEMA
     assert program == json.loads(json.dumps(plan.program()))
-    models = [
+    edems = [
         edem.EDEM.from_bytes((tmp_path / name).read_bytes())
         for name in program["models"]
     ]
@@ -178,17 +175,16 @@ def test_bundle_regenerates_the_decoder_problem(tmp_path):
     reduced, _ = edem.coalesce_dem_columns(
         edem.factorize_dem(
             edem.project_DEM(
-                edem.compose_chain([models[o["model"]] for o in occurrences]))))
+                edem.compose_chain([edems[o["model"]] for o in occurrences]))))
     task = cql.decoding.Task.from_dem(
-        reduced,
-        (tuple(row) for o in occurrences for row in o["detectors"]))
-    assert (task, ) == plan.tasks
+        reduced, (tuple(row) for o in occurrences for row in o["detectors"]))
+    assert (task,) == plan.tasks
 
     # The configuration holds the same matrices in CUDA-Q QEC's row encoding.
-    fields = dict(
-        line.strip().split(": ", 1)
-        for line in (tmp_path / "decoders.yaml").read_text().splitlines()
-        if ": " in line)
+    fields = dict(line.strip().split(": ", 1)
+                  for line in (tmp_path /
+                               "decoders.yaml").read_text().splitlines()
+                  if ": " in line)
 
     def rows(key):
         result, row = [], []

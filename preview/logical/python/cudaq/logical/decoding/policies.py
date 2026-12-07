@@ -23,8 +23,7 @@ def _measurement_maps(resolved) -> MeasurementMaps:
     profile, projection = resolved.contract, resolved.projection
     gadget = profile.gadget
     bundle = {
-        id(endpoint): index
-        for index, (endpoint, _) in enumerate(
+        id(endpoint): index for index, (endpoint, _) in enumerate(
             zip(gadget.inputs.blocks, projection.interface.inputs))
     }
 
@@ -42,7 +41,8 @@ def _measurement_maps(resolved) -> MeasurementMaps:
         width = profile.output_profiles[endpoint].effective_stabilizers.nrows
         rows = {
             row.index: local(row.parity)
-            for row in profile.output_syndromes if row.endpoint is endpoint
+            for row in profile.output_syndromes
+            if row.endpoint is endpoint
         }
         if set(rows) != set(range(width)):
             raise ValueError("every output virtual syndrome must be bound")
@@ -68,33 +68,32 @@ def monolithic(contracts,
     """
     contracts = tuple(contracts)
     chain = resolve_chain(contracts)
-    models = _derive_occurrences(contracts,
-                                 noise=noise,
-                                 depolarizations=depolarizations,
-                                 fault_factory=fault_factory)
-    if [index for index, _ in chain.observables] != list(
-            range(len(chain.observables))):
+    edems = _derive_occurrences(contracts,
+                                noise=noise,
+                                depolarizations=depolarizations,
+                                fault_factory=fault_factory)
+    if [index for index, _ in chain.observables
+       ] != list(range(len(chain.observables))):
         raise ValueError("observable indices must be 0, 1, ... in order")
-    distinct = {id(model): model for model in models}
+    distinct = {id(gadget_edem): gadget_edem for gadget_edem in edems}
     position = {identity: i for i, identity in enumerate(distinct)}
     occurrences = tuple(
-        Occurrence(resolved.contract.gadget.name, position[id(model)],
+        Occurrence(resolved.contract.gadget.name, position[id(gadget_edem)],
                    resolved.measurement_offset, resolved.measurement_count,
                    tuple(map(chain.measurements, resolved.detectors)))
-        for resolved, model in zip(chain.occurrences, models))
+        for resolved, gadget_edem in zip(chain.occurrences, edems))
     reduced, _ = edem.coalesce_dem_columns(
-        edem.factorize_dem(edem.project_DEM(edem.compose_chain(models))))
+        edem.factorize_dem(edem.project_DEM(edem.compose_chain(edems))))
     constant = chain.constant_index
     return DecodingPlan(
-        models=tuple(distinct.values()),
+        edems=tuple(distinct.values()),
         occurrences=occurrences,
-        observables=tuple(chain.measurements(row)
-                          for _, row in chain.observables),
+        observables=tuple(
+            chain.measurements(row) for _, row in chain.observables),
         measurement_count=chain.measurement_count + (constant is not None),
         constant_measurement=constant,
-        tasks=(Task.from_dem(
-            reduced, (row for occurrence in occurrences
-                      for row in occurrence.detectors)),))
+        tasks=(Task.from_dem(reduced, (row for occurrence in occurrences
+                                       for row in occurrence.detectors)),))
 
 
 def program_only(calls,
@@ -107,37 +106,36 @@ def program_only(calls,
     ``calls`` lists the occurrences in stream order as pairs ``(contract,
     blocks)``, with the rules of ``compiler.resolve_program``. The noise
     arguments are those of ``analysis.derive_edem_chain`` and are indexed by
-    occurrence. The plan holds one gadget model per distinct contract and
-    fault set, the measurement maps of each model's gadget, and each
+    occurrence. The plan holds one gadget EDEM per distinct contract and
+    fault set, the measurement maps of each EDEM's gadget, and each
     occurrence's measurements, detector rows, blocks and layer: what a
-    composer needs to build the model of any decoding window.
-    No model of the whole program is composed here.
+    composer needs to build the DEM of any decoding window.
+    No DEM of the whole program is composed here.
     """
     calls = tuple(calls)
     program = resolve_program(calls)
-    models = _derive_occurrences(
+    edems = _derive_occurrences(
         [resolved.contract for resolved in program.occurrences],
         noise=noise,
         depolarizations=depolarizations,
         fault_factory=fault_factory)
-    distinct = {id(model): model for model in models}
+    distinct = {id(gadget_edem): gadget_edem for gadget_edem in edems}
     position = {identity: i for i, identity in enumerate(distinct)}
     constant = program.constant_index
     maps = {}
-    for resolved, model in zip(program.occurrences, models):
+    for resolved, gadget_edem in zip(program.occurrences, edems):
         found = _measurement_maps(resolved)
-        if maps.setdefault(position[id(model)], found) != found:
-            raise ValueError(
-                "two occurrences share a gadget model but not its "
-                "measurement maps")
+        if maps.setdefault(position[id(gadget_edem)], found) != found:
+            raise ValueError("two occurrences share a gadget EDEM but not its "
+                             "measurement maps")
     return DecodingPlan(
-        models=tuple(distinct.values()),
+        edems=tuple(distinct.values()),
         occurrences=tuple(
-            Occurrence(resolved.contract.gadget.name, position[id(model)],
+            Occurrence(resolved.contract.gadget.name, position[id(gadget_edem)],
                        resolved.measurement_offset, resolved.measurement_count,
                        tuple(map(program.measurements, resolved.detectors)),
                        resolved.layer, resolved.blocks)
-            for resolved, model in zip(program.occurrences, models)),
+            for resolved, gadget_edem in zip(program.occurrences, edems)),
         observables=tuple(
             program.measurements(row) for _, row in program.observables),
         measurement_count=program.measurement_count + (constant is not None),

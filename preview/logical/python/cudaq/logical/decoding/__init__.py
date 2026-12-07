@@ -10,7 +10,7 @@
 from pathlib import Path
 
 from .compose import Composition, program_diagram
-from .model import ProgramDem
+from .program_dem import ProgramDem
 from .plan import (PROGRAM_GRID_SCHEMA, PROGRAM_SCHEMA, DecodingPlan,
                    Occurrence, Task)
 from .policies import monolithic, program_only
@@ -53,9 +53,9 @@ def emit_program(calls,
     """Write the program bundle of a closed program on several code blocks.
 
     Writes ``program.json`` and the packed gadget EDEMs it names: the
-    measurement stream, and per occurrence its gadget model, detector rows,
+    measurement stream, and per occurrence its gadget EDEM, detector rows,
     code blocks and layer. This is data only. No decoder problem is composed
-    and no decoder configuration is written; a composer builds the model of
+    and no decoder configuration is written; a composer builds the DEM of
     any decoding window from these files. ``calls`` and the noise arguments
     are those of ``program_only``. Returns the plan that was written.
     """

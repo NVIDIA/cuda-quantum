@@ -129,10 +129,9 @@ def surface_memory_reference():
 @lru_cache(maxsize=None)
 def _surface_program(layers, gate=None, distance=3):
     recipe = surface.interleaved_nz_definitions(distance)
-    prep, sec, readout = map(
-        surface.gadget_contract,
-        (recipe.prepare_zero, recipe.syndrome_extraction,
-         recipe.measure_z_with_syndrome))
+    prep, sec, readout = map(surface.gadget_contract,
+                             (recipe.prepare_zero, recipe.syndrome_extraction,
+                              recipe.measure_z_with_syndrome))
     cx = surface.gadget_contract(surface.definitions(distance).transversal_cx)
     blocks = ((0,), (1,)) if gate is not None else ((0,),)
     calls = []
@@ -150,7 +149,8 @@ def _surface_program(layers, gate=None, distance=3):
                 cql.compiler.project_clifford(cql.compile(contract),
                                               gadget=contract.gadget.name),
                 .004)
-        for index, (contract, _) in enumerate(calls) if contract is not cx
+        for index, (contract, _) in enumerate(calls)
+        if contract is not cx
     }
     noise = cql.compiler.StandardDepolarizingNoise(
         after_clifford_depolarization=.001,
@@ -168,9 +168,9 @@ def surface_program():
     ``surface_program(layers, gate=None, distance=3)`` is a patch that is
     prepared, extracted and read out, or two such patches with a
     transversal CX in layer ``gate``, under circuit noise with data
-    depolarization. Returns ``(calls, arguments, plan, model)``: the calls
-    and noise arguments of ``decoding.program_only``, its plan, and the
-    model of the whole program contracted in one piece. Programs are built
-    once per session.
+    depolarization. Returns ``(calls, arguments, plan, program_dem)``: the
+    calls and noise arguments of ``decoding.program_only``, its plan, and
+    the DEM of the whole program contracted in one piece. Programs are
+    built once per session.
     """
     return _surface_program

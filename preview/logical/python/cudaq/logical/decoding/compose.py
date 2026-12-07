@@ -5,7 +5,7 @@
 # This source code and the accompanying materials are made available under     #
 # the terms of the Apache License 2.0 which accompanies this distribution.     #
 # ============================================================================ #
-"""The model of a program from its gadgets, a few at a time.
+"""The DEM of a program from its gadgets, a few at a time.
 
 A detector is a linear function of its gadget's faults and of what arrives
 on the gadget's input wires. Seen from the gadget before, it is a function
@@ -36,19 +36,19 @@ _FAULT = edem.PortKind.FAULT
 
 
 def program_diagram(plan: DecodingPlan) -> edem.Diagram:
-    """The plan's occurrences as a diagram of its gadget models.
+    """The plan's occurrences as a diagram of its gadget EDEMs.
 
     A code block is wired from the occurrence that last produced it to the
     next that consumes it. A single-block chain is a program on block zero.
     """
     diagram, last = edem.Diagram(), {}
     for node, occurrence in enumerate(plan.occurrences):
-        model = plan.models[occurrence.model]
-        diagram.add(model)
+        gadget_edem = plan.edems[occurrence.edem]
+        diagram.add(gadget_edem)
         for bundle, block in enumerate(occurrence.blocks or (0,)):
-            if model.inputs:
+            if gadget_edem.inputs:
                 diagram.connect(*last.pop(block), node, bundle)
-            if model.outputs:
+            if gadget_edem.outputs:
                 last[block] = (node, bundle)
     if last:
         raise ValueError("a program must close every code block")
@@ -69,7 +69,7 @@ def _add(basis: dict, vector: set) -> bool:
 
 
 class _Gadget:
-    """A gadget model as sparse maps.
+    """A gadget EDEM as sparse maps.
 
     ``rows[kind, port][row]`` is ``(faults, wires)``: the faults, as
     ``(fault port, column)``, and the input wire coordinates, as ``(input
@@ -81,17 +81,19 @@ class _Gadget:
     ``logicals`` has, per output bundle, its number of logical coordinates.
     """
 
-    def __init__(self, model: edem.EDEM):
-        if any(model.successes):
+    def __init__(self, gadget_edem: edem.EDEM):
+        if any(gadget_edem.successes):
             raise ValueError("decoding windows do not support postselection")
-        self.inputs, self.outputs = len(model.inputs), len(model.outputs)
+        self.inputs, self.outputs = len(gadget_edem.inputs), len(
+            gadget_edem.outputs)
         self.logicals = [
-            2 * model.codes[code].logical_qubit_count for code in model.outputs
+            2 * gadget_edem.codes[code].logical_qubit_count
+            for code in gadget_edem.outputs
         ]
-        self.detectors = list(model.detectors)
-        self.observables = list(model.observables)
+        self.detectors = list(gadget_edem.detectors)
+        self.observables = list(gadget_edem.observables)
         self.rows, self.direct, self.leaves = {}, {}, {}
-        for block in model.blocks:
+        for block in gadget_edem.blocks:
             kind, port = block.output.kind, block.output.index
             rows = self.rows.setdefault((kind, port), {})
             for row, column in block.matrix.entries:
@@ -107,14 +109,13 @@ class _Gadget:
                     self.leaves.setdefault(fault, []).append((port, kind, row))
         # The probabilities are the gadget's own: its faults, closed off.
         alone = edem.Diagram()
-        alone.add(model)
+        alone.add(gadget_edem)
         inputs, outputs = alone.boundary([0])
         closed = edem.factorize_dem(
             edem.project_DEM(
-                alone.contract(
-                    [0],
-                    inputs=inputs[:len(inputs) - self.inputs],
-                    outputs=outputs[:len(outputs) - self.outputs])))
+                alone.contract([0],
+                               inputs=inputs[:len(inputs) - self.inputs],
+                               outputs=outputs[:len(outputs) - self.outputs])))
         self.priors = []
         for fault in closed.faults:
             priors = [0.0] * fault.size
@@ -139,11 +140,11 @@ class _Gadget:
 
 
 class Composition:
-    """The columns of a program's model, an occurrence at a time.
+    """The columns of a program's DEM, an occurrence at a time.
 
     ``columns(node)`` are the faults of one occurrence with everything they
     flip, in the program's numbering: faults and detectors are numbered by
-    occurrence, then in the order of the occurrence's model, as in
+    occurrence, then in the order of the occurrence's EDEM, as in
     ``ProgramDem``. ``upstream(nodes)`` are the occurrences whose faults can
     flip a detector of ``nodes``.
     """
@@ -152,11 +153,10 @@ class Composition:
         self.plan = plan
         gadgets = {}
         for occurrence in plan.occurrences:
-            if occurrence.model not in gadgets:
-                gadgets[occurrence.model] = _Gadget(
-                    plan.models[occurrence.model])
-        self._models = [occurrence.model for occurrence in plan.occurrences]
-        self._of = [gadgets[model] for model in self._models]
+            if occurrence.edem not in gadgets:
+                gadgets[occurrence.edem] = _Gadget(plan.edems[occurrence.edem])
+        self._edems = [occurrence.edem for occurrence in plan.occurrences]
+        self._of = [gadgets[index] for index in self._edems]
         self._source, self._target = {}, {}
         for node, output, target, bundle in program_diagram(plan).wires:
             self._source[target, bundle] = (node, output)
@@ -175,26 +175,25 @@ class Composition:
             observables += sum(gadget.observables)
             if sum(gadget.detectors) != len(plan.occurrences[node].detectors):
                 raise ValueError(
-                    "the program's model and its measurement layout disagree")
+                    "the program's DEM and its measurement layout disagree")
         self.fault_count, self.detector_count = faults, detectors
         if observables != len(plan.observables):
             raise ValueError(
-                "the program's model and its measurement layout disagree")
+                "the program's DEM and its measurement layout disagree")
 
         # What can be asked of each input bundle of each gadget definition:
         # its own detectors, and what the gadgets that follow it in this
         # program ask of its outputs. A fixed point over the pairs of
         # definitions that follow each other.
-        self._pairs = {(self._models[node], output, self._models[target],
-                        bundle)
+        self._pairs = {(self._edems[node], output, self._edems[target], bundle)
                        for (node, output), (target,
                                             bundle) in self._target.items()}
         self._asked = {}
-        for model, gadget in gadgets.items():
+        for which, gadget in gadgets.items():
             for (kind, _), rows in gadget.rows.items():
                 if kind == _DETECTOR:
                     for _, wires in rows.values():
-                        self._ask(model, wires)
+                        self._ask(which, wires)
         self._gadgets = gadgets
         changed = True
         while changed:
@@ -208,20 +207,20 @@ class Composition:
         self._seen, self._observed = {}, None
         self._columns, self._keep = OrderedDict(), keep
 
-    def _ask(self, model, wires) -> bool:
+    def _ask(self, which, wires) -> bool:
         by_bundle = {}
         for bundle, kind, column in wires:
             by_bundle.setdefault(bundle, set()).add((kind, column))
         return any([
-            _add(self._asked.setdefault((model, bundle), {}), function)
+            _add(self._asked.setdefault((which, bundle), {}), function)
             for bundle, function in by_bundle.items()
         ])
 
-    def _through(self, model, output, function) -> set:
+    def _through(self, which, output, function) -> set:
         """A function on an output bundle, in terms of the inputs."""
         wires = set()
         for coordinate in function:
-            wires ^= self._gadgets[model].pull(output, coordinate)
+            wires ^= self._gadgets[which].pull(output, coordinate)
         return wires
 
     def sees_past(self, first: int, output: int, second: int,
@@ -262,10 +261,8 @@ class Composition:
             visited.add((node, bundle))
             earlier, output = self._source[node, bundle]
             found.add(earlier)
-            pending.extend((earlier, further)
-                           for further in self.sees_past(
-                               self._models[earlier], output,
-                               self._models[node], bundle))
+            pending.extend((earlier, further) for further in self.sees_past(
+                self._edems[earlier], output, self._edems[node], bundle))
         return found
 
     def after(self, node: int, output: int) -> set:
@@ -283,7 +280,7 @@ class Composition:
             for further in range(self._of[later].outputs):
                 beyond = self._target.get((later, further))
                 if beyond is not None and bundle in self.sees_past(
-                        self._models[later], further, self._models[beyond[0]],
+                        self._edems[later], further, self._edems[beyond[0]],
                         beyond[1]):
                     pending.append((later, further))
         return found
@@ -318,7 +315,7 @@ class Composition:
             for further in range(gadget.outputs):
                 later = self._target.get((after, further))
                 if later is None or bundle not in self.sees_past(
-                        self._models[after], further, self._models[later[0]],
+                        self._edems[after], further, self._edems[later[0]],
                         later[1]):
                     continue
                 for coordinate, flipped in self._detectors(after,
@@ -357,8 +354,9 @@ class Composition:
                             for wire in gadget.pull(further, coordinate):
                                 if wire[0] == bundle:
                                     found.setdefault(
-                                        wire[1:], set()
-                                    ).symmetric_difference_update(flipped)
+                                        wire[1:],
+                                        set()).symmetric_difference_update(
+                                            flipped)
                     self._observed[self._source[after, bundle]] = {
                         c: flipped for c, flipped in found.items() if flipped
                     }
@@ -396,8 +394,8 @@ class Composition:
                     coordinate = tuple(coordinate)
                     flipped[_DETECTOR] ^= self._detectors(node, output).get(
                         coordinate, set())
-                    flipped[_OBSERVABLE] ^= self._observables(
-                        node, output).get(coordinate, set())
+                    flipped[_OBSERVABLE] ^= self._observables(node, output).get(
+                        coordinate, set())
                 found.append((fault, tuple(sorted(flipped[_DETECTOR])),
                               tuple(sorted(flipped[_OBSERVABLE])), prior))
                 fault += 1

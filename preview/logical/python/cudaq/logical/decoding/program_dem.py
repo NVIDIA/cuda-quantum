@@ -5,10 +5,10 @@
 # This source code and the accompanying materials are made available under     #
 # the terms of the Apache License 2.0 which accompanies this distribution.     #
 # ============================================================================ #
-"""The model of a whole program: every fault with everything it flips.
+"""The DEM of a whole program: every fault with everything it flips.
 
 It can be had in two ways that give the same result: by contracting the
-program's gadget models in one piece, or by putting it together from single
+program's gadget EDEMs in one piece, or by putting it together from single
 gadgets (``compose``). The first is the reference the second is held
 against; the second does not need anything of the size of the program to
 be contracted.
@@ -26,12 +26,12 @@ from .plan import DecodingPlan, Row
 
 @dataclass(frozen=True, slots=True)
 class ProgramDem:
-    """The whole program as one model of independent mechanisms.
+    """The whole program as one DEM of independent mechanisms.
 
     Columns are faults, ordered by occurrence. ``checks[c]`` are the program
     detectors column ``c`` flips and ``observables[c]`` the program
     observables; both are sorted. Program detectors are numbered by
-    occurrence, then in the order of the occurrence's model, which is the
+    occurrence, then in the order of the occurrence's EDEM, which is the
     order of ``Occurrence.detectors``. ``occurrence[c]`` is the occurrence
     of column ``c`` and ``detector_occurrence[d]`` that of detector ``d``.
     """
@@ -44,23 +44,23 @@ class ProgramDem:
 
     @classmethod
     def of(cls, plan: DecodingPlan) -> ProgramDem:
-        """Contract the plan's gadget models and flatten the result.
+        """Contract the plan's gadget EDEMs and flatten the result.
 
         Fault laws are factorized exactly to independent mechanisms;
         unsupported laws raise ``ValueError``. Columns are not merged, so
         each is one fault of one occurrence.
         """
-        model = edem.factorize_dem(
+        dem = edem.factorize_dem(
             edem.project_DEM(program_diagram(plan).contract()))
-        if any(model.successes):
+        if any(dem.successes):
             raise ValueError("decoding windows do not support postselection")
         ports = [(node, port)
                  for node, occurrence in enumerate(plan.occurrences)
-                 for port in range(len(plan.models[occurrence.model].faults))]
-        if len(ports) != len(model.faults):
-            raise ValueError("the program's model lost a fault port")
+                 for port in range(len(plan.edems[occurrence.edem].faults))]
+        if len(ports) != len(dem.faults):
+            raise ValueError("the program's DEM lost a fault port")
         offsets, priors, source = [], [], []
-        for (node, _), fault in zip(ports, model.faults):
+        for (node, _), fault in zip(ports, dem.faults):
             offsets.append(len(priors))
             priors.extend([0.0] * fault.size)
             source.extend([node] * fault.size)
@@ -74,13 +74,13 @@ class ProgramDem:
             node for node, occurrence in enumerate(plan.occurrences)
             for _ in occurrence.detectors
         ]
-        if len(owners) != sum(model.detectors) or len(
-                plan.observables) != sum(model.observables):
+        if len(owners) != sum(dem.detectors) or len(plan.observables) != sum(
+                dem.observables):
             raise ValueError(
-                "the program's model and its measurement layout disagree")
+                "the program's DEM and its measurement layout disagree")
         starts = {}
-        for kind, sizes in ((edem.PortKind.DETECTOR, model.detectors),
-                            (edem.PortKind.OBSERVABLE, model.observables)):
+        for kind, sizes in ((edem.PortKind.DETECTOR, dem.detectors),
+                            (edem.PortKind.OBSERVABLE, dem.observables)):
             start = 0
             for index, size in enumerate(sizes):
                 starts[kind, index] = start
@@ -89,7 +89,7 @@ class ProgramDem:
             edem.PortKind.DETECTOR: [[] for _ in priors],
             edem.PortKind.OBSERVABLE: [[] for _ in priors],
         }
-        for block in model.blocks:
+        for block in dem.blocks:
             kind, offset = block.output.kind, offsets[block.input.index]
             first = starts[kind, block.output.index]
             for row, column in block.matrix.entries:
@@ -104,7 +104,7 @@ class ProgramDem:
 
     @classmethod
     def composed(cls, plan: DecodingPlan) -> ProgramDem:
-        """The same model, put together from single gadgets.
+        """The same DEM, put together from single gadgets.
 
         Nothing is contracted beyond one gadget at a time; see ``compose``.
         Equal to ``of(plan)``.
