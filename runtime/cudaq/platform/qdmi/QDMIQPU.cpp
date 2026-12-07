@@ -14,6 +14,7 @@
 #include "common/KernelArgs.h"
 #include "common/ObserveResult.h"
 #include "common/Registry.h"
+#include "common/RuntimeTarget.h"
 #include "common/SampleResult.h"
 #include "cudaq_internal/compiler/CompiledModuleHelper.h"
 #include "cudaq/Target/CompileTarget.h"
@@ -31,6 +32,7 @@
 #include "llvm/Support/raw_ostream.h"
 
 #include <array>
+#include <cassert>
 #include <cstddef>
 #include <exception>
 #include <future>
@@ -87,11 +89,11 @@ public:
         .shots = shots,
     };
     for (std::size_t i = 0; i < options.custom.size(); ++i) {
-      if (options.custom[i]) {
-        request.custom[i] = options.custom[i]->c_str();
+      if (const auto &custom = options.custom[i]) {
+        request.custom[i] = {custom->data(), custom->size()};
       }
     }
-    executeMQTCUDAQRequestV2(&request, this, receive);
+    executeMQTCUDAQRequestV3(&request, this, receive);
     if (failure) {
       std::rethrow_exception(failure);
     }
@@ -161,20 +163,13 @@ public:
         detail::getBackendConfigOption(backend, "mapping_file")) {
       throw std::runtime_error("The QDMI compiler manages qubit mapping.");
     }
-    target = CompileTarget::createFromConfig(
-        detail::resolveTargetConfig(backend).config, {});
-    target.noiseSupport = NoiseSupport::unsupported;
-    target.supportConditionalsOnMeasureResults = false;
-    target.supportObservableMeasurements = false;
-    target.supportSampleWithoutMeasurements = false;
-    target.supportExplicitMeasurements = false;
-    target.replaceStateWithKernel = true;
-    target.overrideAOTCompilation = true;
-
     auto device = detail::getBackendConfigOption(backend, "device");
     if (!device || device->empty()) {
       throw std::runtime_error(
           "Specify a QDMI device ID with the device option.");
+    }
+    if (device->find('\0') != std::string::npos) {
+      throw std::runtime_error("QDMI device ID must not contain null bytes.");
     }
     options.manifests =
         detail::getBackendConfigOption(backend, "__qdmi_manifests")
@@ -182,13 +177,26 @@ public:
     options.device = *device;
     options.format = detail::getBackendConfigOption(backend, "program_format")
                          .value_or("auto");
+    if (options.format.find('\0') != std::string::npos) {
+      throw std::runtime_error(
+          "QDMI program format must not contain null bytes.");
+    }
     for (std::size_t i = 0; i < options.custom.size(); ++i) {
       options.custom[i] = detail::getBackendConfigOption(
           backend, "job_custom" + std::to_string(i + 1));
     }
   }
 
-  CompileTarget getCompileTarget(const RuntimeTarget * /*rt*/) override {
+  CompileTarget getCompileTarget(const RuntimeTarget *rt) override {
+    assert(rt && "The default platform supplies the resolved QDMI target");
+    auto target = CompileTarget::createFromConfig(rt->config, {});
+    target.noiseSupport = NoiseSupport::unsupported;
+    target.supportConditionalsOnMeasureResults = false;
+    target.supportObservableMeasurements = false;
+    target.supportSampleWithoutMeasurements = false;
+    target.supportExplicitMeasurements = false;
+    target.replaceStateWithKernel = true;
+    target.overrideAOTCompilation = true;
     return target;
   }
 
@@ -241,7 +249,6 @@ private:
         })};
   }
 
-  CompileTarget target;
   Options options;
   std::size_t defaultShots = DEFAULT_NUM_SHOTS;
 };

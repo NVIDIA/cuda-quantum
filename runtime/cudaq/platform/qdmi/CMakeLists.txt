@@ -18,8 +18,8 @@ endif()
 if(NOT core_source)
   set(core_source "${CMAKE_BINARY_DIR}/_deps/mqt_core-src")
   set(download
-      URL https://codeload.github.com/munich-quantum-toolkit/core/tar.gz/ebb276c950fa295328cbcfc1afa0f941b0c296b1
-      URL_HASH SHA256=50b20a87fe9d4a48d6e79811084f18ede1bed1f42cf8f1acfeb7685d09066a25)
+      URL https://codeload.github.com/munich-quantum-toolkit/core/tar.gz/c951693e7afd16a9dd25f052e7074bfbd6bdf9c9
+      URL_HASH SHA256=cf828c5c84ec77099f22b8fdaf4d30262771f6a27e4b0358bb40286a858b0bb4)
 endif()
 set(CUDAQ_MQT_CORE_TOOLCHAIN_FILE "" CACHE FILEPATH "Optional toolchain for the MQT Core compiler")
 # Each source checkout needs its own CMake cache when switching overrides.
@@ -86,10 +86,14 @@ set_target_properties(
 
 # Use the same entry-point discovery as MQT Core in Python installations.
 if("python" IN_LIST CUDAQ_ENABLE_PROJECTS)
-  set(discovery "${core_source}/python/mqt/core/_qdmi_discovery.py")
-  file(MAKE_DIRECTORY "${CMAKE_BINARY_DIR}/python/cudaq")
-  file(CREATE_LINK "${discovery}" "${CMAKE_BINARY_DIR}/python/cudaq/_qdmi_discovery.py" SYMBOLIC)
-  install(FILES "${discovery}" DESTINATION cudaq COMPONENT CUDAQuantumPythonModules)
+  set(mqt_python "${core_source}/python/mqt/core")
+  set(qdmi_package "cudaq/_qdmi")
+  file(MAKE_DIRECTORY "${CMAKE_BINARY_DIR}/python/${qdmi_package}")
+  foreach(source IN ITEMS _qdmi_discovery.py plugins/cudaq.py)
+    get_filename_component(name "${source}" NAME)
+    file(CREATE_LINK "${mqt_python}/${source}" "${CMAKE_BINARY_DIR}/python/${qdmi_package}/${name}" SYMBOLIC)
+    install(FILES "${mqt_python}/${source}" DESTINATION "${qdmi_package}" COMPONENT CUDAQuantumPythonModules)
+  endforeach()
 endif()
 
 add_target_config(qdmi)
