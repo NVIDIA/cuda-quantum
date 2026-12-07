@@ -70,7 +70,7 @@ cc::PointerType getPointerToPointerType(mlir::OpBuilder &builder);
 
 bool isDynamicSignature(mlir::FunctionType devFuncTy);
 
-/// Is ty a `std::vector<bool>`, or does it contain one?
+/// Is `ty` a `std::vector<bool>`, or does it contain one?
 bool hasSequenceBool(mlir::Type ty);
 
 std::pair<mlir::Value, bool>
