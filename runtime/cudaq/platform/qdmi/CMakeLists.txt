@@ -18,12 +18,12 @@ endif()
 if(NOT core_source)
   set(core_source "${CMAKE_BINARY_DIR}/_deps/mqt_core-src")
   set(download
-      URL https://codeload.github.com/munich-quantum-toolkit/core/tar.gz/f45ced2f1ab65b75e0fe988506ccc4bcaa4ffb55
-      URL_HASH SHA256=ea71d97f7f3206d0a0a00e6ba8aad67607eec9d14a0d46cdd0936d74e6058303)
+      URL https://codeload.github.com/munich-quantum-toolkit/core/tar.gz/36665c2334511995871f08047df885176950975a
+      URL_HASH SHA256=bc88ae58c8ae6db7559686634ac5a1fed6d7446785f1546ccec301d24fb3a248)
 endif()
 set(CUDAQ_MQT_CORE_TOOLCHAIN_FILE "" CACHE FILEPATH "Optional toolchain for the MQT Core compiler")
-# Each source checkout needs its own CMake cache when switching overrides.
-string(MD5 source_id "${core_source}")
+# Keep cached dependency revisions with the checkout or archive they came from.
+string(MD5 source_id "${core_source};${download}")
 set(core_build "${CMAKE_CURRENT_BINARY_DIR}/mqt-core-build/${source_id}")
 set(private_dir "${core_build}/bin")
 set(core_args -DCMAKE_BUILD_TYPE=Release "-DCMAKE_INSTALL_PREFIX=<INSTALL_DIR>" -DCMAKE_INSTALL_BINDIR=bin -DBUILD_MQT_CORE_TESTS=OFF
