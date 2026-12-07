@@ -889,10 +889,13 @@ class WindowRegistry:
         two columns of a placed window flip the same rows unless a
         decoder's choice between them changes neither what the window
         commits nor the observables it flips;
-        every other fault that flips a row of a placed window is committed
-        by a placed window that commits no fault this window holds as a
-        column; and those dependencies have an order. Returns, per placed
-        window, the placed windows it depends on.
+        every other fault that flips a row which a placed window settles is
+        committed by a placed window that commits no fault this window
+        holds as a column; and those dependencies have an order. A window
+        settles a row if it commits every one of its columns that flips the
+        row; a row it does not settle it can explain with a column it does
+        not commit, so it does not wait for what flips that row. Returns,
+        per placed window, the placed windows it depends on.
 
         With ``zero_residual``, raises as well if a detector is left that no
         placed window settles (see ``unsettled``). Windows that are decoded
@@ -1016,12 +1019,18 @@ class WindowRegistry:
             near = set(held[index]).union(
                 *(flipping.get(detector, ()) for detector in placed.detectors))
             needed = set()
+            tentative = {
+                row for column in range(window.committed, window.columns)
+                for row in flips[column]
+            }
             for fault in sorted(near):
                 detectors, observables, _ = effects[fault]
                 hit = sorted(row_of[d] for d in detectors if d in row_of)
                 column = held[index].get(fault)
                 if column is None:
-                    needed.add(owner[fault])
+                    # The window waits only for what flips a row it settles.
+                    if any(row not in tentative for row in hit):
+                        needed.add(owner[fault])
                     continue
                 if flips[column] != hit:
                     raise ValueError(

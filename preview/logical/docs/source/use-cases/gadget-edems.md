@@ -712,7 +712,11 @@ with the program.
 A placement settles a detector if it reads it and commits every one of its
 columns that flips it. Whatever else flips the detector reaches that
 placement as a delta, so the committed parts of all estimates add up to the
-detector's value once every window has explained its syndrome.
+detector's value once every window has explained its syndrome. A placement
+waits only for the placements that commit a fault which flips a detector it
+settles and which is not among its columns. A detector it does not settle
+it can explain with a column it does not commit, so it does not wait for
+what flips that one.
 `registry.check` raises if a detector is left that no placement settles, and
 `registry.unsettled()` lists them. Windows that are decoded without waiting
 for each other leave such detectors where they overlap, and a residual may

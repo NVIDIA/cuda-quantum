@@ -565,6 +565,23 @@ def test_a_column_may_stand_for_something_outside_the_program(surface_program):
     assert registry.check() == two_layers(plan).check()
     assert list(registry.data()["placed"][0]["faults"][-1]) == []
 
+    # A window waits only for what flips a row it settles. With such a
+    # column on every row, a window that waited settles none and waits for
+    # nothing; the detectors it alone settled are then left unsettled.
+    depends = two_layers(plan).check()
+    shared = [placed.window for placed in registry.placed]
+    waiting = next(index for index, needed in enumerate(depends)
+                   if needed and shared.count(shared[index]) == 1)
+    every = range(len(registry.windows[registry.placed[waiting].window].checks))
+    registry = with_column(set(every), placed=waiting)
+    with pytest.raises(ValueError, match="no placed window settles"):
+        registry.check()
+    relaxed = registry.check(zero_residual=False)
+    assert relaxed[waiting] == frozenset()
+    assert all(relaxed[index] == depends[index]
+               for index in range(len(depends))
+               if index != waiting)
+
     # Not with the rows of a committed column: the decoder could not tell
     # the two apart.
     rows = {row for row, columns in enumerate(window.checks) if 0 in columns}
