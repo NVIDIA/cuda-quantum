@@ -889,6 +889,25 @@ latest
         .internal}
     -   [Examples](../dynamics.html#examples){.reference .internal}
 -   [Realtime](../realtime.html){.reference .internal}
+    -   [Architecture](#){.current .reference .internal}
+        -   [Vocabulary](#vocabulary){.reference .internal}
+        -   [RPC over RDMA](#rpc-over-rdma){.reference .internal}
+        -   [Two data paths](#two-data-paths){.reference .internal}
+            -   [From the CPU path to the
+                GPU](#from-the-cpu-path-to-the-gpu){.reference
+                .internal}
+        -   [The two Realtime layers and their
+            roles](#the-two-realtime-layers-and-their-roles){.reference
+            .internal}
+            -   [RPC protocol and handler
+                convention](#rpc-protocol-and-handler-convention){.reference
+                .internal}
+        -   [Worker modes](#worker-modes){.reference .internal}
+            -   [When to use which](#when-to-use-which){.reference
+                .internal}
+            -   [Three-worker model](#three-worker-model){.reference
+                .internal}
+            -   [Unified worker](#unified-worker){.reference .internal}
     -   [Installation](installation.html){.reference .internal}
         -   [Prerequisites](installation.html#prerequisites){.reference
             .internal}
@@ -900,85 +919,25 @@ latest
             Measurement](installation.html#latency-measurement){.reference
             .internal}
     -   [Host API](host.html){.reference .internal}
-        -   [What is the
-            GpuRoceTransceiver?](host.html#what-is-the-gpurocetransceiver){.reference
-            .internal}
-        -   [Transport
-            Mechanisms](host.html#transport-mechanisms){.reference
-            .internal}
-            -   [Supported Transport
-                Options](host.html#supported-transport-options){.reference
-                .internal}
-        -   [The 3-Kernel Architecture (GpuRoceTransceiver Example)
-            {#three-kernel-architecture}](host.html#the-3-kernel-architecture-gpurocetransceiver-example-three-kernel-architecture){.reference
-            .internal}
-            -   [Data Flow
-                Summary](host.html#data-flow-summary){.reference
-                .internal}
-            -   [Why 3 Kernels?](host.html#why-3-kernels){.reference
-                .internal}
-        -   [Unified Dispatch
-            Mode](host.html#unified-dispatch-mode){.reference .internal}
-            -   [Architecture](host.html#architecture){.reference
-                .internal}
-            -   [Transport-Agnostic
-                Design](host.html#transport-agnostic-design){.reference
-                .internal}
-            -   [When to Use Which
-                Mode](host.html#when-to-use-which-mode){.reference
-                .internal}
-            -   [Host API
-                Extensions](host.html#host-api-extensions){.reference
-                .internal}
-            -   [Wiring Example (Unified Mode with
-                GpuRoceTransceiver)](host.html#wiring-example-unified-mode-with-gpurocetransceiver){.reference
-                .internal}
-        -   [What This API Does (In One
-            Paragraph)](host.html#what-this-api-does-in-one-paragraph){.reference
-            .internal}
-        -   [Scope](host.html#scope){.reference .internal}
-        -   [Terms and
-            Components](host.html#terms-and-components){.reference
-            .internal}
-        -   [Schema Data
-            Structures](host.html#schema-data-structures){.reference
-            .internal}
-            -   [Type
-                Descriptors](host.html#type-descriptors){.reference
-                .internal}
-            -   [Handler Schema](host.html#handler-schema){.reference
-                .internal}
-        -   [RPC Messaging
-            Protocol](host.html#rpc-messaging-protocol){.reference
-            .internal}
         -   [Host API Overview](host.html#host-api-overview){.reference
             .internal}
         -   [Manager and Dispatcher
             Topology](host.html#manager-and-dispatcher-topology){.reference
             .internal}
-        -   [Host API
-            Functions](host.html#host-api-functions){.reference
+        -   [Wiring bridge and
+            dispatcher](host.html#wiring-bridge-and-dispatcher){.reference
             .internal}
-            -   [Occupancy Query and Eager Module
-                Loading](host.html#occupancy-query-and-eager-module-loading){.reference
+        -   [Handlers and Function
+            IDs](host.html#handlers-and-function-ids){.reference
+            .internal}
+            -   [Handler registration
+                example](host.html#handler-registration-example){.reference
                 .internal}
-            -   [Graph-Based Dispatch
-                Functions](host.html#graph-based-dispatch-functions){.reference
+            -   [Multi-Argument Handler registration
+                example](host.html#multi-argument-handler-registration-example){.reference
                 .internal}
-            -   [Kernel Launch Helper
-                Functions](host.html#kernel-launch-helper-functions){.reference
-                .internal}
-        -   [Memory Layout and Ring Buffer
-            Wiring](host.html#memory-layout-and-ring-buffer-wiring){.reference
-            .internal}
-        -   [Step-by-Step: Wiring the Host API
-            (Minimal)](host.html#step-by-step-wiring-the-host-api-minimal){.reference
-            .internal}
-        -   [Device Handler and Function
-            ID](host.html#device-handler-and-function-id){.reference
-            .internal}
-            -   [Multi-Argument Handler
-                Example](host.html#multi-argument-handler-example){.reference
+            -   [Handler calling
+                convention](host.html#handler-calling-convention){.reference
                 .internal}
         -   [CUDA Graph Dispatch
             Mode](host.html#cuda-graph-dispatch-mode){.reference
@@ -1000,23 +959,20 @@ latest
             -   [Graph vs Device Call
                 Dispatch](host.html#graph-vs-device-call-dispatch){.reference
                 .internal}
-        -   [Building and Sending an RPC
-            Message](host.html#building-and-sending-an-rpc-message){.reference
+        -   [Host Dispatch Path
+            (HOST_CALL)](host.html#host-dispatch-path-host-call){.reference
             .internal}
-        -   [Reading the
-            Response](host.html#reading-the-response){.reference
-            .internal}
-        -   [Schema-Driven Argument
-            Parsing](host.html#schema-driven-argument-parsing){.reference
-            .internal}
-        -   [GpuRoceTransceiver 3-Kernel Workflow
-            (Primary)](host.html#gpurocetransceiver-3-kernel-workflow-primary){.reference
-            .internal}
-        -   [NIC-Free Testing (No GpuRoceTransceiver / No
-            ConnectX-7)](host.html#nic-free-testing-no-gpurocetransceiver-no-connectx-7){.reference
-            .internal}
-        -   [Troubleshooting](host.html#troubleshooting){.reference
-            .internal}
+            -   [When to Use the Host
+                Path](host.html#when-to-use-the-host-path){.reference
+                .internal}
+            -   [Host Path
+                Architecture](host.html#host-path-architecture){.reference
+                .internal}
+            -   [TX Flag States](host.html#tx-flag-states){.reference
+                .internal}
+            -   [Ring Buffer Slot
+                Helpers](host.html#ring-buffer-slot-helpers){.reference
+                .internal}
     -   [Messaging Protocol](protocol.html){.reference .internal}
         -   [Scope](protocol.html#scope){.reference .internal}
         -   [RPC Header /
@@ -1057,6 +1013,9 @@ latest
             -   [Multi-Bit Measurement
                 Encoding](protocol.html#multi-bit-measurement-encoding){.reference
                 .internal}
+            -   [Building and Sending an RPC
+                Message](protocol.html#building-and-sending-an-rpc-message){.reference
+                .internal}
         -   [Response
             Encoding](protocol.html#response-encoding){.reference
             .internal}
@@ -1068,26 +1027,12 @@ latest
                 .internal}
             -   [Status Codes](protocol.html#status-codes){.reference
                 .internal}
-        -   [QEC-Specific Usage
-            Example](protocol.html#qec-specific-usage-example){.reference
+            -   [Reading the
+                Response](protocol.html#reading-the-response){.reference
+                .internal}
+        -   [QEC-Specific
+            Usage](protocol.html#qec-specific-usage){.reference
             .internal}
-            -   [QEC
-                Terminology](protocol.html#qec-terminology){.reference
-                .internal}
-            -   [QEC Decoder
-                Handler](protocol.html#qec-decoder-handler){.reference
-                .internal}
-            -   [Decoding
-                Rounds](protocol.html#decoding-rounds){.reference
-                .internal}
-    -   [CPU RoCE Transport](#){.current .reference .internal}
-        -   [C ABI](#c-abi){.reference .internal}
-        -   [Two-phase bring-up ([`setup`{.docutils .literal
-            .notranslate}]{.pre} / [`connect`{.docutils .literal
-            .notranslate}]{.pre})](#two-phase-bring-up-setup-connect){.reference
-            .internal}
-        -   [TX modes](#tx-modes){.reference .internal}
-        -   [Testing](#testing){.reference .internal}
     -   [Device Call Channels](device_call.html){.reference .internal}
         -   [The [`device_call`{.docutils .literal .notranslate}]{.pre}
             model](device_call.html#the-device-call-model){.reference
@@ -2034,16 +1979,15 @@ latest
 ::: {role="navigation" aria-label="Page navigation"}
 -   [](../../index.html){.icon .icon-home aria-label="Home"}
 -   [CUDA-Q Realtime](../realtime.html)
--   CPU RoCE Transport
+-   CUDA-Q Realtime Architecture
 -   
 
 ::: {.rst-breadcrumbs-buttons role="navigation" aria-label="Sequential page navigation"}
 [[]{.fa .fa-arrow-circle-left aria-hidden="true"}
-Previous](protocol.html "CUDA-Q Realtime Messaging Protocol"){.btn
-.btn-neutral .float-left accesskey="p"} [Next []{.fa
-.fa-arrow-circle-right
-aria-hidden="true"}](device_call.html "CUDA-Q device_call Channels"){.btn
-.btn-neutral .float-right accesskey="n"}
+Previous](../realtime.html "CUDA-Q Realtime"){.btn .btn-neutral
+.float-left accesskey="p"} [Next []{.fa .fa-arrow-circle-right
+aria-hidden="true"}](installation.html "Installation"){.btn .btn-neutral
+.float-right accesskey="n"}
 :::
 
 ------------------------------------------------------------------------
@@ -2051,175 +1995,242 @@ aria-hidden="true"}](device_call.html "CUDA-Q device_call Channels"){.btn
 
 ::: {.document role="main" itemscope="itemscope" itemtype="http://schema.org/Article"}
 ::: {itemprop="articleBody"}
-::: {#cpu-roce-transport .section}
-# CPU RoCE Transport[¶](#cpu-roce-transport "Permalink to this heading"){.headerlink}
+::: {#cuda-q-realtime-architecture .section}
+# CUDA-Q Realtime Architecture[¶](#cuda-q-realtime-architecture "Permalink to this heading"){.headerlink}
 
-[`CpuRoceTransceiver`{.docutils .literal .notranslate}]{.pre} is a
-**pure-CPU [`RoCEv2`{.docutils .literal .notranslate}]{.pre} RDMA
-transport** -- no GPU, no DOCA, no GpuRoceTransceiver/HSB. It moves RPC
-messages between a quantum control system (FPGA) and a CPU-based decoder
-entirely in host memory at microsecond latency. It is a reference
-implementation of the [`libibverbs`{.docutils .literal
-.notranslate}]{.pre} transport option described in the [[CUDA-Q Realtime
-Host API]{.std .std-doc}](host.html){.reference .internal}: it
-implements the same ring-buffer slot + flag protocol, so it plugs into
-the realtime dispatcher the same way a GPU transport does.
+CUDA-Q Realtime is a transport-agnostic RPC system over RDMA between a
+quantum processor's system controller (the [`QSC`{.docutils .literal
+.notranslate}]{.pre}, typically an FPGA) and a host. The
+[`QSC`{.docutils .literal .notranslate}]{.pre} sends a request, a
+handler on the host's CPU or GPU runs it within microseconds, and the
+response goes back the same way.
 
-It ships as a **separate library**
-([`cudaq-realtime-cpu-roce-transport`{.docutils .literal
-.notranslate}]{.pre}, [`realtime/lib/cpu_transport/`{.docutils .literal
-.notranslate}]{.pre}) and is *not* part of
-[`libcudaq-realtime`{.docutils .literal .notranslate}]{.pre}. It mirrors
-the [`GpuRoceTransceiver`{.docutils .literal .notranslate}]{.pre}
-ring-buffer API so the same dispatcher wiring works with either, and it
-pairs naturally with the [`CUDAQ_DISPATCH_HOST_CALL`{.docutils .literal
-.notranslate}]{.pre} dispatch mode for a fully GPU-free decode loop.
+::: {#vocabulary .section}
+## Vocabulary[¶](#vocabulary "Permalink to this heading"){.headerlink}
 
-It serves two kinds of consumers:
+  Term                 Meaning                                                                                                                                                                                                                   In the code
+  -------------------- ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------
+  Data path            Where a request lands and which processor dispatches it: the CPU path or the GPU path                                                                                                                                     [`CUDAQ_DISPATCH_PATH_HOST`{.docutils .literal .notranslate}]{.pre}, [`CUDAQ_DISPATCH_PATH_DEVICE`{.docutils .literal .notranslate}]{.pre}
+  Application          The program that links with the Realtime library and registers the handlers that implement its RPCs in the dispatcher's function table                                                                                    [`cudaq_function_table_t`{.docutils .literal .notranslate}]{.pre}, [`cudaq_dispatcher_set_function_table`{.docutils .literal .notranslate}]{.pre}
+  Dispatcher           The worker that polls the RX ring for requests, looks up each request's handler in the function table, runs it and writes the response back on the TX ring. On the CPU it is a thread; on the GPU, a persistent kernel.   [`cudaq_dispatcher_t`{.docutils .literal .notranslate}]{.pre}
+  Handler              The function that serves one RPC, registered by the application in the function table under the hash of its name                                                                                                          [`cudaq_function_entry_t`{.docutils .literal .notranslate}]{.pre}
+  Dispatch mode        How the dispatcher calls a handler                                                                                                                                                                                        [`CUDAQ_DISPATCH_DEVICE_CALL`{.docutils .literal .notranslate}]{.pre}, [`CUDAQ_DISPATCH_HOST_CALL`{.docutils .literal .notranslate}]{.pre}, [`CUDAQ_DISPATCH_GRAPH_LAUNCH`{.docutils .literal .notranslate}]{.pre}
+  Bridge               A plug-in library that adapts a transport provider to the bridge API, keeping the dispatcher transport-agnostic                                                                                                           [`cudaq_realtime_bridge_interface_t`{.docutils .literal .notranslate}]{.pre}
+  Transport provider   The networking stack under a bridge: DOCA [`GPUNetIO`{.docutils .literal .notranslate}]{.pre}, [`libibverbs`{.docutils .literal .notranslate}]{.pre}, sockets, or a partner's stack                                       
+  Rings                The RX and TX slot arrays requests and responses live in                                                                                                                                                                  [`cudaq_ringbuffer_t`{.docutils .literal .notranslate}]{.pre}
+  Three-worker model   An RX worker, the dispatcher and a TX worker loop independently and share only the rings                                                                                                                                  [`CUDAQ_KERNEL_REGULAR`{.docutils .literal .notranslate}]{.pre}
+  Unified worker       The dispatcher is the only loop and drives the transport through the bridge's data plane                                                                                                                                  [`CUDAQ_KERNEL_UNIFIED`{.docutils .literal .notranslate}]{.pre}
+  Data plane           The [`rx_poll`{.docutils .literal .notranslate}]{.pre} and [`tx_publish`{.docutils .literal .notranslate}]{.pre} hooks a bridge hands the unified worker                                                                  [`cudaq_cpu_dataplane_t`{.docutils .literal .notranslate}]{.pre}, [`cudaq_gpu_dataplane_t`{.docutils .literal .notranslate}]{.pre}
+:::
 
--   **Direct realtime dispatch**: wired to a
-    [`libcudaq-realtime`{.docutils .literal .notranslate}]{.pre}
-    dispatcher using [`CUDAQ_DISPATCH_HOST_CALL`{.docutils .literal
-    .notranslate}]{.pre}, as a drop-in CPU replacement for the GPU HSB
-    transport.
+::: {#rpc-over-rdma .section}
+## RPC over RDMA[¶](#rpc-over-rdma "Permalink to this heading"){.headerlink}
 
--   **Compiler-lowered [`device_call`{.docutils .literal
-    .notranslate}]{.pre}**: it is the transport behind the
-    [[[`cpu_roce`{.docutils .literal .notranslate}]{.pre} device-call
-    channel]{.std .std-doc}](device_call.html){.reference .internal}, so
-    a quantum kernel's [`cudaq::device_call`{.docutils .literal
-    .notranslate}]{.pre} -- lowered by [`nvq++`{.docutils .literal
-    .notranslate}]{.pre} to the realtime RPC ABI -- can be dispatched to
-    a **CPU-based** service over RDMA, with no GPU on either the
-    transport or the handler side.
+The [`QSC`{.docutils .literal .notranslate}]{.pre} and the host each own
+a set of rings. At connect time the [`QSC`{.docutils .literal
+.notranslate}]{.pre} learns where the host's RX ring is (base address,
+slot stride, remote key), so it can write a request straight into any
+slot. No socket and no CPU copy sit on the data path: the NIC writes
+into ring memory and the dispatcher reads it there.
+:::
 
-**HSB interoperability.** Although this end runs no HSB software, the
-on-wire RDMA framing is **HSB-compatible**: the peer can be a real FPGA
-containing the **HSB IP**. The HSB IP receives RDMA Sends and transmits
-RDMA Writes, so [`CpuRoceTransceiver`{.docutils .literal
-.notranslate}]{.pre} interoperates with it directly by selecting the
-matching [[TX mode]{.std .std-ref}](#tx-modes){.reference .internal} --
-the same FPGA/bridge wire the GPU [`GpuRoceTransceiver`{.docutils
-.literal .notranslate}]{.pre} uses. The only HSB-specific piece is the
-out-of-band control plane used to exchange QP/rkey at connection time
-(see below); the data plane is identical.
+::: {#two-data-paths .section}
+## Two data paths[¶](#two-data-paths "Permalink to this heading"){.headerlink}
 
-::: {#c-abi .section}
-## C ABI[¶](#c-abi "Permalink to this heading"){.headerlink}
+RPC requests take one of two paths:
 
-A C ABI shim ([`roce_wrapper.h`{.docutils .literal .notranslate}]{.pre})
-exposes the transceiver so callers need not include the C++ header:
+-   **GPU path**: the NIC writes into rings in GPU memory, and a
+    persistent dispatcher kernel runs [`DEVICE_CALL`{.docutils .literal
+    .notranslate}]{.pre} handlers on the GPU. The CPU launches that
+    kernel once and stays off the data path. Served by the GPU RoCE
+    bridge.
 
-::: {.highlight-c .notranslate}
-::: highlight
-    cpu_roce_transceiver_t cpu_roce_create_transceiver(
-        const char *device_name, int ib_port, unsigned tx_ibv_qp,
-        size_t frame_size, size_t page_size, unsigned num_pages,
-        const char *peer_ip, int forward, int rx_only, int tx_only, int unified,
-        cpu_roce_tx_mode_t tx_mode, uint64_t peer_rx_base_addr,
-        uint32_t peer_rx_rkey);
-    int  cpu_roce_setup(cpu_roce_transceiver_t);    // mint local QP/rkey (-> INIT)
-    int  cpu_roce_connect(cpu_roce_transceiver_t, unsigned peer_qp,
-                          const char *peer_ip, uint32_t peer_rx_rkey); // -> RTR/RTS
-    void cpu_roce_blocking_monitor(cpu_roce_transceiver_t);  // run RX/TX loops
-    /* ring accessors: cpu_roce_get_{rx,tx}_ring_{data,flag}_addr, get_qp_number,
-       get_rkey, get_page_size, get_num_pages, set_local_ip, ... */
+-   **CPU path**: the NIC writes into rings in host memory, and a
+    dispatcher thread runs [`HOST_CALL`{.docutils .literal
+    .notranslate}]{.pre} handlers on the CPU. Served by the CPU RoCE and
+    [`UDP`{.docutils .literal .notranslate}]{.pre} bridges. (The
+    [`UDP`{.docutils .literal .notranslate}]{.pre} bridge, however, does
+    not transfer data over RDMA. It is used mostly for testing in the
+    absence of specialized networking hardware.)
+
+[![Two data
+paths](../../_images/857b3d35f0209aedea06eeff1164ed26af7de40d.svg){width="1071px"}](../../_images/857b3d35f0209aedea06eeff1164ed26af7de40d.svg){.reference
+.internal .image-reference}
+
+The two paths do not talk to each other.
+
+::: {#from-the-cpu-path-to-the-gpu .section}
+### From the CPU path to the GPU[¶](#from-the-cpu-path-to-the-gpu "Permalink to this heading"){.headerlink}
+
+An application is free to route a request that reaches the CPU to a GPU.
+Its [`HOST_CALL`{.docutils .literal .notranslate}]{.pre} handler can
+copy the data to GPU memory and launch a kernel, or hand the request to
+a kernel that is already running, which may do its own dispatch. This is
+really up to the application.
 :::
 :::
 
-The RX/TX rings live in host memory; the worker threads poll
-CPU-accessible flags and move data with [`libibverbs`{.docutils .literal
-.notranslate}]{.pre} UC (Unreliable Connected) queue pairs.
-:::
+::: {#the-two-realtime-layers-and-their-roles .section}
+## The two Realtime layers and their roles[¶](#the-two-realtime-layers-and-their-roles "Permalink to this heading"){.headerlink}
 
-::: {#two-phase-bring-up-setup-connect .section}
-## Two-phase bring-up ([`setup`{.docutils .literal .notranslate}]{.pre} / [`connect`{.docutils .literal .notranslate}]{.pre})[¶](#two-phase-bring-up-setup-connect "Permalink to this heading"){.headerlink}
+Realtime has two layers: the **dispatcher**, which runs handlers, and
+the **transport**, which moves bytes. Applications can work with
+networking devices from different vendors, and vendors need only
+integrate once with the core API to make their devices available to all
+applications.
 
-Connected (UC) QPs require each end to know the other's QP number before
-any traffic flows, so bring-up is split:
+-   **Transport providers:** Implement the bridge API in
+    [[`bridge_interface.h`{.docutils .literal
+    .notranslate}]{.pre}](https://github.com/NVIDIA/cuda-quantum/blob/b68eb503d7c9dde0a9666eb23ab3290154157011/realtime/include/cudaq/realtime/daemon/bridge/bridge_interface.h){.reference
+    .external} and ship it as a plug-in library. The bridge API provides
+    the transport-agnostic layer to applications. Existing applications,
+    such as the CUDA-Q QEC decoding server, then run over it unchanged.
+    See [the network interface
+    page](https://github.com/NVIDIA/cuda-quantum/blob/b68eb503d7c9dde0a9666eb23ab3290154157011/realtime/docs/cudaq_realtime_network_interface.md){.reference
+    .external} for the walkthrough.
 
-1.  [`cpu_roce_setup()`{.docutils .literal .notranslate}]{.pre} opens
-    the device, registers the host rings, creates the QP, and
-    transitions it to INIT. After this,
-    [`cpu_roce_get_qp_number()`{.docutils .literal .notranslate}]{.pre}
-    and [`cpu_roce_get_rkey()`{.docutils .literal .notranslate}]{.pre}
-    are valid to hand to the peer.
+-   **Application developers:** Program against the Host API in
+    [[`cudaq_realtime.h`{.docutils .literal
+    .notranslate}]{.pre}](https://github.com/NVIDIA/cuda-quantum/blob/b68eb503d7c9dde0a9666eb23ab3290154157011/realtime/include/cudaq/realtime/daemon/dispatcher/cudaq_realtime.h){.reference
+    .external}: register a function table of handlers and run a
+    dispatcher. Choosing the bridge library and wiring it to the
+    dispatcher is the application's job.
 
-2.  The two ends exchange [`{qp_number,`{.docutils .literal
-    .notranslate}]{.pre}` `{.docutils .literal
-    .notranslate}[`rkey,`{.docutils .literal
-    .notranslate}]{.pre}` `{.docutils .literal
-    .notranslate}[`roce_ipv4}`{.docutils .literal .notranslate}]{.pre}
-    out of band. Against a real FPGA this is the HSB control plane
-    ([`authenticate`{.docutils .literal .notranslate}]{.pre} /
-    [`configure_roce`{.docutils .literal .notranslate}]{.pre}); tests
-    use a minimal socket rendezvous so nothing pulls in an HSB
-    dependency.
+[![The two Realtime layers and their
+roles](../../_images/363c7a23ab6267cc88f9ee1e143b08b4b1b43040.svg){width="1145px"}](../../_images/363c7a23ab6267cc88f9ee1e143b08b4b1b43040.svg){.reference
+.internal .image-reference}
 
-3.  [`cpu_roce_connect()`{.docutils .literal .notranslate}]{.pre} adopts
-    the peer parameters and transitions the QP to RTR/RTS.
+::: {#rpc-protocol-and-handler-convention .section}
+### RPC protocol and handler convention[¶](#rpc-protocol-and-handler-convention "Permalink to this heading"){.headerlink}
 
-Only the rendezvous step changes between deployments; the data-plane
-wire does not.
-:::
+In addition to the bridge and host APIs, CUDA-Q Realtime defines two
+additional contracts:
 
-::: {#tx-modes .section}
-## TX modes[¶](#tx-modes "Permalink to this heading"){.headerlink}
+-   an RPC protocol
 
-[`cpu_roce_tx_mode_t`{.docutils .literal .notranslate}]{.pre} names the
-RDMA verb this transceiver's TX path issues. The name describes the verb
-the transmitter uses, not a peer role -- whoever sets the mode is the
-source:
+-   a handler calling convention
 
--   [`CPU_ROCE_TX_MODE_RDMA_SEND`{.docutils .literal
-    .notranslate}]{.pre}: TX issues [`IBV_WR_SEND`{.docutils .literal
-    .notranslate}]{.pre} into the peer's pre-posted recv WQEs. Use when
-    the peer consumes Sends -- e.g. an FPGA's HSB IP (which can only
-    receive Sends), or a transceiver acting as the responder.
+All four contracts are summarized in the table below.
 
--   [`CPU_ROCE_TX_MODE_RDMA_WRITE_WITH_IMM`{.docutils .literal
-    .notranslate}]{.pre}: TX issues
-    [`IBV_WR_RDMA_WRITE_WITH_IMM`{.docutils .literal
-    .notranslate}]{.pre} into the peer's rx ring using the peer's rkey,
-    with the slot index in the immediate. Use when the peer's memory is
-    the write target -- e.g. an FPGA pushing syndromes, or a transceiver
-    acting as the requester.
-
-These compose into an asymmetric, FPGA-compatible pattern: a requester
-Writes into the responder's ring and the responder Sends results back,
-mirroring how a real FPGA RDMA-Writes syndromes and receives Sends. The
-[[[`cpu_roce`{.docutils .literal .notranslate}]{.pre} device-call
-channel]{.std .std-doc}](device_call.html){.reference .internal} is
-built on exactly this pattern.
-:::
-
-::: {#testing .section}
-## Testing[¶](#testing "Permalink to this heading"){.headerlink}
-
-[`roce_app`{.docutils .literal .notranslate}]{.pre}` `{.docutils
-.literal .notranslate}[`--cpu`{.docutils .literal .notranslate}]{.pre}
-([`realtime/validation/`{.docutils .literal .notranslate}]{.pre}) is a
-GPU-less bridge that wires [`CpuRoceTransceiver`{.docutils .literal
-.notranslate}]{.pre} to a [`CUDAQ_DISPATCH_HOST_CALL`{.docutils .literal
-.notranslate}]{.pre} dispatcher -- the CPU analogue of the GPU HSB
-bridge. [`hsb_test_cpu.sh`{.docutils .literal .notranslate}]{.pre}
-orchestrates it against either the HSB FPGA emulator
-([`--emulate`{.docutils .literal .notranslate}]{.pre}) or a **real FPGA
-containing the HSB IP** (driven over the HSB control plane, exactly as
-the GPU path is):
-
-::: {.highlight-bash .notranslate}
-::: highlight
-    # Emulated loopback (no FPGA):
-    hsb_test_cpu.sh --emulate --setup-network --build
-
-    # Against a real FPGA containing the HSB IP:
-    hsb_test_cpu.sh --build --fpga-ip 192.168.0.2
+  Contract                     Between                                                                              Defined in                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                     Read more
+  ---------------------------- ------------------------------------------------------------------------------------ ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------
+  Host API                     application and dispatcher                                                           [[`cudaq_realtime.h`{.docutils .literal .notranslate}]{.pre}](https://github.com/NVIDIA/cuda-quantum/blob/b68eb503d7c9dde0a9666eb23ab3290154157011/realtime/include/cudaq/realtime/daemon/dispatcher/cudaq_realtime.h){.reference .external}                                                                                                                                                                                                                                                                                                                                                                                                   [[Host API]{.std .std-doc}](host.html){.reference .internal}
+  Bridge API                   dispatcher and transport                                                             [[`bridge_interface.h`{.docutils .literal .notranslate}]{.pre}](https://github.com/NVIDIA/cuda-quantum/blob/b68eb503d7c9dde0a9666eb23ab3290154157011/realtime/include/cudaq/realtime/daemon/bridge/bridge_interface.h){.reference .external}                                                                                                                                                                                                                                                                                                                                                                                                   [Network interface](https://github.com/NVIDIA/cuda-quantum/blob/b68eb503d7c9dde0a9666eb23ab3290154157011/realtime/docs/cudaq_realtime_network_interface.md#extending-cuda-q-realtime-with-a-custom-networking-interface){.reference .external}
+  RPC protocol                 [`QSC`{.docutils .literal .notranslate}]{.pre} and handler, through the ring slots   [[`dispatch_kernel_launch.h`{.docutils .literal .notranslate}]{.pre}](https://github.com/NVIDIA/cuda-quantum/blob/b68eb503d7c9dde0a9666eb23ab3290154157011/realtime/include/cudaq/realtime/daemon/dispatcher/dispatch_kernel_launch.h){.reference .external}                                                                                                                                                                                                                                                                                                                                                                                   [[Message protocol]{.std .std-doc}](protocol.html){.reference .internal}
+  Handler calling convention   dispatcher and handler                                                               [`DeviceRPCFunction`{.docutils .literal .notranslate}]{.pre} in [[`dispatch_kernel_launch.h`{.docutils .literal .notranslate}]{.pre}](https://github.com/NVIDIA/cuda-quantum/blob/b68eb503d7c9dde0a9666eb23ab3290154157011/realtime/include/cudaq/realtime/daemon/dispatcher/dispatch_kernel_launch.h){.reference .external}, [`cudaq_host_rpc_fn_t`{.docutils .literal .notranslate}]{.pre} in [[`cudaq_realtime.h`{.docutils .literal .notranslate}]{.pre}](https://github.com/NVIDIA/cuda-quantum/blob/b68eb503d7c9dde0a9666eb23ab3290154157011/realtime/include/cudaq/realtime/daemon/dispatcher/cudaq_realtime.h){.reference .external}   [[Calling convention]{.std .std-ref}](host.html#handlers-and-function-ids){.reference .internal}, [[host handlers]{.std .std-ref}](host.html#host-dispatch-path-host-call){.reference .internal}, [device code](https://github.com/NVIDIA/cuda-quantum/blob/b68eb503d7c9dde0a9666eb23ab3290154157011/realtime/docs/device_code_contract.md){.reference .external}
 :::
 :::
 
-Like all RoCE tests, this requires a ConnectX NIC (or two RoCE ports / a
-loopback) and is therefore **not run in CI**.
+::: {#worker-modes .section}
+## Worker modes[¶](#worker-modes "Permalink to this heading"){.headerlink}
+
+Historically, the dispatcher met the bridge only through the rings.
+Three independent loops spin: the bridge's RX worker, the dispatcher and
+the bridge's TX worker to pass each request through flags in memory.
+Those hand-offs between loops have proven to cost more latency than the
+unified worker, where the dispatcher is the only loop and calls into the
+transport itself. The three-worker model is still supported, but for
+lower latency, applications are encouraged to switch to the unified
+worker ([`CUDAQ_KERNEL_UNIFIED`{.docutils .literal .notranslate}]{.pre}
+in the dispatcher configuration).
+
+::: {#when-to-use-which .section}
+### When to use which[¶](#when-to-use-which "Permalink to this heading"){.headerlink}
+
+**Unified worker** ([`CUDAQ_KERNEL_UNIFIED`{.docutils .literal
+.notranslate}]{.pre}):
+
+-   The default. Applications are encouraged to use it in most cases.
+
+-   Lowest latency: one loop, with calls instead of flag hand-offs.
+
+-   Served by every in-tree bridge, on both data paths.
+
+**Three-worker model** ([`CUDAQ_KERNEL_REGULAR`{.docutils .literal
+.notranslate}]{.pre}):
+
+-   May still be needed for GPU dispatch with a dispatcher that
+    relaunches itself. Its dispatch kernel can end its run with a CUDA
+    graph tail launch of itself, which lets it fire any number of
+    follow-up graphs. Meanwhile the RX and TX workers keep running and
+    requests wait in the rings.
+
+-   The unified kernel sets up its transport once, through
+    [`cudaq_dev_enter_kernel`{.docutils .literal .notranslate}]{.pre},
+    when it starts. So each relaunch would repeat that setup and pause
+    the transport. Until it is clear whether a unified kernel can
+    relaunch itself efficiently, the three-worker model stays.
+:::
+
+::: {#three-worker-model .section}
+### Three-worker model[¶](#three-worker-model "Permalink to this heading"){.headerlink}
+
+None of the three loops calls another. Each tells the next that a slot
+is ready by setting a per-slot flag in memory. The three loops run at
+the same time. The diagram follows one request through each in turn.
+Compare it with the unified worker below, where one loop does all three
+with calls instead of flags.
+
+[![Three-worker
+model](../../_images/140e49cdcceb67b3c0b72841c1ccd7a761fd9302.svg){width="1217px"}](../../_images/140e49cdcceb67b3c0b72841c1ccd7a761fd9302.svg){.reference
+.internal .image-reference}
+
+The rings and their flags are the whole contract: the bridge hands them
+over with [`get_ring_buffer`{.docutils .literal .notranslate}]{.pre} and
+the dispatcher polls them. Every request costs two flag hand-offs
+between loops.
+:::
+
+::: {#unified-worker .section}
+### Unified worker[¶](#unified-worker "Permalink to this heading"){.headerlink}
+
+The faster alternative runs one loop instead of three. In addition to
+the rings, the bridge hands the dispatcher two hooks into its transport.
+The dispatcher calls them itself: [`rx_poll`{.docutils .literal
+.notranslate}]{.pre} claims the next ready request,
+[`tx_publish`{.docutils .literal .notranslate}]{.pre} puts a response on
+the wire. The bridge hands them over (rings + callbacks) with
+[`get_cpu_dataplane`{.docutils .literal .notranslate}]{.pre} or
+[`get_gpu_dataplane`{.docutils .literal .notranslate}]{.pre}.
+
+[![Unified
+worker](../../_images/dccc6a47c9e6eee89c4b7879d20cba9e8d8c3fb9.svg){width="1217px"}](../../_images/dccc6a47c9e6eee89c4b7879d20cba9e8d8c3fb9.svg){.reference
+.internal .image-reference}
+
+It is almost the same API as the three-worker model: the same rings, the
+same function table, the same handlers. What it adds is two hooks, which
+replace the flag traffic between loops:
+
+                             Three-worker model                                                                                                                                                                  Unified worker
+  -------------------------- ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------
+  Loops                      three: RX worker, dispatcher, TX worker                                                                                                                                             one: the dispatcher
+  Hand-off between them      per-slot flags in memory                                                                                                                                                            function calls
+  What the bridge provides   the rings ([`get_ring_buffer`{.docutils .literal .notranslate}]{.pre}) and its RX and TX worker loops (started by [`cudaq_bridge_launch`{.docutils .literal .notranslate}]{.pre})   the rings and the [`rx_poll`{.docutils .literal .notranslate}]{.pre} / [`tx_publish`{.docutils .literal .notranslate}]{.pre} callbacks: [`get_cpu_dataplane`{.docutils .literal .notranslate}]{.pre} on the CPU path, [`get_gpu_dataplane`{.docutils .literal .notranslate}]{.pre} on the GPU path
+  Dispatcher configuration   [`CUDAQ_KERNEL_REGULAR`{.docutils .literal .notranslate}]{.pre}                                                                                                                     [`CUDAQ_KERNEL_UNIFIED`{.docutils .literal .notranslate}]{.pre}
+
+On the CPU path the hooks are plain function pointers in
+[`cudaq_cpu_dataplane_t`{.docutils .literal .notranslate}]{.pre}, next
+to the rings. On the GPU path they are device functions
+([`cudaq_dev_enter_kernel`{.docutils .literal .notranslate}]{.pre},
+[`cudaq_dev_rx_poll`{.docutils .literal .notranslate}]{.pre},
+[`cudaq_dev_tx_publish`{.docutils .literal .notranslate}]{.pre}) that
+the bridge ships as relocatable device code. The dispatcher links them
+with its kernel and the application's handlers at run time, when the
+application first looks up a handler.
+
+The application does not wire the two models differently.
+[`cudaq_dispatcher_set_bridge`{.docutils .literal .notranslate}]{.pre}
+reads the configured [`kernel_type`{.docutils .literal
+.notranslate}]{.pre} and asks the bridge for the matching rings or
+hooks. It fails if the bridge was started for the other model. All three
+in-tree bridges serve both:
+
+  Bridge                                           Data path   Three-worker model   Unified worker
+  ------------------------------------------------ ----------- -------------------- ----------------
+  GPU RoCE                                         GPU         yes                  GPU data plane
+  CPU RoCE                                         CPU         yes                  CPU data plane
+  [`UDP`{.docutils .literal .notranslate}]{.pre}   CPU         yes                  CPU data plane
+:::
 :::
 :::
 :::
@@ -2227,11 +2238,11 @@ loopback) and is therefore **not run in CI**.
 
 ::: {.rst-footer-buttons role="navigation" aria-label="Footer"}
 [[]{.fa .fa-arrow-circle-left aria-hidden="true"}
-Previous](protocol.html "CUDA-Q Realtime Messaging Protocol"){.btn
-.btn-neutral .float-left accesskey="p" rel="prev"} [Next []{.fa
+Previous](../realtime.html "CUDA-Q Realtime"){.btn .btn-neutral
+.float-left accesskey="p" rel="prev"} [Next []{.fa
 .fa-arrow-circle-right
-aria-hidden="true"}](device_call.html "CUDA-Q device_call Channels"){.btn
-.btn-neutral .float-right accesskey="n" rel="next"}
+aria-hidden="true"}](installation.html "Installation"){.btn .btn-neutral
+.float-right accesskey="n" rel="next"}
 :::
 
 ------------------------------------------------------------------------

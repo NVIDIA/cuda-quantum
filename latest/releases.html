@@ -572,6 +572,25 @@
 </ul>
 </li>
 <li class="toctree-l1"><a class="reference internal" href="using/realtime.html">   Realtime</a><ul>
+<li class="toctree-l2"><a class="reference internal" href="using/realtime/architecture.html">Architecture</a><ul>
+<li class="toctree-l3"><a class="reference internal" href="using/realtime/architecture.html#vocabulary">Vocabulary</a></li>
+<li class="toctree-l3"><a class="reference internal" href="using/realtime/architecture.html#rpc-over-rdma">RPC over RDMA</a></li>
+<li class="toctree-l3"><a class="reference internal" href="using/realtime/architecture.html#two-data-paths">Two data paths</a><ul>
+<li class="toctree-l4"><a class="reference internal" href="using/realtime/architecture.html#from-the-cpu-path-to-the-gpu">From the CPU path to the GPU</a></li>
+</ul>
+</li>
+<li class="toctree-l3"><a class="reference internal" href="using/realtime/architecture.html#the-two-realtime-layers-and-their-roles">The two Realtime layers and their roles</a><ul>
+<li class="toctree-l4"><a class="reference internal" href="using/realtime/architecture.html#rpc-protocol-and-handler-convention">RPC protocol and handler convention</a></li>
+</ul>
+</li>
+<li class="toctree-l3"><a class="reference internal" href="using/realtime/architecture.html#worker-modes">Worker modes</a><ul>
+<li class="toctree-l4"><a class="reference internal" href="using/realtime/architecture.html#when-to-use-which">When to use which</a></li>
+<li class="toctree-l4"><a class="reference internal" href="using/realtime/architecture.html#three-worker-model">Three-worker model</a></li>
+<li class="toctree-l4"><a class="reference internal" href="using/realtime/architecture.html#unified-worker">Unified worker</a></li>
+</ul>
+</li>
+</ul>
+</li>
 <li class="toctree-l2"><a class="reference internal" href="using/realtime/installation.html">Installation</a><ul>
 <li class="toctree-l3"><a class="reference internal" href="using/realtime/installation.html#prerequisites">Prerequisites</a></li>
 <li class="toctree-l3"><a class="reference internal" href="using/realtime/installation.html#hsb-fpga-ip-core-and-rfsoc-bit-file">HSB FPGA IP core and RFSoC bit-file</a></li>
@@ -580,45 +599,13 @@
 </ul>
 </li>
 <li class="toctree-l2"><a class="reference internal" href="using/realtime/host.html">Host API</a><ul>
-<li class="toctree-l3"><a class="reference internal" href="using/realtime/host.html#what-is-the-gpurocetransceiver">What is the GpuRoceTransceiver?</a></li>
-<li class="toctree-l3"><a class="reference internal" href="using/realtime/host.html#transport-mechanisms">Transport Mechanisms</a><ul>
-<li class="toctree-l4"><a class="reference internal" href="using/realtime/host.html#supported-transport-options">Supported Transport Options</a></li>
-</ul>
-</li>
-<li class="toctree-l3"><a class="reference internal" href="using/realtime/host.html#the-3-kernel-architecture-gpurocetransceiver-example-three-kernel-architecture">The 3-Kernel Architecture (GpuRoceTransceiver Example) {#three-kernel-architecture}</a><ul>
-<li class="toctree-l4"><a class="reference internal" href="using/realtime/host.html#data-flow-summary">Data Flow Summary</a></li>
-<li class="toctree-l4"><a class="reference internal" href="using/realtime/host.html#why-3-kernels">Why 3 Kernels?</a></li>
-</ul>
-</li>
-<li class="toctree-l3"><a class="reference internal" href="using/realtime/host.html#unified-dispatch-mode">Unified Dispatch Mode</a><ul>
-<li class="toctree-l4"><a class="reference internal" href="using/realtime/host.html#architecture">Architecture</a></li>
-<li class="toctree-l4"><a class="reference internal" href="using/realtime/host.html#transport-agnostic-design">Transport-Agnostic Design</a></li>
-<li class="toctree-l4"><a class="reference internal" href="using/realtime/host.html#when-to-use-which-mode">When to Use Which Mode</a></li>
-<li class="toctree-l4"><a class="reference internal" href="using/realtime/host.html#host-api-extensions">Host API Extensions</a></li>
-<li class="toctree-l4"><a class="reference internal" href="using/realtime/host.html#wiring-example-unified-mode-with-gpurocetransceiver">Wiring Example (Unified Mode with GpuRoceTransceiver)</a></li>
-</ul>
-</li>
-<li class="toctree-l3"><a class="reference internal" href="using/realtime/host.html#what-this-api-does-in-one-paragraph">What This API Does (In One Paragraph)</a></li>
-<li class="toctree-l3"><a class="reference internal" href="using/realtime/host.html#scope">Scope</a></li>
-<li class="toctree-l3"><a class="reference internal" href="using/realtime/host.html#terms-and-components">Terms and Components</a></li>
-<li class="toctree-l3"><a class="reference internal" href="using/realtime/host.html#schema-data-structures">Schema Data Structures</a><ul>
-<li class="toctree-l4"><a class="reference internal" href="using/realtime/host.html#type-descriptors">Type Descriptors</a></li>
-<li class="toctree-l4"><a class="reference internal" href="using/realtime/host.html#handler-schema">Handler Schema</a></li>
-</ul>
-</li>
-<li class="toctree-l3"><a class="reference internal" href="using/realtime/host.html#rpc-messaging-protocol">RPC Messaging Protocol</a></li>
 <li class="toctree-l3"><a class="reference internal" href="using/realtime/host.html#host-api-overview">Host API Overview</a></li>
 <li class="toctree-l3"><a class="reference internal" href="using/realtime/host.html#manager-and-dispatcher-topology">Manager and Dispatcher Topology</a></li>
-<li class="toctree-l3"><a class="reference internal" href="using/realtime/host.html#host-api-functions">Host API Functions</a><ul>
-<li class="toctree-l4"><a class="reference internal" href="using/realtime/host.html#occupancy-query-and-eager-module-loading">Occupancy Query and Eager Module Loading</a></li>
-<li class="toctree-l4"><a class="reference internal" href="using/realtime/host.html#graph-based-dispatch-functions">Graph-Based Dispatch Functions</a></li>
-<li class="toctree-l4"><a class="reference internal" href="using/realtime/host.html#kernel-launch-helper-functions">Kernel Launch Helper Functions</a></li>
-</ul>
-</li>
-<li class="toctree-l3"><a class="reference internal" href="using/realtime/host.html#memory-layout-and-ring-buffer-wiring">Memory Layout and Ring Buffer Wiring</a></li>
-<li class="toctree-l3"><a class="reference internal" href="using/realtime/host.html#step-by-step-wiring-the-host-api-minimal">Step-by-Step: Wiring the Host API (Minimal)</a></li>
-<li class="toctree-l3"><a class="reference internal" href="using/realtime/host.html#device-handler-and-function-id">Device Handler and Function ID</a><ul>
-<li class="toctree-l4"><a class="reference internal" href="using/realtime/host.html#multi-argument-handler-example">Multi-Argument Handler Example</a></li>
+<li class="toctree-l3"><a class="reference internal" href="using/realtime/host.html#wiring-bridge-and-dispatcher">Wiring bridge and dispatcher</a></li>
+<li class="toctree-l3"><a class="reference internal" href="using/realtime/host.html#handlers-and-function-ids">Handlers and Function IDs</a><ul>
+<li class="toctree-l4"><a class="reference internal" href="using/realtime/host.html#handler-registration-example">Handler registration example</a></li>
+<li class="toctree-l4"><a class="reference internal" href="using/realtime/host.html#multi-argument-handler-registration-example">Multi-Argument Handler registration example</a></li>
+<li class="toctree-l4"><a class="reference internal" href="using/realtime/host.html#handler-calling-convention">Handler calling convention</a></li>
 </ul>
 </li>
 <li class="toctree-l3"><a class="reference internal" href="using/realtime/host.html#cuda-graph-dispatch-mode">CUDA Graph Dispatch Mode</a><ul>
@@ -630,12 +617,13 @@
 <li class="toctree-l4"><a class="reference internal" href="using/realtime/host.html#graph-vs-device-call-dispatch">Graph vs Device Call Dispatch</a></li>
 </ul>
 </li>
-<li class="toctree-l3"><a class="reference internal" href="using/realtime/host.html#building-and-sending-an-rpc-message">Building and Sending an RPC Message</a></li>
-<li class="toctree-l3"><a class="reference internal" href="using/realtime/host.html#reading-the-response">Reading the Response</a></li>
-<li class="toctree-l3"><a class="reference internal" href="using/realtime/host.html#schema-driven-argument-parsing">Schema-Driven Argument Parsing</a></li>
-<li class="toctree-l3"><a class="reference internal" href="using/realtime/host.html#gpurocetransceiver-3-kernel-workflow-primary">GpuRoceTransceiver 3-Kernel Workflow (Primary)</a></li>
-<li class="toctree-l3"><a class="reference internal" href="using/realtime/host.html#nic-free-testing-no-gpurocetransceiver-no-connectx-7">NIC-Free Testing (No GpuRoceTransceiver / No ConnectX-7)</a></li>
-<li class="toctree-l3"><a class="reference internal" href="using/realtime/host.html#troubleshooting">Troubleshooting</a></li>
+<li class="toctree-l3"><a class="reference internal" href="using/realtime/host.html#host-dispatch-path-host-call">Host Dispatch Path (HOST_CALL)</a><ul>
+<li class="toctree-l4"><a class="reference internal" href="using/realtime/host.html#when-to-use-the-host-path">When to Use the Host Path</a></li>
+<li class="toctree-l4"><a class="reference internal" href="using/realtime/host.html#host-path-architecture">Host Path Architecture</a></li>
+<li class="toctree-l4"><a class="reference internal" href="using/realtime/host.html#tx-flag-states">TX Flag States</a></li>
+<li class="toctree-l4"><a class="reference internal" href="using/realtime/host.html#ring-buffer-slot-helpers">Ring Buffer Slot Helpers</a></li>
+</ul>
+</li>
 </ul>
 </li>
 <li class="toctree-l2"><a class="reference internal" href="using/realtime/protocol.html">Messaging Protocol</a><ul>
@@ -655,27 +643,17 @@
 <li class="toctree-l4"><a class="reference internal" href="using/realtime/protocol.html#encoding-examples">Encoding Examples</a></li>
 <li class="toctree-l4"><a class="reference internal" href="using/realtime/protocol.html#bit-packed-data-encoding">Bit-Packed Data Encoding</a></li>
 <li class="toctree-l4"><a class="reference internal" href="using/realtime/protocol.html#multi-bit-measurement-encoding">Multi-Bit Measurement Encoding</a></li>
+<li class="toctree-l4"><a class="reference internal" href="using/realtime/protocol.html#building-and-sending-an-rpc-message">Building and Sending an RPC Message</a></li>
 </ul>
 </li>
 <li class="toctree-l3"><a class="reference internal" href="using/realtime/protocol.html#response-encoding">Response Encoding</a><ul>
 <li class="toctree-l4"><a class="reference internal" href="using/realtime/protocol.html#single-result-response">Single-Result Response</a></li>
 <li class="toctree-l4"><a class="reference internal" href="using/realtime/protocol.html#multi-result-response">Multi-Result Response</a></li>
 <li class="toctree-l4"><a class="reference internal" href="using/realtime/protocol.html#status-codes">Status Codes</a></li>
+<li class="toctree-l4"><a class="reference internal" href="using/realtime/protocol.html#reading-the-response">Reading the Response</a></li>
 </ul>
 </li>
-<li class="toctree-l3"><a class="reference internal" href="using/realtime/protocol.html#qec-specific-usage-example">QEC-Specific Usage Example</a><ul>
-<li class="toctree-l4"><a class="reference internal" href="using/realtime/protocol.html#qec-terminology">QEC Terminology</a></li>
-<li class="toctree-l4"><a class="reference internal" href="using/realtime/protocol.html#qec-decoder-handler">QEC Decoder Handler</a></li>
-<li class="toctree-l4"><a class="reference internal" href="using/realtime/protocol.html#decoding-rounds">Decoding Rounds</a></li>
-</ul>
-</li>
-</ul>
-</li>
-<li class="toctree-l2"><a class="reference internal" href="using/realtime/cpu_transport.html">CPU RoCE Transport</a><ul>
-<li class="toctree-l3"><a class="reference internal" href="using/realtime/cpu_transport.html#c-abi">C ABI</a></li>
-<li class="toctree-l3"><a class="reference internal" href="using/realtime/cpu_transport.html#two-phase-bring-up-setup-connect">Two-phase bring-up (<code class="docutils literal notranslate"><span class="pre">setup</span></code> / <code class="docutils literal notranslate"><span class="pre">connect</span></code>)</a></li>
-<li class="toctree-l3"><a class="reference internal" href="using/realtime/cpu_transport.html#tx-modes">TX modes</a></li>
-<li class="toctree-l3"><a class="reference internal" href="using/realtime/cpu_transport.html#testing">Testing</a></li>
+<li class="toctree-l3"><a class="reference internal" href="using/realtime/protocol.html#qec-specific-usage">QEC-Specific Usage</a></li>
 </ul>
 </li>
 <li class="toctree-l2"><a class="reference internal" href="using/realtime/device_call.html">Device Call Channels</a><ul>

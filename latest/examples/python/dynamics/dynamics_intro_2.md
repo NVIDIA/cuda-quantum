@@ -900,6 +900,37 @@ latest
     -   [Examples](../../../using/dynamics.html#examples){.reference
         .internal}
 -   [Realtime](../../../using/realtime.html){.reference .internal}
+    -   [Architecture](../../../using/realtime/architecture.html){.reference
+        .internal}
+        -   [Vocabulary](../../../using/realtime/architecture.html#vocabulary){.reference
+            .internal}
+        -   [RPC over
+            RDMA](../../../using/realtime/architecture.html#rpc-over-rdma){.reference
+            .internal}
+        -   [Two data
+            paths](../../../using/realtime/architecture.html#two-data-paths){.reference
+            .internal}
+            -   [From the CPU path to the
+                GPU](../../../using/realtime/architecture.html#from-the-cpu-path-to-the-gpu){.reference
+                .internal}
+        -   [The two Realtime layers and their
+            roles](../../../using/realtime/architecture.html#the-two-realtime-layers-and-their-roles){.reference
+            .internal}
+            -   [RPC protocol and handler
+                convention](../../../using/realtime/architecture.html#rpc-protocol-and-handler-convention){.reference
+                .internal}
+        -   [Worker
+            modes](../../../using/realtime/architecture.html#worker-modes){.reference
+            .internal}
+            -   [When to use
+                which](../../../using/realtime/architecture.html#when-to-use-which){.reference
+                .internal}
+            -   [Three-worker
+                model](../../../using/realtime/architecture.html#three-worker-model){.reference
+                .internal}
+            -   [Unified
+                worker](../../../using/realtime/architecture.html#unified-worker){.reference
+                .internal}
     -   [Installation](../../../using/realtime/installation.html){.reference
         .internal}
         -   [Prerequisites](../../../using/realtime/installation.html#prerequisites){.reference
@@ -914,90 +945,26 @@ latest
             .internal}
     -   [Host API](../../../using/realtime/host.html){.reference
         .internal}
-        -   [What is the
-            GpuRoceTransceiver?](../../../using/realtime/host.html#what-is-the-gpurocetransceiver){.reference
-            .internal}
-        -   [Transport
-            Mechanisms](../../../using/realtime/host.html#transport-mechanisms){.reference
-            .internal}
-            -   [Supported Transport
-                Options](../../../using/realtime/host.html#supported-transport-options){.reference
-                .internal}
-        -   [The 3-Kernel Architecture (GpuRoceTransceiver Example)
-            {#three-kernel-architecture}](../../../using/realtime/host.html#the-3-kernel-architecture-gpurocetransceiver-example-three-kernel-architecture){.reference
-            .internal}
-            -   [Data Flow
-                Summary](../../../using/realtime/host.html#data-flow-summary){.reference
-                .internal}
-            -   [Why 3
-                Kernels?](../../../using/realtime/host.html#why-3-kernels){.reference
-                .internal}
-        -   [Unified Dispatch
-            Mode](../../../using/realtime/host.html#unified-dispatch-mode){.reference
-            .internal}
-            -   [Architecture](../../../using/realtime/host.html#architecture){.reference
-                .internal}
-            -   [Transport-Agnostic
-                Design](../../../using/realtime/host.html#transport-agnostic-design){.reference
-                .internal}
-            -   [When to Use Which
-                Mode](../../../using/realtime/host.html#when-to-use-which-mode){.reference
-                .internal}
-            -   [Host API
-                Extensions](../../../using/realtime/host.html#host-api-extensions){.reference
-                .internal}
-            -   [Wiring Example (Unified Mode with
-                GpuRoceTransceiver)](../../../using/realtime/host.html#wiring-example-unified-mode-with-gpurocetransceiver){.reference
-                .internal}
-        -   [What This API Does (In One
-            Paragraph)](../../../using/realtime/host.html#what-this-api-does-in-one-paragraph){.reference
-            .internal}
-        -   [Scope](../../../using/realtime/host.html#scope){.reference
-            .internal}
-        -   [Terms and
-            Components](../../../using/realtime/host.html#terms-and-components){.reference
-            .internal}
-        -   [Schema Data
-            Structures](../../../using/realtime/host.html#schema-data-structures){.reference
-            .internal}
-            -   [Type
-                Descriptors](../../../using/realtime/host.html#type-descriptors){.reference
-                .internal}
-            -   [Handler
-                Schema](../../../using/realtime/host.html#handler-schema){.reference
-                .internal}
-        -   [RPC Messaging
-            Protocol](../../../using/realtime/host.html#rpc-messaging-protocol){.reference
-            .internal}
         -   [Host API
             Overview](../../../using/realtime/host.html#host-api-overview){.reference
             .internal}
         -   [Manager and Dispatcher
             Topology](../../../using/realtime/host.html#manager-and-dispatcher-topology){.reference
             .internal}
-        -   [Host API
-            Functions](../../../using/realtime/host.html#host-api-functions){.reference
+        -   [Wiring bridge and
+            dispatcher](../../../using/realtime/host.html#wiring-bridge-and-dispatcher){.reference
             .internal}
-            -   [Occupancy Query and Eager Module
-                Loading](../../../using/realtime/host.html#occupancy-query-and-eager-module-loading){.reference
+        -   [Handlers and Function
+            IDs](../../../using/realtime/host.html#handlers-and-function-ids){.reference
+            .internal}
+            -   [Handler registration
+                example](../../../using/realtime/host.html#handler-registration-example){.reference
                 .internal}
-            -   [Graph-Based Dispatch
-                Functions](../../../using/realtime/host.html#graph-based-dispatch-functions){.reference
+            -   [Multi-Argument Handler registration
+                example](../../../using/realtime/host.html#multi-argument-handler-registration-example){.reference
                 .internal}
-            -   [Kernel Launch Helper
-                Functions](../../../using/realtime/host.html#kernel-launch-helper-functions){.reference
-                .internal}
-        -   [Memory Layout and Ring Buffer
-            Wiring](../../../using/realtime/host.html#memory-layout-and-ring-buffer-wiring){.reference
-            .internal}
-        -   [Step-by-Step: Wiring the Host API
-            (Minimal)](../../../using/realtime/host.html#step-by-step-wiring-the-host-api-minimal){.reference
-            .internal}
-        -   [Device Handler and Function
-            ID](../../../using/realtime/host.html#device-handler-and-function-id){.reference
-            .internal}
-            -   [Multi-Argument Handler
-                Example](../../../using/realtime/host.html#multi-argument-handler-example){.reference
+            -   [Handler calling
+                convention](../../../using/realtime/host.html#handler-calling-convention){.reference
                 .internal}
         -   [CUDA Graph Dispatch
             Mode](../../../using/realtime/host.html#cuda-graph-dispatch-mode){.reference
@@ -1019,23 +986,21 @@ latest
             -   [Graph vs Device Call
                 Dispatch](../../../using/realtime/host.html#graph-vs-device-call-dispatch){.reference
                 .internal}
-        -   [Building and Sending an RPC
-            Message](../../../using/realtime/host.html#building-and-sending-an-rpc-message){.reference
+        -   [Host Dispatch Path
+            (HOST_CALL)](../../../using/realtime/host.html#host-dispatch-path-host-call){.reference
             .internal}
-        -   [Reading the
-            Response](../../../using/realtime/host.html#reading-the-response){.reference
-            .internal}
-        -   [Schema-Driven Argument
-            Parsing](../../../using/realtime/host.html#schema-driven-argument-parsing){.reference
-            .internal}
-        -   [GpuRoceTransceiver 3-Kernel Workflow
-            (Primary)](../../../using/realtime/host.html#gpurocetransceiver-3-kernel-workflow-primary){.reference
-            .internal}
-        -   [NIC-Free Testing (No GpuRoceTransceiver / No
-            ConnectX-7)](../../../using/realtime/host.html#nic-free-testing-no-gpurocetransceiver-no-connectx-7){.reference
-            .internal}
-        -   [Troubleshooting](../../../using/realtime/host.html#troubleshooting){.reference
-            .internal}
+            -   [When to Use the Host
+                Path](../../../using/realtime/host.html#when-to-use-the-host-path){.reference
+                .internal}
+            -   [Host Path
+                Architecture](../../../using/realtime/host.html#host-path-architecture){.reference
+                .internal}
+            -   [TX Flag
+                States](../../../using/realtime/host.html#tx-flag-states){.reference
+                .internal}
+            -   [Ring Buffer Slot
+                Helpers](../../../using/realtime/host.html#ring-buffer-slot-helpers){.reference
+                .internal}
     -   [Messaging
         Protocol](../../../using/realtime/protocol.html){.reference
         .internal}
@@ -1080,6 +1045,9 @@ latest
             -   [Multi-Bit Measurement
                 Encoding](../../../using/realtime/protocol.html#multi-bit-measurement-encoding){.reference
                 .internal}
+            -   [Building and Sending an RPC
+                Message](../../../using/realtime/protocol.html#building-and-sending-an-rpc-message){.reference
+                .internal}
         -   [Response
             Encoding](../../../using/realtime/protocol.html#response-encoding){.reference
             .internal}
@@ -1092,32 +1060,11 @@ latest
             -   [Status
                 Codes](../../../using/realtime/protocol.html#status-codes){.reference
                 .internal}
-        -   [QEC-Specific Usage
-            Example](../../../using/realtime/protocol.html#qec-specific-usage-example){.reference
-            .internal}
-            -   [QEC
-                Terminology](../../../using/realtime/protocol.html#qec-terminology){.reference
+            -   [Reading the
+                Response](../../../using/realtime/protocol.html#reading-the-response){.reference
                 .internal}
-            -   [QEC Decoder
-                Handler](../../../using/realtime/protocol.html#qec-decoder-handler){.reference
-                .internal}
-            -   [Decoding
-                Rounds](../../../using/realtime/protocol.html#decoding-rounds){.reference
-                .internal}
-    -   [CPU RoCE
-        Transport](../../../using/realtime/cpu_transport.html){.reference
-        .internal}
-        -   [C
-            ABI](../../../using/realtime/cpu_transport.html#c-abi){.reference
-            .internal}
-        -   [Two-phase bring-up ([`setup`{.docutils .literal
-            .notranslate}]{.pre} / [`connect`{.docutils .literal
-            .notranslate}]{.pre})](../../../using/realtime/cpu_transport.html#two-phase-bring-up-setup-connect){.reference
-            .internal}
-        -   [TX
-            modes](../../../using/realtime/cpu_transport.html#tx-modes){.reference
-            .internal}
-        -   [Testing](../../../using/realtime/cpu_transport.html#testing){.reference
+        -   [QEC-Specific
+            Usage](../../../using/realtime/protocol.html#qec-specific-usage){.reference
             .internal}
     -   [Device Call
         Channels](../../../using/realtime/device_call.html){.reference

@@ -889,6 +889,34 @@ latest
         .internal}
     -   [Examples](../dynamics.html#examples){.reference .internal}
 -   [Realtime](../realtime.html){.reference .internal}
+    -   [Architecture](architecture.html){.reference .internal}
+        -   [Vocabulary](architecture.html#vocabulary){.reference
+            .internal}
+        -   [RPC over RDMA](architecture.html#rpc-over-rdma){.reference
+            .internal}
+        -   [Two data
+            paths](architecture.html#two-data-paths){.reference
+            .internal}
+            -   [From the CPU path to the
+                GPU](architecture.html#from-the-cpu-path-to-the-gpu){.reference
+                .internal}
+        -   [The two Realtime layers and their
+            roles](architecture.html#the-two-realtime-layers-and-their-roles){.reference
+            .internal}
+            -   [RPC protocol and handler
+                convention](architecture.html#rpc-protocol-and-handler-convention){.reference
+                .internal}
+        -   [Worker modes](architecture.html#worker-modes){.reference
+            .internal}
+            -   [When to use
+                which](architecture.html#when-to-use-which){.reference
+                .internal}
+            -   [Three-worker
+                model](architecture.html#three-worker-model){.reference
+                .internal}
+            -   [Unified
+                worker](architecture.html#unified-worker){.reference
+                .internal}
     -   [Installation](installation.html){.reference .internal}
         -   [Prerequisites](installation.html#prerequisites){.reference
             .internal}
@@ -900,85 +928,25 @@ latest
             Measurement](installation.html#latency-measurement){.reference
             .internal}
     -   [Host API](host.html){.reference .internal}
-        -   [What is the
-            GpuRoceTransceiver?](host.html#what-is-the-gpurocetransceiver){.reference
-            .internal}
-        -   [Transport
-            Mechanisms](host.html#transport-mechanisms){.reference
-            .internal}
-            -   [Supported Transport
-                Options](host.html#supported-transport-options){.reference
-                .internal}
-        -   [The 3-Kernel Architecture (GpuRoceTransceiver Example)
-            {#three-kernel-architecture}](host.html#the-3-kernel-architecture-gpurocetransceiver-example-three-kernel-architecture){.reference
-            .internal}
-            -   [Data Flow
-                Summary](host.html#data-flow-summary){.reference
-                .internal}
-            -   [Why 3 Kernels?](host.html#why-3-kernels){.reference
-                .internal}
-        -   [Unified Dispatch
-            Mode](host.html#unified-dispatch-mode){.reference .internal}
-            -   [Architecture](host.html#architecture){.reference
-                .internal}
-            -   [Transport-Agnostic
-                Design](host.html#transport-agnostic-design){.reference
-                .internal}
-            -   [When to Use Which
-                Mode](host.html#when-to-use-which-mode){.reference
-                .internal}
-            -   [Host API
-                Extensions](host.html#host-api-extensions){.reference
-                .internal}
-            -   [Wiring Example (Unified Mode with
-                GpuRoceTransceiver)](host.html#wiring-example-unified-mode-with-gpurocetransceiver){.reference
-                .internal}
-        -   [What This API Does (In One
-            Paragraph)](host.html#what-this-api-does-in-one-paragraph){.reference
-            .internal}
-        -   [Scope](host.html#scope){.reference .internal}
-        -   [Terms and
-            Components](host.html#terms-and-components){.reference
-            .internal}
-        -   [Schema Data
-            Structures](host.html#schema-data-structures){.reference
-            .internal}
-            -   [Type
-                Descriptors](host.html#type-descriptors){.reference
-                .internal}
-            -   [Handler Schema](host.html#handler-schema){.reference
-                .internal}
-        -   [RPC Messaging
-            Protocol](host.html#rpc-messaging-protocol){.reference
-            .internal}
         -   [Host API Overview](host.html#host-api-overview){.reference
             .internal}
         -   [Manager and Dispatcher
             Topology](host.html#manager-and-dispatcher-topology){.reference
             .internal}
-        -   [Host API
-            Functions](host.html#host-api-functions){.reference
+        -   [Wiring bridge and
+            dispatcher](host.html#wiring-bridge-and-dispatcher){.reference
             .internal}
-            -   [Occupancy Query and Eager Module
-                Loading](host.html#occupancy-query-and-eager-module-loading){.reference
+        -   [Handlers and Function
+            IDs](host.html#handlers-and-function-ids){.reference
+            .internal}
+            -   [Handler registration
+                example](host.html#handler-registration-example){.reference
                 .internal}
-            -   [Graph-Based Dispatch
-                Functions](host.html#graph-based-dispatch-functions){.reference
+            -   [Multi-Argument Handler registration
+                example](host.html#multi-argument-handler-registration-example){.reference
                 .internal}
-            -   [Kernel Launch Helper
-                Functions](host.html#kernel-launch-helper-functions){.reference
-                .internal}
-        -   [Memory Layout and Ring Buffer
-            Wiring](host.html#memory-layout-and-ring-buffer-wiring){.reference
-            .internal}
-        -   [Step-by-Step: Wiring the Host API
-            (Minimal)](host.html#step-by-step-wiring-the-host-api-minimal){.reference
-            .internal}
-        -   [Device Handler and Function
-            ID](host.html#device-handler-and-function-id){.reference
-            .internal}
-            -   [Multi-Argument Handler
-                Example](host.html#multi-argument-handler-example){.reference
+            -   [Handler calling
+                convention](host.html#handler-calling-convention){.reference
                 .internal}
         -   [CUDA Graph Dispatch
             Mode](host.html#cuda-graph-dispatch-mode){.reference
@@ -1000,23 +968,20 @@ latest
             -   [Graph vs Device Call
                 Dispatch](host.html#graph-vs-device-call-dispatch){.reference
                 .internal}
-        -   [Building and Sending an RPC
-            Message](host.html#building-and-sending-an-rpc-message){.reference
+        -   [Host Dispatch Path
+            (HOST_CALL)](host.html#host-dispatch-path-host-call){.reference
             .internal}
-        -   [Reading the
-            Response](host.html#reading-the-response){.reference
-            .internal}
-        -   [Schema-Driven Argument
-            Parsing](host.html#schema-driven-argument-parsing){.reference
-            .internal}
-        -   [GpuRoceTransceiver 3-Kernel Workflow
-            (Primary)](host.html#gpurocetransceiver-3-kernel-workflow-primary){.reference
-            .internal}
-        -   [NIC-Free Testing (No GpuRoceTransceiver / No
-            ConnectX-7)](host.html#nic-free-testing-no-gpurocetransceiver-no-connectx-7){.reference
-            .internal}
-        -   [Troubleshooting](host.html#troubleshooting){.reference
-            .internal}
+            -   [When to Use the Host
+                Path](host.html#when-to-use-the-host-path){.reference
+                .internal}
+            -   [Host Path
+                Architecture](host.html#host-path-architecture){.reference
+                .internal}
+            -   [TX Flag States](host.html#tx-flag-states){.reference
+                .internal}
+            -   [Ring Buffer Slot
+                Helpers](host.html#ring-buffer-slot-helpers){.reference
+                .internal}
     -   [Messaging Protocol](#){.current .reference .internal}
         -   [Scope](#scope){.reference .internal}
         -   [RPC Header / Response](#rpc-header-response){.reference
@@ -1048,6 +1013,9 @@ latest
             -   [Multi-Bit Measurement
                 Encoding](#multi-bit-measurement-encoding){.reference
                 .internal}
+            -   [Building and Sending an RPC
+                Message](#building-and-sending-an-rpc-message){.reference
+                .internal}
         -   [Response Encoding](#response-encoding){.reference
             .internal}
             -   [Single-Result
@@ -1055,23 +1023,10 @@ latest
             -   [Multi-Result
                 Response](#multi-result-response){.reference .internal}
             -   [Status Codes](#status-codes){.reference .internal}
-        -   [QEC-Specific Usage
-            Example](#qec-specific-usage-example){.reference .internal}
-            -   [QEC Terminology](#qec-terminology){.reference
+            -   [Reading the Response](#reading-the-response){.reference
                 .internal}
-            -   [QEC Decoder Handler](#qec-decoder-handler){.reference
-                .internal}
-            -   [Decoding Rounds](#decoding-rounds){.reference
-                .internal}
-    -   [CPU RoCE Transport](cpu_transport.html){.reference .internal}
-        -   [C ABI](cpu_transport.html#c-abi){.reference .internal}
-        -   [Two-phase bring-up ([`setup`{.docutils .literal
-            .notranslate}]{.pre} / [`connect`{.docutils .literal
-            .notranslate}]{.pre})](cpu_transport.html#two-phase-bring-up-setup-connect){.reference
+        -   [QEC-Specific Usage](#qec-specific-usage){.reference
             .internal}
-        -   [TX modes](cpu_transport.html#tx-modes){.reference
-            .internal}
-        -   [Testing](cpu_transport.html#testing){.reference .internal}
     -   [Device Call Channels](device_call.html){.reference .internal}
         -   [The [`device_call`{.docutils .literal .notranslate}]{.pre}
             model](device_call.html#the-device-call-model){.reference
@@ -2025,7 +1980,7 @@ latest
 [[]{.fa .fa-arrow-circle-left aria-hidden="true"}
 Previous](host.html "CUDA-Q Realtime Host API"){.btn .btn-neutral
 .float-left accesskey="p"} [Next []{.fa .fa-arrow-circle-right
-aria-hidden="true"}](cpu_transport.html "CPU RoCE Transport"){.btn
+aria-hidden="true"}](device_call.html "CUDA-Q device_call Channels"){.btn
 .btn-neutral .float-right accesskey="n"}
 :::
 
@@ -2039,8 +1994,9 @@ aria-hidden="true"}](cpu_transport.html "CPU RoCE Transport"){.btn
 
 This document defines the RPC (Remote Procedure Call) payload encoding
 used by the realtime dispatch kernel for processing data and returning
-results. It complements the document on the CUDA-Q Realtime Host API
-which focuses on wiring and API usage.
+results. It complements [[cudaq_realtime_host_api.md]{.std
+.std-doc}](host.html){.reference .internal}, which focuses on wiring and
+API usage.
 
 ::: {#scope .section}
 ## Scope[¶](#scope "Permalink to this heading"){.headerlink}
@@ -2056,8 +2012,9 @@ which focuses on wiring and API usage.
 
 -   Function dispatch semantics
 
-Note: This protocol is hardware-agnostic. While the CUDA-Q Realtime Host
-API contains implementation details for both GPU and CPU-based
+Note: This protocol is hardware-agnostic. While the companion document
+[[cudaq_realtime_host_api.md]{.std .std-doc}](host.html){.reference
+.internal} provides implementation details for both GPU and CPU-based
 dispatchers, the wire format and encoding rules specified here apply
 universally.
 :::
@@ -2188,8 +2145,9 @@ handler the dispatcher invokes for a given RPC message. The dispatcher
 performs a lookup in the function table (array of function pointers +
 IDs) and calls the matching entry.
 
-See the documentation for the CUDA-Q Realtime Host API for function ID
-hashing, handler naming, and function table registration details.
+See [[cudaq_realtime_host_api.md]{.std .std-doc}](host.html){.reference
+.internal} for function ID hashing, handler naming, and function table
+registration details.
 :::
 
 ::: {#schema-and-payload-interpretation .section}
@@ -2200,8 +2158,9 @@ on the wire**. The bytes following [`RPCHeader`{.docutils .literal
 .notranslate}]{.pre} are an opaque blob from the protocol's perspective.
 
 **Payload interpretation is defined by the handler schema**, which is
-registered in the dispatcher's function table during setup. The schema
-specifies:
+registered in the dispatcher's function table during setup (see
+[[cudaq_realtime_host_api.md]{.std .std-doc}](host.html){.reference
+.internal}). The schema specifies:
 
 -   Number of arguments
 
@@ -2250,8 +2209,8 @@ Standardized payload type identifiers used in handler schemas:
 :::
 :::
 
-Schema type descriptor (see the documentation for the CUDA-Q Realtime
-Host API for full definition):
+Schema type descriptor (see [[cudaq_realtime_host_api.md]{.std
+.std-doc}](host.html){.reference .internal} for full definition):
 
 ::: {.highlight-cpp .notranslate}
 ::: highlight
@@ -2539,10 +2498,42 @@ Use [`TYPE_ARRAY_UINT8`{.docutils .literal .notranslate}]{.pre} or
 the range of measurement outcomes (e.g., 0=ground, 1=excited, 2=leakage
 state).
 :::
+
+::: {#building-and-sending-an-rpc-message .section}
+### Building and Sending an RPC Message[¶](#building-and-sending-an-rpc-message "Permalink to this heading"){.headerlink}
+
+Real code from [`test_realtime_decoding.cu`{.docutils .literal
+.notranslate}]{.pre}:
+
+Note: this host-side snippet emulates what the external device/FPGA
+would do when populating RX slots in a GpuRoceTransceiver deployment.
+
+::: {.highlight-cpp .notranslate}
+::: highlight
+    /// @brief Write detection events to RX buffer in RPC format.
+    void write_rpc_request(std::size_t slot, const std::vector<uint8_t>& measurements) {
+      uint8_t* slot_data = const_cast<uint8_t*>(rx_data_host_) + slot * slot_size_;
+
+      // Write RPCHeader
+      cudaq::realtime::RPCHeader* header =
+          reinterpret_cast<cudaq::realtime::RPCHeader*>(slot_data);
+      header->magic = cudaq::realtime::RPC_MAGIC_REQUEST;
+      header->function_id = MOCK_DECODE_FUNCTION_ID;
+      header->arg_len = static_cast<std::uint32_t>(measurements.size());
+      header->request_id = static_cast<std::uint32_t>(slot);
+      header->ptp_timestamp = 0;  // Set by FPGA in production; 0 for NIC-free tests
+
+      // Write measurement data after header
+      memcpy(slot_data + sizeof(cudaq::realtime::RPCHeader),
+             measurements.data(), measurements.size());
+    }
+:::
+:::
+:::
 :::
 
 ::: {#response-encoding .section}
-## [[Response Encoding]{.std .std-ref}](#response-encoding){.reference .internal}[¶](#response-encoding "Permalink to this heading"){.headerlink}
+## Response Encoding[¶](#response-encoding "Permalink to this heading"){.headerlink}
 
 The response is written to the TX ring buffer slot (separate from the RX
 buffer that contains the request):
@@ -2652,75 +2643,64 @@ Wire encoding:
     .notranslate}[`0`{.docutils .literal .notranslate}]{.pre}:
     Protocol-level error
 :::
-:::
 
-::: {#qec-specific-usage-example .section}
-## QEC-Specific Usage Example[¶](#qec-specific-usage-example "Permalink to this heading"){.headerlink}
+::: {#reading-the-response .section}
+### Reading the Response[¶](#reading-the-response "Permalink to this heading"){.headerlink}
 
-This section shows how the realtime messaging protocol is used for
-quantum error correction (QEC) decoding. This is one application of the
-protocol; other use cases follow the same pattern.
+Real code from [`test_realtime_decoding.cu`{.docutils .literal
+.notranslate}]{.pre}:
 
-::: {#qec-terminology .section}
-### QEC Terminology[¶](#qec-terminology "Permalink to this heading"){.headerlink}
-
-In QEC applications, the following terminology applies:
-
--   **Measurement result**: Raw readout value from a QPU measurement (0
-    or 1 for binary readout)
-
--   **Detection event**: [`XOR`{.docutils .literal
-    .notranslate}]{.pre}'d measurement results as dictated by the parity
-    check (stabilizer) matrix
-
--   **Syndrome**: The full history or set of detection events used by
-    the decoder
-
-The decoder consumes detection events (often called "syndrome data"
-colloquially) and produces corrections.
-:::
-
-::: {#qec-decoder-handler .section}
-### QEC Decoder Handler[¶](#qec-decoder-handler "Permalink to this heading"){.headerlink}
-
-Typical QEC decoder signature:
+Note: this host-side snippet emulates what the external device/FPGA
+would do when consuming TX slots in a GpuRoceTransceiver deployment.
 
 ::: {.highlight-cpp .notranslate}
 ::: highlight
-    void qec_decode(const uint8_t* detection_events, uint32_t num_events,
-                    uint8_t* correction);
+    /// @brief Read response from TX buffer.
+    /// Responses are written by the dispatch kernel to the TX ring buffer; read from tx_data, not rx_data.
+    bool read_rpc_response(std::size_t slot, uint8_t& correction,
+                           std::int32_t* status_out = nullptr,
+                           std::uint32_t* result_len_out = nullptr,
+                           std::uint32_t* request_id_out = nullptr,
+                           std::uint64_t* ptp_timestamp_out = nullptr) {
+      __sync_synchronize();
+      const uint8_t* slot_data = const_cast<uint8_t*>(tx_data_host_) + slot * slot_size_;
+
+      // Read RPCResponse
+      const cudaq::realtime::RPCResponse* response =
+          reinterpret_cast<const cudaq::realtime::RPCResponse*>(slot_data);
+
+      if (response->magic != cudaq::realtime::RPC_MAGIC_RESPONSE) {
+        return false;
+      }
+
+      if (status_out)
+        *status_out = response->status;
+      if (result_len_out)
+        *result_len_out = response->result_len;
+      if (request_id_out)
+        *request_id_out = response->request_id;
+      if (ptp_timestamp_out)
+        *ptp_timestamp_out = response->ptp_timestamp;
+
+      if (response->status != 0) {
+        return false;
+      }
+
+      // Read correction data after response header
+      correction = *(slot_data + sizeof(cudaq::realtime::RPCResponse));
+      return true;
+    }
+:::
+:::
 :::
 :::
 
-Schema:
+::: {#qec-specific-usage .section}
+## QEC-Specific Usage[¶](#qec-specific-usage "Permalink to this heading"){.headerlink}
 
--   [`arg0`{.docutils .literal .notranslate}]{.pre}:
-    [`TYPE_BIT_PACKED`{.docutils .literal .notranslate}]{.pre}, variable
-    size (detection events, 1 bit per event)
-
--   [`arg1`{.docutils .literal .notranslate}]{.pre}:
-    [`TYPE_UINT32`{.docutils .literal .notranslate}]{.pre}, 4 bytes
-    (number of detection events)
-
--   [`result0`{.docutils .literal .notranslate}]{.pre}:
-    [`TYPE_UINT8`{.docutils .literal .notranslate}]{.pre}, 1 byte
-    (correction bit-packed)
-:::
-
-::: {#decoding-rounds .section}
-### Decoding Rounds[¶](#decoding-rounds "Permalink to this heading"){.headerlink}
-
-For QEC applications, one RPC message typically corresponds to one
-**decoding round** (one invocation of the decoder with a set of
-detection events). The boundaries of each decoding round are determined
-by the quantum control system (e.g., FPGA) when building RPC messages.
-
-Note: The term "shot" is often used in quantum computing to mean one
-full execution of a quantum program (repeated [`num_shots`{.docutils
-.literal .notranslate}]{.pre} times for statistics). In the context of
-realtime decoding, we use "decoding round" to avoid confusion, as there
-may be many RPC invocations during a single quantum program execution.
-:::
+See the [decoding server message
+format](https://github.com/NVIDIA/cudaq-qec/blob/main/libs/qec/tools/decoding-server/MESSAGE_FORMAT.md){.reference
+.external}.
 :::
 :::
 :::
@@ -2731,7 +2711,7 @@ may be many RPC invocations during a single quantum program execution.
 Previous](host.html "CUDA-Q Realtime Host API"){.btn .btn-neutral
 .float-left accesskey="p" rel="prev"} [Next []{.fa
 .fa-arrow-circle-right
-aria-hidden="true"}](cpu_transport.html "CPU RoCE Transport"){.btn
+aria-hidden="true"}](device_call.html "CUDA-Q device_call Channels"){.btn
 .btn-neutral .float-right accesskey="n" rel="next"}
 :::
 
