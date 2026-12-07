@@ -164,24 +164,12 @@ parseTargetArgs(const cudaq::config::TargetConfig &config,
   unsigned featureFlag = 0;
   ParsedTargetArgs parsed;
   for (const auto &[argKey, argVal] : args) {
-    const auto iter = std::find_if(
-        config.TargetArguments.begin(), config.TargetArguments.end(),
-        [&](const cudaq::config::TargetArgument &argConfig) {
-          // Here, we handle both cases: the config key as is (python kwargs)
-          // or prefixed with the target name or "target".
-          const std::string nvqppArgKey =
-              "--" + config.Name + "-" + argConfig.KeyName;
-          const std::string targetPrefixArgKey =
-              "--target-" + argConfig.KeyName;
-          return argKey == nvqppArgKey || argKey == targetPrefixArgKey ||
-                 argKey == argConfig.KeyName;
-        });
-    if (iter != config.TargetArguments.end()) {
-      if (iter->Type != cudaq::config::ArgumentType::option_flags) {
+    if (const auto *arg = config.findArgument(argKey)) {
+      if (arg->Type != cudaq::config::ArgumentType::option_flags) {
         // If this is a platform option (platform argument key is provide),
         // forward the value to the platform extra arguments.
-        if (!iter->PlatformArgKey.empty())
-          parsed.platformExtraArgs += ";" + iter->PlatformArgKey + ";" + argVal;
+        if (!arg->PlatformArgKey.empty())
+          parsed.platformExtraArgs += ";" + arg->PlatformArgKey + ";" + argVal;
       } else {
         // This is an option flag, construct the value for mapping selection.
         for (const auto &flag : splitFeatureFlags(argVal)) {

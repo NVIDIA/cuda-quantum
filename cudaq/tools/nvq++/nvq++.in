@@ -638,31 +638,20 @@ if [ -n "${TARGET_CONFIG_FILE}" ]; then
 fi
 
 while [ $# -ne 0 ]; do
-	# Filter out any target-specific options.
-	# Note: we assume --<target-name>-<key> <value> or --target-option
-	# <value> are target-specific arguments (to be removed and forwarded to
-	# the target configuration handler).
-	if [[ $# -gt 1 ]] && [[ -n "${TARGET_CONFIG}" ]]; then
-		if [[ "$1" = --${TARGET_CONFIG}-*=* ]] || [[ "$1" = --target-option=* ]]; then
-			# Separate the value of argument. Perform base64
-			# encoding on the parameter value in case it has spaces.
-			# The runtime will be responsible for decoding the
-			# value.
-			param="$1"
-			ESC2="base64_"$(echo -n ${param#*=} | base64 --wrap=0)
-			TARGET_ARGS+=(${param%=*} $ESC2)
-			shift 1
-			continue
-		elif [[ "$1" = --${TARGET_CONFIG}-* ]] || [[ "$1" = --target-option ]]; then
-			# Assume always has an additional value. Perform base64
-			# encoding on the parameter value in case it has spaces.
-			# The runtime will be responsible for decoding the
-			# value.
-			ESC2="base64_"$(echo -n $2 | base64 --wrap=0)
-			TARGET_ARGS+=($1 $ESC2)
-			shift 2
-			continue
+	# Encode target option values before forwarding them to the resolver.
+	if [[ -n "${TARGET_CONFIG}" ]] && [[ "$1" == "--${TARGET_CONFIG}-"* ||
+		"$1" == --target-option || "$1" == --target-option=* ]]; then
+		key="${1%%=*}"
+		if [[ "$1" == *=* ]]; then
+			value="${1#*=}"
+		else
+			[[ $# -ge 2 ]] || error_exit "missing value for ${key}"
+			shift
+			value="$1"
 		fi
+		TARGET_ARGS+=("$key" "base64_$(printf '%s' "$value" | base64 --wrap=0)")
+		shift
+		continue
 	fi
 
 	arg="$1"
