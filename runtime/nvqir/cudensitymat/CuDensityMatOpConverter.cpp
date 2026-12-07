@@ -294,16 +294,68 @@ void cudaq::dynamics::CuDensityMatOpConverter::clearCallbackContext() {
   m_tensorCallbacks.clear();
 }
 
-cudaq::dynamics::CuDensityMatOpConverter::~CuDensityMatOpConverter() {
-  for (auto term : m_operatorTerms)
+namespace {
+// Destroy operator resources: terms, elementary operators, device buffers,
+// and callback contexts. Only call once the operator that references them has
+// been destroyed.
+void destroyOperatorResources(cudaq::dynamics::OperatorResources &resources) {
+  for (auto term : resources.operatorTerms)
     cudensitymatDestroyOperatorTerm(term);
-
-  for (auto op : m_elementaryOperators)
+  for (auto op : resources.elementaryOperators)
     cudensitymatDestroyElementaryOperator(op);
-
-  for (auto *buffer : m_deviceBuffers) {
+  for (auto *buffer : resources.deviceBuffers) {
     cudaq::dynamics::DeviceAllocator::free(buffer);
   }
+  // Callback contexts may hold Python objects; drop them while the runtime
+  // is still alive.
+  resources.scalarCallbacks.clear();
+  resources.tensorCallbacks.clear();
+}
+} // namespace
+
+cudaq::dynamics::CuDensityMatOperator::CuDensityMatOperator(
+    cudensitymatOperator_t op, OperatorResources resources)
+    : m_op(op), m_resources(std::move(resources)) {}
+
+cudaq::dynamics::CuDensityMatOperator::~CuDensityMatOperator() {
+  if (m_op)
+    cudensitymatDestroyOperator(m_op);
+  destroyOperatorResources(m_resources);
+}
+
+cudaq::dynamics::OperatorResources
+cudaq::dynamics::CuDensityMatOpConverter::takePendingResources() {
+  OperatorResources resources;
+  resources.deviceBuffers = std::move(m_deviceBuffers);
+  resources.elementaryOperators = std::move(m_elementaryOperators);
+  resources.operatorTerms = std::move(m_operatorTerms);
+  resources.scalarCallbacks = std::move(m_scalarCallbacks);
+  resources.tensorCallbacks = std::move(m_tensorCallbacks);
+  m_deviceBuffers.clear();
+  m_elementaryOperators.clear();
+  m_operatorTerms.clear();
+  m_scalarCallbacks.clear();
+  m_tensorCallbacks.clear();
+  return resources;
+}
+
+cudaq::dynamics::CuDensityMatOpConverter::OperatorHandle
+cudaq::dynamics::CuDensityMatOpConverter::createOperator(
+    const std::vector<std::int64_t> &modeExtents) {
+  cudensitymatOperator_t op = nullptr;
+  HANDLE_CUDM_ERROR(cudensitymatCreateOperator(
+      m_handle, static_cast<std::int32_t>(modeExtents.size()),
+      modeExtents.data(), &op));
+  return OperatorHandle(op);
+}
+
+void cudaq::dynamics::CuDensityMatOpConverter::discardPendingResources() {
+  auto resources = takePendingResources();
+  destroyOperatorResources(resources);
+}
+
+cudaq::dynamics::CuDensityMatOpConverter::~CuDensityMatOpConverter() {
+  discardPendingResources();
 }
 
 bool cudaq::dynamics::CuDensityMatOpConverter::requiresTensorCallback(
@@ -817,7 +869,7 @@ cudaq::dynamics::CuDensityMatOpConverter::createProductOperatorTerm(
   return term;
 }
 
-cudensitymatOperator_t
+std::unique_ptr<cudaq::dynamics::CuDensityMatOperator>
 cudaq::dynamics::CuDensityMatOpConverter::convertToCudensitymatOperator(
     const std::unordered_map<std::string, std::complex<double>> &parameters,
     const std::vector<sum_op<cudaq::matrix_handler>> &ops,
@@ -837,19 +889,19 @@ cudaq::dynamics::CuDensityMatOpConverter::convertToCudensitymatOperator(
     }
   }
 
-  cudensitymatOperator_t cudmOperator;
-  HANDLE_CUDM_ERROR(cudensitymatCreateOperator(
-      m_handle, static_cast<std::int32_t>(modeExtents.size()),
-      modeExtents.data(), &cudmOperator));
-
-  appendToCudensitymatOperator(cudmOperator, parameters, ops, modeExtents,
+  // Declared before the handle: if the build throws, the handle destroys the
+  // operator first, and then this discards the resources the build left.
+  FailedBuildGuard failedBuild(*this);
+  auto cudmOperator = createOperator(modeExtents);
+  appendToCudensitymatOperator(cudmOperator.get(), parameters, ops, modeExtents,
                                /*duality=*/0);
 
-  return cudmOperator;
+  return std::make_unique<CuDensityMatOperator>(cudmOperator.release(),
+                                                takePendingResources());
 }
 
 void cudaq::dynamics::CuDensityMatOpConverter::appendToCudensitymatOperator(
-    cudensitymatOperator_t &cudmOperator,
+    cudensitymatOperator_t cudmOperator,
     const std::unordered_map<std::string, std::complex<double>> &parameters,
     const std::vector<sum_op<cudaq::matrix_handler>> &ops,
     const std::vector<std::int64_t> &modeExtents, std::int32_t duality,
