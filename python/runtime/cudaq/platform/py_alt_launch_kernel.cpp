@@ -43,6 +43,7 @@
 #include "llvm/Target/TargetMachine.h"
 #include "llvm/TargetParser/Host.h"
 #include "llvm/TargetParser/SubtargetFeature.h"
+#include "mlir/Bytecode/BytecodeWriter.h"
 #include "mlir/CAPI/ExecutionEngine.h"
 #include "mlir/Dialect/Func/IR/FuncOps.h"
 #include "mlir/ExecutionEngine/OptUtils.h"
@@ -1425,6 +1426,26 @@ static MlirModule clonePythonOwnedModule(mlir::ModuleOp mod) {
   return wrapped;
 }
 
+static std::optional<nanobind::bytes>
+getMlirBytecode(const cudaq::CompiledModule &cm,
+                std::optional<std::int64_t> desiredVersion) {
+  auto artifact = cm.getMlir();
+  if (!artifact)
+    return std::nullopt;
+  auto module = cudaq_internal::compiler::CompiledModuleHelper::getMlirModuleOp(
+      *artifact);
+  mlir::BytecodeWriterConfig config;
+  if (desiredVersion)
+    config.setDesiredBytecodeVersion(*desiredVersion);
+  std::string bytecode;
+  llvm::raw_string_ostream output(bytecode);
+  if (mlir::failed(mlir::writeBytecodeToFile(module, output, config)))
+    throw std::invalid_argument(
+        fmt::format("Could not write MLIR bytecode version {}.",
+                    config.getDesiredBytecodeVersion()));
+  return nanobind::bytes(bytecode.data(), bytecode.size());
+}
+
 void cudaq::bindAltLaunchKernel(nanobind::module_ &mod,
                                 std::function<std::string()> &&getTL) {
   getTransportLayer = std::move(getTL);
@@ -1463,6 +1484,10 @@ void cudaq::bindAltLaunchKernel(nanobind::module_ &mod,
           },
           "The MLIR module for this compiled kernel, or None if this module "
           "carries no MLIR artifact.")
+      .def("get_mlir_bytecode", getMlirBytecode, nanobind::kw_only(),
+           nanobind::arg("desired_version") = nanobind::none(),
+           "Return the kernel's MLIR artifact as bytes, or None if absent. "
+           "Defaults to MLIR's current bytecode version.")
       .def_prop_ro("resource_counts",
                    [](const cudaq::CompiledModule &cm)
                        -> std::optional<cudaq::Resources> {
