@@ -31,6 +31,20 @@ void QPUState::rejectKernelClassWithMembers(const std::string &name,
         "are not part of the kernel's arguments");
 }
 
+void QPUState::rejectBoolVectorSignature(const std::string &name,
+                                         const std::string &quake) {
+  // The signature is the line that defines the kernel's function.
+  auto pos = quake.find("func.func @__nvqpp__mlirgen__" + name + "(");
+  if (pos == std::string::npos)
+    return;
+  auto signature = quake.substr(pos, quake.find('\n', pos) - pos);
+  if (signature.find("sequence<i1>") != std::string::npos)
+    throw std::runtime_error(
+        "kernel " + name +
+        " has a std::vector<bool> argument or result: its state cannot be "
+        "captured by cudaq::get_state on this target");
+}
+
 std::size_t QPUState::getNumQubits() const {
   throw std::runtime_error(
       "getNumQubits is not implemented for quantum hardware");

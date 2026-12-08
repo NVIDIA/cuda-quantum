@@ -91,7 +91,40 @@ Setup
 
   A guide that explains how to integrate a new networking provider with CUDA-Q Realtime via the Network Provider Interface can be found
   `here <https://github.com/NVIDIA/cuda-quantum/tree/main/realtime/docs/cudaq_realtime_network_interface.md>`__.
-  
+
+Building an Application
+-----------------------
+
+Applications build against the installed CMake package:
+
+.. code-block:: cmake
+
+    find_package(cudaq-realtime CONFIG REQUIRED
+      HINTS "${CUDAQ_REALTIME_DIR}" /opt/nvidia/cudaq/realtime)
+    target_link_libraries(my_app PRIVATE
+      cudaq::cudaq-realtime cudaq::cudaq-realtime-dispatch)
+
+The default installation location is found without further setup; for an installation elsewhere, configure the application with ``-DCUDAQ_REALTIME_DIR=<path given to --installpath>``.
+The `GPU dispatch example <https://github.com/NVIDIA/cuda-quantum/tree/main/realtime/examples/gpu_dispatch>`__ is a complete project.
+
+Building an application needs the CUDA toolkit, but none of the RoCE dependencies.
+The networking providers are plugins, loaded only when the application selects one, and the libraries a provider needs are required only then.
+If one of them is missing, the provider fails to load, and ``cudaq_bridge_create`` reports which library could not be found.
+
+.. list-table:: Libraries needed at load time
+   :header-rows: 1
+
+   * - Library
+     - Needs
+   * - ``libcudaq-realtime.so``, the ``UDP`` bridge and playback providers
+     - Only the C library
+   * - ``libcudaq-realtime-bridge-cpu-roce.so``
+     - ``libibverbs.so.1``, from ``rdma-core`` or DOCA
+   * - ``libcudaq-realtime-bridge-gpu-roce.so``
+     - DOCA (``libdoca_verbs``, ``libdoca_gpunetio`` and ``libdoca_common``), ``libibverbs.so.1``, the CUDA driver (``libcuda.so.1``) and the CUDA runtime (``libcudart.so.12`` or ``libcudart.so.13``, matching the installer)
+   * - ``libcudaq-playback-provider-hsb.so``
+     - The CUDA driver (``libcuda.so.1``)
+
 Latency Measurement
 ---------------------
 

@@ -520,7 +520,6 @@ public:
                                                    msgBufferPrefix, zippy);
       }
 
-      cudaq::opt::marshal::maybeFreeHeapAllocations(loc, builder, heapTracker);
       extendedStructSize = messageBufferSize;
       Value loadThunk =
           func::ConstantOp::create(builder, loc, thunkTy, thunkFunc.getName());
@@ -568,6 +567,13 @@ public:
         auto pos = cudaq::cc::ComputePtrOp::create(
             builder, loc, ptrPtrTy, buffer,
             ArrayRef<cudaq::cc::ComputePtrArg>{i});
+        if (cudaq::opt::marshal::hasSequenceBool(devFuncTy.getInput(j))) {
+          // Pass the argument as unpacked above, never a `std::vector<bool>`.
+          auto castArg = cudaq::cc::CastOp::create(builder, loc, ptrI8Ty,
+                                                   std::get<Value>(zippy[j]));
+          cudaq::cc::StoreOp::create(builder, loc, castArg, pos);
+          continue;
+        }
         if (isa<cudaq::cc::PointerType>(blkArg.getType())) {
           auto castArg =
               cudaq::cc::CastOp::create(builder, loc, ptrI8Ty, blkArg);
@@ -671,6 +677,7 @@ public:
           cudaq::runtime::launchKernelHybridFuncName,
           ArrayRef<Value>{castLoadKernName, castLoadThunk, castTemp,
                           extendedStructSize, resultOffset, vecArgPtrs});
+      cudaq::opt::marshal::maybeFreeHeapAllocations(loc, builder, heapTracker);
       decodeLaunchResults(launch.getResult(0));
     } break;
     case 1: {
@@ -680,6 +687,7 @@ public:
           cudaq::runtime::launchKernelFuncName,
           ArrayRef<Value>{castLoadKernName, castLoadThunk, castTemp,
                           extendedStructSize, resultOffset});
+      cudaq::opt::marshal::maybeFreeHeapAllocations(loc, builder, heapTracker);
       decodeLaunchResults(launch.getResult(0));
     } break;
     case 2: {
@@ -687,6 +695,7 @@ public:
       func::CallOp::create(builder, loc, TypeRange{},
                            cudaq::runtime::launchKernelStreamlinedFuncName,
                            ArrayRef<Value>{castLoadKernName, vecArgPtrs});
+      cudaq::opt::marshal::maybeFreeHeapAllocations(loc, builder, heapTracker);
       // For this codegen kind, we drop any results on the floor and return
       // random data in registers and/or off the stack. This maintains parity
       // with any pre-existing kernel launchers.

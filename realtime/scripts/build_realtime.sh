@@ -45,17 +45,16 @@
 #   CUDAQ_REALTIME_BUILD_EXAMPLES   Build the examples. Defaults to OFF.
 #   HSB_ROOT                        Holoscan Sensor Bridge source checkout.
 #                                   HSB tools are enabled when it exists, and
-#                                   CPU RoCE links HololinkRoce from its build;
-#                                   without it, pass
-#                                   -- -DHololinkRoce_DIR=<leaf-build>/HololinkRoce.
+#                                   then the CPU and GPU RoCE providers are
+#                                   both built from its build, or the configure
+#                                   fails; without it, no RoCE is built.
 #                                   Defaults to $HOME/cudaq/holoscan-sensor-bridge;
 #                                   set it to the empty string to never enable them.
 #
 # Prerequisites:
 # - CMake 4.0+, Ninja 1.10+ (custom commands with a DEPFILE)
 # - CUDA toolkit (12.6+ and 13.0+). With CUDAQ_REALTIME_BUILD_TESTS=OFF, a CUDA-less
-#   configure still builds UDP, and builds CPU RoCE when HololinkRoce is
-#   found. The validation app requires the CUDA toolkit to build;
+#   configure still builds UDP. The validation app requires the CUDA toolkit to build;
 #   its --cpu execution path needs no GPU at runtime.
 # - For HSB tools: DOCA with gpunetio and a built holoscan-sensor-bridge tree,
 #   see isntall_dev_prerequisites.sh

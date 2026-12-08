@@ -30,6 +30,18 @@ std::string quakeWithoutMembers() {
          "  func.func @__nvqpp__mlirgen__Prep(%arg0: f64) attributes "
          "{\"cudaq-entrypoint\", \"cudaq-kernel\"} {\n    return\n  }\n}\n";
 }
+
+// The quake of a kernel `Prep` with the given signature, next to a kernel that
+// takes a vector of bools.
+std::string quakeWithSignature(const std::string &signature) {
+  return "module {\n"
+         "  func.func @__nvqpp__mlirgen__Other(%arg0: !cc.sequence<i1>) "
+         "attributes {\"cudaq-kernel\"} {\n    return\n  }\n"
+         "  func.func @__nvqpp__mlirgen__Prep" +
+         signature +
+         " attributes {\"cudaq-entrypoint\", \"cudaq-kernel\"} {\n"
+         "    return\n  }\n}\n";
+}
 } // namespace
 
 TEST(QPUStateTester, capturesNameQuakeAndArguments) {
@@ -93,6 +105,37 @@ TEST(QPUStateTester, rejectionDoesNotDependOnTheArguments) {
 
 TEST(QPUStateTester, acceptsKernelWithoutDataMembers) {
   EXPECT_NO_THROW(QPUState("Prep", quakeWithoutMembers(), 1.5));
+}
+
+// The arguments are copied as C++ objects, so a `std::vector<bool>` would not
+// be converted as it is for a kernel call.
+TEST(QPUStateTester, rejectsBoolVectorInTheSignature) {
+  try {
+    QPUState state("Prep", quakeWithSignature("(%arg0: !cc.sequence<i1>)"));
+    FAIL() << "expected an exception";
+  } catch (const std::runtime_error &e) {
+    std::string msg = e.what();
+    EXPECT_NE(msg.find("Prep"), std::string::npos) << msg;
+    EXPECT_NE(msg.find("std::vector<bool>"), std::string::npos) << msg;
+  }
+  // Nested in a vector, in a struct, and in the result.
+  EXPECT_THROW(QPUState("Prep", quakeWithSignature(
+                                    "(%arg0: !cc.sequence<!cc.sequence<i1>>)")),
+               std::runtime_error);
+  EXPECT_THROW(
+      QPUState("Prep",
+               quakeWithSignature(
+                   "(%arg0: i32, %arg1: !cc.struct<{i32, !cc.sequence<i1>}>)")),
+      std::runtime_error);
+  EXPECT_THROW(
+      QPUState("Prep", quakeWithSignature("(%arg0: i32) -> !cc.sequence<i1>")),
+      std::runtime_error);
+}
+
+TEST(QPUStateTester, acceptsOtherVectorsInTheSignature) {
+  // Only the signature of the kernel itself counts.
+  EXPECT_NO_THROW(QPUState(
+      "Prep", quakeWithSignature("(%arg0: !cc.sequence<i32>, %arg1: i1)")));
 }
 
 TEST(QPUStateTester, hasNoDataOnTheHost) {

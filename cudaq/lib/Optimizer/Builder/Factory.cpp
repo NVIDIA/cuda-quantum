@@ -351,6 +351,13 @@ cc::ArrayType factory::genHostStringType(ModuleOp mod) {
   return cc::ArrayType::get(ctx, wordTy, size / align);
 }
 
+std::size_t factory::getStdVecBoolPaddingSize(ModuleOp mod) {
+  std::size_t size = sizeof(std::vector<bool>);
+  if (auto sizeAttr = mod->getAttr(cudaq::runtime::sizeofVectorBoolAttrName))
+    size = cast<IntegerAttr>(sizeAttr).getInt();
+  return size - sizeof(void *);
+}
+
 // FIXME: We should get the underlying structure of a std::vector from the
 // AST. For expediency, we just construct the expected type directly here.
 cc::StructType factory::stlVectorType(Type eleTy) {
@@ -362,7 +369,7 @@ cc::StructType factory::stlVectorType(Type eleTy) {
 // Note that this is the raw host type, where std::vector<bool> is distinct.
 // When converting to the device side, the distinction is deliberately removed
 // making std::vector<bool> the same format as std::vector<char>.
-static cc::StructType stlHostVectorType(Type eleTy) {
+static cc::StructType stlHostVectorType(Type eleTy, ModuleOp mod) {
   MLIRContext *ctx = eleTy.getContext();
   if (eleTy != IntegerType::get(ctx, 1)) {
     // std::vector<T> where T != bool.
@@ -371,30 +378,9 @@ static cc::StructType stlHostVectorType(Type eleTy) {
   // std::vector<bool> is a different type than std::vector<T>.
   auto ptrTy = cc::PointerType::get(eleTy);
   auto i8Ty = IntegerType::get(ctx, 8);
-  auto padout = cc::ArrayType::get(ctx, i8Ty, factory::stdVecBoolPaddingSize);
+  auto padout =
+      cc::ArrayType::get(ctx, i8Ty, factory::getStdVecBoolPaddingSize(mod));
   return cc::StructType::get(ctx, ArrayRef<Type>{ptrTy, padout});
-}
-
-bool factory::isStlVectorBoolHostType(Type ty) {
-  auto strTy = dyn_cast<cc::StructType>(ty);
-  if (!strTy)
-    return false;
-  if (strTy.getMembers().size() != 2)
-    return false;
-  auto ptrTy = dyn_cast<cc::PointerType>(strTy.getMember(0));
-  if (!ptrTy)
-    return false;
-  if (ptrTy.getElementType() != IntegerType::get(ty.getContext(), 1))
-    return false;
-  auto arrTy = dyn_cast<cc::ArrayType>(strTy.getMember(1));
-  if (!arrTy)
-    return false;
-  if (arrTy.getElementType() != IntegerType::get(ty.getContext(), 8))
-    return false;
-  if (arrTy.isUnknownSize() ||
-      (arrTy.getSize() != factory::stdVecBoolPaddingSize))
-    return false;
-  return true;
 }
 
 // FIXME: Give these front-end names so we can disambiguate more types.
@@ -419,14 +405,14 @@ Type factory::getSRetElementType(FunctionType funcTy, ModuleOp module) {
     // dynamic element, the raw device element type (a span) is not the real
     // host storage type.
     return stlHostVectorType(
-        convertToHostSideType(spanTy.getElementType(), module));
+        convertToHostSideType(spanTy.getElementType(), module), module);
   return funcTy.getResult(0);
 }
 
 Type factory::convertToHostSideType(Type ty, ModuleOp mod) {
   if (auto memrefTy = dyn_cast<cc::SequenceType>(ty))
     return stlHostVectorType(
-        convertToHostSideType(memrefTy.getElementType(), mod));
+        convertToHostSideType(memrefTy.getElementType(), mod), mod);
   if (isa<cc::IndirectCallableType>(ty))
     return cc::PointerType::get(IntegerType::get(ty.getContext(), 8));
   if (auto csTy = dyn_cast<cc::CharspanType>(ty))
