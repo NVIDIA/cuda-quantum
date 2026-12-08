@@ -339,13 +339,16 @@ cc::LoopOp factory::createMonotonicLoop(
 
 cc::ArrayType factory::genHostStringType(ModuleOp mod) {
   auto *ctx = mod.getContext();
-  auto i8Ty = IntegerType::get(ctx, 8);
-  auto sizeAttr = mod->getAttr(cudaq::runtime::sizeofStringAttrName);
-  if (sizeAttr) {
-    auto size = cast<IntegerAttr>(sizeAttr).getInt();
-    return cc::ArrayType::get(ctx, i8Ty, size);
-  }
-  return cc::ArrayType::get(ctx, i8Ty, sizeof(std::string));
+  std::size_t size = sizeof(std::string);
+  if (auto sizeAttr = mod->getAttr(cudaq::runtime::sizeofStringAttrName))
+    size = cast<IntegerAttr>(sizeAttr).getInt();
+  std::size_t align = alignof(std::string);
+  if (auto alignAttr = mod->getAttr(cudaq::runtime::alignofStringAttrName))
+    align = cast<IntegerAttr>(alignAttr).getInt();
+  // An array of integers as wide as the alignment, so a string member of a
+  // struct is placed where the C++ object has it.
+  auto wordTy = IntegerType::get(ctx, align * 8);
+  return cc::ArrayType::get(ctx, wordTy, size / align);
 }
 
 std::size_t factory::getStdVecBoolPaddingSize(ModuleOp mod) {

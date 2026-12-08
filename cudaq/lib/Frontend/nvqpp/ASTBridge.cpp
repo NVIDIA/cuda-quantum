@@ -650,6 +650,18 @@ public:
       }
     }
     if (cudaq::isInNamespace(x, "cudaq") && cudaq::isInNamespace(x, "detail") &&
+        x->getName() == "_nvqpp_alignof") {
+      // This constexpr is the alignof a pauli_word and a std::string.
+      auto opt =
+          x->getAnyInitializer()->getIntegerConstantExpr(x->getASTContext());
+      assert(opt && "must compute the alignof a cudaq::pauli_word");
+      if (!module->getAttr(cudaq::runtime::alignofStringAttrName))
+        module->setAttr(
+            cudaq::runtime::alignofStringAttrName,
+            IntegerAttr::get(IntegerType::get(module.getContext(), 64),
+                             opt->getZExtValue()));
+    }
+    if (cudaq::isInNamespace(x, "cudaq") && cudaq::isInNamespace(x, "detail") &&
         x->getName() == "_nvqpp_sizeof_vector_bool") {
       // This constexpr is the sizeof a std::vector<bool>.
       auto opt =
