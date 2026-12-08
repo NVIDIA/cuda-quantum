@@ -1,0 +1,19 @@
+# Placeholder so that GitHub registers this workflow file. The real workflow
+# is added by the CUDA-Q community page change.
+name: Nightly community integration tests
+
+on:
+  workflow_dispatch:
+  push:
+    branches:
+      - "pull-request/[0-9]+"
+
+permissions:
+  contents: read
+
+jobs:
+  placeholder:
+    name: Placeholder
+    runs-on: ubuntu-latest
+    steps:
+      - run: echo "Placeholder for the nightly community integration tests."
