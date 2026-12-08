@@ -119,10 +119,15 @@ def amplitude_encode(
         pad_values = xp.full(target_len - n, pad, dtype=vec.dtype)
         vec = xp.concatenate([vec, pad_values])
 
-    norm = xp.linalg.norm(vec)
-    if norm == 0:
+    # Rescale by the largest real or imaginary part before taking the norm so
+    # that squaring very large or very small entries cannot overflow to inf or
+    # underflow to zero. The parts are divided separately because complex
+    # division by a subnormal scale can overflow.
+    scale = xp.max(xp.maximum(xp.abs(vec.real), xp.abs(vec.imag)))
+    if scale == 0:
         raise ValueError("amplitude_encode: cannot normalize a zero vector.")
-    vec = vec / norm
+    vec = vec.real / scale + 1j * (vec.imag / scale)
+    vec = vec / xp.linalg.norm(vec)
 
     if xp is not np:
         vec = vec.astype(dtype, copy=False)
