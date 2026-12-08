@@ -42,6 +42,30 @@ struct run_outer {
   }
 };
 
+// The two registers have different sizes.
+struct CharInt {
+  char c;
+  int i;
+};
+struct Padded {
+  char c;
+  CharInt in;
+};
+struct run_padded {
+  int operator()(Padded s) __qpu__ { return 100 * s.c + 10 * s.in.c + s.in.i; }
+};
+
+struct Wide {
+  double d;
+};
+struct WideFirst {
+  Wide in;
+  int i;
+};
+struct run_wide_first {
+  double operator()(WideFirst s) __qpu__ { return 10. * s.in.d + s.i; }
+};
+
 // Floating-point members.
 struct Floats {
   float f;
@@ -117,6 +141,13 @@ int main() {
 
   printf("outer: %d\n", cudaq::run(1, run_outer{}, o)[0]);
   // CHECK: outer: 1236
+
+  printf("padded: %d\n", cudaq::run(1, run_padded{}, Padded{1, {2, 3}})[0]);
+  // CHECK: padded: 123
+
+  printf("wide first: %g\n",
+         cudaq::run(1, run_wide_first{}, WideFirst{{1.}, 2})[0]);
+  // CHECK: wide first: 12
 
   printf("double floats: %g\n",
          cudaq::run(1, run_double_floats{}, DoubleFloats{1., {2.f, 3.f}})[0]);

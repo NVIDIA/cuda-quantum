@@ -592,14 +592,17 @@ public:
               temp);
           cudaq::cc::StoreOp::create(builder, loc, blkArg, part1);
           auto blkArg2 = gatherArgs[++i];
+          // The second register always holds the second 8 bytes.
           auto cast2 = cudaq::cc::CastOp::create(
               builder, loc,
-              cudaq::cc::PointerType::get(
-                  cudaq::cc::ArrayType::get(blkArg2.getType())),
+              cudaq::cc::PointerType::get(cudaq::cc::ArrayType::get(i64Ty)),
               temp);
-          auto part2 = cudaq::cc::ComputePtrOp::create(
+          auto half2 = cudaq::cc::ComputePtrOp::create(
+              builder, loc, cudaq::cc::PointerType::get(i64Ty), cast2,
+              ArrayRef<cudaq::cc::ComputePtrArg>{1});
+          auto part2 = cudaq::cc::CastOp::create(
               builder, loc, cudaq::cc::PointerType::get(blkArg2.getType()),
-              cast2, ArrayRef<cudaq::cc::ComputePtrArg>{1});
+              half2);
           cudaq::cc::StoreOp::create(builder, loc, blkArg2, part2);
         } else if (isa<cudaq::cc::CallableType>(blkArg.getType())) {
           // In C++, callables are already resolved. There is nothing to pass.
