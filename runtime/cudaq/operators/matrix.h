@@ -96,17 +96,27 @@ public:
   }
 
   complex_matrix &operator=(const complex_matrix &other) {
+    if (this == &other)
+      return *this;
+    auto *new_data =
+        other.data ? new value_type[get_size(other.dimensions)] : nullptr;
+    if (new_data)
+      std::copy(other.data, other.data + get_size(other.dimensions), new_data);
+    delete[] data;
+    data = new_data;
     dimensions = other.dimensions;
-    data = new value_type[get_size(other.dimensions)];
-    std::copy(other.data, other.data + get_size(dimensions), data);
     internal_order = other.internal_order;
     return *this;
   }
 
   complex_matrix &operator=(complex_matrix &&other) {
+    if (this == &other)
+      return *this;
+    delete[] data;
     dimensions = other.dimensions;
     data = other.data;
     other.data = nullptr;
+    other.dimensions = {};
     internal_order = other.internal_order;
     return *this;
   }
