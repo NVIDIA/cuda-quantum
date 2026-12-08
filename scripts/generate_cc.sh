@@ -240,7 +240,7 @@ if $gen_cpp_coverage; then
     common_args=("${objects[@]}" -instr-profile=${repo_root}/build/coverage.profdata
         "${coverage_ignore_args[@]}")
     if $is_codecov_format; then
-        llvm-cov show "${common_args[@]}" > ${repo_root}/build/ccoverage/coverage.txt 2>&1 || {
+        llvm-cov show "${common_args[@]}" > ${repo_root}/build/ccoverage/coverage.txt || {
             echo "::error llvm-cov show failed."; exit 1; }
     else
         llvm-cov show -format=html "${common_args[@]}" -o ${repo_root}/build/ccoverage 2>&1 || {
