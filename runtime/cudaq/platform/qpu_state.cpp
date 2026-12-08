@@ -19,6 +19,32 @@ QPUState::~QPUState() {
   deleters.clear();
 }
 
+void QPUState::rejectKernelClassWithMembers(const std::string &name,
+                                            const std::string &quake) {
+  // The spelling is that of `cudaq::kernelMemberArgsAttrName`, which marks the
+  // entry point of a kernel class with data members.
+  if (quake.find("cudaq-member-args") != std::string::npos)
+    throw std::runtime_error(
+        "kernel " + name +
+        " is a class with data members: its state cannot be captured by "
+        "cudaq::get_state on this target, as the values of the data members "
+        "are not part of the kernel's arguments");
+}
+
+void QPUState::rejectBoolVectorSignature(const std::string &name,
+                                         const std::string &quake) {
+  // The signature is the line that defines the kernel's function.
+  auto pos = quake.find("func.func @__nvqpp__mlirgen__" + name + "(");
+  if (pos == std::string::npos)
+    return;
+  auto signature = quake.substr(pos, quake.find('\n', pos) - pos);
+  if (signature.find("sequence<i1>") != std::string::npos)
+    throw std::runtime_error(
+        "kernel " + name +
+        " has a std::vector<bool> argument or result: its state cannot be "
+        "captured by cudaq::get_state on this target");
+}
+
 std::size_t QPUState::getNumQubits() const {
   throw std::runtime_error(
       "getNumQubits is not implemented for quantum hardware");

@@ -12,6 +12,7 @@
 #include "cudaq/Frontend/nvqpp/QuakeTypeVisitor.h"
 #include "cudaq/Optimizer/Builder/Runtime.h"
 #include "cudaq/Optimizer/Dialect/CC/CCOps.h"
+#include "cudaq/Optimizer/Dialect/Quake/QuakeTypes.h"
 #include "cudaq/Todo.h"
 #include "clang/AST/ASTConsumer.h"
 #include "clang/AST/GlobalDecl.h"
@@ -53,15 +54,15 @@ void reportClangError(T *astNode, clang::ItaniumMangleContext *mangler,
   reportClangError(astNode, mangler->getASTContext().getDiagnostics(), msg);
 }
 
-/// `measure_handle` arrives at the bridge as either an SSA `!cc.measure_handle`
-/// or as the pointer form `!cc.ptr<!cc.measure_handle>` left by lvalue access
+/// `measure_handle` arrives at the bridge as either an SSA `!quake.measure`
+/// or as the pointer form `!cc.ptr<!quake.measure>` left by lvalue access
 /// (named variable read, `operator=` LHS, struct-member-of-handle, ...). Most
 /// consumers want the value form, so funnel that normalization through one
 /// helper rather than open-coding the `dyn_cast` chain at every call site.
 inline mlir::Value loadHandleIfPointer(mlir::OpBuilder &builder,
                                        mlir::Location loc, mlir::Value v) {
   if (auto ptrTy = mlir::dyn_cast<cudaq::cc::PointerType>(v.getType()))
-    if (mlir::isa<cudaq::cc::MeasureHandleType>(ptrTy.getElementType()))
+    if (mlir::isa<cudaq::quake::MeasureType>(ptrTy.getElementType()))
       return cudaq::cc::LoadOp::create(builder, loc, v);
   return v;
 }
@@ -76,7 +77,7 @@ inline mlir::Value loadHandleVectorIfPointer(mlir::OpBuilder &builder,
   if (auto ptrTy = mlir::dyn_cast<cudaq::cc::PointerType>(v.getType()))
     if (auto sv =
             mlir::dyn_cast<cudaq::cc::SequenceType>(ptrTy.getElementType());
-        sv && mlir::isa<cudaq::cc::MeasureHandleType>(sv.getElementType()))
+        sv && mlir::isa<cudaq::quake::MeasureType>(sv.getElementType()))
       return cudaq::cc::LoadOp::create(builder, loc, v);
   return v;
 }
@@ -610,6 +611,18 @@ public:
                                    const clang::FunctionDecl *x);
   bool doSyntaxChecks(const clang::FunctionDecl *x, mlir::FunctionType funcTy);
 
+  /// The data members of the kernel class of \p x, in declaration order, if
+  /// \p x is the call operator of a kernel class. The values of these members
+  /// are passed to the kernel as its leading arguments.
+  static llvm::SmallVector<const clang::FieldDecl *>
+  getKernelClassMembers(const clang::FunctionDecl *x);
+
+  /// The type of kernel \p x, which is \p funcTy with the data members of its
+  /// class prepended to the arguments. Returns null if the type of a data
+  /// member cannot be converted.
+  mlir::FunctionType addMemberArguments(const clang::FunctionDecl *x,
+                                        mlir::FunctionType funcTy);
+
   bool isItaniumCXXABI();
 
 private:
@@ -621,8 +634,10 @@ private:
   llvm::StringRef getSymbolName(const clang::NamedDecl *x);
 
   /// Map the block arguments to the names of the function parameters.
+  /// The first \p firstArg block arguments are not parameters.
   void addArgumentSymbols(mlir::Block *entryBlock,
-                          mlir::ArrayRef<clang::ParmVarDecl *> parameters);
+                          mlir::ArrayRef<clang::ParmVarDecl *> parameters,
+                          unsigned firstArg = 0);
 
   /// Get the current function's name.
   std::string getCurrentFunctionName() { return loweredFuncName; }
@@ -714,6 +729,10 @@ private:
   clang::ItaniumMangleContext *mangler;
   std::string loweredFuncName;
   llvm::SmallVector<mlir::Value> negations;
+  /// The stack slot of each data member of the kernel class being lowered.
+  llvm::DenseMap<const clang::FieldDecl *, mlir::Value> memberSlots;
+  /// The kernel class being lowered, if it has data members.
+  const clang::CXXRecordDecl *memberClass = nullptr;
   std::unordered_map<std::string, std::string> &customOperationNames;
   /// Allocator for dynamically generated symbol names, referenced by the symbol
   /// table.

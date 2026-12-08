@@ -12,9 +12,18 @@ import lit.formats
 import lit.util
 
 config.name = "QLX"
-config.test_format = lit.formats.ShTest(True)
+try:
+    config.test_format = lit.formats.ShTest(True)
+except ValueError:
+    # LLVM 23 requires callers that intentionally use the external shell to
+    # opt in explicitly. Older lit releases reject the keyword but accept the
+    # positional form above.
+    config.test_format = lit.formats.ShTest(True, force_execute_external=True)
 
 config.suffixes = [".mlir", ".test"]
+
+# Files under Inputs/ are fixtures read by other tests, not tests themselves.
+config.excludes = ["Inputs"]
 
 config.test_source_root = os.path.dirname(__file__)
 
@@ -22,6 +31,12 @@ config.test_source_root = os.path.dirname(__file__)
 
 # Retained CLI workflow tests consume the checked-in top-level examples.
 config.substitutions.append(("%qlx_src_dir", config.qlx_src_dir))
+
+# Host OS features for REQUIRES and UNSUPPORTED lines: `system-linux`,
+# `system-darwin`.
+import platform
+
+config.available_features.add("system-" + platform.system().lower())
 
 # Features for REQUIRES lines. Each entry advertises a feature when the
 # corresponding tool exists in ${QLX_TOOLS_DIR}.

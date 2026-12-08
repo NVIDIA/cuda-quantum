@@ -3,17 +3,18 @@
 The top-level sequence is the primary path through CUDA-Q Logical. It starts
 with the smallest useful estimate, descends through progressively more of the
 compilation stack, then applies that workflow to larger kernels and a complete
-user-authored target. Each example authors an ordinary `@cudaq.kernel`, selects
-a target stack, and calls `cudaq.estimate`; compilation details stay inside the
-target.
+user-authored target. Most examples author an ordinary `@cudaq.kernel`, select
+a target stack, and call `cudaq.estimate`; compilation details stay inside the
+target. The Steane workflow also demonstrates compiling a kernel for a target
+with `cudaq.compile` and importing its P0 build.
 
 1. `00_logical_resource_estimate.py` is the minimal introduction: author a
    kernel and read its portable logical resources from `estimate.resources`.
 2. `01_clifford_t_resource_estimate.py` descends one layer, changing rotation
    precision and reading the resulting Clifford+T resources.
 3. `02_surface_code_resource_estimate.py` descends through surface-code and
-   physical compilation. It varies layout parameters, then holds the layout
-   fixed to expose operating-point effects.
+   physical compilation and reports physical qubits and scheduled runtime for
+   a trivial kernel with one or more logical qubits.
 4. `03_fermi_hubbard.py` moves beyond teaching-scale kernels and estimates a
    Trotterized Fermi--Hubbard workload.
 5. `04_carbon_code.py` removes the built-in-target convenience and constructs
@@ -26,28 +27,32 @@ target.
    `estimate_physically()` is the direct, opt-in paper-scale compilation and
    scheduling path.
 
-## Where do the results live?
-
-`cudaq.estimate` returns an `EstimateResult` with two views:
-
-- `estimate.resources` is a CUDA-Q `Resources` object that reports the
-  **logical** program only, whenever a LOGICAL estimate is available: gate
-  counts (`count`, `count_controls`, `to_dict`), `num_qubits`, `depth`, and
-  `t_depth`. Measurements appear as `mz`, preparations as `reset`, and idle
-  steps as `idle`. `depth` is a serial upper bound. This is all most examples
-  need (00, 01, 03, and the logical part of 04).
-- `estimate.annotations[<TIER>]` holds the full result of each tier that was
-  computed (`LOGICAL`, `STATIC`, `ANALYTICAL`, `SCHEDULE`). Use it for the
-  physical tiers and for logical details `Resources` cannot express, such as
-  idle sites, synthesis demand, and resource requests. The typed views
-  (`LogicalEstimate`, `FabricCounts`, ...) rehydrate from it with
-  `from_annotations`; examples 00 and 01 show this as a "going deeper" step,
-  and 05 reads annotations because its analytical model needs those details.
+`steane_bell_e2e_workflow.py` follows a Bell pair, written as a CUDA-Q kernel,
+through logical compilation, placement, QEC realization, and physical
+scheduling using Steane. It then estimates the kernel through a CUDA-Q target
+built from the same device and runs the kernel and its P3 build with
+`cudaq.run`. Its excerpts supply the
+[logical programming stack walkthrough](../docs/source/getting-started/cudaq-logical-in-practice.md).
 
 The `standalone/` examples use `cudaq.logical` directly and expose each
 compiler step. They do not define CUDA-Q kernels or call `cudaq.estimate`.
+The standalone execution examples compile protocols to physical builds and
+execute them with `cudaq.run`: ideal encoded computation and T-state
+distillation with noise. See the [standalone sequence](standalone/README.md).
 
-The `mlir/` examples use `qlx-opt` and `qlx-translate` directly.
+The [`gadgets/`](gadgets/README.md) sequence is a separate introduction to
+gadget verification and detector error models. Start with `00_verify_gadget.py`
+to author and check one gadget, then `01_surface_memory.py` to verify, export,
+and analyze a physical surface-code memory experiment. Examples 02 and 03
+explore ideal MPP measurements and custom noise; example 04 adds explicit
+gadget-model reuse and a Stim reference comparison.
+
+The [`mlir/`](mlir/README.md) examples run pipelines with `qlx-opt` and
+`qlx-translate`.
+
+Every numbered example is organized into `# %%` cells, so you can run it as a
+script or step through it interactively. Experiments expose editable
+parameters in a configuration cell. Run the commands from the repository root.
 
 ## Gidney--Ekerå physical compilation
 
@@ -70,11 +75,11 @@ the file from the command line to select the paper-scale compilation, and
 `--bits` to select the modulus size:
 
 ```bash
-python 05_gidney_ekera.py
+python3 preview/logical/examples/05_gidney_ekera.py
 
-python 05_gidney_ekera.py --physical
+python3 preview/logical/examples/05_gidney_ekera.py --physical
 
-python 05_gidney_ekera.py --bits 4096 --physical
+python3 preview/logical/examples/05_gidney_ekera.py --bits 4096 --physical
 ```
 
 Each size is one row of Table 3 in arXiv:1905.09749. The factory module derives

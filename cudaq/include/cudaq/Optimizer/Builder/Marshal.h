@@ -70,6 +70,9 @@ cc::PointerType getPointerToPointerType(mlir::OpBuilder &builder);
 
 bool isDynamicSignature(mlir::FunctionType devFuncTy);
 
+/// Is `ty` a `std::vector<bool>`, or does it contain one?
+bool hasSequenceBool(mlir::Type ty);
+
 std::pair<mlir::Value, bool>
 unpackAnySequenceBool(mlir::Location loc, mlir::OpBuilder &builder,
                       mlir::ModuleOp module, mlir::Value arg, mlir::Type ty,
@@ -196,7 +199,7 @@ mlir::Value copyDynamicValueToStack(mlir::Location loc,
 /// \p hostPtr points to, where the argument has device type \p devTy. The
 /// callback side builds a real `std::vector<bool>` for such an argument, which
 /// owns its storage. The other parts of an argument refer to the storage of the
-/// communication buffer, and are left alone. The `__nvqpp_vector_bool_destroy`
+/// communication buffer, and are left alone. The `__cudaq_vectorBoolDestroy`
 /// intrinsic must be loaded in \p module.
 void destroyHostBoolVectors(mlir::Location loc, mlir::OpBuilder &builder,
                             mlir::ModuleOp module, mlir::Type devTy,

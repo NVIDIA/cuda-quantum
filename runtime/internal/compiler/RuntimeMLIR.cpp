@@ -46,6 +46,7 @@
 #include "mlir/Dialect/LLVMIR/Transforms/InlinerInterfaceImpl.h"
 #include "mlir/ExecutionEngine/ExecutionEngine.h"
 #include "mlir/ExecutionEngine/OptUtils.h"
+#include "mlir/IR/Verifier.h"
 #include "mlir/InitAllTranslations.h"
 #include "mlir/Parser/Parser.h"
 #include "mlir/Pass/PassManager.h"
@@ -454,7 +455,7 @@ qirProfileTranslationFunction(const std::string &qirProfile, Operation *op,
                               llvm::raw_string_ostream &output,
                               const std::string &additionalPasses, bool printIR,
                               bool printIntermediateMLIR, bool printStats,
-                              bool disableQuantumOpts = false) {
+                              cudaq::opt::CodegenMode codegenMode) {
   ScopedTraceWithContext(cudaq::TIMING_JIT, "qirProfileTranslationFunction");
 
   auto config = cudaq::parseCodeGenTranslation(qirProfile);
@@ -476,17 +477,13 @@ qirProfileTranslationFunction(const std::string &qirProfile, Operation *op,
           return WalkResult::interrupt();
         }).wasInterrupted();
 
-  bool noValueSemantics =
-      disableQuantumOpts || op->hasAttr(cudaq::runtime::disableQuantumOpts);
   std::string profileName;
   if (containsWireSet) {
     profileName = config.profile;
     cudaq::opt::addWiresetToProfileQIRPipeline(pm, profileName);
   } else {
     profileName = qirProfile;
-    cudaq::opt::addAOTPipelineConvertToQIR(pm, profileName,
-                                           /*useValueSemantics=*/
-                                           !noValueSemantics);
+    cudaq::opt::addAOTPipelineConvertToQIR(pm, profileName, codegenMode);
   }
 
   if (!additionalPasses.empty() &&
@@ -542,7 +539,7 @@ qirProfileTranslationFunction(const std::string &qirProfile, Operation *op,
           cudaq::opt::qir0_1::ClassicalFixedPointsFlagName, falseValue);
       llvmModule->addModuleFlag(llvm::Module::ModFlagBehavior::Error,
                                 cudaq::opt::qir0_1::UserFunctionsFlagName,
-                                falseValue);
+                                config.irProfile ? trueValue : falseValue);
       llvmModule->addModuleFlag(llvm::Module::ModFlagBehavior::Error,
                                 cudaq::opt::qir0_1::DynamicFloatArgsFlagName,
                                 falseValue);
@@ -569,6 +566,10 @@ qirProfileTranslationFunction(const std::string &qirProfile, Operation *op,
                                   cudaq::opt::qir1_0::FloatComputationsFlagName,
                                   floatPrecisionValue);
       }
+      if (config.irProfile)
+        llvmModule->addModuleFlag(llvm::Module::ModFlagBehavior::Error,
+                                  cudaq::opt::qir1_0::IrFunctionsFlagName,
+                                  trueValue);
       auto backwardsBranchingValue = llvm::ConstantInt::getIntegerValue(
           llvm::Type::getIntNTy(*llvmContext, 2), llvm::APInt(2, 0, false));
       llvmModule->addModuleFlag(llvm::Module::ModFlagBehavior::Error,
@@ -617,6 +618,7 @@ qirProfileTranslationFunction(const std::string &qirProfile, Operation *op,
       .isBaseProfile = config.isBaseProfile,
       .isAdaptiveProfile = config.isAdaptiveProfile,
       .allowAllInstructions = config.allowAllInstructions,
+      .irProfile = config.irProfile,
       .integerComputations = config.integerComputations,
       .floatComputations = config.floatComputations};
   if (failed(
@@ -661,10 +663,10 @@ static void registerToQIRTranslation() {
          llvm::raw_string_ostream &output,                                     \
          const std::string &additionalPasses, bool printIR,                    \
          bool printIntermediateMLIR, bool printStats,                          \
-         bool disableQuantumOpts) {                                            \
+         cudaq::opt::CodegenMode codegenMode) {                                \
         return qirProfileTranslationFunction(                                  \
             transportTriple, op, output, additionalPasses, printIR,            \
-            printIntermediateMLIR, printStats, disableQuantumOpts);            \
+            printIntermediateMLIR, printStats, codegenMode);                   \
       })
 
   CREATE_QIR_REGISTRATION(regBase, "qir-base");
@@ -801,6 +803,10 @@ cudaq_internal::compiler::getEntryPointName(OwningOpRef<ModuleOp> &module) {
 
 void cudaq_internal::compiler::configurePassManagerFromEnv(PassManager &pm) {
   auto *ctx = pm.getContext();
+  // Verifying after every pass walks the whole module each time, which
+  // dominates the no-op passes of a pipeline on large kernels. `runPassManager`
+  // verifies once per pipeline instead.
+  pm.enableVerifier(false);
   auto printEachPass =
       cudaq::getEnvPrintEachPassMode("CUDAQ_MLIR_PRINT_EACH_PASS");
   auto disableThreading =
@@ -842,5 +848,7 @@ void cudaq_internal::compiler::initializeLangMLIR() {
 mlir::LogicalResult
 cudaq_internal::compiler::runPassManager(mlir::PassManager &pm,
                                          mlir::Operation *op) {
-  return g_runPassManagerHook(pm, op);
+  if (failed(g_runPassManagerHook(pm, op)))
+    return mlir::failure();
+  return mlir::verify(op);
 }

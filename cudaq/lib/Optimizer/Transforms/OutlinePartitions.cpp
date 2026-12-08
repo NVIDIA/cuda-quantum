@@ -31,29 +31,60 @@ static bool isSupportedOutlineOp(Operation *op) {
 }
 
 static FailureOr<cudaq::cc::CreateLambdaOp>
-outlinePartitionImpl(ArrayRef<Operation *> partition,
-                     const DominanceInfo &dominance) {
-  if (partition.empty())
+outlinePartitionImpl(const cudaq::opt::PartitionToOutline &partition,
+                     const DominanceInfo &dominance,
+                     cudaq::opt::OutliningFailureHandler onFailure) {
+  ArrayRef<Operation *> partitionOps = partition.ops;
+  // wrap error callback (if it exists) in a lambda
+  auto reject = [&](StringRef reason,
+                    Operation *op =
+                        nullptr) -> FailureOr<cudaq::cc::CreateLambdaOp> {
+    if (onFailure)
+      onFailure(op ? op
+                   : (partitionOps.empty() ? nullptr : partitionOps.front()),
+                reason);
     return failure();
+  };
+  if (partitionOps.empty())
+    return reject("partition contains no operations");
 
-  DenseSet<Operation *> inPartition(partition.begin(), partition.end());
+  DenseSet<Operation *> inPartition(partitionOps.begin(), partitionOps.end());
+
+  // Reject any partition with duplicate operations
+  if (inPartition.size() != partitionOps.size())
+    return reject("partition contains duplicate operations");
 
   // All operations must be supported and live in one block.
-  Block *block = partition.front()->getBlock();
-  for (Operation *op : partition) {
+  Block *block = partitionOps.front()->getBlock();
+  for (Operation *op : partitionOps) {
     if (op->getBlock() != block)
-      return failure();
+      return reject("selected operations must belong to the same block", op);
     if (!isSupportedOutlineOp(op))
-      return failure();
+      return reject("selected operation must be memory-effect-free and have "
+                    "supported wire semantics",
+                    op);
   }
 
-  // Sort the unique selected operations in block (topological) order so
-  // selected definitions are cloned before their users.
-  SmallVector<Operation *> orderedOps(inPartition.begin(), inPartition.end());
-  llvm::sort(orderedOps, [](Operation *lhs, Operation *rhs) {
-    return lhs->isBeforeInBlock(rhs);
-  });
-  Operation *anchor = orderedOps.back();
+  // Preserve the supplied order and verify that internal producers precede
+  // their consumers. Captured inputs are checked later for dominance at the
+  // lambda insertion point.
+  ArrayRef<Operation *> orderedOps = partitionOps;
+  DenseSet<Operation *> seen;
+  // Placement uses the physically last selected operation, which may differ
+  // from the last operation in the supplied order.
+  Operation *anchor = nullptr;
+  for (Operation *op : orderedOps) {
+    for (Value operand : op->getOperands()) {
+      Operation *def = operand.getDefiningOp();
+      if (def && inPartition.contains(def) && !seen.contains(def))
+        return reject("selected operations must be ordered before their "
+                      "consumers",
+                      op);
+    }
+    seen.insert(op);
+    if (!anchor || anchor->isBeforeInBlock(op))
+      anchor = op;
+  }
 
   // Collect captured inputs and outputs. Non-wire outputs precede wires in the
   // callable results.
@@ -91,7 +122,8 @@ outlinePartitionImpl(ArrayRef<Operation *> partition,
   for (Value out : llvm::concat<const Value>(nonWireOutputs, outputs))
     for (Operation *user : out.getUsers())
       if (!inPartition.contains(user) && user->getBlock() != block)
-        return failure();
+        return reject("external result consumers must belong to the same block",
+                      user);
 
   auto inputList = inputs.takeVector();
   auto nonWireInputList = nonWireInputs.takeVector();
@@ -115,12 +147,13 @@ outlinePartitionImpl(ArrayRef<Operation *> partition,
 
     auto flow = cudaq::quake::detail::getWireFlow(op);
     if (!flow)
-      return failure();
+      return reject("selected operation has unsupported wire flow", op);
 
     for (auto [in, out] : llvm::zip(flow->inputs, flow->results)) {
       auto it = outputIdxByWire.find(in);
       if (it == outputIdxByWire.end())
-        return failure();
+        return reject("wire flow must thread each input through a single chain",
+                      op);
 
       unsigned idx = it->second;
       outputIdxByWire.erase(it);
@@ -131,11 +164,11 @@ outlinePartitionImpl(ArrayRef<Operation *> partition,
 
   // Check that tracing found exactly the discovered output wires.
   if (orderedWireOutputs.size() != outputs.size())
-    return failure();
+    return reject("wire outputs do not match the threaded inputs");
 
   for (Value out : orderedWireOutputs)
     if (!out || !outputs.contains(out))
-      return failure();
+      return reject("wire outputs do not match the threaded inputs");
 
   // Prepare a callable without explicit parameters. Non-wire results precede
   // wire results.
@@ -148,22 +181,37 @@ outlinePartitionImpl(ArrayRef<Operation *> partition,
   auto callableTy =
       cudaq::cc::CallableType::get(ctx, FunctionType::get(ctx, {}, outTys));
 
-  // Insert before the earliest external consumer, or after the last selected
-  // operation if there are no consumers. Reject placements where an input is
+  // SSA dependencies alone do not prevent moving a call across an unrelated
+  // operation with side effects. Callers can supply an unselected hard boundary
+  // or measurement/reset delimiter as mustPrecede to preserve that ordering.
+  // This boundary limits how late the lambda and call may be placed; an earlier
+  // external result consumer requires earlier insertion. When multiple
+  // partitions are placed immediately before the same boundary, their lambda
+  // and call pairs appear in partition processing order.
+  // Without a boundary or external consumer, insert after the physically last
+  // selected operation. Reject placements where a captured input is
   // unavailable.
   OpBuilder builder(ctx);
-  Operation *insertBefore = nullptr;
+
+  Operation *insertBefore = partition.mustPrecede;
+  // A supplied boundary must be in the same block and outside the partition.
+  if (partition.mustPrecede && (partition.mustPrecede->getBlock() != block ||
+                                inPartition.contains(partition.mustPrecede)))
+    return reject("placement boundary must be in the same block and outside "
+                  "the partition");
+
   for (Value out : llvm::concat<Value>(nonWireOutputList, orderedWireOutputs))
     for (Operation *user : out.getUsers())
       if (!inPartition.contains(user))
         if (!insertBefore || user->isBeforeInBlock(insertBefore))
           insertBefore = user;
   for (Value in : llvm::concat<Value>(nonWireInputList, inputList)) {
+    // make sure that input is available at insertion point
     bool available = insertBefore
                          ? dominance.properlyDominates(in, insertBefore)
                          : dominance.dominates(in, anchor);
     if (!available)
-      return failure();
+      return reject("captured input is unavailable at the required placement");
   }
 
   if (insertBefore)
@@ -205,20 +253,56 @@ outlinePartitionImpl(ArrayRef<Operation *> partition,
   return lambda;
 }
 
+/// validate that
+/// 1. no overlap among partitions
+/// 2. no `mustPrecede` ops in any of the partitions
+static LogicalResult
+validatePartitions(ArrayRef<cudaq::opt::PartitionToOutline> partitions,
+                   cudaq::opt::OutliningFailureHandler onFailure) {
+  DenseSet<Operation *> allOps;
+
+  for (const auto &partition : partitions) {
+    for (Operation *op : partition.ops) {
+      if (!allOps.insert(op).second) {
+        if (onFailure)
+          onFailure(op,
+                    "partitions contain duplicate or overlapping operations");
+        return failure();
+      }
+    }
+  }
+
+  for (const auto &partition : partitions) {
+    if (partition.mustPrecede && allOps.contains(partition.mustPrecede)) {
+      if (onFailure)
+        onFailure(partition.mustPrecede,
+                  "placement boundary is selected by a partition in the batch");
+      return failure();
+    }
+  }
+
+  return success();
+}
+
 FailureOr<cudaq::cc::CreateLambdaOp>
-cudaq::opt::outlinePartition(ArrayRef<Operation *> partition) {
+cudaq::opt::outlinePartition(const PartitionToOutline &partition,
+                             OutliningFailureHandler onFailure) {
   DominanceInfo dominance;
-  return outlinePartitionImpl(partition, dominance);
+  return outlinePartitionImpl(partition, dominance, onFailure);
 }
 
 LogicalResult
-cudaq::opt::outlinePartitions(ArrayRef<SmallVector<Operation *>> partitions) {
+cudaq::opt::outlinePartitions(ArrayRef<PartitionToOutline> partitions,
+                              OutliningFailureHandler onFailure) {
+  if (failed(validatePartitions(partitions, onFailure)))
+    return failure();
+
   // The CFG of existing regions is unchanged, so cached dominance information
   // remains valid across these rewrites.
   DominanceInfo dominance;
   auto result = success();
   for (const auto &partition : partitions)
-    if (failed(outlinePartitionImpl(partition, dominance)))
+    if (failed(outlinePartitionImpl(partition, dominance, onFailure)))
       result = failure();
   return result;
 }

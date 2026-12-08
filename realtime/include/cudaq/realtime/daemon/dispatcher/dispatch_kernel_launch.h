@@ -9,7 +9,6 @@
 #pragma once
 
 #include "cudaq/realtime/daemon/dispatcher/rpc_wire_format.h"
-
 #include <cstddef>
 #include <cstdint>
 
@@ -58,12 +57,19 @@ struct __attribute__((packed)) RPCResponse {
 ///                  kernel fills the remaining header fields (magic, status,
 ///                  request_id, ptp_timestamp) after the call and forces
 ///                  result_len to 0 when the returned status is non-zero.
-///                  On an in-place ring tx_slot aliases rx_slot (the two
-///                  headers share one layout), so read what you need from
-///                  the request before writing the response.
 /// @param slot_size Byte size of each slot (the TX stride on the device path).
 /// @return Status code (0 = success).  CUDAQ_DISPATCH_STATUS_TRIGGER_GRAPH
 ///         keeps its meaning (see cudaq_realtime.h).
+///
+/// Threading: the dispatch kernel calls the handler on every thread of its
+/// block with identical arguments and synchronizes before writing the
+/// response; only the first thread's return value is recorded.  A handler
+/// that does not partition its work should do it on one thread and return
+/// early on the others.  Barriers inside a handler must be reached by every
+/// thread; there is no grid-wide sync.  That is the dispatcher's own kernel; a
+/// dispatch kernel the application launches itself
+/// (cudaq_dispatcher_set_unified_launch) sets its own rule for the handlers it
+/// calls.
 using DeviceRPCFunction = int (*)(const void *rx_slot, void *tx_slot,
                                   std::size_t slot_size);
 

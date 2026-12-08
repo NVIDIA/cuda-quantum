@@ -53,12 +53,6 @@ find_library(GPU_ROCE_TRANSCEIVER_LIB
     "${HOLOSCAN_SENSOR_BRIDGE_BUILD_DIR}/lib"
   NO_DEFAULT_PATH)
 
-if (NOT GPU_ROCE_TRANSCEIVER_LIB)
-  message(WARNING
-    "Could not find gpu_roce_transceiver library. "
-    "gpu_roce_bridge will not be built.")
-endif()
-
 # --------------------------------------------------------------------------- #
 # Find transitive HSB libraries
 # --------------------------------------------------------------------------- #
@@ -132,7 +126,8 @@ find_path(FMT_INCLUDE_DIR
 # gpu_roce_bridge library
 # =========================================================================== #
 
-if (GPU_ROCE_TRANSCEIVER_LIB AND
+if (GPU_ROCE_TRANSCEIVER_LIB AND BASE_RECEIVER_OP_LIB AND HSB_COMMON_LIB AND
+    IBVERBS_LIB AND
     DOCA_INCLUDE_DIR AND DOCA_VERBS_LIB AND DOCA_COMMON_LIB AND
     DOCA_GPUNETIO_LIB)
 
@@ -148,24 +143,25 @@ if (GPU_ROCE_TRANSCEIVER_LIB AND
     REQUIRED
   )
 
-  # The DOCA device data plane joins the dispatch archive, next to the unified
-  # kernel, rather than this shared library.  The kernel calls these hooks as
-  # __device__ functions, which CUDA resolves only within a single module, so
-  # both are device-linked into the consumer together with its handlers.
-  target_sources(cudaq-realtime-dispatch PRIVATE gpu_roce_unified_transport.cu)
-  set_property(GLOBAL PROPERTY CUDAQ_REALTIME_UNIFIED_TRANSPORT_TU
-    "bridge/gpu_roce/gpu_roce_unified_transport.cu")
-  # HSB/DOCA headers for this TU only: the archive's other sources, the
-  # unified kernel included, stay free of any transport include path.
-  set_source_files_properties(gpu_roce_unified_transport.cu
-    TARGET_DIRECTORY cudaq-realtime-dispatch
-    PROPERTIES INCLUDE_DIRECTORIES
-      "${CMAKE_CURRENT_SOURCE_DIR};${HOLOSCAN_SENSOR_BRIDGE_SOURCE_DIR}/src;${HOLOSCAN_SENSOR_BRIDGE_SOURCE_DIR}/src/hololink/operators/gpu_roce_transceiver;${DOCA_INCLUDE_DIR};${DOCA_GPU_INCLUDE_DIR}")
-
-  # Library implementing the gpu_roce bridge interface
+  # Library implementing the gpu_roce bridge interface.  The device hooks are
+  # its relocatable device code, which get_gpu_dataplane hands to the
+  # dispatcher for its run-time link.
   add_library(cudaq-realtime-bridge-gpu-roce SHARED
     bridge_impl.cpp
-    gpu_roce_wrapper.cpp)
+    gpu_roce_wrapper.cpp
+    gpu_roce_unified_transport.cu
+    gpu_roce_device_hooks.cu)
+
+  # LTO-IR next to the SASS, so the run-time link can inline the hooks into
+  # the kernel; per source, to stay clear of host LTO.  One entry per
+  # architecture: DOCA picks its fences by __CUDA_ARCH__, which is fixed when
+  # the IR is compiled.
+  foreach(_arch IN LISTS CUDA_TARGET_ARCHS)
+    set_property(SOURCE gpu_roce_unified_transport.cu gpu_roce_device_hooks.cu
+      APPEND PROPERTY
+      COMPILE_OPTIONS "--generate-code=arch=compute_${_arch},code=lto_${_arch}")
+  endforeach()
+  unset(_arch)
 
   set_target_properties(cudaq-realtime-bridge-gpu-roce PROPERTIES
     CUDA_SEPARABLE_COMPILATION ON
@@ -187,7 +183,6 @@ if (GPU_ROCE_TRANSCEIVER_LIB AND
       ${BASE_RECEIVER_OP_LIB}
       ${HSB_CORE_LIB}
       ${HSB_COMMON_LIB}
-      cudaq-realtime
       CUDA::cudart
       CUDA::cuda_driver
       ${CUDADEVRT_LIBRARY}
@@ -214,12 +209,17 @@ if (GPU_ROCE_TRANSCEIVER_LIB AND
     LIBRARY_OUTPUT_DIRECTORY ${CMAKE_BINARY_DIR}/lib)
   install(TARGETS cudaq-realtime-bridge-gpu-roce DESTINATION ${CMAKE_INSTALL_LIBDIR})
 else()
-  if (NOT GPU_ROCE_TRANSCEIVER_LIB)
-    message(WARNING "gpu_roce_transceiver library not found. "
-                    "gpu_roce_bridge will not be built.")
-  endif()
-  if (NOT DOCA_INCLUDE_DIR OR NOT DOCA_VERBS_LIB)
-    message(WARNING "DOCA libraries not found. "
-                    "gpu_roce_bridge requires DOCA.")
-  endif()
+  set(_gpu_roce_missing "")
+  foreach(_dependency IN ITEMS
+      GPU_ROCE_TRANSCEIVER_LIB BASE_RECEIVER_OP_LIB HSB_COMMON_LIB IBVERBS_LIB
+      DOCA_INCLUDE_DIR DOCA_VERBS_LIB DOCA_COMMON_LIB DOCA_GPUNETIO_LIB)
+    if (NOT ${_dependency})
+      list(APPEND _gpu_roce_missing ${_dependency})
+    endif()
+  endforeach()
+  list(JOIN _gpu_roce_missing ", " _gpu_roce_missing)
+  message(FATAL_ERROR
+    "CUDAQ_REALTIME_ENABLE_HSB_TOOLS=ON requires the GPU RoCE provider, but "
+    "these dependencies were not found: ${_gpu_roce_missing}. HSB libraries "
+    "are searched in ${HOLOSCAN_SENSOR_BRIDGE_BUILD_DIR}, DOCA in ${DOCA_PATH}.")
 endif()

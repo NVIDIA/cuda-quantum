@@ -31,6 +31,10 @@ namespace {
 __device__ std::int32_t nativeCountPackedBitsHandler(const void *rxSlot,
                                                      void *txSlot,
                                                      std::size_t slotSize) {
+  // The dispatch kernel calls the handler on every thread of its block and
+  // records thread 0's status; do the work once, on thread 0.
+  if (threadIdx.x != 0 || blockIdx.x != 0)
+    return 0;
   if (!rxSlot || !txSlot || slotSize < sizeof(cudaq::realtime::RPCResponse))
     return -1;
   const auto *const request =
@@ -43,7 +47,7 @@ __device__ std::int32_t nativeCountPackedBitsHandler(const void *rxSlot,
   if (maxResultLen < sizeof(std::int32_t) || argLen < sizeof(std::uint64_t))
     return -1;
 
-  // The `(vector<bool>, uint64_t) -> int` signature marshals a bit count and
+  // The `(vector<bool>, std::uint64_t) -> int` signature marshals a bit count and
   // packed bytes, followed by alignment padding and the scalar bias.
   const auto *const bytes = reinterpret_cast<const std::uint8_t *>(request + 1);
   const auto bitCount = *reinterpret_cast<const std::uint64_t *>(bytes);
@@ -75,6 +79,10 @@ __device__ std::int32_t nativeCountPackedBitsHandler(const void *rxSlot,
 
 __device__ std::int32_t nativeIsEvenHandler(const void *rxSlot, void *txSlot,
                                             std::size_t slotSize) {
+  // The dispatch kernel calls the handler on every thread of its block and
+  // records thread 0's status; do the work once, on thread 0.
+  if (threadIdx.x != 0 || blockIdx.x != 0)
+    return 0;
   if (!rxSlot || !txSlot || slotSize < sizeof(cudaq::realtime::RPCResponse))
     return -1;
   const auto *const request =

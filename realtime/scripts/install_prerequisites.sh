@@ -10,8 +10,8 @@
 
 # This script installs what a machine needs to run CUDA-Q Realtime from its
 # installer, on top of the CUDA toolkit: the packages the installed libraries
-# load at run time. The development scripts, install_dev_prerequisites.sh and
-# install_devdeps.sh, install this set plus the build-only packages.
+# load at run time. The development script, install_devdeps.sh, installs this
+# set plus the build-only packages.
 #
 # Usage:
 # bash install_prerequisites.sh
@@ -31,7 +31,9 @@ if [ -x "$(command -v apt-get)" ]; then
   cudaq_realtime_install_runtime_packages
 
 elif [ -x "$(command -v dnf)" ]; then
-  echo "RHEL is not supported. Please install DOCA manually." >&2
+  echo "RHEL is not supported. Install DOCA as realtime/docs/runtime_dependencies.md describes." >&2
+  exit 1
 else
   echo "No supported package manager detected." >&2
+  exit 1
 fi

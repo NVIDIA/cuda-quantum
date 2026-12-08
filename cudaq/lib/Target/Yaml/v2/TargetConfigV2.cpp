@@ -11,23 +11,6 @@
 #include "Yaml/v2/TargetConfigV2.h"
 #include "Yaml/CanonicalConversion.h"
 
-static cudaq::config::Profile
-toCanonicalProfile(const cudaq::config::v2::UncheckedProfileV2 &profile) {
-  return cudaq::config::UncheckedProfile{};
-}
-static cudaq::config::Profile toCanonicalProfile(
-    const cudaq::config::v2::QuakeReferenceSemanticsProfileV2 &profile) {
-  return cudaq::config::QuakeReferenceSemanticsProfile{
-      .basisGates = profile.options.value().basisGates.value(),
-      .measurementType = profile.options.value().measurementType.value(),
-      .resetAfterMeasure = profile.options.value().resetAfterMeasure.value()};
-}
-
-static cudaq::config::Profile
-toCanonicalProfile(const cudaq::config::v2::IrOutputProfileV2 &profile) {
-  return profile.visit([](const auto &p) { return toCanonicalProfile(p); });
-}
-
 static cudaq::config::Lowering
 toCanonicalLowering(const std::string &lowering) {
   return cudaq::config::CustomPipelineLowering{.overridePassPipeline =
@@ -50,7 +33,9 @@ static cudaq::config::Lowering toCanonicalLowering(
 
 static cudaq::config::CompilationStage
 toCanonicalStage(const cudaq::config::v2::CompilationStageV2 &stage) {
-  cudaq::config::Profile profile = toCanonicalProfile(stage.irOutputProfile);
+  cudaq::config::Profile profile =
+      cudaq::config::v2::TaggedProfiles<cudaq::config::Profile>::toProfile(
+          stage.irOutputProfile);
   cudaq::config::Lowering lowering = cudaq::config::InferredLowering{};
   if (stage.lowering)
     lowering = toCanonicalLowering(*stage.lowering);
@@ -81,18 +66,10 @@ toCanonicalEntry(const cudaq::config::v2::BackendEndConfigEntryV2 &cfg,
 
 cudaq::config::TargetConfig
 cudaq::config::v2::toCanonical(const TargetConfigV2 &cfg) {
-  if (cfg.compileTarget && !cfg.configurationMatrix.value().empty())
-    throw std::runtime_error(
-        "'compile-target' cannot be combined with 'configuration-matrix'.");
-  if (cfg.compileTarget && !cfg.config)
-    throw std::runtime_error(
-        "'compile-target' requires a 'config' section to attach to.");
-
-  if (cfg.compileTarget && cfg.compileTarget->stages.size() > 1)
-    std::cerr
-        << "Warning: Multi-stage compile target detected. The new "
-           "compile target format is currently in alpha and multi-stage "
-           "pipelines are currently not supported by the CUDA-Q compiler.\n";
+  if (cfg.compileTarget && !cfg.config &&
+      cfg.configurationMatrix.value().empty())
+    throw std::runtime_error("'compile-target' requires a 'config' section or "
+                             "a 'configuration-matrix' to attach to.");
 
   TargetConfig out;
   out.Name = cfg.name;
@@ -101,13 +78,22 @@ cudaq::config::v2::toCanonical(const TargetConfigV2 &cfg) {
   out.WarningMsg = cfg.warning.value();
   out.GpuRequired = cfg.gpuRequirements.value();
   detail::appendCanonicalArguments(cfg.targetArguments.value(), out);
+  // A version 2 target has one compile target. Matrix entries only pick the
+  // simulator, platform, and other run-time settings, so we attach the same
+  // compile target to `config` and to each entry. A target with only a matrix
+  // still gets a `config` to hold it, because that is where the JIT and codegen
+  // read the compile target from. Readers that pick an entry prefer the matrix.
+  const auto *compileTarget = cfg.compileTarget ? &*cfg.compileTarget : nullptr;
   if (cfg.config)
-    out.BackendConfig = toCanonicalEntry(
-        *cfg.config, cfg.compileTarget ? &*cfg.compileTarget : nullptr);
-  detail::appendCanonicalConfigMap(cfg.configurationMatrix.value(), out,
-                                   [](const BackendEndConfigEntryV2 &entry) {
-                                     return toCanonicalEntry(entry, nullptr);
-                                   });
+    out.BackendConfig = toCanonicalEntry(*cfg.config, compileTarget);
+  else if (compileTarget)
+    out.BackendConfig =
+        toCanonicalEntry(BackendEndConfigEntryV2{}, compileTarget);
+  detail::appendCanonicalConfigMap(
+      cfg.configurationMatrix.value(), out,
+      [compileTarget](const BackendEndConfigEntryV2 &entry) {
+        return toCanonicalEntry(entry, compileTarget);
+      });
   detail::flattenPluginLibraries(out);
   return out;
 }

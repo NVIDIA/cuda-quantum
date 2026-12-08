@@ -11,7 +11,6 @@
 #include "cudaq_internal/device_call/DeviceCallChannel.h"
 #include "cudaq_internal/device_call/DeviceCallError.h"
 #include "cudaq/realtime/daemon/dispatcher/cudaq_realtime.h"
-
 #include <chrono>
 #include <cstddef>
 #include <cstdint>
@@ -28,7 +27,7 @@ std::uint64_t requiredRingSlotSize(std::uint64_t requestBytes,
 
 DeviceCallStatus statusFromCudaqStatus(cudaq_status_t status);
 
-// Helper to check the return status of dispatcher API calls
+// Helper to check the return status of host API calls
 void checkDispatcherStatus(cudaq_status_t status, const char *call,
                            const char *file, int line, const char *function);
 
@@ -91,16 +90,14 @@ public:
                         std::uint64_t txClearBytes);
 
   // Poll the slot's TX flag until the dispatcher publishes a response, then
-  // validate it and return the response payload size in bytes.
+  // validate it and return the response payload size in bytes. Handler
+  // failures arrive in-band through `RPCResponse::status`.
   //   - state:             frame state returned by `claimSlot`.
   //   - frame:             frame whose response.capacity bounds the validated
   //   payload.
-  //   - captureCudaError:  when true, surface the dispatcher's cudaError_t
-  //                        (host-graph path); otherwise ignore it.
   std::uint64_t
   waitForResponseAndValidate(const FrameState &state,
-                             DeviceCallChannel::DeviceCallFrame &frame,
-                             bool captureCudaError = false);
+                             DeviceCallChannel::DeviceCallFrame &frame);
 
   void clearSlot(std::uint32_t slot);
   void clearDeviceSlot(std::uint32_t slot);

@@ -27,18 +27,23 @@ def AddDeallocs : Pass<"add-dealloc", "mlir::func::FuncOp"> {
 def AddMeasurements : Pass<"add-measurements", "mlir::func::FuncOp"> {
   let summary = "Add measurement operations.";
   let description = [{
-    This pass adds measurement operations to the kernels that have no 
+    This pass adds measurement operations to the kernels that have no
     measurements.
 
-    This pass should be run in the sampling context, so as to comply with the 
-    spec - If no measurements appear in the kernel, then the `__global__` 
-    register is formed with implicit measurements being added for all the 
-    qubits defined in the kernel, and the measurements all occur at the end of 
+    This pass should be run in the sampling context, so as to comply with the
+    spec - If no measurements appear in the kernel, then the `__global__`
+    register is formed with implicit measurements being added for all the
+    qubits defined in the kernel, and the measurements all occur at the end of
     the kernel.
 
   }];
-  
-  let dependentDialects = ["cudaq::quake::QuakeDialect",
+
+  let options = [
+    Option<"useEvince", "use-evince", "bool", /*default=*/"false",
+           "Add the measurements in front of the quake.evince ops.">
+  ];
+
+  let dependentDialects = ["cudaq::cc::CCDialect", "cudaq::quake::QuakeDialect",
     "mlir::cf::ControlFlowDialect"];
 }
 
@@ -304,7 +309,7 @@ def CliffordTSynthesis : Pass<"clifford-t-synthesis", "mlir::ModuleOp"> {
 
     Only `quake.rz` is handled. `quake.rx`, `quake.ry`, and `quake.r1` must be
     reduced to Rz first via the `RxToRz`, `RyToRz`, and `R1ToRz` decomposition
-    patterns; the `cudaq-fault-tolerant-target` pipeline runs that reduction
+    patterns; `clifford-t-synthesis-pipeline` runs that reduction
     ahead of this pass. Any other rotation left in the IR is passed through
     untouched.
 
@@ -328,7 +333,7 @@ def CliffordTSynthesis : Pass<"clifford-t-synthesis", "mlir::ModuleOp"> {
     The omega global phase of each synthesized word is emitted as an
     uncontrolled `quake.phase` in the helper body, so the helper is exactly
     equal to the rotation it replaces. Run `lower-phase` afterwards to
-    complete the phase lifecycle; the `cudaq-fault-tolerant-target` pipeline
+    complete the phase lifecycle; `clifford-t-synthesis-pipeline`
     does.
 
     Gridsynth is probabilistic. Unseeded, it may return a different (equally
@@ -336,8 +341,8 @@ def CliffordTSynthesis : Pass<"clifford-t-synthesis", "mlir::ModuleOp"> {
     the pass reproducible. Its cost grows sharply as `epsilon` tightens.
     Roughly 2 ms per distinct rotation at the default 1e-10, but orders of
     magnitude more below 1e-30. Repeated angles are cached, so the cost is per
-    distinct angle rather than per operation. This pass is opt-in via the
-    `cudaq-fault-tolerant-target` pipeline only. It is not added to the default
+    distinct angle rather than per operation. This pass is opt-in, and
+    `clifford-t-synthesis-pipeline` runs it. It is not added to the default
     target-prep pipeline.
 
     The work-budget options below cap the search work gridsynth may spend on
@@ -350,7 +355,7 @@ def CliffordTSynthesis : Pass<"clifford-t-synthesis", "mlir::ModuleOp"> {
   let options = [
     Option<"epsilon", "epsilon", "double", /*default=*/"1e-10",
       "Approximation tolerance epsilon for Clifford+T synthesis.">,
-    Option<"maxFactoringIterations", "max-factoring-iterations", "int64_t",
+    Option<"maxFactoringIterations", "max-factoring-iterations", "std::int64_t",
       /*default=*/"500000",
       "Gridsynth tests a candidate circuit by factoring an integer derived "
       "from it (Algorithm 7.6, step 2b). This implementation factors with "
@@ -361,7 +366,7 @@ def CliffordTSynthesis : Pass<"clifford-t-synthesis", "mlir::ModuleOp"> {
       "candidate pushes the answer onto a later one, whose denominator "
       "exponent -- and so T-count -- is at least as large. Raise this one to "
       "trade compile time for shorter circuits.">,
-    Option<"maxCandidateIterations", "max-candidate-iterations", "int64_t",
+    Option<"maxCandidateIterations", "max-candidate-iterations", "std::int64_t",
       /*default=*/"2000000",
       "Total factoring iterations allowed for one candidate circuit, summed "
       "over its attempts. This is the cap on a whole candidate, and so on the "
@@ -369,14 +374,14 @@ def CliffordTSynthesis : Pass<"clifford-t-synthesis", "mlir::ModuleOp"> {
       "applies to a single attempt, and max-factoring-restarts to a single "
       "composite within it. Doubling this costs ~1.8x compile time for the "
       "same T-count, so it bounds the tail rather than tuning quality.">,
-    Option<"maxFactoringRestarts", "max-factoring-restarts", "int32_t",
+    Option<"maxFactoringRestarts", "max-factoring-restarts", "std::int32_t",
       /*default=*/"8",
       "Consecutive failed factoring attempts allowed on one composite before "
       "the candidate is abandoned. Each attempt re-rolls a random parameter, "
       "so a retry searches differently rather than repeating. Measured "
       "restart chains succeed within a depth of 3, so the default of 8 leaves "
       "ample margin.">,
-    Option<"maxOdgpScanSteps", "max-odgp-scan-steps", "int64_t",
+    Option<"maxOdgpScanSteps", "max-odgp-scan-steps", "std::int64_t",
       /*default=*/"65536",
       "Steps one candidate-enumeration line scan may take without producing a "
       "candidate. Gridsynth finds candidate circuits by scanning along grid "
@@ -384,7 +389,7 @@ def CliffordTSynthesis : Pass<"clifford-t-synthesis", "mlir::ModuleOp"> {
       "indefinitely. This governs the supply of candidates rather than the "
       "effort spent on each, so starving it makes synthesis fail outright "
       "rather than return a longer circuit.">,
-    Option<"retryCount", "retry-count", "int32_t", /*default=*/"3",
+    Option<"retryCount", "retry-count", "std::int32_t", /*default=*/"3",
       "Extra synthesis attempts for an angle gridsynth failed to synthesize. "
       "Geometric backoff: the budget options above are the baseline, and "
       "retry N re-runs the whole synthesis with them scaled by 2^N, so the "
@@ -404,7 +409,7 @@ def CliffordTSynthesis : Pass<"clifford-t-synthesis", "mlir::ModuleOp"> {
       /*default=*/"false",
       "Fail instead of preserving a controlled rotation that cannot be "
       "synthesized without global-phase support.">,
-    Option<"seed", "seed", "uint64_t", /*default=*/"0",
+    Option<"seed", "seed", "std::uint64_t", /*default=*/"0",
       "Seed for the randomized integer factoring gridsynth uses to test a "
       "candidate circuit. Set this to make synthesis reproducible. The same "
       "seed, angle, epsilon, and budgets always produce the same circuit. 0 "
@@ -634,7 +639,7 @@ def Decomposition : Pass<"decomposition", "mlir::ModuleOp"> {
     When `basis` is specified, the pass automatically selects the set of rewrite
     patterns, ensuring every gate is decomposed to the specified basis in a
     unique way.
-    
+
     #### Pattern selection
 
     Pattern selection can be controlled with the following optional settings:
@@ -813,9 +818,9 @@ def ExpandControlNegations :
     "Replace all `Ops` with negated controls with normal controls and `XOp`s.";
 
   let description = [{
-    For every quantum operation with a negated control, replace that operation 
+    For every quantum operation with a negated control, replace that operation
     with an X operation on the control qubit, the controlled operation with
-    positive polarity, and a final X operation on the control qubit. 
+    positive polarity, and a final X operation on the control qubit.
   }];
 }
 
@@ -900,6 +905,69 @@ def FactorQuantumAllocations :
     Option<"enableFailures", "enable-failures", "bool", /*default=*/"false",
       "Enable pass to raise errors when factoring fails (default=false).">
   ];
+}
+
+def Fuse1QToU3 : Pass<"fuse-1q-to-u3", "mlir::func::FuncOp"> {
+  let summary = "Fuse constant one-qubit gate sequences into a single u3.";
+  let description = [{
+    Consumes and produces the linear SSA `!quake.wire` form created by
+    `convert-to-linear-values`.
+
+    The pass looks at each longest sequence of uncontrolled `h`, `s`, `t`,
+    `x`, `y`, `z`, `phase`, `r1`, `rx`, `ry`, `rz`, and `u3` gates on one wire
+    whose angles are constants. Any other operation, including a controlled or
+    multi-qubit gate or a gate whose angle is not a constant, ends the
+    sequence. A sequence continues through a single-block `cc.scope` that is
+    not an atomic quantum region, so gates inside and outside the scope fuse.
+    Any other operation with regions, such as `cc.if` or `cc.loop`, ends the
+    sequence, and the pass handles each block inside it on its own.
+
+    Each sequence of single-qubit gates gets synthesized into a `quake.u3` and
+    a `quake.phase gate. The `u3` operand angles are normalized as follows:
+     - if `epsilon` is greater than zero, the angles are snapped to the nearest
+       multiple of `pi/4` within `epsilon`,
+     - based on the provided `cost` parameter, the angles are snapped according
+       to the Euler decomposition that minimizes cost: either `ZXZ` or `XZX`.
+       Which decomposition was used is recorded in the `euler` attribute of the
+       `u3` gate.
+
+    A sequence that contains a gate outside `basis` is always replaced by a u3
+    op. Any other sequence is replaced only when the decomposition of the u3
+    is strictly cheaper than the sequence, based on the chosen cost function:
+     - `cost=gate-count` minimizes the number of gates. Every gate in the
+       sequence costs one. A `u3` costs one when `basis` covers it, and
+       otherwise the number of non-zero rotations it decomposes into, (at most
+       3).
+     - `cost=clifford-t-free` minimizes the number of rotations that cannot be
+       synthesized as a single gate in the Clifford+T basis, i.e. with angles
+       that are not multiples of `pi/4`.
+    `basis` entries use the `basis-conversion` syntax: `u3` and `u3(n)` both
+    cover an uncontrolled `u3`, but `x(1)` does not cover an uncontrolled `x`.
+    An empty `basis` covers every gate.
+
+    The pass does not try forms with `ry` on the outside, such as
+    `ry`-`rx`-`ry`. They sometimes save one rotation in the sequence, but
+    `ry` commutes with neither the control nor the target of a controlled
+    `quake.x`, so `quake-simplify` can no longer merge those rotations with
+    their neighbors.
+
+    The pass creates a new constant for each angle it emits, so run
+    `canonicalize` after it. Functions marked `quake.optimizationLevel = 0`
+    are skipped.
+  }];
+  let options = [
+    Option<"cost", "cost", "std::string", /*default=*/"\"gate-count\"",
+      "What to minimize: `gate-count` or `clifford-t-free`.">,
+    Option<"epsilon", "epsilon", "double", /*default=*/"0.0",
+      "For `clifford-t-free`, the operator-norm distance within which a "
+      "rotation counts as a quarter turn. Use the epsilon of the downstream "
+      "Clifford+T legalization. Zero counts only exact quarter turns.">,
+    ListOption<"basis", "basis", "std::string",
+      "Gates the target accepts. A sequence with a gate outside it is always "
+      "fused (empty = every gate accepted).">,
+  ];
+  let dependentDialects = ["mlir::arith::ArithDialect",
+                           "cudaq::quake::QuakeDialect"];
 }
 
 def GenerateDeviceCodeLoader : Pass<"device-code-loader", "mlir::ModuleOp"> {
@@ -996,11 +1064,11 @@ def GetConcreteMatrix : Pass<"get-concrete-matrix", "mlir::ModuleOp"> {
   let summary =
     "Replace the unitary matrix generator function with a constant matrix.";
   let description = [{
-    Given a custom operation whose generator attribute is another function 
+    Given a custom operation whose generator attribute is another function
     within the module, such that if `LiftArrayAlloc` pass has run, there will
-    be a global constant within the module which holds the constant matrix 
+    be a global constant within the module which holds the constant matrix
     representation for the custom operation. This pass will find that global
-    variable and update the custom operation to directly point to it. 
+    variable and update the custom operation to directly point to it.
 
     Example:
     ```mlir
@@ -1427,6 +1495,14 @@ def MappingFunc: Pass<"qubit-mapping-func", "mlir::func::FuncOp"> {
     - multi-block scopes, or scopes containing quantum allocations, borrows, or
       terminal wire operations.
     - more than one block at the function's top level.
+
+    Only functions that borrow wires are mapped. An entry point that applies a
+    gate or measures but borrows no wires still holds qubits that were never
+    put in the wire set, for example on `!quake.ref` because a loop was too
+    long to unroll. Under `raise-fatal-errors` that is an error; otherwise the
+    entry point is left unmapped. Any other function without borrows is
+    skipped, such as a callee kernel that takes its qubits as arguments, which
+    is mapped through the entry point it is inlined into.
   }];
 
   let options = [
@@ -1594,28 +1670,15 @@ def NormalizePhasePlacement :
                            "cudaq::quake::QuakeDialect"];
 }
 
-def ObserveAnsatz : Pass<"observe-ansatz", "mlir::func::FuncOp"> {
- let summary = "Given spin_op input, append measures to the FuncOp";
-  let description = [{
-    Given an unmeasured Quake representation (i.e. a state prep ansatz), append
-    measures based on the given spin_op specified in binary symplectic form.
-  }];
-  let options = [
-    ListOption<"termBSF", "term-bsf", "unsigned",
-      "The measurement bases as a Pauli tensor product represented in binary "
-      "symplectic form.">
-  ];
-}
-
-def OptimizeSingleQubitCliffordT
-    : Pass<"optimize-1q-clifford-t", "mlir::ModuleOp"> {
+def NormalizeSingleQubitCliffordT
+    : Pass<"normalize-1q-clifford-t", "mlir::func::FuncOp"> {
   let summary =
     "Rewrite exact one-qubit Clifford+T chains to Matsumoto-Amano normal form.";
   let description = [{
-    Consumes and produces the scalar linear SSA `!quake.wire` form created by
+    Consumes and produces the linear SSA `!quake.wire` form created by
     `convert-to-linear-values`.
 
-    Rewrites exact one-qubit Clifford+T chains on scalar `!quake.wire` values
+    Rewrites exact one-qubit Clifford+T chains on `!quake.wire` values
     into Matsumoto-Amano normal form while preserving the exact unitary.
     Controlled chains are supported when their controls and polarities remain
     unchanged, including through single-block `cc.scope` operations. The pass
@@ -1629,6 +1692,46 @@ def OptimizeSingleQubitCliffordT
   }];
   let dependentDialects = ["mlir::arith::ArithDialect",
                            "quake::QuakeDialect"];
+}
+
+def ObserveAnsatz : Pass<"observe-ansatz", "mlir::func::FuncOp"> {
+ let summary = "Given spin_op input, append measures to the FuncOp";
+  let description = [{
+    Given an unmeasured Quake representation (i.e. a state prep ansatz), append
+    measures based on the given spin_op specified in binary symplectic form.
+  }];
+  let options = [
+    ListOption<"termBSF", "term-bsf", "unsigned",
+      "The measurement bases as a Pauli tensor product represented in binary "
+      "symplectic form.">
+  ];
+}
+
+def OutlineUnitaries : Pass<"outline-unitaries", "mlir::func::FuncOp"> {
+  let summary = "Outline groups of unitary operations into lambdas.";
+  let description = [{
+    Outline block-local groups of unitary operations into `cc.create_lambda`
+    operations, replacing each group with a `cc.call_callable`.
+
+    Groups are selected using UnitaryOpGroupingAnalysis. Outlining preserves
+    the operation order supplied by the analysis, captures external inputs,
+    and returns results used outside each group. Groups do not cross block
+    boundaries or hard boundaries identified by the analysis.
+
+    Groups that already occupy an entire single-block `cc.create_lambda`
+    body, apart from its `cc.return`, are left unchanged. Every other
+    nonempty unitary group must be outlined. Selected operations must
+    be memory-effect-free and have supported wire semantics; reference-semantics
+    groups are rejected. External consumers of group results must be in the
+    same block, wire inputs and outputs must form supported linear dataflow,
+    and captured inputs must be available at the required placement point.
+    Groups containing only measurements or resets are left unchanged.
+
+    Failure to outline any selected group emits a diagnostic and fails the
+    pass. Successful rewrites of other groups may remain when the pass fails.
+  }];
+  let dependentDialects = ["cudaq::cc::CCDialect",
+                           "cudaq::quake::QuakeDialect"];
 }
 
 def PhaseFolding: Pass<"phase-folding", "mlir::func::FuncOp"> {
@@ -1829,6 +1932,9 @@ def QuakeSimplify : Pass<"quake-simplify"> {
     A rotation is erased when its folded angle has magnitude at or below
     `threshold`.
 
+    When two constant rotations merge, a sum within floating-point roundoff of
+    a multiple of `pi/4`, zero included, is replaced by that exact multiple.
+
     The optional `rotations-to-clifford-t` pattern family recognizes constant
     `r1`, `rx`, `ry`, and `rz` angles at multiples of `pi/4` and replaces them
     with named-gate sequences instead of leaving them for approximate synthesis.
@@ -1898,7 +2004,7 @@ def QubitResetBeforeReuse :
    result is 1 to initialize the reference back into the just measured state
    afterward. This is only activated when the measured reference is to be
    reused.
-   
+
    Note: if the measurement is already accompanied by a reset, this pass does
    not add any additional operations.
   }];
@@ -1959,24 +2065,6 @@ def RegToMem : Pass<"regtomem", "mlir::func::FuncOp"> {
   }];
   let dependentDialects = ["cudaq::cc::CCDialect",
     "cudaq::quake::QuakeDialect"];
-}
-
-def RepairLinearType : Pass<"repair-linear-type", "mlir::func::FuncOp"> {
-  let summary = "Repair linear type constraints.";
-  let description = [{
-    The desired linear type constraint is that a value of linear type must be
-    used exactly once. That is \e not SSA. Unfortunately, MLIR assumes SSA
-    semantics at a very deep level and can and will destroy the linear type
-    constraints in its own default optimizations.
-
-    Running this pass will repair the damage in such a way that the linear type
-    value is lifted to a reference type, which is a valid SSA value.
-  }];
-  let dependentDialects = ["cudaq::quake::QuakeDialect"];
-  let statistics = [
-    Statistic<"numRepairs", "repairs",
-              "Number of linear type violations repaired with wrap/unwrap">,
-  ];
 }
 
 def ReplaceStateWithKernel : Pass<"replace-state-with-kernel",
@@ -2107,9 +2195,12 @@ def RunSemanticsHackery : Pass<"run-semantics-hackery", "mlir::ModuleOp"> {
     through the host ABI. After the `kernel-execution` pass creates the `.run`
     wrapper, this pass finds wrappers that call kernels returning `!cc.sequence`,
     clones those kernels, removes calls to `__nvqpp_vectorCopyCtor` from the
-    clones, and redirects the wrappers to call the clones. It must run after
-    `kernel-execution`, while both the generated wrapper and original kernel are
-    present.
+    clones, and inlines the clones into the wrappers. The inlining is part of
+    the transformation and does not depend on any later inlining pipeline: with
+    the copy to the heap removed, the result of a clone refers to the stack
+    frame of the clone, which must therefore be the frame of the wrapper. This
+    pass must run after `kernel-execution`, while both the generated wrapper and
+    original kernel are present.
   }];
 
   let dependentDialects = ["cudaq::cc::CCDialect", "mlir::func::FuncDialect"];
@@ -2241,7 +2332,7 @@ def StatePreparation : Pass<"state-prep", "mlir::func::FuncOp"> {
 // UnitarySynthesis is a module pass because it may modify the `ModuleOp` by
 // adding new `FuncOp`(s).
 def UnitarySynthesis : Pass<"unitary-synthesis", "mlir::ModuleOp"> {
-  let summary = 
+  let summary =
     "Convert a custom quantum operation into sequence of native quantum gates.";
   let description = [{
     Given a custom quantum operation specified in the form of its concrete
@@ -2261,7 +2352,7 @@ def UnitarySynthesis : Pass<"unitary-synthesis", "mlir::ModuleOp"> {
     ```mlir
     func.func private @__nvqpp__mlirgen__custom_x_generator_1.kernel(%arg0:
       !quake.ref) {
-        %cst = arith.constant 1.5707963267948966 : f64        
+        %cst = arith.constant 1.5707963267948966 : f64
         quake.ry (%cst) %arg0 : (f64, !quake.ref) -> ()
         ...
         return
@@ -2377,6 +2468,14 @@ def VerifyAtomicQuantumRegions :
   }];
 }
 
+def VerifyNoNoise : Pass<"verify-no-noise"> {
+  let summary = "Fail on any `quake.apply_noise`.";
+  let description = [{
+    A target that cannot apply noise runs this pass so that a kernel that
+    applies noise fails to compile instead of running without it.
+  }];
+}
+
 def VerifyProfileQuakeReferenceSemantics : Pass<"verify-profile-quake-reference-semantics", "mlir::ModuleOp"> {
   let summary = "Verify quake-reference-semantics profile conformance (read-only)";
   let description = [{
@@ -2408,6 +2507,23 @@ def VerifyProfileQuakeReferenceSemantics : Pass<"verify-profile-quake-reference-
     Option<"resetAfterMeasure", "reset-after-measure", "bool",
            /*default=*/"false",
            "Require reset after measurement before quantum reuse">,
+  ];
+}
+
+def VerifyQuakeUnmappedProfile : Pass<"verify-quake-unmapped-profile", "mlir::ModuleOp"> {
+  let summary = "Verify quake-unmapped profile conformance (read-only)";
+  let description = [{
+    Fails if a qubit is borrowed from a `quake.wire_set`, or if a Quake
+    operation in a kernel is not in `basis`. A kernel is an entry point or a
+    function that takes qubits, which are the functions `basis-conversion`
+    converts. The profile describes Quake before qubit mapping, and only
+    mapping introduces a wire set. References and wires are both accepted.
+    `basis` uses the `basis-conversion` grammar, and an empty basis imposes no
+    gate restriction.
+  }];
+  let options = [
+    ListOption<"basis", "basis", "std::string",
+               "Set of allowed basis operations (empty = unrestricted)">,
   ];
 }
 

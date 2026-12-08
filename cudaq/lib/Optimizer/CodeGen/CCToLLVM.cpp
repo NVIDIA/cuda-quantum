@@ -17,6 +17,7 @@
 #include "mlir/Conversion/LLVMCommon/ConversionTarget.h"
 #include "mlir/Conversion/LLVMCommon/Pattern.h"
 #include "mlir/Conversion/LLVMCommon/TypeConverter.h"
+#include <cstdint>
 
 #define DEBUG_TYPE "cc-to-llvm"
 
@@ -110,7 +111,7 @@ public:
     SmallVector<Value> results;
     for (std::size_t i = 0, N = callable.getResults().size(); i < N; ++i) {
       auto idx = DenseI64ArrayAttr::get(
-          ctx, ArrayRef<std::int64_t>{static_cast<int64_t>(i)});
+          ctx, ArrayRef<std::int64_t>{static_cast<std::int64_t>(i)});
       results.push_back(LLVM::ExtractValueOp::create(rewriter, loc, resTy[i],
                                                      loadOp.getResult(), idx));
     }
@@ -491,9 +492,13 @@ public:
     auto name = global.getSymName();
     bool isReadOnly = global.getConstant();
     Attribute initializer = global.getValue().value_or(Attribute{});
-    mlir::LLVM::GlobalOp::create(rewriter, loc, type, isReadOnly,
-                                 LLVM::Linkage::Private, name, initializer,
-                                 /*alignment=*/0);
+    // A public `cc.global` is visible to other translation units.
+    auto linkage =
+        global.getSymVisibility() && *global.getSymVisibility() == "public"
+            ? LLVM::Linkage::External
+            : LLVM::Linkage::Private;
+    mlir::LLVM::GlobalOp::create(rewriter, loc, type, isReadOnly, linkage, name,
+                                 initializer, /*alignment=*/0);
     rewriter.eraseOp(global);
     return success();
   }
@@ -590,7 +595,7 @@ public:
                   ConversionPatternRewriter &rewriter) const override {
     auto inputTy = sizeOfOp.getInputType();
     auto resultTy = sizeOfOp.getType();
-    if (cudaq::quake::isQuakeType(inputTy) ||
+    if (cudaq::quake::isQuantumType(inputTy) ||
         cudaq::cc::isDynamicallySizedType(inputTy)) {
       // Types that cannot be reified produce the poison op.
       rewriter.replaceOpWithNewOp<cudaq::cc::PoisonOp>(sizeOfOp, resultTy);
@@ -733,8 +738,8 @@ public:
 
     // Create the register name global
     auto builder = cudaq::IRBuilder::atBlockEnd(parentModule.getBody());
-    auto slGlobal =
-        builder.genCStringLiteralAppendNul(loc, parentModule, stringLiteral);
+    auto slGlobal = builder.genLLVMCStringLiteralAppendNul(loc, parentModule,
+                                                           stringLiteral);
 
     // Shift back to the function
     rewriter.restoreInsertionPoint(insertPoint);
@@ -742,8 +747,7 @@ public:
     // Get the string address
     rewriter.replaceOpWithNewOp<LLVM::AddressOfOp>(
         stringLiteralOp,
-        cudaq::opt::factory::getPointerType(rewriter.getContext()),
-        slGlobal.getSymName());
+        cudaq::opt::factory::getPointerType(rewriter.getContext()), slGlobal);
 
     return success();
   }

@@ -13,6 +13,7 @@
 #include "common/KernelArgs.h"
 #include "cudaq_internal/compiler/CompiledModuleHelper.h"
 #include "cudaq_internal/compiler/LoweringHandler.h"
+#include "cudaq/Optimizer/CodeGen/CodegenMode.h"
 #include "cudaq/Target/CompileTarget.h"
 #include "cudaq/algorithms/sample/policy.h"
 #include "cudaq/runtime/logger/logger.h"
@@ -27,6 +28,7 @@ class ExecutionContext;
 
 namespace mlir {
 class ModuleOp;
+class OpPassManager;
 class MLIRContext;
 class ExecutionEngine;
 
@@ -36,6 +38,18 @@ class FuncOp;
 } // namespace mlir
 
 namespace cudaq_internal::compiler {
+
+/// How much of the kernel's preparation `codegen` still does for a kernel
+/// that was compiled with \p metadata. When every stage normalized the
+/// kernel, `codegen` only emits. Otherwise `codegen` normalizes the kernel
+/// itself and, above level 0, also optimizes it. That includes a compile that
+/// skipped the target pipeline, since then no stage ran.
+// TODO: REST targets take the level from `codegen` until their target
+// definitions declare a stage that applies it.
+cudaq::opt::CodegenMode
+codegenMode(const cudaq::CompiledModule::CompilationMetadata &metadata);
+
+struct PassPipeline;
 
 class Compiler {
   /// @brief Flag indicating whether we should perform the passes in a
@@ -75,33 +89,62 @@ class Compiler {
                                            mlir::MLIRContext *,
                                            mlir::func::FuncOp);
 
-  // ---- Common helpers used by runPassPipeline ----
+  // ---- Common helpers used by `compile` ----
 
-  /// Run an arbitrary MLIR pass pipeline string on a module.
-  void applyPipeline(const std::string &pipeline, mlir::ModuleOp moduleOp,
-                     const std::string &kernelName);
+  /// Run \p pipeline on a module.
+  void applyPipeline(const mlir::OpPassManager &pipeline,
+                     mlir::ModuleOp moduleOp, const std::string &kernelName);
 
-  /// Build the module, merge closures, and synthesize arguments.
+  /// Build the module, merge closures, synthesize arguments, and erase unused
+  /// private symbols. Returns the module, the entry point, and whether every
+  /// argument was specialized.
   std::tuple<mlir::ModuleOp, mlir::func::FuncOp, bool>
   prepareModule(const std::string &kernelName, mlir::ModuleOp m_module,
                 cudaq::KernelArgs args, bool isEntryPoint);
 
-  /// Delay combine-measurements for emulation, then run the main pass
-  /// pipeline.  Returns
-  ///  - whether combine-measurements was delayed,
-  ///  - the pass pipeline that was executed.
-  std::pair<bool, std::string>
-  executeMainPipeline(mlir::ModuleOp moduleOp, const std::string &kernelName);
+  /// Generate the host functions that marshal the kernel's arguments and
+  /// result.
+  void generateHostFunctions(mlir::ModuleOp moduleOp, bool isFullySpecialized);
+
+  /// Resolve the compilation pipeline based on the compile options and
+  /// the compiler target and run it on the module op.
+  ///
+  /// When emulating or measuring an observable, the pipeline leaves out
+  /// `combine-measurements` and sets
+  /// `PassPipeline::deferCombineMeasurements = true`. In that case, the pass
+  /// `assembleCompiledModule` runs after building the JIT code.
+  PassPipeline
+  executeMainPipeline(mlir::ModuleOp moduleOp, const std::string &kernelName,
+                      const cudaq::CompileOptions &resolvedOptions);
+
+  /// What `assembleCompiledModule` produces besides the MLIR artifact.
+  struct AssemblyRequest {
+    /// JIT-compile the kernel.
+    bool needsJit = false;
+    /// Give the module that the JIT compiles the host functions that marshal
+    /// the kernel's arguments and result.
+    bool needsHostFunctions = false;
+    /// Every argument of the kernel was specialized.
+    bool isFullySpecialized = false;
+    /// The kernel is a complete execution boundary, not a nested callable.
+    bool isEntryPoint = false;
+    /// Run `combine-measurements` on the modules after the JIT has its copy.
+    bool combineMeasurements = false;
+  };
 
   /// Create JIT and MLIR artifacts and assemble a CompiledModule.
   cudaq::CompiledModule assembleCompiledModule(
       const std::string &kernelName,
       std::vector<std::pair<std::string, mlir::ModuleOp>> &modules,
-      bool needJit, bool isFullySpecialized, bool isEntryPoint,
-      bool runCombineMeasurements,
+      const AssemblyRequest &request,
       std::optional<cudaq::Resources> resourceCounts,
       cudaq::CompiledModule::CompilationMetadata metadata,
       std::shared_ptr<mlir::MLIRContext> context);
+
+  /// Translate \p module according to the target's `codegen` emission format.
+  /// Returns the target code and its JSON-serialized output names mapping.
+  std::pair<std::string, std::string>
+  emitTargetCode(mlir::ModuleOp module, cudaq::opt::CodegenMode codegenMode);
 
 public:
   const cudaq::CompileTarget &getTarget() const { return target; }
@@ -122,39 +165,36 @@ public:
 
   /// @brief Compile the given module and return a `CompiledModule`.
   ///
-  /// Performs argument synthesis, the full pass pipeline, and observation
-  /// splitting (for observe mode).
+  /// Performs argument synthesis, the full pass pipeline, observation
+  /// splitting (for observe mode) and `codegen`.
   ///
   /// If \p context is provided, `module.getContext() == context.get()` must
   /// be true. In that case, the MLIR artifacts will keep a `shared_ptr` to
   /// the context, guaranteeing it outlives the artifacts. Otherwise the
   /// context lifetime must be managed by the caller.
   cudaq::CompiledModule
-  runPassPipeline(const std::string &kernelName, const void *modulePtr,
-                  cudaq::KernelArgs args, bool isEntryPoint,
-                  std::shared_ptr<mlir::MLIRContext> context = nullptr);
-
-  /// @brief Emit target-specific code for each `MlirArtifact` in the
-  /// `CompiledModule` and produce `KernelExecution` objects.
-  std::vector<cudaq::KernelExecution>
-  emitKernelExecutions(const cudaq::CompiledModule &compiled);
+  compile(const std::string &kernelName, const void *modulePtr,
+          cudaq::KernelArgs args, bool isEntryPoint,
+          std::shared_ptr<mlir::MLIRContext> context = nullptr);
 };
 
-/// Get the pass pipeline for the given compile target, resolving default
-/// (inferred) stages through \p handlers.
+/// Whether compiles for \p target substitute the values of an entry point's
+/// arguments instead of taking them at run time. That holds when the platform
+/// cannot take arguments at run time (`fullySpecialize`) or when the handler
+/// that `getPassPipeline` (PassPipeline.h) selects for an inferred stage
+/// requires argument values. Custom and override stages are opaque, so a target
+/// whose custom pipeline needs values sets `fullySpecialize`.
 ///
-/// Supports the following lowering strategies:
-///  - `CustomPipelineLowering`: appends the override pipeline, or its
-///  high/mid/low pipelines interleaved with the standard prep/deploy/finalize
-///  stages.
-///  - `InferredLowering`: infers the pipeline using the registered lowering
-///  handlers, based on the stage's input and output profiles. Fills \p
-///  diagnostic when an inferred stage cannot be lowered.
-std::optional<std::string>
-getPassPipeline(const cudaq::CompileTarget &target,
-                const cudaq::CompileOptions &options,
-                const std::vector<std::unique_ptr<LoweringHandler>> &handlers,
-                std::string &diagnostic);
+/// The compiler, the Python compiled-module cache, and Python argument packing
+/// all read this answer, and they must agree, because the arguments are laid
+/// out differently for the two cases. It depends only on the target so that
+/// Python can pack arguments before a launch's `CompileOptions` exist.
+bool specializesArguments(
+    const cudaq::CompileTarget &target,
+    const std::vector<std::unique_ptr<LoweringHandler>> &handlers);
+
+/// `specializesArguments` with the built-in lowering handlers.
+bool specializesArguments(const cudaq::CompileTarget &target);
 
 /// Compile a source module for the given policy, compile target and
 /// arguments.

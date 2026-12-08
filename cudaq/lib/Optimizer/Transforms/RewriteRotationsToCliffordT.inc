@@ -21,7 +21,7 @@ classifyCliffordTAngle(const llvm::APFloat &angle, double epsilon) {
 /// Emit the simplified representative of a `quarterTurns*pi/4` rotation.
 template <typename QOP>
 static Value emitSimplifiedRotation(PatternRewriter &rewriter, QOP rotation,
-                                    int64_t quarterTurns) {
+                                    std::int64_t quarterTurns) {
   static_assert(llvm::is_one_of<QOP, cudaq::quake::R1Op,
                                 cudaq::quake::RxOp, cudaq::quake::RyOp,
                                 cudaq::quake::RzOp>::value);
@@ -44,8 +44,8 @@ static Value emitSimplifiedRotation(PatternRewriter &rewriter, QOP rotation,
         cast<FloatType>(rotation.getParameter().getType());
     const llvm::APFloat phaseAngle = [&] {
       // Compute the canonical angle in the source semantics.
-      llvm::APFloat value = cudaq::opt::detail::canonicalQuarterTurns(
-          quarterTurns, phaseType.getFloatSemantics());
+      llvm::APFloat value = cudaq::opt::detail::canonicalMultipleOfPi(
+          quarterTurns, /*denominator=*/4, phaseType.getFloatSemantics());
       // Divide the angle by two.
       value =
           llvm::scalbn(value, -1, llvm::APFloat::rmNearestTiesToEven);

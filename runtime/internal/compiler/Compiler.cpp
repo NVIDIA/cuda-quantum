@@ -16,9 +16,11 @@
 #include "common/Timing.h"
 #include "cudaq_internal/compiler/ArgumentConversion.h"
 #include "cudaq_internal/compiler/JIT.h"
+#include "cudaq_internal/compiler/PassPipeline.h"
 #include "cudaq_internal/compiler/ResourceCount.h"
 #include "cudaq_internal/compiler/RuntimeMLIR.h"
 #include "nlohmann/json.hpp"
+#include "cudaq/Optimizer/Builder/OptimizationLevel.h"
 #include "cudaq/Optimizer/Builder/Runtime.h"
 #include "cudaq/Optimizer/CodeGen/QIRAttributeNames.h"
 #include "cudaq/Optimizer/Dialect/Quake/QuakeInterfaces.h"
@@ -42,7 +44,6 @@
 #include <memory>
 #include <mlir/IR/OwningOpRef.h>
 #include <optional>
-#include <regex>
 
 using namespace mlir;
 
@@ -124,9 +125,7 @@ cudaq_internal::compiler::Compiler::loadQuakeCodeByName(
 
 cudaq_internal::compiler::Compiler::Compiler(
     const cudaq::CompileTarget &target_, const cudaq::CompileOptions &options_)
-    : Compiler(target_, options_,
-               makeBuiltinLoweringHandlers(options_.emulate,
-                                           target_.codegen.emissionFormat)) {}
+    : Compiler(target_, options_, makeBuiltinLoweringHandlers()) {}
 
 cudaq_internal::compiler::Compiler::Compiler(
     const cudaq::CompileTarget &target_, const cudaq::CompileOptions &options_,
@@ -155,24 +154,23 @@ cudaq_internal::compiler::Compiler::Compiler(
 cudaq_internal::compiler::Compiler::~Compiler() = default;
 
 // =============================================================================
-// Common helpers for policy-specific runPassPipeline overloads
+// Common helpers for policy-specific compile overloads
 // =============================================================================
 
 void cudaq_internal::compiler::Compiler::applyPipeline(
-    const std::string &pipeline, mlir::ModuleOp moduleOp,
+    const mlir::OpPassManager &pipeline, mlir::ModuleOp moduleOp,
     const std::string &kernelName) {
-  auto *contextPtr = moduleOp.getContext();
-  mlir::PassManager pm(contextPtr);
-  std::string errMsg;
-  llvm::raw_string_ostream os(errMsg);
-  CUDAQ_INFO("Pass pipeline for {} = {}", kernelName, pipeline);
-  if (failed(parsePassPipeline(pipeline, pm, os)))
-    throw std::runtime_error(
-        "Remote rest platform failed to add passes to pipeline (" + errMsg +
-        ").");
+  mlir::PassManager pm(moduleOp.getContext(), pipeline.getOpAnchorName());
+  static_cast<mlir::OpPassManager &>(pm) = pipeline;
+  if (cudaq::detail::should_log(cudaq::detail::LogLevel::info)) {
+    std::string text;
+    llvm::raw_string_ostream os(text);
+    pipeline.printAsTextualPipeline(os);
+    CUDAQ_INFO("Pass pipeline for {} = {}", kernelName, text);
+  }
   if (failed(cudaq_internal::compiler::runPassManager(pm,
                                                       moduleOp.getOperation())))
-    throw std::runtime_error("Remote rest platform Quake lowering failed.");
+    throw std::runtime_error("Quake lowering failed.");
 }
 
 std::tuple<mlir::ModuleOp, mlir::func::FuncOp, bool>
@@ -194,8 +192,8 @@ cudaq_internal::compiler::Compiler::prepareModule(const std::string &kernelName,
   bool isFullySpecialized = true;
   auto rawArgs = args.getTypeErased();
   auto packed = args.getPacked();
+  mlir::PassManager pm(contextPtr);
   if (!args.empty()) {
-    mlir::PassManager pm(contextPtr);
     if (printEachPass != cudaq::PrintEachPassMode::None)
       moduleOp.dump();
     if (isPython && rawArgs)
@@ -214,12 +212,14 @@ cudaq_internal::compiler::Compiler::prepareModule(const std::string &kernelName,
       // `num_qubits` functions and their substitutions created
       // from a kernel and arguments that generated a state argument.
       cudaq_internal::compiler::ArgumentConverter argCon(kernelName, moduleOp);
+      // Argument conversion never reads a std::vector<bool>. The C++ entry
+      // function and Python both pass it as a vector of bytes.
       // Must stay in scope as `retainCallableArguments` may populate it
       std::vector<void *> closureArgs;
       if (cudaq::opt::factory::isFullySynthesized(epFunc)) {
         // Already fully specialized, nothing to do.
         isFullySpecialized = true;
-      } else if (isEntryPoint && !target.fullySpecialize) {
+      } else if (isEntryPoint && !specializesArguments(target, handlers)) {
         // We disable specialization by erasing args that should not be inlined
         isFullySpecialized = cudaq_internal::compiler::retainCallableArguments(
             *rawArgs, closureArgs, epFunc);
@@ -269,16 +269,6 @@ cudaq_internal::compiler::Compiler::prepareModule(const std::string &kernelName,
             cudaq::opt::createReplaceStateWithKernel());
         cudaq::opt::addAggressiveInlining(pm);
       }
-
-      bool hasResult = !!cudaq::runtime::getReturnType(epFunc);
-      // Run GKE to generate `.thunk` / `.argsCreator` when the kernel has a
-      // result or any unspecialized arguments so they can be properly marshaled
-      if (isEntryPoint && (hasResult || !isFullySpecialized)) {
-        pm.addPass(cudaq::opt::createGenerateKernelExecution(
-            {.positNullary = isFullySpecialized, .ignoreHostFunction = true}));
-        pm.addPass(cudaq::opt::createRunSemanticsHackery());
-      }
-      pm.addPass(mlir::createSymbolDCEPass());
     } else if (packed) {
       CUDAQ_INFO("Run Quake Synth.\n");
       pm.addPass(
@@ -292,69 +282,99 @@ cudaq_internal::compiler::Compiler::prepareModule(const std::string &kernelName,
     // runPassManager).
     if (printEachPass == cudaq::PrintEachPassMode::ArgSynthesis)
       pm.enableIRPrinting();
-    if (failed(cudaq_internal::compiler::runPassManager(
-            pm, moduleOp.getOperation())))
-      throw std::runtime_error(
-          "Could not successfully apply kernel specialization.");
   }
+
+  // The target pipeline starts without unused private symbols, so that no
+  // stage spends time on declarations and kernels that the entry point does
+  // not reach. Passes that need an intrinsic declare it again on demand.
+  pm.addPass(mlir::createSymbolDCEPass());
+  if (failed(cudaq_internal::compiler::runPassManager(pm,
+                                                      moduleOp.getOperation())))
+    throw std::runtime_error(
+        "Could not successfully apply kernel specialization.");
 
   return {moduleOp, epFunc, isFullySpecialized};
 }
 
-std::pair<bool, std::string>
+void cudaq_internal::compiler::Compiler::generateHostFunctions(
+    mlir::ModuleOp moduleOp, bool isFullySpecialized) {
+  mlir::PassManager pm(moduleOp.getContext());
+  pm.addPass(cudaq::opt::createGenerateKernelExecution(
+      {.positNullary = isFullySpecialized, .ignoreHostFunction = true}));
+  pm.addPass(cudaq::opt::createRunSemanticsHackery());
+  if (failed(cudaq_internal::compiler::runPassManager(pm,
+                                                      moduleOp.getOperation())))
+    throw std::runtime_error("Could not generate kernel execution code.");
+}
+
+cudaq_internal::compiler::PassPipeline
 cudaq_internal::compiler::Compiler::executeMainPipeline(
-    mlir::ModuleOp moduleOp, const std::string &kernelName) {
-  if (options.skipTargetLoweringPipeline || !target.hasPassPipeline()) {
-    return {false, ""};
-  }
+    mlir::ModuleOp moduleOp, const std::string &kernelName,
+    const cudaq::CompileOptions &resolvedOptions) {
+  if (resolvedOptions.skipTargetLoweringPipeline || !target.hasPassPipeline())
+    return {};
   std::string diagnostic;
-  auto stagedPipeline = getPassPipeline(target, options, handlers, diagnostic);
-  if (!stagedPipeline)
+  auto pipeline =
+      getPassPipeline(target, resolvedOptions, handlers, diagnostic);
+  if (!pipeline)
     throw std::runtime_error(diagnostic);
-  auto passPipelineConfig = std::move(*stagedPipeline);
-  auto combineMeasurements =
-      passPipelineConfig.find("combine-measurements") != std::string::npos;
-  if (emulate && combineMeasurements) {
-    std::regex combine("(.*),([ ]*)combine-measurements(.*)");
-    std::string replacement("$1$3");
-    passPipelineConfig =
-        std::regex_replace(passPipelineConfig, combine, replacement);
-    CUDAQ_INFO("Delaying combine-measurements pass due to emulation. "
-               "Updating pipeline to {}",
-               passPipelineConfig);
-  }
-  applyPipeline(passPipelineConfig, moduleOp, kernelName);
-  return {combineMeasurements, passPipelineConfig};
+  applyPipeline(pipeline->passes, moduleOp, kernelName);
+  return std::move(*pipeline);
+}
+
+/// A pass manager that runs `combine-measurements` on every function.
+static mlir::OpPassManager combineMeasurementsPassManager() {
+  mlir::OpPassManager pm(mlir::ModuleOp::getOperationName());
+  pm.addNestedPass<mlir::func::FuncOp>(cudaq::opt::createCombineMeasurements());
+  return pm;
+}
+
+cudaq::opt::CodegenMode cudaq_internal::compiler::codegenMode(
+    const cudaq::CompiledModule::CompilationMetadata &metadata) {
+  if (metadata.everyStageNormalizedKernel)
+    return cudaq::opt::CodegenMode::emit_only;
+  if (metadata.optimizationLevel == cudaq::OptimizationLevel::O0)
+    return cudaq::opt::CodegenMode::normalize;
+  return cudaq::opt::CodegenMode::normalize_and_optimize;
 }
 
 cudaq::CompiledModule
 cudaq_internal::compiler::Compiler::assembleCompiledModule(
     const std::string &kernelName,
-    std::vector<std::pair<std::string, mlir::ModuleOp>> &modules, bool needJit,
-    bool isFullySpecialized, bool isEntryPoint, bool runCombineMeasurements,
+    std::vector<std::pair<std::string, mlir::ModuleOp>> &modules,
+    const AssemblyRequest &request,
     std::optional<cudaq::Resources> resourceCounts,
     cudaq::CompiledModule::CompilationMetadata metadata,
     std::shared_ptr<mlir::MLIRContext> context) {
+  const auto mode = codegenMode(metadata);
   std::vector<
       cudaq_internal::compiler::CompiledModuleHelper::NamedCompiledArtifact>
       artifacts;
   cudaq::ResultInfo resultInfo;
-  if (needJit) {
+  if (request.needsJit) {
     for (auto &[name, module] : modules) {
       auto clonedModule = module.clone();
+      // The host functions that marshal the kernel's arguments and result are
+      // only called through the JIT, so they are generated on the module that
+      // the JIT compiles. No kernel pass runs on them, and the emitted target
+      // code and the MLIR artifact do not carry them.
+      if (request.needsHostFunctions)
+        generateHostFunctions(clonedModule, request.isFullySpecialized);
       std::string fullName = cudaq::runtime::cudaqGenPrefixName + kernelName;
-      auto funcOp = module.template lookupSymbol<mlir::func::FuncOp>(fullName);
+      auto funcOp =
+          clonedModule.template lookupSymbol<mlir::func::FuncOp>(fullName);
       mlir::Type resultTy = cudaq::runtime::getReturnType(funcOp);
       resultInfo =
           cudaq_internal::compiler::CompiledModuleHelper::createResultInfo(
-              resultTy, isEntryPoint, module);
+              resultTy, request.isEntryPoint, clonedModule);
       auto jitArtifacts =
           cudaq_internal::compiler::CompiledModuleHelper::createJitArtifacts(
               kernelName,
               cudaq_internal::compiler::createJITEngine(
-                  clonedModule, target.codegen.emissionFormat, isEntryPoint,
-                  options.disableQuantumOpts),
-              resultInfo, isFullySpecialized);
+                  clonedModule, target.codegen.emissionFormat,
+                  request.isEntryPoint, mode),
+              resultInfo, request.needsHostFunctions,
+              request.isFullySpecialized);
       // The first artifact is the kernel entry point; rename it to the
       // per-module name (relevant for the multi-module observe path where the
       // module name is a Pauli term id)
@@ -370,11 +390,19 @@ cudaq_internal::compiler::Compiler::assembleCompiledModule(
     }
   }
 
-  if (runCombineMeasurements)
+  if (request.combineMeasurements)
     for (auto &[name, module] : modules)
-      applyPipeline("func.func(combine-measurements)", module, kernelName);
+      applyPipeline(combineMeasurementsPassManager(), module, kernelName);
 
+  const bool emitCode =
+      options.emitTargetCode && !target.codegen.emissionFormat.empty();
   for (auto &[name, module] : modules) {
+    if (emitCode) {
+      auto [code, outputNames] = emitTargetCode(module, mode);
+      artifacts.push_back(
+          cudaq_internal::compiler::CompiledModuleHelper::createCodegenArtifact(
+              name, std::move(code), std::move(outputNames)));
+    }
     artifacts.push_back(
         cudaq_internal::compiler::CompiledModuleHelper::createMlirArtifact(
             name, module, context));
@@ -383,6 +411,49 @@ cudaq_internal::compiler::Compiler::assembleCompiledModule(
   return cudaq_internal::compiler::CompiledModuleHelper::createCompiledModule(
       kernelName, std::move(resultInfo), std::move(artifacts),
       std::move(metadata));
+}
+
+/// Resolve the quantum optimization level for a given kernel entry point.
+///
+/// An explicit optimization level attribute on the kernel entry point takes
+/// precedence over the level in \p options.
+static cudaq::OptimizationLevel
+resolveOptimizationLevel(mlir::func::FuncOp epFunc,
+                         const cudaq::CompileOptions &options) {
+  if (auto level = cudaq::runtime::getOptimizationLevel(epFunc))
+    return static_cast<cudaq::OptimizationLevel>(*level);
+  return options.optimizationLevel;
+}
+
+/// Mark each function so that passes also skip quantum optimization.
+///
+/// Passes such as `quake-simplify`, `phase-folding`, and `dqe` check the
+/// attribute on the function they run on.
+static void disableQuantumOptimization(mlir::ModuleOp moduleOp) {
+  for (auto func : moduleOp.getOps<mlir::func::FuncOp>())
+    cudaq::runtime::setOptimizationLevel(func, 0);
+}
+
+/// Whether a stage of \p target may erase or move qubits, so that `sample` has
+/// to measure every qubit before the pipeline instead of letting the simulator
+/// read out whatever qubits are left at the end. A cost model's optimization
+/// runs `dqe` from level 1, which erases a qubit that no gate uses, and mapping
+/// moves qubits to device positions. The mapper uses the measurements to
+/// record how to put results back in the kernel's qubit order. The `gate-count`
+/// cost model is the exception: its stage keeps the implicit output, so `dqe`
+/// erases no qubit, and the stage does not map qubits.
+// TODO: NVIDIA/cuda-quantum#5875 adds `sample`'s measurements after the
+// pipeline. When it lands, this check can go, and the reorder index can come
+// from the compiler.
+static bool mayMoveQubits(const cudaq::CompileTarget &target) {
+  return llvm::any_of(target.stages, [](const auto &stage) {
+    const auto &profile = stage.irOutputProfile;
+    const auto *unmapped =
+        std::get_if<cudaq::config::QuakeUnmappedProfile>(&profile);
+    return std::holds_alternative<cudaq::config::QuakeMappedProfile>(profile) ||
+           (unmapped && unmapped->costModel &&
+            !cudaq_internal::compiler::compilesForSimulator(*unmapped));
+  });
 }
 
 static bool hasConditionalsOnMeasureResults(mlir::ModuleOp moduleOp) {
@@ -396,15 +467,28 @@ static bool hasConditionalsOnMeasureResults(mlir::ModuleOp moduleOp) {
   });
 }
 
-cudaq::CompiledModule cudaq_internal::compiler::Compiler::runPassPipeline(
+cudaq::CompiledModule cudaq_internal::compiler::Compiler::compile(
     const std::string &kernelName, const void *modulePtr,
     cudaq::KernelArgs args, bool isEntryPoint,
     std::shared_ptr<mlir::MLIRContext> context) {
-  ScopedTraceWithContext(cudaq::TIMING_LAUNCH, "Compiler::runPassPipeline");
+  ScopedTraceWithContext(cudaq::TIMING_LAUNCH, "Compiler::compile");
   mlir::ModuleOp m_module = mlir::ModuleOp::getFromOpaquePointer(modulePtr);
   assert(!context || context.get() == m_module.getContext());
   auto [moduleOp, epFunc, isFullySpecialized] =
       prepareModule(kernelName, m_module, args, isEntryPoint);
+  // An entry point launched with type-erased arguments needs `.thunk` and
+  // `.argsCreator` when it has a result or any unspecialized argument.
+  const bool hasResult = !!cudaq::runtime::getReturnType(epFunc);
+  const bool needsHostFunctions = isEntryPoint && args.hasTypeErased() &&
+                                  (hasResult || !isFullySpecialized);
+
+  // `options` holds what the caller requested. The compile path below reads
+  // `resolvedOptions`, which carries the values resolved for this kernel.
+  auto resolvedOptions = options;
+  resolvedOptions.optimizationLevel = resolveOptimizationLevel(epFunc, options);
+  // If compiling with -O0, propagate optimization level to callees
+  if (resolvedOptions.optimizationLevel == cudaq::OptimizationLevel::O0)
+    disableQuantumOptimization(moduleOp);
 
   bool hasConditionalsOnMeasRes = hasConditionalsOnMeasureResults(moduleOp);
 
@@ -426,8 +510,20 @@ cudaq::CompiledModule cudaq_internal::compiler::Compiler::runPassPipeline(
     }
   }
 
-  auto [combineMeasurements, passPipeline] =
-      executeMainPipeline(moduleOp, kernelName);
+  if (options.addSampleMeasurements &&
+      (!target.supportSampleWithoutMeasurements || mayMoveQubits(target))) {
+    // No need to add measurements only to remove them eventually
+    if (target.codegen.postCodegenPasses.find("remove-measurements") ==
+        std::string::npos) {
+      mlir::OpPassManager addMeasurements(mlir::ModuleOp::getOperationName());
+      addMeasurements.addNestedPass<mlir::func::FuncOp>(
+          cudaq::opt::createAddMeasurements({.useEvince = true}));
+      applyPipeline(addMeasurements, moduleOp, kernelName);
+    }
+  }
+
+  const auto executedPipeline =
+      executeMainPipeline(moduleOp, kernelName, resolvedOptions);
 
   // We need to run resource counting preprocessing after the pass pipeline as
   // the pre-processing might change the IR structure (may interfere with
@@ -472,18 +568,13 @@ cudaq::CompiledModule cudaq_internal::compiler::Compiler::runPassPipeline(
     }
   }
 
-  if (options.addSampleMeasurements &&
-      !target.supportSampleWithoutMeasurements) {
-    // No need to add measurements only to remove them eventually
-    if (target.codegen.postCodegenPasses.find("remove-measurements") ==
-        std::string::npos)
-      applyPipeline("func.func(add-measurements)", moduleOp, kernelName);
-  }
-
   // Apply observations if necessary
   std::vector<std::pair<std::string, mlir::ModuleOp>> modules;
   if (!target.supportObservableMeasurements && options.measureObservable) {
-    applyPipeline("canonicalize,cse", moduleOp, kernelName);
+    mlir::OpPassManager cleanup(mlir::ModuleOp::getOperationName());
+    cleanup.addPass(mlir::createCanonicalizerPass());
+    cleanup.addPass(mlir::createCSEPass());
+    applyPipeline(cleanup, moduleOp, kernelName);
     for (const auto &term : *options.measureObservable) {
       if (term.is_identity())
         continue;
@@ -510,12 +601,8 @@ cudaq::CompiledModule cudaq_internal::compiler::Compiler::runPassPipeline(
       // introduce gates that aren't supported by the backend, so we need to
       // re-run the gate set mapping if that existed in the original pass
       // pipeline.
-      auto csvSplit = cudaq::split(passPipeline, ',');
-      for (auto &pass : csvSplit)
-        if (pass.ends_with("-gate-set-mapping"))
-          applyPipeline(pass, tmpModuleOp, kernelName);
-      if (!emulate && combineMeasurements)
-        applyPipeline("func.func(combine-measurements)", tmpModuleOp,
+      if (executedPipeline.gateSetMappingPasses.size() > 0)
+        applyPipeline(executedPipeline.gateSetMappingPasses, tmpModuleOp,
                       kernelName);
       modules.emplace_back(term.get_term_id(), tmpModuleOp);
     }
@@ -523,75 +610,54 @@ cudaq::CompiledModule cudaq_internal::compiler::Compiler::runPassPipeline(
     modules.emplace_back(kernelName, moduleOp);
   }
 
-  bool needJit = emulate || emitResourceCounts || options.emitJit;
   return assembleCompiledModule(
-      kernelName, modules, needJit, isFullySpecialized, isEntryPoint,
-      emulate && combineMeasurements, std::move(resourceCounts),
+      kernelName, modules,
+      {.needsJit = emulate || emitResourceCounts || options.emitJit,
+       .needsHostFunctions = needsHostFunctions,
+       .isFullySpecialized = isFullySpecialized,
+       .isEntryPoint = isEntryPoint,
+       .combineMeasurements = executedPipeline.deferCombineMeasurements},
+      std::move(resourceCounts),
       {.reorderIdx = mapping_reorder_idx,
-       .hasConditionalsOnMeasureResults = hasConditionalsOnMeasRes},
+       .hasConditionalsOnMeasureResults = hasConditionalsOnMeasRes,
+       .optimizationLevel = resolvedOptions.optimizationLevel,
+       .everyStageNormalizedKernel =
+           executedPipeline.everyStageNormalizesKernel},
       context);
 }
 
-std::vector<cudaq::KernelExecution>
-cudaq_internal::compiler::Compiler::emitKernelExecutions(
-    const cudaq::CompiledModule &compiled) {
+std::pair<std::string, std::string>
+cudaq_internal::compiler::Compiler::emitTargetCode(
+    mlir::ModuleOp module, cudaq::opt::CodegenMode codegenMode) {
   const auto &codegenTranslation = target.codegen.emissionFormat;
-  const std::string postCodegenPasses = target.codegen.postCodegenPasses;
+  const auto &postCodegenPasses = target.codegen.postCodegenPasses;
+  mlir::OwningOpRef<ModuleOp> compiled_module = module.clone();
 
-  // Apply user-specified codegen
-  std::vector<cudaq::KernelExecution> codes;
-  for (const auto &[name, mlirArtifact] : compiled.getMlirArtifacts()) {
-    mlir::OwningOpRef<ModuleOp> compiled_module =
-        cudaq_internal::compiler::CompiledModuleHelper::getMlirModuleOp(
-            mlirArtifact)
-            .clone();
-
-    std::string codeStr;
-    nlohmann::json j;
-    if (options.emitTargetCode) {
-      // Get the code gen translation
-      auto translation =
-          cudaq_internal::compiler::getTranslation(codegenTranslation);
-      llvm::raw_string_ostream outStr(codeStr);
-      if (disableMLIRthreading)
-        compiled_module->getContext()->disableMultithreading();
-      if (codegenTranslation.starts_with("qir")) {
-        if (failed(translation(
-                *compiled_module, codegenTranslation, outStr, postCodegenPasses,
-                printIR, printEachPass == cudaq::PrintEachPassMode::All,
-                enablePassStatistics, options.disableQuantumOpts)))
-          throw std::runtime_error("Could not successfully translate to " +
-                                   codegenTranslation + ".");
-      } else {
-        if (failed(translation(*compiled_module, outStr, postCodegenPasses,
-                               printIR,
-                               printEachPass == cudaq::PrintEachPassMode::All,
-                               enablePassStatistics)))
-          throw std::runtime_error("Could not successfully translate to " +
-                                   codegenTranslation + ".");
-      }
-
-      // Form an output_names mapping from codeStr
-      j = formOutputNames(codegenTranslation, *compiled_module, codeStr);
-    }
-
-    // Retrieve pre-computed JIT engine and resource counts (if any).
-    std::optional<cudaq::JitEngine> optionalJit;
-    std::optional<cudaq::Resources> optionalResourceCounts;
-    auto jit = compiled.getJit(name);
-    if (jit)
-      optionalJit = jit->getEngine();
-    auto resourceCounts = compiled.getResources(name);
-    if (resourceCounts)
-      optionalResourceCounts = *resourceCounts;
-
-    auto mapping_reorder_idx = compiled.getMetadata().reorderIdx;
-    codes.emplace_back(name, codeStr, optionalJit, optionalResourceCounts, j,
-                       mapping_reorder_idx,
-                       compiled.getMetadata().hasConditionalsOnMeasureResults);
+  std::string codeStr;
+  auto translation =
+      cudaq_internal::compiler::getTranslation(codegenTranslation);
+  llvm::raw_string_ostream outStr(codeStr);
+  if (disableMLIRthreading)
+    compiled_module->getContext()->disableMultithreading();
+  if (codegenTranslation.starts_with("qir")) {
+    if (failed(translation(*compiled_module, codegenTranslation, outStr,
+                           postCodegenPasses, printIR,
+                           printEachPass == cudaq::PrintEachPassMode::All,
+                           enablePassStatistics, codegenMode)))
+      throw std::runtime_error("Could not successfully translate to " +
+                               codegenTranslation + ".");
+  } else {
+    if (failed(translation(*compiled_module, outStr, postCodegenPasses, printIR,
+                           printEachPass == cudaq::PrintEachPassMode::All,
+                           enablePassStatistics)))
+      throw std::runtime_error("Could not successfully translate to " +
+                               codegenTranslation + ".");
   }
+  outStr.flush();
 
-  return codes;
+  auto outputNames =
+      formOutputNames(codegenTranslation, *compiled_module, codeStr).dump();
+  return {std::move(codeStr), std::move(outputNames)};
 }
 
 mlir::ModuleOp cudaq_internal::compiler::Compiler::lowerQuakeCodeBuildModule(
@@ -745,9 +811,8 @@ cudaq::CompiledModule cudaq_internal::compiler::compileModule(
          "Compiler::compileModule requires an MLIR artifact");
 
   Compiler compiler(std::move(target), std::move(options));
-  auto compiled =
-      compiler.runPassPipeline(kernelName, mlirArt->getOpaqueModulePtr(), args,
-                               isEntryPoint, mlirArt->getContext());
+  auto compiled = compiler.compile(kernelName, mlirArt->getOpaqueModulePtr(),
+                                   args, isEntryPoint, mlirArt->getContext());
 
   return compiled;
 }

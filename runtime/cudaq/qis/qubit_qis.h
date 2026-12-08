@@ -20,6 +20,7 @@
 #include "cudaq/qis/qvector.h"
 #include "cudaq/utils/cudaq_utils.h"
 #include <algorithm>
+#include <cstdint>
 #include <cstring>
 #include <functional>
 #include <stdexcept>
@@ -560,23 +561,12 @@ std::vector<measure_result> mz(qubit &q, Qs &&...qs) {
   return result;
 }
 
-namespace support {
-// Helpers to deal with the `vector<bool>` specialized template type.
-extern "C" {
-void __nvqpp_initializer_list_to_vector_bool(std::vector<bool> &, char *,
-                                             std::size_t);
-void __nvqpp_vector_bool_to_initializer_list(void *, const std::vector<bool> &,
-                                             std::vector<char *> **);
-void __nvqpp_vector_bool_free_temporary_initlists(std::vector<char *> *);
-}
-} // namespace support
-
 // Measure the state in the given spin_op basis.
 inline SpinMeasureResult measure(const cudaq::spin_op &term) {
   return getExecutionManager()->measure(term);
 }
 
-// Cast a measure register to an int64_t.
+// Cast a measure register to an std::int64_t.
 // This function is classic control code that may run on a QPU.
 inline std::int64_t to_integer(const std::vector<measure_result> &bits) {
   std::int64_t ret = 0;

@@ -327,7 +327,7 @@ public:
     auto opName = createOpName(loc, mod, rewriter, instName);
     auto i8Ty = rewriter.getI8Type();
     auto ptrI8Ty = cudaq::cc::PointerType::get(i8Ty);
-    auto regTy = cudaq::cc::PointerType::get(opName.getType());
+    auto regTy = opName.getType();
     auto addr = cudaq::cc::AddressOfOp::create(rewriter, loc, regTy,
                                                opName.getSymName());
     auto opString = cudaq::cc::CastOp::create(rewriter, loc, ptrI8Ty, addr);
@@ -369,9 +369,9 @@ public:
   }
 
   // Create a global with the "name" to use for this operation.
-  LLVM::GlobalOp createOpName(Location loc, ModuleOp mod,
-                              ConversionPatternRewriter &rewriter,
-                              StringRef name) const {
+  cudaq::cc::GlobalOp createOpName(Location loc, ModuleOp mod,
+                                   ConversionPatternRewriter &rewriter,
+                                   StringRef name) const {
     OpBuilder::InsertionGuard guard(rewriter);
     auto builder = cudaq::IRBuilder::atBlockEnd(mod.getBody());
     return builder.genCStringLiteralAppendNul(loc, mod, name.str());
@@ -383,9 +383,9 @@ public:
   using OpConversionPattern::OpConversionPattern;
 
   // Create a global with the "name" to use for this measurement.
-  LLVM::GlobalOp createRegisterName(Location loc, ModuleOp mod,
-                                    ConversionPatternRewriter &rewriter,
-                                    StringAttr nameAttr) const {
+  cudaq::cc::GlobalOp createRegisterName(Location loc, ModuleOp mod,
+                                         ConversionPatternRewriter &rewriter,
+                                         StringAttr nameAttr) const {
     std::string mzName;
     if (nameAttr) {
       mzName = nameAttr.getValue().str();
@@ -411,7 +411,7 @@ public:
         createRegisterName(loc, mod, rewriter, mzOp.getRegisterNameAttr());
     auto i8Ty = rewriter.getI8Type();
     auto ptrI8Ty = cudaq::cc::PointerType::get(i8Ty);
-    auto regTy = cudaq::cc::PointerType::get(regName.getType());
+    auto regTy = regName.getType();
     auto addr = cudaq::cc::AddressOfOp::create(rewriter, loc, regTy,
                                                regName.getSymName());
     auto nameAddr = cudaq::cc::CastOp::create(rewriter, loc, ptrI8Ty, addr);
