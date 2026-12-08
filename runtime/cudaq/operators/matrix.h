@@ -89,9 +89,9 @@ public:
 
   complex_matrix(const std::vector<value_type> &v,
                  const Dimensions &dim = {2, 2}, order order = order::row_major)
-      : dimensions{dim}, data{new value_type[get_size(dim)]},
-        internal_order(order) {
+      : dimensions{dim}, data{nullptr}, internal_order(order) {
     check_size(v.size(), dimensions);
+    data = new value_type[get_size(dim)];
     std::copy(v.begin(), v.begin() + get_size(dimensions), data);
   }
 
