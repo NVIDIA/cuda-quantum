@@ -976,15 +976,13 @@ public:
     auto arrAttrs = dyn_cast<ArrayAttr>(*attrs);
     if (!arrAttrs)
       return;
-    const bool hasSRet =
-        cudaq::opt::factory::hasHiddenSRet(origEntryFunc.getFunctionType());
+    const bool hasSRet = cudaq::opt::factory::hasSRet(origEntryFunc);
     const bool hasThis = !origEntryFunc->hasAttr("no_this");
     const unsigned numHidden = cudaq::cc::numberOfHiddenArgs(hasThis, hasSRet);
 
-    // TODO: this assumes that the layout of the argument array attrs uses
-    // the 0-th position for the result attributes. We should find a more
-    // robust way to make copies that doesn't rely on this assumption.
-    for (unsigned i = numHidden + 1, j = 0, end = arrAttrs.size(); i < end;
+    // The argument attributes have one entry per argument. Skip the hidden
+    // arguments.
+    for (unsigned i = numHidden, j = 0, end = arrAttrs.size(); i < end;
          ++i, ++j)
       if (auto dict = dyn_cast_if_present<DictionaryAttr>(arrAttrs[i])) {
         SmallVector<NamedAttribute> attrCopy;
