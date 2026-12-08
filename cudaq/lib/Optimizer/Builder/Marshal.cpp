@@ -763,9 +763,11 @@ Value populateDynamicAddendum(Location loc, OpBuilder &builder, ModuleOp module,
     Type iterTy = iter.value();
     auto val = getStructMember<FromQPU>(loc, builder, host, iterTy, iterIdx);
     if (cudaq::cc::isDynamicType(iterTy)) {
+      // The slot is a size, or a struct for a nested struct.
       Value fieldInSlot = cudaq::cc::ComputePtrOp::create(
-          builder, loc, cudaq::cc::PointerType::get(builder.getI64Type()),
-          sizeSlot, ArrayRef<cudaq::cc::ComputePtrArg>{iterIdx});
+          builder, loc,
+          cudaq::cc::PointerType::get(hostStrTy.getMember(iterIdx)), sizeSlot,
+          ArrayRef<cudaq::cc::ComputePtrArg>{iterIdx});
       addendum = populateDynamicAddendum<FromQPU>(loc, builder, module, iterTy,
                                                   val, fieldInSlot, addendum,
                                                   addendumScratch);
