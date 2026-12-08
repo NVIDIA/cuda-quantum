@@ -98,14 +98,13 @@ InstructionSetNoiseModel::InstructionSetNoiseModel(
     : instruction_set(std::move(instruction_set)) {
   for (PhysicalInstructionNoise &entry : noise) {
     std::string &name = entry.get_target();
-    std::optional<std::size_t> index = this->instruction_set->index_of(name);
-    if (!index)
+    PhysicalInstructionDefinition *instruction =
+        this->instruction_set->find(name);
+    if (!instruction)
       throw std::invalid_argument("no instruction '" + name + "'");
     // Each boundary wire's port; outputs take precedence for wires that pass
     // straight through.
-    Wires &action = this->instruction_set->get_instructions()[*index]
-                        .get_action()
-                        .get_wires();
+    Wires &action = instruction->get_action().get_wires();
     std::unordered_map<WireId, Port> ports;
     for (std::vector<WireId> Wires::*list :
          {&Wires::q_in, &Wires::c_in, &Wires::q_out, &Wires::c_out})
@@ -129,7 +128,7 @@ InstructionSetNoiseModel::InstructionSetNoiseModel(
         placed.emplace_back(it->second, pauli);
       }
     }
-    if (!instruction_noise.emplace(*index, std::move(resolved)).second)
+    if (!instruction_noise.emplace(name, std::move(resolved)).second)
       throw std::invalid_argument("two noise entries for '" + name + "'");
   }
 }

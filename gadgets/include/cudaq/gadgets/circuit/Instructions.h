@@ -27,14 +27,14 @@ struct InstructionSet;
 struct PhysicalInstructionDefinition;
 using PhysicalInstructionSet = InstructionSet<PhysicalInstructionDefinition>;
 
-/// A call to the instruction at an index of an instruction set.
+/// A call to an instruction of an instruction set, by name.
 struct InstructionNode : Node {
-  InstructionNode(std::size_t instruction, Wires wires)
-      : Node(std::move(wires)), instruction(instruction) {}
-  std::size_t get_instruction() { return instruction; }
+  InstructionNode(std::string instruction, Wires wires)
+      : Node(std::move(wires)), instruction(std::move(instruction)) {}
+  std::string &get_instruction() { return instruction; }
 
 private:
-  std::size_t instruction;
+  std::string instruction;
 };
 
 /// A circuit of calls to the instructions of an instruction set.
@@ -50,8 +50,8 @@ struct InstructionCircuit : Circuit<InstructionNode> {
   std::size_t append(InstructionNode node) override;
 
   /// Appends an InstructionNode built from instruction and wires.
-  std::size_t append(std::size_t instruction, Wires wires) {
-    return append(InstructionNode(instruction, std::move(wires)));
+  std::size_t append(std::string instruction, Wires wires) {
+    return append(InstructionNode(std::move(instruction), std::move(wires)));
   }
 
 private:
@@ -85,35 +85,29 @@ private:
   SemanticCircuit action;
 };
 
-/// Named instructions; names are unique. Immutable, since circuits and noise
-/// models share it and refer to its instructions by index.
+/// Named instructions; names are unique and are how instructions are referred
+/// to. Immutable, since circuits and noise models share it.
 template <typename Instruction>
 struct InstructionSet {
   /// Throws std::invalid_argument on a duplicate instruction name.
   InstructionSet(std::string name, std::vector<Instruction> instructions)
       : name(std::move(name)), instructions(std::move(instructions)) {
-    for (std::size_t i = 0; i < this->instructions.size(); ++i)
-      if (index_of(this->instructions[i].get_name()) != i)
+    for (Instruction &instruction : this->instructions)
+      if (find(instruction.get_name()) != &instruction)
         throw std::invalid_argument("instruction set already has '" +
-                                    this->instructions[i].get_name() + "'");
+                                    instruction.get_name() + "'");
   }
   InstructionSet &operator=(InstructionSet &) = delete;
 
   std::string &get_name() { return name; }
   std::vector<Instruction> &get_instructions() { return instructions; }
 
-  /// The index of the instruction with this name, if any.
-  std::optional<std::size_t> index_of(std::string_view name) {
-    for (std::size_t i = 0; i < instructions.size(); ++i)
-      if (instructions[i].get_name() == name)
-        return i;
-    return std::nullopt;
-  }
-
   /// The instruction with this name, or null.
   Instruction *find(std::string_view name) {
-    std::optional<std::size_t> index = index_of(name);
-    return index ? &instructions[*index] : nullptr;
+    for (Instruction &instruction : instructions)
+      if (instruction.get_name() == name)
+        return &instruction;
+    return nullptr;
   }
 
 private:

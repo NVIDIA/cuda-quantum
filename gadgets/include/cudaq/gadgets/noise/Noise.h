@@ -124,8 +124,8 @@ private:
   };
 
   std::shared_ptr<PhysicalInstructionSet> instruction_set;
-  /// By instruction index.
-  std::unordered_map<std::size_t, PortNoise> instruction_noise;
+  /// By instruction name.
+  std::unordered_map<std::string, PortNoise> instruction_noise;
 };
 
 } // namespace v0

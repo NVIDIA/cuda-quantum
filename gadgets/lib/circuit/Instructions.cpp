@@ -13,12 +13,12 @@
 namespace cudaq::gadgets {
 inline namespace v0 {
 std::size_t InstructionCircuit::append(InstructionNode node) {
-  auto &instructions = instruction_set->get_instructions();
-  if (node.get_instruction() >= instructions.size())
-    throw std::invalid_argument("instruction " +
-                                std::to_string(node.get_instruction()) +
-                                " is not in the instruction set");
-  node.check_signature(instructions[node.get_instruction()].get_signature());
+  PhysicalInstructionDefinition *instruction =
+      instruction_set->find(node.get_instruction());
+  if (!instruction)
+    throw std::invalid_argument("no instruction '" + node.get_instruction() +
+                                "' in the instruction set");
+  node.check_signature(instruction->get_signature());
   return Circuit::append(std::move(node));
 }
 

@@ -75,9 +75,8 @@ int main() {
   // Realization on rep3's three qubits; logical action the identity on one.
   InstructionCircuit realization(native,
                                  {{"q0", "q2", "q5"}, {"q3", "q4", "q5"}});
-  realization.append(InstructionNode(*native->index_of("X"), {{"q0"}, {"q1"}}));
-  realization.append(
-      InstructionNode(*native->index_of("CZ"), {{"q1", "q2"}, {"q3", "q4"}}));
+  realization.append("X", {{"q0"}, {"q1"}});
+  realization.append("CZ", {{"q1", "q2"}, {"q3", "q4"}});
   SemanticCircuit identity({{"l"}, {"l"}});
   InstructionCircuit empty(native);
   auto rejects_gadget = [&](SemanticCircuit action,
@@ -170,7 +169,7 @@ int main() {
                              {{"q0", "q1", "q2"}, {}, {}, {"m0", "m1", "m2"}});
   for (std::size_t i = 0; i < 3; ++i)
     readout.append(
-        0, {{"q" + std::to_string(i)}, {}, {}, {"m" + std::to_string(i)}});
+        "M", {{"q" + std::to_string(i)}, {}, {}, {"m" + std::to_string(i)}});
   SemanticCircuit logical_mz({{"l"}, {}, {}, {"o"}});
   logical_mz.append(Opcode::MEASURE_Z, {{"l"}, {}, {}, {"o"}});
   auto readout_gadget =
@@ -192,13 +191,9 @@ int main() {
     return 1;
   // Each native instruction's action is one semantic operation.
   auto action_opcode = [&](std::size_t i) {
-    std::size_t index =
+    std::string &name =
         gadget->get_realization().get_nodes()[i].get_instruction();
-    return native->get_instructions()[index]
-        .get_action()
-        .get_nodes()
-        .front()
-        .get_opcode();
+    return native->find(name)->get_action().get_nodes().front().get_opcode();
   };
   return action_opcode(0) == Opcode::X && action_opcode(1) == Opcode::CZ ? 0
                                                                          : 1;

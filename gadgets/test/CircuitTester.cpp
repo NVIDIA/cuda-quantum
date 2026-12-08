@@ -136,7 +136,6 @@ int main() {
       "CZ", std::move(cz), {{K::Real, K::Real}, {K::Real, K::Real}});
   auto native = std::make_shared<PhysicalInstructionSet>(
       "native", std::vector{cz_definition});
-  std::size_t cz_index = *native->index_of("CZ");
   expect_throw("input reaching no output", [&] {
     PhysicalInstructionDefinition("lost", SemanticCircuit({{"a"}, {"b"}}),
                                   {{K::Real}, {K::Real}});
@@ -167,15 +166,13 @@ int main() {
   };
   expect_ok("instruction", [&] {
     InstructionCircuit circuit = physical();
-    circuit.append(cz_index, {{"a", "b"}, {"c", "d"}});
+    circuit.append("CZ", {{"a", "b"}, {"c", "d"}});
     circuit.validate();
   });
-  expect_throw("instruction wire count", [&] {
-    physical().append(InstructionNode(cz_index, {{"a"}, {"c"}}));
-  });
-  expect_throw("instruction not in the set", [&] {
-    physical().append(InstructionNode(cz_index + 1, {{"a", "b"}, {"c", "d"}}));
-  });
+  expect_throw("instruction wire count",
+               [&] { physical().append("CZ", {{"a"}, {"c"}}); });
+  expect_throw("instruction not in the set",
+               [&] { physical().append("T", {{"a", "b"}, {"c", "d"}}); });
 
   // Ports traced: a -> H -> RESET -> out 1, b measured destructively, c
   // straight to out 2, out 0 prepared.
