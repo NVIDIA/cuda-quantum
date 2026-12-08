@@ -437,6 +437,63 @@ Type factory::convertToHostSideType(Type ty, ModuleOp mod) {
   return ty;
 }
 
+// The alignment of \p ty in bits.
+static unsigned alignmentInBits(Type ty) {
+  if (auto strTy = dyn_cast<cc::StructType>(ty)) {
+    if (auto align = strTy.getAlignment())
+      return align * 8;
+    unsigned align = 8;
+    for (auto mem : strTy.getMembers())
+      align = std::max(align, alignmentInBits(mem));
+    return align;
+  }
+  if (isa<IntegerType, FloatType>(ty))
+    return std::min(
+        static_cast<unsigned>(llvm::PowerOf2Ceil(ty.getIntOrFloatBitWidth())),
+        64u);
+  return 64;
+}
+
+// Split the members of \p structTy into the first 8 bytes (\p set1) and the
+// second 8 bytes (\p set2), flattening nested structs. \p used1 and \p used2
+// are the bits used in each half. Returns false if the struct cannot be passed
+// in registers.
+static bool
+splitStructMembers(cc::StructType structTy, unsigned &bits,
+                   SmallVectorImpl<Type> &set1, unsigned &used1,
+                   SmallVectorImpl<Type> &set2, unsigned &used2,
+                   llvm::function_ref<unsigned(unsigned)> scaleBits) {
+  for (auto ty : structTy.getMembers()) {
+    if (auto strTy = dyn_cast<cc::StructType>(ty)) {
+      if (strTy.isEmpty() || strTy.getPacked())
+        return false;
+      auto align = alignmentInBits(strTy);
+      bits = llvm::alignTo(bits, align);
+      if (!splitStructMembers(strTy, bits, set1, used1, set2, used2, scaleBits))
+        return false;
+      bits = llvm::alignTo(bits, align);
+      continue;
+    }
+    if (!isa<IntegerType, FloatType>(ty))
+      return false;
+    unsigned addBits = ty.getIntOrFloatBitWidth();
+    if (isa<IntegerType>(ty))
+      addBits = scaleBits(addBits);
+    if (bits + addBits <= 64) {
+      bits += addBits;
+      set1.push_back(ty);
+      used1 = bits;
+    } else {
+      bits = std::max(bits, 64u) + addBits;
+      set2.push_back(ty);
+      used2 = bits - 64;
+    }
+    if (bits > CommonSmallStructSize)
+      return false;
+  }
+  return true;
+}
+
 // This code intends to simulate the X86_64ABIInfo::classify() function. That
 // function tries to simulate GCC argument passing conventions. classify() also
 // has a number of FIXME comments, where it diverges from the referenced ABI.
@@ -461,31 +518,12 @@ static bool shouldExpand(SmallVectorImpl<Type> &packedTys,
   // First split the members into a "lo" set and a "hi" set.
   SmallVector<Type> set1;
   SmallVector<Type> set2;
-  for (auto ty : structTy.getMembers()) {
-    if (auto intTy = dyn_cast<IntegerType>(ty)) {
-      auto addBits = scaleBits(intTy.getWidth());
-      if (bits + addBits <= 64) {
-        bits += addBits;
-        set1.push_back(ty);
-      } else {
-        bits = std::max(bits, 64u) + addBits;
-        set2.push_back(ty);
-      }
-    } else if (auto fltTy = dyn_cast<FloatType>(ty)) {
-      auto addBits = fltTy.getWidth();
-      if (bits + addBits <= 64) {
-        bits += addBits;
-        set1.push_back(ty);
-      } else {
-        bits = std::max(bits, 64u) + addBits;
-        set2.push_back(ty);
-      }
-    } else {
-      return false;
-    }
-    if (bits > CommonSmallStructSize)
-      return false;
-  }
+  unsigned used1 = 0;
+  unsigned used2 = 0;
+  if (!splitStructMembers(structTy, bits, set1, used1, set2, used2,
+                          scaleBits) ||
+      set1.empty())
+    return false;
 
   // Process the sets. If the set has anything integral, use integer. If the set
   // has one float or double, use it. Otherwise the set has 2 floats, and we use
@@ -496,15 +534,8 @@ static bool shouldExpand(SmallVectorImpl<Type> &packedTys,
         return true;
     return false;
   };
-  auto intSetSize = [&](auto theSet) {
-    unsigned size = 0;
-    for (auto ty : theSet)
-      size += scaleBits(ty.getIntOrFloatBitWidth());
-    return size;
-  };
-  auto processMembers = [&](auto theSet, unsigned packIdx) {
+  auto processMembers = [&](auto theSet, unsigned size, unsigned packIdx) {
     if (useInt(theSet)) {
-      auto size = intSetSize(theSet);
       if (size <= 32)
         packedTys[packIdx] = IntegerType::get(ctx, size);
       else
@@ -519,10 +550,10 @@ static bool shouldExpand(SmallVectorImpl<Type> &packedTys,
   };
   assert(!set1.empty() && "struct must have members");
   packedTys.resize(set2.empty() ? 1 : 2);
-  processMembers(set1, 0);
+  processMembers(set1, used1, 0);
   if (set2.empty())
     return false;
-  processMembers(set2, 1);
+  processMembers(set2, used2, 1);
   return true;
 }
 
@@ -585,6 +616,10 @@ static bool onlyArithmeticMembers(cc::StructType structTy) {
     // FIXME: check complex type
     if (isa<IntegerType, FloatType>(t))
       continue;
+    // Look through nested structs.
+    if (auto nestedTy = dyn_cast<cc::StructType>(t))
+      if (!nestedTy.isEmpty() && onlyArithmeticMembers(nestedTy))
+        continue;
     return false;
   }
   return true;
@@ -594,7 +629,9 @@ static bool onlyArithmeticMembers(cc::StructType structTy) {
 static unsigned getLargestWidth(cc::StructType structTy) {
   unsigned largest = 8;
   for (auto ty : structTy.getMembers()) {
-    auto width = ty.getIntOrFloatBitWidth();
+    auto width = isa<cc::StructType>(ty)
+                     ? getLargestWidth(cast<cc::StructType>(ty))
+                     : ty.getIntOrFloatBitWidth();
     if (width > largest)
       largest = width;
   }
