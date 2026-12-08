@@ -9,8 +9,8 @@
 #pragma once
 
 #include "cudaq/edem/owned.hpp"
-#include "cudaq/gadgets/gadget/gadget.h"
-#include "cudaq/gadgets/noise/noise.h"
+#include "cudaq/gadgets/gadget/Gadget.h"
+#include "cudaq/gadgets/noise/Noise.h"
 
 namespace cudaq::gadgets {
 inline namespace v0 {
@@ -26,8 +26,8 @@ struct VerificationReport {
                               std::optional<std::string> message = std::nullopt)
       : result(result), message(std::move(message)) {}
 
-  VerificationResult get_result() const { return result; }
-  const std::optional<std::string> &get_message() const { return message; }
+  VerificationResult get_result() { return result; }
+  std::optional<std::string> &get_message() { return message; }
 
 private:
   VerificationResult result;
@@ -35,12 +35,11 @@ private:
 };
 
 /// Checks the fault-free realization against the logical action.
-VerificationReport verify(const Gadget &gadget);
+VerificationReport verify(Gadget &gadget);
 
 /// The gadget's EDEM under noise, with detectors and output syndromes from
 /// contract.
-EDEM get_edem(const Gadget &gadget, const GadgetContract &contract,
-              const NoiseModel &noise);
+EDEM get_edem(Gadget &gadget, GadgetContract &contract, NoiseModel &noise);
 
 } // namespace v0
 } // namespace cudaq::gadgets

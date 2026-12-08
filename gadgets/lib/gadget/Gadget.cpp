@@ -6,16 +6,16 @@
  * the terms of the Apache License 2.0 which accompanies this distribution.   *
  *****************************************************************************/
 
-#include "cudaq/gadgets/gadget/gadget.h"
-
+#include "cudaq/gadgets/gadget/Gadget.h"
 #include <stdexcept>
 #include <utility>
 
 namespace cudaq::gadgets {
 inline namespace v0 {
 
-Gadget::Gadget(std::string name, std::vector<const SubsystemCode *> in_codes,
-               std::vector<const SubsystemCode *> out_codes,
+Gadget::Gadget(std::string name,
+               std::vector<std::shared_ptr<SubsystemCode>> in_codes,
+               std::vector<std::shared_ptr<SubsystemCode>> out_codes,
                SemanticCircuit logical_action, InstructionCircuit realization,
                OutcomeMap outcome_map)
     : name(std::move(name)), in_codes(std::move(in_codes)),
@@ -23,10 +23,10 @@ Gadget::Gadget(std::string name, std::vector<const SubsystemCode *> in_codes,
       logical_action(std::move(logical_action)),
       realization(std::move(realization)), outcome_map(std::move(outcome_map)) {
   // Total physical (or logical) qubits of codes.
-  auto qubits = [](const std::vector<const SubsystemCode *> &codes,
+  auto qubits = [](std::vector<std::shared_ptr<SubsystemCode>> codes,
                    bool logical) {
     std::size_t total = 0;
-    for (const SubsystemCode *code : codes)
+    for (std::shared_ptr<SubsystemCode> &code : codes)
       total += logical ? code->get_logicals().size() : code->get_num_qubits();
     return total;
   };
@@ -35,8 +35,8 @@ Gadget::Gadget(std::string name, std::vector<const SubsystemCode *> in_codes,
       throw std::invalid_argument("gadget '" + this->name + "': " + what +
                                   " do not match the codes");
   };
-  const Wires &physical_wires = this->realization.get_wires();
-  const Wires &logical_wires = this->logical_action.get_wires();
+  Wires &physical_wires = this->realization.get_wires();
+  Wires &logical_wires = this->logical_action.get_wires();
   check(physical_wires.q_in.size(), qubits(this->in_codes, false),
         "realization inputs");
   check(physical_wires.q_out.size(), qubits(this->out_codes, false),

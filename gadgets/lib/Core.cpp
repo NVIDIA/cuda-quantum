@@ -6,6 +6,6 @@
  * the terms of the Apache License 2.0 which accompanies this distribution.   *
  *****************************************************************************/
 
-#include "cudaq/gadgets/core.h"
+#include "cudaq/gadgets/Core.h"
 
 uint32_t cudaq_gadgets_abi_version(void) { return CUDAQ_GADGETS_ABI_VERSION; }

@@ -8,8 +8,7 @@
 
 #pragma once
 
-#include "cudaq/gadgets/circuit/circuit.h"
-
+#include "cudaq/gadgets/circuit/Circuit.h"
 #include <cstddef>
 #include <optional>
 #include <stdexcept>
@@ -82,7 +81,7 @@ inline constexpr u32 num_opcodes = static_cast<u32>(Opcode::UNITARY) + 1;
 /// produces and DESTROY_PHANTOM consumes a phantom qubit; all other qubits are
 /// real. Throws std::invalid_argument if the payload does not fit the opcode.
 Signature get_signature(Opcode opcode,
-                        const std::optional<Payload> &payload = std::nullopt);
+                        std::optional<Payload> payload = std::nullopt);
 
 /// The opcode's name, e.g. "CX".
 std::string_view to_string(Opcode opcode);
@@ -99,8 +98,8 @@ struct OpcodeNode : Node {
       : Node(std::move(wires)), opcode(opcode), payload(std::move(payload)) {
     check_signature(get_signature(opcode, this->payload));
   }
-  Opcode get_opcode() const { return opcode; }
-  const std::optional<Payload> &get_payload() const { return payload; }
+  Opcode get_opcode() { return opcode; }
+  std::optional<Payload> &get_payload() { return payload; }
 
 private:
   Opcode opcode;

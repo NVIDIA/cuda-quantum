@@ -6,8 +6,7 @@
  * the terms of the Apache License 2.0 which accompanies this distribution.   *
  *****************************************************************************/
 
-#include "cudaq/gadgets/codes/subsystem_code.h"
-
+#include "cudaq/gadgets/codes/SubsystemCode.h"
 #include <cstdio>
 #include <stdexcept>
 
@@ -21,7 +20,7 @@ template <typename F>
 void expect_throw(const char *name, F f) {
   try {
     f();
-  } catch (const std::invalid_argument &) {
+  } catch (std::invalid_argument &) {
     return;
   }
   std::printf("FAIL: %s did not throw\n", name);
@@ -73,6 +72,10 @@ int main() {
 
   expect_throw("independent index out of range",
                [] { SubsystemCode("bad", 2, {zz(0, 1)}, {0, 1}, {}, {}); });
+  expect_throw("independent index repeated", [] {
+    SubsystemCode("bad", 3, {zz(0, 1), zz(1, 2)}, {0, 0},
+                  {{x({0, 1, 2}), {false, {{P::Z, 0}}}}}, {});
+  });
   expect_throw("qubit outside the code", [] {
     SubsystemCode("bad", 2, {zz(0, 2)}, {0}, {{x({0}), x({1})}}, {});
   });

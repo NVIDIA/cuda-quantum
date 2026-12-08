@@ -8,9 +8,9 @@
 
 #pragma once
 
-#include "cudaq/gadgets/circuit/standard.h"
-
+#include "cudaq/gadgets/circuit/Standard.h"
 #include <cstddef>
+#include <memory>
 #include <optional>
 #include <stdexcept>
 #include <string>
@@ -21,7 +21,7 @@
 namespace cudaq::gadgets {
 inline namespace v0 {
 
-// Pointers between objects are non-owning.
+// Instruction sets, codes, and gadgets are immutable and shared.
 template <typename Instruction>
 struct InstructionSet;
 struct PhysicalInstructionDefinition;
@@ -31,7 +31,7 @@ using PhysicalInstructionSet = InstructionSet<PhysicalInstructionDefinition>;
 struct InstructionNode : Node {
   InstructionNode(std::size_t instruction, Wires wires)
       : Node(std::move(wires)), instruction(instruction) {}
-  std::size_t get_instruction() const { return instruction; }
+  std::size_t get_instruction() { return instruction; }
 
 private:
   std::size_t instruction;
@@ -39,16 +39,14 @@ private:
 
 /// A circuit of calls to the instructions of an instruction set.
 struct InstructionCircuit : Circuit<InstructionNode> {
-  explicit InstructionCircuit(const PhysicalInstructionSet &instruction_set,
-                              Wires wires = {})
-      : Circuit(std::move(wires)), instruction_set(&instruction_set) {}
-
-  const PhysicalInstructionSet &get_instruction_set() const {
-    return *instruction_set;
+  explicit InstructionCircuit(
+      std::shared_ptr<PhysicalInstructionSet> instruction_set, Wires wires = {})
+      : Circuit(std::move(wires)), instruction_set(std::move(instruction_set)) {
   }
-  /// Appends node and returns its index. Throws
-  /// std::invalid_argument if its instruction is not in the set, or its wires
-  /// do not fit the instruction.
+
+  PhysicalInstructionSet &get_instruction_set() { return *instruction_set; }
+  /// Appends node and returns its index. Throws std::invalid_argument if its
+  /// instruction is not in the set, or its wires do not fit the instruction.
   std::size_t append(InstructionNode node) override;
 
   /// Appends an InstructionNode built from instruction and wires.
@@ -57,26 +55,28 @@ struct InstructionCircuit : Circuit<InstructionNode> {
   }
 
 private:
-  const PhysicalInstructionSet *instruction_set;
+  std::shared_ptr<PhysicalInstructionSet> instruction_set;
 };
 
 /// A physical instruction, defined by an action of standard operations whose
 /// boundary wires bind to its ports by index.
 struct PhysicalInstructionDefinition {
-  /// Takes its signature from action's boundary (each qubit's kind from the
-  /// node that consumes or produces it, else real), and derives port_map by
-  /// tracing
-  /// each input to the output it reaches.
+  /// Derives port_map by tracing each input to the output it reaches. Throws
+  /// std::invalid_argument unless signature matches action's boundary, and
+  /// each node that consumes or produces a boundary qubit agrees on its kind,
+  /// or if an input that is not discarded reaches no output, or reaches one of
+  /// a different kind.
   /// TODO: Queries for port flags (prepared, reset, discarded, inactive).
-  PhysicalInstructionDefinition(std::string name, SemanticCircuit action);
+  PhysicalInstructionDefinition(std::string name, SemanticCircuit action,
+                                Signature signature);
 
-  const std::string &get_name() const { return name; }
-  const Signature &get_signature() const { return signature; }
+  std::string &get_name() { return name; }
+  Signature &get_signature() { return signature; }
   /// (input port, output port) for each qubit passing through.
-  const std::vector<std::pair<std::size_t, std::size_t>> &get_port_map() const {
+  std::vector<std::pair<std::size_t, std::size_t>> &get_port_map() {
     return port_map;
   }
-  const SemanticCircuit &get_action() const { return action; }
+  SemanticCircuit &get_action() { return action; }
 
 private:
   std::string name;
@@ -85,25 +85,25 @@ private:
   SemanticCircuit action;
 };
 
-/// Named instructions; names are unique.
+/// Named instructions; names are unique. Immutable, since circuits and noise
+/// models share it and refer to its instructions by index.
 template <typename Instruction>
 struct InstructionSet {
-  std::string name;
-
-  /// Adds instruction; throws std::invalid_argument on a duplicate name.
-  const Instruction &append(Instruction instruction) {
-    if (find(instruction.get_name()))
-      throw std::invalid_argument("instruction set already has '" +
-                                  instruction.get_name() + "'");
-    return instructions.emplace_back(std::move(instruction));
+  /// Throws std::invalid_argument on a duplicate instruction name.
+  InstructionSet(std::string name, std::vector<Instruction> instructions)
+      : name(std::move(name)), instructions(std::move(instructions)) {
+    for (std::size_t i = 0; i < this->instructions.size(); ++i)
+      if (index_of(this->instructions[i].get_name()) != i)
+        throw std::invalid_argument("instruction set already has '" +
+                                    this->instructions[i].get_name() + "'");
   }
+  InstructionSet &operator=(InstructionSet &) = delete;
 
-  const std::vector<Instruction> &get_instructions() const {
-    return instructions;
-  }
+  std::string &get_name() { return name; }
+  std::vector<Instruction> &get_instructions() { return instructions; }
 
   /// The index of the instruction with this name, if any.
-  std::optional<std::size_t> index_of(std::string_view name) const {
+  std::optional<std::size_t> index_of(std::string_view name) {
     for (std::size_t i = 0; i < instructions.size(); ++i)
       if (instructions[i].get_name() == name)
         return i;
@@ -111,12 +111,13 @@ struct InstructionSet {
   }
 
   /// The instruction with this name, or null.
-  const Instruction *find(std::string_view name) const {
+  Instruction *find(std::string_view name) {
     std::optional<std::size_t> index = index_of(name);
     return index ? &instructions[*index] : nullptr;
   }
 
 private:
+  std::string name;
   std::vector<Instruction> instructions;
 };
 

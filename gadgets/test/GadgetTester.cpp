@@ -6,10 +6,11 @@
  * the terms of the Apache License 2.0 which accompanies this distribution.    *
  ******************************************************************************/
 
-#include "cudaq/gadgets/gadget/gadget.h"
-#include "cudaq/gadgets/circuit/standard.h"
-#include "cudaq/gadgets/noise/noise.h"
-
+#include "cudaq/gadgets/circuit/Standard.h"
+#include "cudaq/gadgets/gadget/Gadget.h"
+#include "cudaq/gadgets/noise/Noise.h"
+#include <cmath>
+#include <memory>
 #include <stdexcept>
 
 using namespace cudaq::gadgets;
@@ -18,7 +19,7 @@ int main() {
   auto throws = [](auto make) {
     try {
       make();
-    } catch (const std::invalid_argument &) {
+    } catch (std::invalid_argument &) {
       return true;
     }
     return false;
@@ -53,63 +54,71 @@ int main() {
     return 1;
 
   using P = Pauli;
-  SubsystemCode rep3(
+  auto rep3 = std::make_shared<SubsystemCode>(SubsystemCode(
       "rep3", 3,
       {{false, {{P::Z, 0}, {P::Z, 1}}}, {false, {{P::Z, 1}, {P::Z, 2}}}},
       {0, 1},
-      {{{false, {{P::X, 0}, {P::X, 1}, {P::X, 2}}}, {false, {{P::Z, 0}}}}}, {});
+      {{{false, {{P::X, 0}, {P::X, 1}, {P::X, 2}}}, {false, {{P::Z, 0}}}}},
+      {}));
 
-  PhysicalInstructionSet native;
-  native.name = "native";
+  QubitKind R = QubitKind::Real;
   SemanticCircuit x_action({{"a"}, {"b"}});
   x_action.append(OpcodeNode(Opcode::X, {{"a"}, {"b"}}));
-  native.append(PhysicalInstructionDefinition("X", std::move(x_action)));
   SemanticCircuit cz_action({{"a", "b"}, {"c", "d"}});
   cz_action.append(OpcodeNode(Opcode::CZ, {{"a", "b"}, {"c", "d"}}));
-  native.append(PhysicalInstructionDefinition("CZ", std::move(cz_action)));
+  auto native = std::make_shared<PhysicalInstructionSet>(
+      "native", std::vector{PhysicalInstructionDefinition(
+                                "X", std::move(x_action), {{R}, {R}}),
+                            PhysicalInstructionDefinition(
+                                "CZ", std::move(cz_action), {{R, R}, {R, R}})});
 
   // Realization on rep3's three qubits; logical action the identity on one.
   InstructionCircuit realization(native,
                                  {{"q0", "q2", "q5"}, {"q3", "q4", "q5"}});
-  realization.append(InstructionNode(*native.index_of("X"), {{"q0"}, {"q1"}}));
+  realization.append(InstructionNode(*native->index_of("X"), {{"q0"}, {"q1"}}));
   realization.append(
-      InstructionNode(*native.index_of("CZ"), {{"q1", "q2"}, {"q3", "q4"}}));
+      InstructionNode(*native->index_of("CZ"), {{"q1", "q2"}, {"q3", "q4"}}));
   SemanticCircuit identity({{"l"}, {"l"}});
   InstructionCircuit empty(native);
-  auto rejects_gadget = [&](const SemanticCircuit &action,
-                            const InstructionCircuit &physical) {
-    return throws([&] { Gadget("bad", {&rep3}, {&rep3}, action, physical); });
+  auto rejects_gadget = [&](SemanticCircuit action,
+                            InstructionCircuit physical) {
+    return throws([&] { Gadget("bad", {rep3}, {rep3}, action, physical); });
   };
   if (!rejects_gadget(identity, empty) ||
       !rejects_gadget(SemanticCircuit(), realization))
     return 1;
-  Gadget gadget("identity", {&rep3}, {&rep3}, identity, std::move(realization),
-                {{"o0", {{"m0", "v0"}, true}}});
+  auto gadget = std::make_shared<Gadget>(
+      "identity", std::vector{rep3}, std::vector{rep3}, identity,
+      std::move(realization), OutcomeMap{{"o0", {{"m0", "v0"}, true}}});
 
   // Two calls of the identity gadget, joined by a code block.
   GadgetCircuit program({{"b0"}, {"b2"}});
-  program.append(&gadget, {{"b0"}, {"b1"}});
-  if (program.append(&gadget, {{"b1"}, {"b2"}}) != 1 ||
-      program.get_nodes()[0].get_gadget() != &gadget ||
-      !throws([&] { program.append(&gadget, {{"b2", "b3"}, {"b4"}}); }))
+  program.append(gadget, {{"b0"}, {"b1"}});
+  if (program.append(gadget, {{"b1"}, {"b2"}}) != 1 ||
+      &program.get_nodes()[0].get_gadget() != gadget.get() ||
+      !throws([&] { program.append(gadget, {{"b2", "b3"}, {"b4"}}); }))
     return 1;
 
   GadgetContract contract(gadget, {{{"m0"}, false}}, {}, {{{"m0"}, true}});
-  if (&contract.get_target() != &gadget ||
+  if (&contract.get_target() != gadget.get() ||
       contract.get_detectors().size() != 1 ||
       contract.get_heralding_detectors().size() != 1 ||
-      gadget.get_outcome_map().size() != 1)
+      gadget->get_outcome_map().size() != 1)
     return 1;
   // X on q0 and a correlated ZZ, each independently in its own group.
   std::vector<ElementaryFault> faults = {{{"q0", Pauli::X}},
                                          {{"q3", Pauli::Z}, {"q4", Pauli::Z}}};
   GadgetNoise noise(gadget, faults, {2, {{{0}, {0.01}}, {{1}, {0.002}}}});
-  if (noise.get_faults().size() != 2 || &noise.get_target() != &gadget)
+  if (noise.get_faults().size() != 2 || &noise.get_target() != gadget.get())
     return 1;
   ElementaryFault x0 = {{"q0", Pauli::X}};
-  if (!throws([] { DiscreteDistribution({0}, {}); }) ||              // sizes
-      !throws([] { DiscreteDistribution({0}, {-0.1}); }) ||          // negative
-      !throws([] { DiscreteDistribution({0, 1}, {0.6, 0.6}); }) ||   // sum
+  // Sums to 1.0000000000000002 in doubles; within rounding.
+  DiscreteDistribution({0, 1, 2}, {0.33, 0.56, 0.11});
+  if (!throws([] { DiscreteDistribution({0}, {}); }) ||             // sizes
+      !throws([] { DiscreteDistribution({0}, {-0.1}); }) ||         // negative
+      !throws([] { DiscreteDistribution({0}, {std::nan("")}); }) || // NaN
+      !throws([] { DiscreteDistribution({0, 1}, {0.6, 0.6}); }) ||  // sum
+      !throws([] { DiscreteDistribution({0, 1}, {0.5, 0.5 + 1e-9}); }) || // sum
       !throws([] { DiscreteDistribution({1, 0}, {0.1, 0.1}); }) ||   // order
       !throws([] { ProbabilityDistribution(1, {{{1}, {0.1}}}); }) || // range
       !throws([] { ProbabilityDistribution(2, {{{0}, {0.1}}}); }) || // gap
@@ -133,8 +142,8 @@ int main() {
     return 1;
   // The model places CZ's noise on its call's outputs: c, d -> q3, q4.
   InstructionSetNoiseModel model(native, {cz_noise});
-  StochasticPauliNoise placed = model.noise(gadget.get_realization());
-  const auto &placed_faults = placed.get_faults();
+  StochasticPauliNoise placed = model.noise(gadget->get_realization());
+  auto &placed_faults = placed.get_faults();
   if (placed_faults.size() != 2 || placed_faults[0][0].first != "q3" ||
       placed_faults[1][0].first != "q4" ||
       placed.get_distribution().get_groups().size() != 1)
@@ -150,11 +159,42 @@ int main() {
       }) ||
       !throws([&] { InstructionSetNoiseModel(native, {cz_noise, cz_noise}); }))
     return 1;
+
+  // Faults on classical wires must be bit flips: a transversal measurement.
+  SemanticCircuit mz_action({{"q"}, {}, {}, {"m"}});
+  mz_action.append(Opcode::MEASURE_Z, {{"q"}, {}, {}, {"m"}});
+  auto measured = std::make_shared<PhysicalInstructionSet>(
+      "measured", std::vector{PhysicalInstructionDefinition(
+                      "M", std::move(mz_action), {{R}, {}, 0, 1})});
+  InstructionCircuit readout(measured,
+                             {{"q0", "q1", "q2"}, {}, {}, {"m0", "m1", "m2"}});
+  for (std::size_t i = 0; i < 3; ++i)
+    readout.append(
+        0, {{"q" + std::to_string(i)}, {}, {}, {"m" + std::to_string(i)}});
+  SemanticCircuit logical_mz({{"l"}, {}, {}, {"o"}});
+  logical_mz.append(Opcode::MEASURE_Z, {{"l"}, {}, {}, {"o"}});
+  auto readout_gadget =
+      std::make_shared<Gadget>("measure", std::vector{rep3},
+                               std::vector<std::shared_ptr<SubsystemCode>>{},
+                               std::move(logical_mz), std::move(readout));
+  auto readout_noise = [](Pauli pauli) {
+    return PhysicalInstructionNoise("M", {{{"m", pauli}}}, {1, {{{0}, {0.1}}}});
+  };
+  GadgetNoise(readout_gadget, {{{"m0", Pauli::X}}, {{"q0", Pauli::Z}}},
+              {2, {{{0}, {0.1}}, {{1}, {0.1}}}});
+  InstructionSetNoiseModel(measured, {readout_noise(Pauli::X)});
+  if (!throws([&] {
+        GadgetNoise(readout_gadget, {{{"m0", Pauli::Z}}}, {1, {{{0}, {0.1}}}});
+      }) ||
+      !throws([&] {
+        InstructionSetNoiseModel(measured, {readout_noise(Pauli::Y)});
+      }))
+    return 1;
   // Each native instruction's action is one semantic operation.
   auto action_opcode = [&](std::size_t i) {
     std::size_t index =
-        gadget.get_realization().get_nodes()[i].get_instruction();
-    return native.get_instructions()[index]
+        gadget->get_realization().get_nodes()[i].get_instruction();
+    return native->get_instructions()[index]
         .get_action()
         .get_nodes()
         .front()

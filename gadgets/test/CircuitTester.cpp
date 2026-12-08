@@ -6,9 +6,9 @@
  * the terms of the Apache License 2.0 which accompanies this distribution.    *
  ******************************************************************************/
 
-#include "cudaq/gadgets/circuit/instructions.h"
-
+#include "cudaq/gadgets/circuit/Instructions.h"
 #include <cstdio>
+#include <memory>
 
 using namespace cudaq::gadgets;
 using WireList = std::vector<WireId>;
@@ -20,7 +20,7 @@ template <typename F>
 void expect_throw(const char *name, F f) {
   try {
     f();
-  } catch (const std::invalid_argument &) {
+  } catch (std::invalid_argument &) {
     return;
   }
   std::printf("FAIL: %s did not throw\n", name);
@@ -31,7 +31,7 @@ template <typename F>
 void expect_ok(const char *name, F f) {
   try {
     f();
-  } catch (const std::invalid_argument &e) {
+  } catch (std::invalid_argument &e) {
     std::printf("FAIL: %s threw: %s\n", name, e.what());
     ++failures;
   }
@@ -67,7 +67,7 @@ int main() {
   expect_ok("valid circuit", [] { bell_correction().validate(); });
   {
     SemanticCircuit bell = bell_correction();
-    const Circuit<OpcodeNode> &circuit = bell;
+    Circuit<OpcodeNode> &circuit = bell;
     if (circuit.get_nodes().size() != 4 ||
         circuit.get_nodes()[2].get_wires().c_out != WireList{"m"}) {
       std::printf("FAIL: nodes through the base circuit\n");
@@ -98,7 +98,9 @@ int main() {
   });
   expect_throw("imaginary phase", [] { DensePauliString::from_string("+iZ"); });
   if (DensePauliString::from_string("-XIZ").to_string() != "-XIZ" ||
-      DensePauliString::from_string("Y").to_string() != "+Y") {
+      DensePauliString::from_string("Y").to_string() != "+Y" ||
+      DensePauliString::from_string("-XYZ")[1] != Pauli::Y ||
+      !DensePauliString::from_string("-XYZ").is_negative()) {
     std::printf("FAIL: Pauli string round trip\n");
     ++failures;
   }
@@ -127,11 +129,39 @@ int main() {
         ConditionalPauli{DensePauliString::from_string("+Z"), 2, true}));
   });
 
-  PhysicalInstructionSet native;
   SemanticCircuit cz({{"a", "b"}, {"c", "d"}});
   cz.append(op(Opcode::CZ, {"a", "b"}, {"c", "d"}));
-  native.append(PhysicalInstructionDefinition("CZ", std::move(cz)));
-  std::size_t cz_index = *native.index_of("CZ");
+  using K = QubitKind;
+  PhysicalInstructionDefinition cz_definition(
+      "CZ", std::move(cz), {{K::Real, K::Real}, {K::Real, K::Real}});
+  auto native = std::make_shared<PhysicalInstructionSet>(
+      "native", std::vector{cz_definition});
+  std::size_t cz_index = *native->index_of("CZ");
+  expect_throw("input reaching no output", [&] {
+    PhysicalInstructionDefinition("lost", SemanticCircuit({{"a"}, {"b"}}),
+                                  {{K::Real}, {K::Real}});
+  });
+  // A pass-through qubit takes the declared kind, real or phantom.
+  expect_ok("pass-through phantom", [&] {
+    PhysicalInstructionDefinition("idle", SemanticCircuit({{"a"}, {"a"}}),
+                                  {{K::Phantom}, {K::Phantom}});
+  });
+  expect_throw("pass-through changes kind", [&] {
+    PhysicalInstructionDefinition("idle", SemanticCircuit({{"a"}, {"a"}}),
+                                  {{K::Real}, {K::Phantom}});
+  });
+  expect_throw("signature counts", [&] {
+    SemanticCircuit action({{"a"}, {"a"}});
+    PhysicalInstructionDefinition("idle", action, {{K::Real}, {}});
+  });
+  expect_throw("signature kind disagrees with node", [&] {
+    SemanticCircuit action({{"a"}, {}});
+    action.append(Opcode::DESTROY_PHANTOM, {{"a"}, {}});
+    PhysicalInstructionDefinition("destroy", action, {{K::Real}, {}});
+  });
+  expect_throw("duplicate instruction", [&] {
+    PhysicalInstructionSet("native", {cz_definition, cz_definition});
+  });
   auto physical = [&] {
     return InstructionCircuit(native, {{"a", "b"}, {"c", "d"}});
   };
@@ -147,24 +177,21 @@ int main() {
     physical().append(InstructionNode(cz_index + 1, {{"a", "b"}, {"c", "d"}}));
   });
 
-  // Signature derived by tracing: a -> H -> RESET -> out 1, b measured
-  // destructively, c straight to out 2, out 0 prepared.
+  // Ports traced: a -> H -> RESET -> out 1, b measured destructively, c
+  // straight to out 2, out 0 prepared.
   {
     SemanticCircuit action({{"a", "b", "c"}, {"p", "a2", "c"}, {}, {"m"}});
     action.append(op(Opcode::H, {"a"}, {"a1"}));
     action.append(op(Opcode::RESET, {"a1"}, {"a2"}));
     action.append(op(Opcode::MEASURE_Z, {"b"}, {}, {"m"}));
     action.append(op(Opcode::PREPARE_Z, {}, {"p"}));
-    PhysicalInstructionDefinition def("composite", std::move(action));
+    PhysicalInstructionDefinition def(
+        "composite", std::move(action),
+        {{K::Real, K::Real, K::Real}, {K::Real, K::Real, K::Real}, 0, 1});
     std::vector<std::pair<std::size_t, std::size_t>> port_map = {{0, 1},
                                                                  {2, 2}};
-    if (def.get_port_map() != port_map ||
-        def.get_signature() !=
-            Signature{{QubitKind::Real, QubitKind::Real, QubitKind::Real},
-                      {QubitKind::Real, QubitKind::Real, QubitKind::Real},
-                      0,
-                      1}) {
-      std::printf("FAIL: derived signature\n");
+    if (def.get_port_map() != port_map) {
+      std::printf("FAIL: port map\n");
       ++failures;
     }
   }
@@ -174,10 +201,9 @@ int main() {
     SemanticCircuit action({{"a", "b"}, {"b", "p"}});
     action.append(Opcode::DESTROY_PHANTOM, {{"a"}, {}});
     action.append(Opcode::CREATE_PHANTOM, {{}, {"p"}});
-    PhysicalInstructionDefinition def("phantom", std::move(action));
-    using K = QubitKind;
-    if (def.get_signature() !=
-        Signature{{K::Phantom, K::Real}, {K::Real, K::Phantom}, 0, 0}) {
+    Signature signature{{K::Phantom, K::Real}, {K::Real, K::Phantom}, 0, 0};
+    PhysicalInstructionDefinition def("phantom", std::move(action), signature);
+    if (def.get_signature() != signature) {
       std::printf("FAIL: phantom signature\n");
       ++failures;
     }

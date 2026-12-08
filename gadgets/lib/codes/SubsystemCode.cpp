@@ -6,8 +6,7 @@
  * the terms of the Apache License 2.0 which accompanies this distribution.   *
  *****************************************************************************/
 
-#include "cudaq/gadgets/codes/subsystem_code.h"
-
+#include "cudaq/gadgets/codes/SubsystemCode.h"
 #include <stdexcept>
 #include <utility>
 
@@ -37,23 +36,28 @@ SubsystemCode::SubsystemCode(std::string name, std::size_t num_qubits,
   check();
 }
 
-void SubsystemCode::check() const {
-  auto fail = [this](const std::string &message) {
+void SubsystemCode::check() {
+  auto fail = [this](std::string message) {
     throw std::invalid_argument("code '" + name + "': " + message);
   };
-  for (std::size_t i : independent)
+  std::vector<bool> seen(generators.size());
+  for (std::size_t i : independent) {
     if (i >= generators.size())
       fail("independent generator " + std::to_string(i) + " does not exist");
-  auto check_qubits = [&](const SparsePauliString &pauli) {
-    for (const auto &[op, qubit] : pauli.ops)
+    if (seen[i])
+      fail("independent generator " + std::to_string(i) + " is repeated");
+    seen[i] = true;
+  }
+  auto check_qubits = [&](SparsePauliString pauli) {
+    for (auto &[op, qubit] : pauli.ops)
       if (qubit >= num_qubits)
         fail("Pauli acts on qubit " + std::to_string(qubit) +
              " outside the code");
   };
-  for (const SparsePauliString &generator : generators)
+  for (SparsePauliString generator : generators)
     check_qubits(generator);
-  for (const auto *pairs : {&logicals, &gauges})
-    for (const auto &[x, z] : *pairs) {
+  for (auto *pairs : {&logicals, &gauges})
+    for (auto &[x, z] : *pairs) {
       check_qubits(x);
       check_qubits(z);
     }

@@ -7,8 +7,7 @@
  ******************************************************************************/
 #pragma once
 
-#include "cudaq/gadgets/utils.h"
-
+#include "cudaq/gadgets/Utils.h"
 #include <cstddef>
 #include <string>
 #include <utility>
@@ -25,7 +24,7 @@ using PauliPair = std::pair<SparsePauliString, SparsePauliString>;
 /// qubits) encoded in n physical qubits.
 struct SubsystemCode {
   /// Throws std::invalid_argument unless:
-  /// - independent indexes generators;
+  /// - independent indexes generators, without repeats;
   /// - every Pauli acts on qubits below num_qubits;
   /// - r + k + k' = n, for r independent generators.
   /// TODO: Check commutation relations and independence.
@@ -38,28 +37,25 @@ struct SubsystemCode {
   SubsystemCode(std::string name, std::size_t num_qubits,
                 std::vector<SparsePauliString> generators,
                 std::vector<PauliPair> logicals, std::vector<PauliPair> gauges);
+  SubsystemCode &operator=(SubsystemCode &) = delete;
 
   /// Unique name, to refer to the code unambiguously.
-  const std::string &get_name() const { return name; }
+  std::string &get_name() { return name; }
   /// n, the number of physical qubits.
-  std::size_t get_num_qubits() const { return num_qubits; }
+  std::size_t get_num_qubits() { return num_qubits; }
   /// Stabilizer generators, possibly over-complete.
-  const std::vector<SparsePauliString> &get_generators() const {
-    return generators;
-  }
+  std::vector<SparsePauliString> &get_generators() { return generators; }
   /// Indices of generators that form an independent generating set.
-  const std::vector<std::size_t> &get_independent() const {
-    return independent;
-  }
+  std::vector<std::size_t> &get_independent() { return independent; }
   /// One X/Z pair per logical qubit; k pairs.
-  const std::vector<PauliPair> &get_logicals() const { return logicals; }
+  std::vector<PauliPair> &get_logicals() { return logicals; }
   /// One X/Z pair per gauge qubit; k' pairs.
-  const std::vector<PauliPair> &get_gauges() const { return gauges; }
+  std::vector<PauliPair> &get_gauges() { return gauges; }
 
 private:
   /// Throws std::invalid_argument unless the code is consistent, as described
   /// on the constructor.
-  void check() const;
+  void check();
 
   std::string name;
   std::size_t num_qubits;

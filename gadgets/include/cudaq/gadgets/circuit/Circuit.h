@@ -8,8 +8,7 @@
 
 #pragma once
 
-#include "cudaq/gadgets/utils.h"
-
+#include "cudaq/gadgets/Utils.h"
 #include <cstddef>
 #include <string>
 #include <type_traits>
@@ -21,10 +20,10 @@ inline namespace v0 {
 
 /// An operation's wires. A node is identified by its index in its circuit.
 struct Node {
-  const Wires &get_wires() const { return wires; }
+  Wires &get_wires() { return wires; }
 
   /// Throws std::invalid_argument unless the wire counts fit signature.
-  void check_signature(const Signature &signature) const {
+  void check_signature(Signature signature) {
     if (wires.q_in.size() != signature.q_in.size() ||
         wires.q_out.size() != signature.q_out.size() ||
         wires.c_in.size() != signature.c_in ||
@@ -46,8 +45,8 @@ struct Circuit {
 
   virtual ~Circuit() = default;
 
-  const Wires &get_wires() const { return wires; }
-  const std::vector<NodeType> &get_nodes() const { return nodes; }
+  Wires &get_wires() { return wires; }
+  std::vector<NodeType> &get_nodes() { return nodes; }
 
   /// Appends node and returns its index.
   virtual std::size_t append(NodeType node) {
@@ -63,7 +62,7 @@ struct Circuit {
   /// - classical outputs are distinct;
   /// - a phantom qubit is touched only by CREATE_PHANTOM and DESTROY_PHANTOM;
   /// - unitary matrices are unitary.
-  void validate() const {}
+  void validate() {}
 
 protected:
   explicit Circuit(Wires wires) : wires(std::move(wires)) {}

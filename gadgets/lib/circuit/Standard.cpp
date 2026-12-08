@@ -6,8 +6,7 @@
  * the terms of the Apache License 2.0 which accompanies this distribution.    *
  ******************************************************************************/
 
-#include "cudaq/gadgets/circuit/standard.h"
-
+#include "cudaq/gadgets/circuit/Standard.h"
 #include <iterator>
 #include <stdexcept>
 #include <type_traits>
@@ -148,8 +147,8 @@ static_assert(payload_is<PayloadKind::Param, ParamValue> &&
               payload_is<PayloadKind::Unitary, Unitary>);
 } // namespace
 
-Signature get_signature(Opcode opcode, const std::optional<Payload> &payload) {
-  const Entry &entry = entries[static_cast<u32>(opcode)];
+Signature get_signature(Opcode opcode, std::optional<Payload> payload) {
+  Entry entry = entries[static_cast<u32>(opcode)];
   if (payload.has_value() != entry.payload.has_value() ||
       (payload && payload->index() != static_cast<std::size_t>(*entry.payload)))
     throw std::invalid_argument("payload does not match the opcode");
@@ -166,7 +165,7 @@ Signature get_signature(Opcode opcode, const std::optional<Payload> &payload) {
     c_out = 1; // The parity.
     break;
   case Opcode::CONDITIONAL_PAULI: {
-    const auto &conditional = std::get<ConditionalPauli>(*payload);
+    auto &conditional = std::get<ConditionalPauli>(*payload);
     n = conditional.pauli.size();
     c_in = conditional.num_bits;
     break;
@@ -185,10 +184,10 @@ std::string_view to_string(Opcode opcode) {
 }
 
 std::optional<Opcode> find_opcode(std::string_view name) {
-  for (const Entry &entry : entries)
+  for (Entry entry : entries)
     if (name == entry.name)
       return entry.opcode;
-  for (const auto &[alias, opcode] : aliases)
+  for (auto &[alias, opcode] : aliases)
     if (name == alias)
       return opcode;
   return std::nullopt;

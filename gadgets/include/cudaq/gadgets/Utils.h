@@ -8,6 +8,7 @@
 
 #pragma once
 
+#include "cudaq/gadgets/Pauli.h"
 #include <complex>
 #include <cstddef>
 #include <cstdint>
@@ -20,36 +21,6 @@
 
 namespace cudaq::gadgets {
 inline namespace v0 {
-
-enum class Pauli : std::uint8_t { I, X, Y, Z };
-
-/// Throws std::invalid_argument for an invalid value.
-char to_char(Pauli pauli);
-
-/// Accepts IXYZ, and "_" for I; throws std::invalid_argument otherwise.
-Pauli pauli_from_char(char c);
-
-/// (-1)^negative * ops[0] (x) ops[1] (x) ..., one op per qubit.
-struct DensePauliString {
-  bool negative = false;
-  std::vector<Pauli> ops;
-
-  std::size_t size() const { return ops.size(); }
-
-  /// Sign and ops, e.g. "-XIZ".
-  std::string to_string() const;
-
-  /// Inverse of to_string; the sign defaults to "+", and "_" means I.
-  /// Throws std::invalid_argument on bad input.
-  static DensePauliString from_string(std::string_view text);
-};
-
-/// (-1)^negative times the product of the listed Paulis (X, Y, or Z), each on
-/// its qubit index; other qubits are I.
-struct SparsePauliString {
-  bool negative = false;
-  std::vector<std::pair<Pauli, std::size_t>> ops;
-};
 
 using u32 = std::uint32_t;
 using Param = std::string;
@@ -68,11 +39,11 @@ struct Signature {
   std::size_t c_in = 0;
   std::size_t c_out = 0;
 
-  bool operator==(const Signature &other) const {
+  bool operator==(Signature other) {
     return q_in == other.q_in && q_out == other.q_out && c_in == other.c_in &&
            c_out == other.c_out;
   }
-  bool operator!=(const Signature &other) const { return !(*this == other); }
+  bool operator!=(Signature other) { return !(*this == other); }
 };
 
 /// Images of X and Z on each of a Clifford's n qubits.
@@ -83,15 +54,15 @@ struct CliffordImages {
                  std::vector<DensePauliString> z)
       : x(std::move(x)), z(std::move(z)) {
     bool square = this->z.size() == size();
-    for (const auto *side : {&this->x, &this->z})
-      for (const DensePauliString &image : *side)
+    for (auto *side : {&this->x, &this->z})
+      for (DensePauliString image : *side)
         square = square && image.size() == size();
     if (!square)
       throw std::invalid_argument("Clifford images are not n x n");
   }
-  std::size_t size() const { return x.size(); }
-  const std::vector<DensePauliString> &get_x() const { return x; }
-  const std::vector<DensePauliString> &get_z() const { return z; }
+  std::size_t size() { return x.size(); }
+  std::vector<DensePauliString> &get_x() { return x; }
+  std::vector<DensePauliString> &get_z() { return z; }
 
 private:
   std::vector<DensePauliString> x;
@@ -110,10 +81,8 @@ struct ConditionalPauli {
 struct DiagonalUnitary {
   /// Throws std::invalid_argument unless there are 2^n entries.
   explicit DiagonalUnitary(std::vector<std::complex<double>> diagonal);
-  std::size_t size() const { return n; }
-  const std::vector<std::complex<double>> &get_diagonal() const {
-    return diagonal;
-  }
+  std::size_t size() { return n; }
+  std::vector<std::complex<double>> &get_diagonal() { return diagonal; }
 
 private:
   std::vector<std::complex<double>> diagonal;
@@ -124,8 +93,8 @@ private:
 struct Unitary {
   /// Throws std::invalid_argument unless there are 4^n entries.
   explicit Unitary(std::vector<std::complex<double>> matrix);
-  std::size_t size() const { return n; }
-  const std::vector<std::complex<double>> &get_matrix() const { return matrix; }
+  std::size_t size() { return n; }
+  std::vector<std::complex<double>> &get_matrix() { return matrix; }
 
 private:
   std::vector<std::complex<double>> matrix;
