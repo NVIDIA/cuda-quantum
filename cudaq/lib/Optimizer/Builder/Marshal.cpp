@@ -339,7 +339,7 @@ static bool isSequenceBool(Type ty) {
 }
 
 /// Recursively check if \p ty contains a `std::vector<bool>`.
-static bool hasSequenceBool(Type ty) {
+bool cudaq::opt::marshal::hasSequenceBool(Type ty) {
   if (isSequenceBool(ty))
     return true;
   if (auto sty = dyn_cast<cudaq::cc::SequenceType>(ty))
@@ -514,6 +514,15 @@ convertAllSequenceBool(Location loc, OpBuilder &builder, ModuleOp module,
       Value toPtr = cudaq::cc::ComputePtrOp::create(
           builder, loc, cudaq::cc::PointerType::get(transientTy), buffer,
           ArrayRef<cudaq::cc::ComputePtrArg>{i});
+      if (!cudaq::opt::marshal::hasSequenceBool(memTy)) {
+        // Nothing to convert. Copy the member as is.
+        if (toPtr.getType() != fromPtr.getType())
+          toPtr =
+              cudaq::cc::CastOp::create(builder, loc, fromPtr.getType(), toPtr);
+        auto val = cudaq::cc::LoadOp::create(builder, loc, fromPtr);
+        cudaq::cc::StoreOp::create(builder, loc, val, toPtr);
+        continue;
+      }
       convertAllSequenceBool(loc, builder, module, fromPtr, memTy, heapTracker,
                              toPtr);
     }

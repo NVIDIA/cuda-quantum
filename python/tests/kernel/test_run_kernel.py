@@ -860,6 +860,27 @@ def test_return_dataclass_int_bool():
     assert results[0].y == True
 
 
+def test_dataclass_arg_with_bool_list():
+
+    @dataclass(slots=True)
+    class Flags:
+        a: int
+        f: list[bool]
+        b: int
+
+    @cudaq.kernel
+    def read_flags(s: Flags) -> int:
+        r = 1000 * s.a + 100 * s.b + 10 * len(s.f)
+        if s.f[1]:
+            r += 1
+        return r
+
+    results = cudaq.run(read_flags,
+                        Flags(3, [False, True, True], 7),
+                        shots_count=1)
+    assert results[0] == 3731
+
+
 def test_return_dataclass_bool_int():
 
     @dataclass(slots=True)

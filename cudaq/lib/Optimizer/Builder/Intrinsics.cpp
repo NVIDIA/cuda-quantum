@@ -199,7 +199,7 @@ static constexpr IntrinsicCode intrinsicTable[] = {
 )#"},
 
     // __cudaq_vectorBoolToInitializerList
-    // The array size is factory::stdVecBoolPaddingSize to match the host
+    // The array size is factory::getStdVecBoolPaddingSize to match the C++
     // std::vector<bool> layout. The {PADDING_SIZE} placeholder is replaced
     // at load time.
     {cudaq::sequenceBoolUnpackToInitList, {}, R"#(
@@ -995,13 +995,14 @@ LogicalResult IRBuilder::loadIntrinsic(ModuleOp module, StringRef intrinName) {
   }
   // Now load the requested code.
   // For sequenceBoolUnpackToInitList, replace the {PADDING_SIZE} placeholder
-  // with the actual padding size for the host's std::vector<bool>.
+  // with the padding size of the C++ caller's std::vector<bool>.
   if (intrinName == cudaq::sequenceBoolUnpackToInitList) {
     std::string code = iter->code.str();
     const std::string placeholder = "{PADDING_SIZE}";
     auto pos = code.find(placeholder);
-    code.replace(pos, placeholder.size(),
-                 std::to_string(opt::factory::stdVecBoolPaddingSize));
+    code.replace(
+        pos, placeholder.size(),
+        std::to_string(opt::factory::getStdVecBoolPaddingSize(module)));
     return parseSourceString(
         code, module.getBody(),
         ParserConfig{module.getContext(), /*verifyAfterParse=*/false});
