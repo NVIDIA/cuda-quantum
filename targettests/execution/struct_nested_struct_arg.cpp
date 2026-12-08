@@ -142,6 +142,11 @@ struct run_deep {
   }
 };
 
+// The struct fits in one register.
+struct run_pair {
+  int operator()(Pair s) __qpu__ { return 10 * s.p.i + s.q.i; }
+};
+
 int main() {
   Outer o{1, {2, 3}, 6};
   cudaq::sample(sample_outer{}, o).dump();
@@ -178,6 +183,9 @@ int main() {
 
   printf("deep: %d\n", cudaq::run(1, run_deep{}, Deep{1, {{2}, {3}}, 4})[0]);
   // CHECK: deep: 1234
+
+  printf("pair: %d\n", cudaq::run(1, run_pair{}, Pair{{1}, {2}})[0]);
+  // CHECK: pair: 12
 
   return 0;
 }

@@ -844,7 +844,9 @@ void populateMessageBufferImpl(
     if (isa<cudaq::cc::PointerType>(devArgTy))
       arg = cudaq::cc::CastOp::create(builder, loc, memberTy, arg);
 
-    if (isa<cudaq::cc::StructType, cudaq::cc::ArrayType>(arg.getType()) &&
+    // A struct passed in one register is an integer, a float, or a vector.
+    if ((isa<cudaq::cc::StructType, cudaq::cc::ArrayType>(arg.getType()) ||
+         isa<cudaq::cc::StructType>(devArgTy)) &&
         (cudaq::cc::PointerType::get(arg.getType()) != slot.getType())) {
       slot = cudaq::cc::CastOp::create(
           builder, loc, cudaq::cc::PointerType::get(arg.getType()), slot);
