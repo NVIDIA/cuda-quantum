@@ -946,6 +946,9 @@ latest
             .internal}
         -   [Setup](../../using/realtime/installation.html#setup){.reference
             .internal}
+        -   [Building an
+            Application](../../using/realtime/installation.html#building-an-application){.reference
+            .internal}
         -   [Latency
             Measurement](../../using/realtime/installation.html#latency-measurement){.reference
             .internal}
@@ -6277,7 +6280,7 @@ discriminated bits into an integer.)
 
     :   Print the state to the console.
 
-    [[from_data]{.pre}]{.sig-name .descname}*[ ]{.w}[[=]{.pre}]{.p}[ ]{.w}[\<nanobind.nb_func]{.pre} [object\>]{.pre}*[¶](#cudaq.State.from_data "Permalink to this definition"){.headerlink}
+    [[from_data]{.pre}]{.sig-name .descname}*[ ]{.w}[[=]{.pre}]{.p}[ ]{.w}[\<nanobind.nb_func]{.pre} [object]{.pre} [at]{.pre} [0xc079100\>]{.pre}*[¶](#cudaq.State.from_data "Permalink to this definition"){.headerlink}
 
     :   
 

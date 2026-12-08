@@ -924,6 +924,9 @@ latest
             bit-file](installation.html#hsb-fpga-ip-core-and-rfsoc-bit-file){.reference
             .internal}
         -   [Setup](installation.html#setup){.reference .internal}
+        -   [Building an
+            Application](installation.html#building-an-application){.reference
+            .internal}
         -   [Latency
             Measurement](installation.html#latency-measurement){.reference
             .internal}
@@ -2063,12 +2066,12 @@ transport, data path and worker model:
 Example:
 
 -   [[`cudaq_realtime_test_server.cpp`{.docutils .literal
-    .notranslate}]{.pre}](https://github.com/NVIDIA/cuda-quantum/blob/b68eb503d7c9dde0a9666eb23ab3290154157011/realtime/unittests/test_server/cudaq_realtime_test_server.cpp){.reference
+    .notranslate}]{.pre}](https://github.com/NVIDIA/cuda-quantum/blob/4fb878ddaaf6dde41f09ea93daa7b50a8e7822bb/realtime/unittests/test_server/cudaq_realtime_test_server.cpp){.reference
     .external}: one server for any bridge library, either data path and
     either worker model, with each wiring step numbered.
 
 The full API can be found in [[`cudaq_realtime.h`{.docutils .literal
-.notranslate}]{.pre}](https://github.com/NVIDIA/cuda-quantum/blob/b68eb503d7c9dde0a9666eb23ab3290154157011/realtime/include/cudaq/realtime/daemon/dispatcher/cudaq_realtime.h){.reference
+.notranslate}]{.pre}](https://github.com/NVIDIA/cuda-quantum/blob/4fb878ddaaf6dde41f09ea93daa7b50a8e7822bb/realtime/include/cudaq/realtime/daemon/dispatcher/cudaq_realtime.h){.reference
 .external}.
 :::
 

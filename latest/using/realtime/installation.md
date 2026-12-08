@@ -923,6 +923,8 @@ latest
             bit-file](#hsb-fpga-ip-core-and-rfsoc-bit-file){.reference
             .internal}
         -   [Setup](#setup){.reference .internal}
+        -   [Building an
+            Application](#building-an-application){.reference .internal}
         -   [Latency Measurement](#latency-measurement){.reference
             .internal}
     -   [Host API](host.html){.reference .internal}
@@ -2257,6 +2259,50 @@ CUDA-Q Realtime via the Network Provider Interface can be found
 .external}.
 :::
 :::
+:::
+
+::: {#building-an-application .section}
+## Building an Application[¶](#building-an-application "Permalink to this heading"){.headerlink}
+
+Applications build against the installed CMake package:
+
+::: {.highlight-cmake .notranslate}
+::: highlight
+    find_package(cudaq-realtime CONFIG REQUIRED
+      HINTS "${CUDAQ_REALTIME_DIR}" /opt/nvidia/cudaq/realtime)
+    target_link_libraries(my_app PRIVATE
+      cudaq::cudaq-realtime cudaq::cudaq-realtime-dispatch)
+:::
+:::
+
+The default installation location is found without further setup; for an
+installation elsewhere, configure the application with
+[`-DCUDAQ_REALTIME_DIR=<path`{.docutils .literal
+.notranslate}]{.pre}` `{.docutils .literal
+.notranslate}[`given`{.docutils .literal
+.notranslate}]{.pre}` `{.docutils .literal .notranslate}[`to`{.docutils
+.literal .notranslate}]{.pre}` `{.docutils .literal
+.notranslate}[`--installpath>`{.docutils .literal .notranslate}]{.pre}.
+The [GPU dispatch
+example](https://github.com/NVIDIA/cuda-quantum/tree/main/realtime/examples/gpu_dispatch){.reference
+.external} is a complete project.
+
+Building an application needs the CUDA toolkit, but none of the RoCE
+dependencies. The networking providers are plugins, loaded only when the
+application selects one, and the libraries a provider needs are required
+only then. If one of them is missing, the provider fails to load, and
+[`cudaq_bridge_create`{.docutils .literal .notranslate}]{.pre} reports
+which library could not be found.
+
+  Library                                                                                                                                             Needs
+  --------------------------------------------------------------------------------------------------------------------------------------------------- -----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------
+  [`libcudaq-realtime.so`{.docutils .literal .notranslate}]{.pre}, the [`UDP`{.docutils .literal .notranslate}]{.pre} bridge and playback providers   Only the C library
+  [`libcudaq-realtime-bridge-cpu-roce.so`{.docutils .literal .notranslate}]{.pre}                                                                     [`libibverbs.so.1`{.docutils .literal .notranslate}]{.pre}, from [`rdma-core`{.docutils .literal .notranslate}]{.pre} or DOCA
+  [`libcudaq-realtime-bridge-gpu-roce.so`{.docutils .literal .notranslate}]{.pre}                                                                     DOCA ([`libdoca_verbs`{.docutils .literal .notranslate}]{.pre}, [`libdoca_gpunetio`{.docutils .literal .notranslate}]{.pre} and [`libdoca_common`{.docutils .literal .notranslate}]{.pre}), [`libibverbs.so.1`{.docutils .literal .notranslate}]{.pre}, the CUDA driver ([`libcuda.so.1`{.docutils .literal .notranslate}]{.pre}) and the CUDA runtime ([`libcudart.so.12`{.docutils .literal .notranslate}]{.pre} or [`libcudart.so.13`{.docutils .literal .notranslate}]{.pre}, matching the installer)
+  [`libcudaq-playback-provider-hsb.so`{.docutils .literal .notranslate}]{.pre}                                                                        The CUDA driver ([`libcuda.so.1`{.docutils .literal .notranslate}]{.pre})
+
+  : [Libraries needed at load
+  time]{.caption-text}[¶](#id1 "Permalink to this table"){.headerlink}
 :::
 
 ::: {#latency-measurement .section}

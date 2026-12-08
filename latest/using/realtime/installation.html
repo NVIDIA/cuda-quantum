@@ -597,6 +597,7 @@
 <li class="toctree-l3"><a class="reference internal" href="#prerequisites">Prerequisites</a></li>
 <li class="toctree-l3"><a class="reference internal" href="#hsb-fpga-ip-core-and-rfsoc-bit-file">HSB FPGA IP core and RFSoC bit-file</a></li>
 <li class="toctree-l3"><a class="reference internal" href="#setup">Setup</a></li>
+<li class="toctree-l3"><a class="reference internal" href="#building-an-application">Building an Application</a></li>
 <li class="toctree-l3"><a class="reference internal" href="#latency-measurement">Latency Measurement</a></li>
 </ul>
 </li>
@@ -1277,6 +1278,43 @@ These APIs are backed by a provider plugin (a shared library) implementing the s
 <a class="reference external" href="https://github.com/NVIDIA/cuda-quantum/tree/main/realtime/docs/cudaq_realtime_network_interface.md">here</a>.</p>
 </div>
 </div>
+</section>
+<section id="building-an-application">
+<h2>Building an Application<a class="headerlink" href="#building-an-application" title="Permalink to this heading">¶</a></h2>
+<p>Applications build against the installed CMake package:</p>
+<div class="highlight-cmake notranslate"><div class="highlight"><pre><span></span><span class="nb">find_package</span><span class="p">(</span><span class="s">cudaq-realtime</span><span class="w"> </span><span class="s">CONFIG</span><span class="w"> </span><span class="s">REQUIRED</span>
+<span class="w">  </span><span class="s">HINTS</span><span class="w"> </span><span class="s2">"${CUDAQ_REALTIME_DIR}"</span><span class="w"> </span><span class="s">/opt/nvidia/cudaq/realtime</span><span class="p">)</span>
+<span class="nb">target_link_libraries</span><span class="p">(</span><span class="s">my_app</span><span class="w"> </span><span class="s">PRIVATE</span>
+<span class="w">  </span><span class="s">cudaq::cudaq-realtime</span><span class="w"> </span><span class="s">cudaq::cudaq-realtime-dispatch</span><span class="p">)</span>
+</pre></div>
+</div>
+<p>The default installation location is found without further setup; for an installation elsewhere, configure the application with <code class="docutils literal notranslate"><span class="pre">-DCUDAQ_REALTIME_DIR=&lt;path</span> <span class="pre">given</span> <span class="pre">to</span> <span class="pre">--installpath&gt;</span></code>.
+The <a class="reference external" href="https://github.com/NVIDIA/cuda-quantum/tree/main/realtime/examples/gpu_dispatch">GPU dispatch example</a> is a complete project.</p>
+<p>Building an application needs the CUDA toolkit, but none of the RoCE dependencies.
+The networking providers are plugins, loaded only when the application selects one, and the libraries a provider needs are required only then.
+If one of them is missing, the provider fails to load, and <code class="docutils literal notranslate"><span class="pre">cudaq_bridge_create</span></code> reports which library could not be found.</p>
+<table class="docutils align-default" id="id1">
+<caption><span class="caption-text">Libraries needed at load time</span><a class="headerlink" href="#id1" title="Permalink to this table">¶</a></caption>
+<thead>
+<tr class="row-odd"><th class="head"><p>Library</p></th>
+<th class="head"><p>Needs</p></th>
+</tr>
+</thead>
+<tbody>
+<tr class="row-even"><td><p><code class="docutils literal notranslate"><span class="pre">libcudaq-realtime.so</span></code>, the <code class="docutils literal notranslate"><span class="pre">UDP</span></code> bridge and playback providers</p></td>
+<td><p>Only the C library</p></td>
+</tr>
+<tr class="row-odd"><td><p><code class="docutils literal notranslate"><span class="pre">libcudaq-realtime-bridge-cpu-roce.so</span></code></p></td>
+<td><p><code class="docutils literal notranslate"><span class="pre">libibverbs.so.1</span></code>, from <code class="docutils literal notranslate"><span class="pre">rdma-core</span></code> or DOCA</p></td>
+</tr>
+<tr class="row-even"><td><p><code class="docutils literal notranslate"><span class="pre">libcudaq-realtime-bridge-gpu-roce.so</span></code></p></td>
+<td><p>DOCA (<code class="docutils literal notranslate"><span class="pre">libdoca_verbs</span></code>, <code class="docutils literal notranslate"><span class="pre">libdoca_gpunetio</span></code> and <code class="docutils literal notranslate"><span class="pre">libdoca_common</span></code>), <code class="docutils literal notranslate"><span class="pre">libibverbs.so.1</span></code>, the CUDA driver (<code class="docutils literal notranslate"><span class="pre">libcuda.so.1</span></code>) and the CUDA runtime (<code class="docutils literal notranslate"><span class="pre">libcudart.so.12</span></code> or <code class="docutils literal notranslate"><span class="pre">libcudart.so.13</span></code>, matching the installer)</p></td>
+</tr>
+<tr class="row-odd"><td><p><code class="docutils literal notranslate"><span class="pre">libcudaq-playback-provider-hsb.so</span></code></p></td>
+<td><p>The CUDA driver (<code class="docutils literal notranslate"><span class="pre">libcuda.so.1</span></code>)</p></td>
+</tr>
+</tbody>
+</table>
 </section>
 <section id="latency-measurement">
 <h2>Latency Measurement<a class="headerlink" href="#latency-measurement" title="Permalink to this heading">¶</a></h2>

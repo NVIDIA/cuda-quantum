@@ -946,6 +946,9 @@ latest
             .internal}
         -   [Setup](../../using/realtime/installation.html#setup){.reference
             .internal}
+        -   [Building an
+            Application](../../using/realtime/installation.html#building-an-application){.reference
+            .internal}
         -   [Latency
             Measurement](../../using/realtime/installation.html#latency-measurement){.reference
             .internal}

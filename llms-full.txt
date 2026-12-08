@@ -911,6 +911,9 @@ latest
             .internal}
         -   [Setup](realtime/installation.html#setup){.reference
             .internal}
+        -   [Building an
+            Application](realtime/installation.html#building-an-application){.reference
+            .internal}
         -   [Latency
             Measurement](realtime/installation.html#latency-measurement){.reference
             .internal}
@@ -3392,6 +3395,9 @@ latest
             .internal}
         -   [Setup](../using/realtime/installation.html#setup){.reference
             .internal}
+        -   [Building an
+            Application](../using/realtime/installation.html#building-an-application){.reference
+            .internal}
         -   [Latency
             Measurement](../using/realtime/installation.html#latency-measurement){.reference
             .internal}
@@ -5450,6 +5456,9 @@ latest
             bit-file](../realtime/installation.html#hsb-fpga-ip-core-and-rfsoc-bit-file){.reference
             .internal}
         -   [Setup](../realtime/installation.html#setup){.reference
+            .internal}
+        -   [Building an
+            Application](../realtime/installation.html#building-an-application){.reference
             .internal}
         -   [Latency
             Measurement](../realtime/installation.html#latency-measurement){.reference
@@ -7518,6 +7527,9 @@ latest
             bit-file](../realtime/installation.html#hsb-fpga-ip-core-and-rfsoc-bit-file){.reference
             .internal}
         -   [Setup](../realtime/installation.html#setup){.reference
+            .internal}
+        -   [Building an
+            Application](../realtime/installation.html#building-an-application){.reference
             .internal}
         -   [Latency
             Measurement](../realtime/installation.html#latency-measurement){.reference
@@ -9589,6 +9601,9 @@ latest
             bit-file](realtime/installation.html#hsb-fpga-ip-core-and-rfsoc-bit-file){.reference
             .internal}
         -   [Setup](realtime/installation.html#setup){.reference
+            .internal}
+        -   [Building an
+            Application](realtime/installation.html#building-an-application){.reference
             .internal}
         -   [Latency
             Measurement](realtime/installation.html#latency-measurement){.reference
@@ -11846,6 +11861,9 @@ latest
             .internal}
         -   [Setup](../realtime/installation.html#setup){.reference
             .internal}
+        -   [Building an
+            Application](../realtime/installation.html#building-an-application){.reference
+            .internal}
         -   [Latency
             Measurement](../realtime/installation.html#latency-measurement){.reference
             .internal}
@@ -13987,6 +14005,9 @@ latest
             bit-file](realtime/installation.html#hsb-fpga-ip-core-and-rfsoc-bit-file){.reference
             .internal}
         -   [Setup](realtime/installation.html#setup){.reference
+            .internal}
+        -   [Building an
+            Application](realtime/installation.html#building-an-application){.reference
             .internal}
         -   [Latency
             Measurement](realtime/installation.html#latency-measurement){.reference
@@ -17737,6 +17758,9 @@ latest
             .internal}
         -   [Setup](../realtime/installation.html#setup){.reference
             .internal}
+        -   [Building an
+            Application](../realtime/installation.html#building-an-application){.reference
+            .internal}
         -   [Latency
             Measurement](../realtime/installation.html#latency-measurement){.reference
             .internal}
@@ -19812,6 +19836,9 @@ latest
             .internal}
         -   [Setup](../realtime/installation.html#setup){.reference
             .internal}
+        -   [Building an
+            Application](../realtime/installation.html#building-an-application){.reference
+            .internal}
         -   [Latency
             Measurement](../realtime/installation.html#latency-measurement){.reference
             .internal}
@@ -21878,6 +21905,9 @@ latest
             bit-file](using/realtime/installation.html#hsb-fpga-ip-core-and-rfsoc-bit-file){.reference
             .internal}
         -   [Setup](using/realtime/installation.html#setup){.reference
+            .internal}
+        -   [Building an
+            Application](using/realtime/installation.html#building-an-application){.reference
             .internal}
         -   [Latency
             Measurement](using/realtime/installation.html#latency-measurement){.reference
@@ -24577,6 +24607,9 @@ latest
             .internal}
         -   [Setup](../realtime/installation.html#setup){.reference
             .internal}
+        -   [Building an
+            Application](../realtime/installation.html#building-an-application){.reference
+            .internal}
         -   [Latency
             Measurement](../realtime/installation.html#latency-measurement){.reference
             .internal}
@@ -26631,6 +26664,9 @@ latest
             bit-file](../realtime/installation.html#hsb-fpga-ip-core-and-rfsoc-bit-file){.reference
             .internal}
         -   [Setup](../realtime/installation.html#setup){.reference
+            .internal}
+        -   [Building an
+            Application](../realtime/installation.html#building-an-application){.reference
             .internal}
         -   [Latency
             Measurement](../realtime/installation.html#latency-measurement){.reference
@@ -28692,6 +28728,9 @@ latest
             bit-file](../realtime/installation.html#hsb-fpga-ip-core-and-rfsoc-bit-file){.reference
             .internal}
         -   [Setup](../realtime/installation.html#setup){.reference
+            .internal}
+        -   [Building an
+            Application](../realtime/installation.html#building-an-application){.reference
             .internal}
         -   [Latency
             Measurement](../realtime/installation.html#latency-measurement){.reference
@@ -30756,6 +30795,9 @@ latest
             bit-file](../using/realtime/installation.html#hsb-fpga-ip-core-and-rfsoc-bit-file){.reference
             .internal}
         -   [Setup](../using/realtime/installation.html#setup){.reference
+            .internal}
+        -   [Building an
+            Application](../using/realtime/installation.html#building-an-application){.reference
             .internal}
         -   [Latency
             Measurement](../using/realtime/installation.html#latency-measurement){.reference

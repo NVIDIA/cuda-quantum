@@ -924,6 +924,9 @@ latest
             bit-file](installation.html#hsb-fpga-ip-core-and-rfsoc-bit-file){.reference
             .internal}
         -   [Setup](installation.html#setup){.reference .internal}
+        -   [Building an
+            Application](installation.html#building-an-application){.reference
+            .internal}
         -   [Latency
             Measurement](installation.html#latency-measurement){.reference
             .internal}

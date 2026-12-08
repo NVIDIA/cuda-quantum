@@ -935,6 +935,9 @@ latest
             .internal}
         -   [Setup](../../using/realtime/installation.html#setup){.reference
             .internal}
+        -   [Building an
+            Application](../../using/realtime/installation.html#building-an-application){.reference
+            .internal}
         -   [Latency
             Measurement](../../using/realtime/installation.html#latency-measurement){.reference
             .internal}
@@ -2071,14 +2074,14 @@ command line example would look like [`CUDAQ_MGPU_FUSE=4`{.docutils
 .notranslate}]{.pre}` `{.docutils .literal
 .notranslate}[`fp64,mgpu`{.docutils .literal .notranslate}]{.pre}
 
-![fd71e492c1154630a06989c1d400fe68](../../_images/gate-fuse.png)
+![0137aff652fd4c409c3ab218341ac2da](../../_images/gate-fuse.png)
 
 The importance of gate fusion is system dependent, but can have a large
 influence on the performance of the simulation. See the example below
 for a 24 qubit VQE experiment where changing the fusion level resulted
 in significant performance boosts.
 
-![7ab7c38192434df38c7fd0a09a553ab4](../../_images/gatefusion.png)
+![58d5aa0fcf14404dac8dfa774e00dc84](../../_images/gatefusion.png)
 :::
 :::
 :::

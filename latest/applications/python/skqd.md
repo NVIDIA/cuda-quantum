@@ -920,6 +920,9 @@ latest
             .internal}
         -   [Setup](../../using/realtime/installation.html#setup){.reference
             .internal}
+        -   [Building an
+            Application](../../using/realtime/installation.html#building-an-application){.reference
+            .internal}
         -   [Latency
             Measurement](../../using/realtime/installation.html#latency-measurement){.reference
             .internal}
@@ -2584,7 +2587,7 @@ scales exponentially with k. For higher k values, GPU acceleration
 transforms previously intractable postprocessing into feasible
 computation times.
 
-![7abe52ed45ff4212ac53477746d9eeca](../../_images/speedup.png){.no-scaled-link
+![1ebd646372af49049457175a407a9093](../../_images/speedup.png){.no-scaled-link
 style="width: 500px;"}
 :::
 
@@ -2598,9 +2601,9 @@ behavior on a problem with a much larger computational subspace than the
 22-qubit demo above.
 
 ::: {style="display: flex; gap: 10px;"}
-![bcd1972968974df9bd17150a9125f906](../../_images/strong_scaling_timing.jpeg){.no-scaled-link
+![5bdfd3b78fbc44da937eed1eefa5833f](../../_images/strong_scaling_timing.jpeg){.no-scaled-link
 style="width: 450px;"}
-![df7955f9c2c540bfad1906fad3dfa68d](../../_images/efficiency.jpeg){.no-scaled-link
+![88da119fa78148d39b0abd6893a3d8d1](../../_images/efficiency.jpeg){.no-scaled-link
 style="width: 450px;"}
 :::
 
