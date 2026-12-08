@@ -8,18 +8,19 @@
 
 #include "cudaq/gadgets/analysis/analysis.h"
 
+#include <stdexcept>
+
 namespace cudaq::gadgets {
 inline namespace v0 {
 
 VerificationReport verify(const Gadget &) {
   // TODO: Implement verification.
-  return VerificationReport(VerificationResult::Unknown,
-                            "verification is not implemented");
+  throw std::runtime_error("verify is not implemented");
 }
 
 EDEM get_edem(const Gadget &, const GadgetContract &, const NoiseModel &) {
   // TODO: Implement EDEM generation.
-  return {};
+  throw std::runtime_error("get_edem is not implemented");
 }
 
 } // namespace v0

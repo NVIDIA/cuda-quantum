@@ -118,7 +118,7 @@ int main() {
                                      {DensePauliString::from_string("IZ"),
                                       DensePauliString::from_string("ZI")}}));
     append(OpcodeNode(Opcode::PAULI_MEASUREMENT,
-                      {{"a", "b"}, {"c", "d"}, {}, {"m0", "m1"}},
+                      {{"a", "b"}, {"c", "d"}, {}, {"m"}},
                       DensePauliString::from_string("ZZ")));
     append(OpcodeNode(Opcode::DIAGONAL_UNITARY, {{"a"}, {"b"}},
                       DiagonalUnitary({1, {0, 1}})));

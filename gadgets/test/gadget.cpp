@@ -43,7 +43,7 @@ int main() {
               .q_in.size() != 2 ||
       get_signature(Opcode::PAULI_MEASUREMENT,
                     DensePauliString::from_string("ZZZ"))
-              .c_out != 3 ||
+              .c_out != 1 ||
       get_signature(Opcode::CREATE_PHANTOM) !=
           Signature{{}, {QubitKind::Phantom}, 0, 0} ||
       get_signature(Opcode::DESTROY_PHANTOM) !=

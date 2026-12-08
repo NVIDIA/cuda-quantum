@@ -162,7 +162,8 @@ Signature get_signature(Opcode opcode, const std::optional<Payload> &payload) {
     n = std::get<CliffordImages>(*payload).size();
     break;
   case Opcode::PAULI_MEASUREMENT:
-    n = c_out = std::get<DensePauliString>(*payload).size();
+    n = std::get<DensePauliString>(*payload).size();
+    c_out = 1; // The parity.
     break;
   case Opcode::CONDITIONAL_PAULI: {
     const auto &conditional = std::get<ConditionalPauli>(*payload);

@@ -57,11 +57,21 @@ mark what each structure still needs.
 
 ## Build and test
 
-In-tree, the library builds with CUDA-Q:
+In-tree, the library builds with CUDA-Q. Gadgets is not one of the default
+projects, so add it to the defaults (`cudaq;runtime;python`) and turn its tests
+on:
 
 ```bash
-bash scripts/build_cudaq.sh -c Debug -i
+bash scripts/build_cudaq.sh -c Debug -i -- \
+  '-DCUDAQ_ENABLE_PROJECTS=cudaq;runtime;python;gadgets' \
+  -DCUDAQ_GADGETS_BUILD_TESTS=ON
+```
+
+Then run the tests:
+
+```bash
 build/gadgets/test/gadgets_core_test
 build/gadgets/test/gadgets_circuit_test
+build/gadgets/test/gadgets_codes_test
 build/gadgets/test/gadgets_gadget_test
 ```
