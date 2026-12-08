@@ -139,7 +139,8 @@ jobs:
           INSTALL_ARGS: ${{ matrix.project.install }}
         run: |
           echo "### Installing ${{ matrix.project.name }}: \`pip install $INSTALL_ARGS\`" >> $GITHUB_STEP_SUMMARY
-          python3 -m pip install $INSTALL_ARGS
+          set -f 
+          python3 -m pip install --break-system-packages $INSTALL_ARGS
         shell: bash
 
       - name: Run example
