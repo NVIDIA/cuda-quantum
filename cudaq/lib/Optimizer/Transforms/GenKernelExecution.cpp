@@ -564,9 +564,11 @@ public:
       unsigned j = 0;
       for (std::int32_t i = 0, N = gatherArgs.size(); i < N; ++i, ++j) {
         auto blkArg = gatherArgs[i];
+        // The vector has one slot per kernel argument (`j`). A struct passed in
+        // two registers is two host arguments (`i`).
         auto pos = cudaq::cc::ComputePtrOp::create(
             builder, loc, ptrPtrTy, buffer,
-            ArrayRef<cudaq::cc::ComputePtrArg>{i});
+            ArrayRef<cudaq::cc::ComputePtrArg>{static_cast<std::int32_t>(j)});
         if (cudaq::opt::marshal::hasSequenceBool(devFuncTy.getInput(j))) {
           // Pass the argument as unpacked above, never a `std::vector<bool>`.
           auto castArg = cudaq::cc::CastOp::create(builder, loc, ptrI8Ty,

@@ -42,6 +42,14 @@ struct run_outer {
   }
 };
 
+// Arguments after the struct.
+struct run_outer_then_args {
+  double operator()(Outer o, int i, double d) __qpu__ {
+    return 100000. * o.x + 10000. * o.in.a + 1000. * o.in.v + 100. * o.y +
+           10. * i + d;
+  }
+};
+
 // The two registers have different sizes.
 struct CharInt {
   char c;
@@ -141,6 +149,10 @@ int main() {
 
   printf("outer: %d\n", cudaq::run(1, run_outer{}, o)[0]);
   // CHECK: outer: 1236
+
+  printf("outer then args: %g\n",
+         cudaq::run(1, run_outer_then_args{}, o, 7, 8.)[0]);
+  // CHECK: outer then args: 123678
 
   printf("padded: %d\n", cudaq::run(1, run_padded{}, Padded{1, {2, 3}})[0]);
   // CHECK: padded: 123
