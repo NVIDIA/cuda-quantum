@@ -56,53 +56,70 @@ int main() {
   using P = Pauli;
   auto rep3 = std::make_shared<SubsystemCode>(SubsystemCode(
       "rep3", 3,
-      {{false, {{P::Z, 0}, {P::Z, 1}}}, {false, {{P::Z, 1}, {P::Z, 2}}}},
+      {{false, {{P::Z, 0}, {P::Z, 1}}},
+       {false, {{P::Z, 1}, {P::Z, 2}}},
+       {false, {{P::Z, 0}, {P::Z, 2}}}},
       {0, 1},
       {{{false, {{P::X, 0}, {P::X, 1}, {P::X, 2}}}, {false, {{P::Z, 0}}}}},
       {}));
 
   QubitKind R = QubitKind::Real;
-  SemanticCircuit x_action({{"a"}, {"b"}});
-  x_action.append(OpcodeNode(Opcode::X, {{"a"}, {"b"}}));
-  SemanticCircuit cz_action({{"a", "b"}, {"c", "d"}});
-  cz_action.append(OpcodeNode(Opcode::CZ, {{"a", "b"}, {"c", "d"}}));
-  auto native = std::make_shared<PhysicalInstructionSet>(
-      "native", std::vector{PhysicalInstructionDefinition(
-                                "X", std::move(x_action), {{R}, {R}}),
-                            PhysicalInstructionDefinition(
-                                "CZ", std::move(cz_action), {{R, R}, {R, R}})});
+  using Nodes = std::vector<OpcodeNode>;
+  PhysicalInstructionDefinition x(
+      "X",
+      SemanticCircuit({{R}, {R}}, {{"a"}, {"b"}},
+                      Nodes{OpcodeNode(Opcode::X, {{"a"}, {"b"}})}),
+      {{R}, {R}});
+  PhysicalInstructionDefinition cz(
+      "CZ",
+      SemanticCircuit({{R, R}, {R, R}}, {{"a", "b"}, {"c", "d"}},
+                      Nodes{OpcodeNode(Opcode::CZ, {{"a", "b"}, {"c", "d"}})}),
+      {{R, R}, {R, R}});
+  auto native =
+      std::make_shared<PhysicalInstructionSet>("native", std::vector{x, cz});
 
   // Realization on rep3's three qubits; logical action the identity on one.
-  InstructionCircuit realization(native,
-                                 {{"q0", "q2", "q5"}, {"q3", "q4", "q5"}});
-  realization.append("X", {{"q0"}, {"q1"}});
-  realization.append("CZ", {{"q1", "q2"}, {"q3", "q4"}});
-  SemanticCircuit identity({{"l"}, {"l"}});
-  InstructionCircuit empty(native);
+  InstructionCircuit realization(
+      native, {{R, R, R}, {R, R, R}}, {{"q0", "q2", "q5"}, {"q3", "q4", "q5"}},
+      {InstructionNode(native, "X", {{"q0"}, {"q1"}}),
+       InstructionNode(native, "CZ", {{"q1", "q2"}, {"q3", "q4"}})});
+  SemanticCircuit identity({{R}, {R}}, {{"l"}, {"l"}}, Nodes{});
+  InstructionCircuit empty(native, {}, {}, {});
+  // q0 -> X -> CZ -> q3, q2 -> CZ -> q4, q5 straight through.
+  if (realization.trace(0) != 0 || realization.trace(1) != 1 ||
+      realization.trace(2) != 2)
+    return 1;
   auto rejects_gadget = [&](SemanticCircuit action,
                             InstructionCircuit physical) {
     return throws([&] { Gadget("bad", {rep3}, {rep3}, action, physical); });
   };
   if (!rejects_gadget(identity, empty) ||
-      !rejects_gadget(SemanticCircuit(), realization))
+      !rejects_gadget(SemanticCircuit({}, {}, Nodes{}), realization))
     return 1;
   auto gadget = std::make_shared<Gadget>(
-      "identity", std::vector{rep3}, std::vector{rep3}, identity,
-      std::move(realization), OutcomeMap{{"o0", {{"m0", "v0"}, true}}});
+      "identity", std::vector{rep3}, std::vector{rep3}, identity, realization);
 
   // Two calls of the identity gadget, joined by a code block.
-  GadgetCircuit program({{"b0"}, {"b2"}});
-  program.append(gadget, {{"b0"}, {"b1"}});
-  if (program.append(gadget, {{"b1"}, {"b2"}}) != 1 ||
+  GadgetCircuit program({{R}, {R}}, {{"b0"}, {"b2"}},
+                        {GadgetNode(gadget, {{"b0"}, {"b1"}}),
+                         GadgetNode(gadget, {{"b1"}, {"b2"}})});
+  if (gadget->trace(0) != 0 || program.trace(0) != 0 ||
       &program.get_nodes()[0].get_gadget() != gadget.get() ||
-      !throws([&] { program.append(gadget, {{"b2", "b3"}, {"b4"}}); }))
+      !throws([&] { GadgetNode(gadget, {{"b2", "b3"}, {"b4"}}); }))
     return 1;
 
-  GadgetContract contract(gadget, {{{"m0"}, false}}, {}, {{{"m0"}, true}});
+  // One output syndrome per rep3 generator, including the redundant Z0Z2:
+  // the identity passes the input syndromes v0, v1, v2 through.
+  std::vector<ParityExpr> output_syndromes = {{{"v0"}}, {{"v1"}}, {{"v2"}}};
+  GadgetContract contract(gadget, {{{"m0"}, false}}, {}, {{{"m0"}, true}},
+                          output_syndromes);
   if (&contract.get_target() != gadget.get() ||
       contract.get_detectors().size() != 1 ||
       contract.get_heralding_detectors().size() != 1 ||
-      gadget->get_outcome_map().size() != 1)
+      contract.get_output_syndromes().size() != 3 ||
+      !gadget->get_outcome_map().empty() || !throws([&] {
+        GadgetContract(gadget, {}, {}, {}, {{{"v0"}}, {{"v1"}}});
+      }))
     return 1;
   // X on q0 and a correlated ZZ, each independently in its own group.
   std::vector<ElementaryFault> faults = {{{"q0", Pauli::X}},
@@ -112,12 +129,15 @@ int main() {
     return 1;
   ElementaryFault x0 = {{"q0", Pauli::X}};
   // Sums to 1.0000000000000002 in doubles; within rounding.
-  DiscreteDistribution({0, 1, 2}, {0.33, 0.56, 0.11});
-  if (!throws([] { DiscreteDistribution({0}, {}); }) ||             // sizes
-      !throws([] { DiscreteDistribution({0}, {-0.1}); }) ||         // negative
-      !throws([] { DiscreteDistribution({0}, {std::nan("")}); }) || // NaN
-      !throws([] { DiscreteDistribution({0, 1}, {0.6, 0.6}); }) ||  // sum
-      !throws([] { DiscreteDistribution({0, 1}, {0.5, 0.5 + 1e-9}); }) || // sum
+  if (!DiscreteDistribution({0, 1, 2}, {0.33, 0.56, 0.11}).validate() ||
+      !noise.validate() ||
+      DiscreteDistribution({0}, {-0.1}).validate() ||               // negative
+      DiscreteDistribution({0}, {std::nan("")}).validate() ||       // NaN
+      DiscreteDistribution({0, 1}, {0.6, 0.6}).validate() ||        // sum
+      DiscreteDistribution({0, 1}, {0.5, 0.5 + 1e-9}).validate() || // sum
+      ProbabilityDistribution(1, {{{0}, {1.5}}}).validate())        // group
+    return 1;
+  if (!throws([] { DiscreteDistribution({0}, {}); }) ||              // sizes
       !throws([] { DiscreteDistribution({1, 0}, {0.1, 0.1}); }) ||   // order
       !throws([] { ProbabilityDistribution(1, {{{1}, {0.1}}}); }) || // range
       !throws([] { ProbabilityDistribution(2, {{{0}, {0.1}}}); }) || // gap
@@ -160,34 +180,57 @@ int main() {
     return 1;
 
   // Faults on classical wires must be bit flips: a transversal measurement.
-  SemanticCircuit mz_action({{"q"}, {}, {}, {"m"}});
-  mz_action.append(Opcode::MEASURE_Z, {{"q"}, {}, {}, {"m"}});
-  auto measured = std::make_shared<PhysicalInstructionSet>(
-      "measured", std::vector{PhysicalInstructionDefinition(
-                      "M", std::move(mz_action), {{R}, {}, 0, 1})});
-  InstructionCircuit readout(measured,
-                             {{"q0", "q1", "q2"}, {}, {}, {"m0", "m1", "m2"}});
+  PhysicalInstructionDefinition mz(
+      "M",
+      SemanticCircuit(
+          {{R}, {}, 0, 1}, {{"q"}, {}, {}, {"m"}},
+          Nodes{OpcodeNode(Opcode::MEASURE_Z, {{"q"}, {}, {}, {"m"}})}),
+      {{R}, {}, 0, 1});
+  auto measured =
+      std::make_shared<PhysicalInstructionSet>("measured", std::vector{mz});
+  std::vector<InstructionNode> readout_nodes;
   for (std::size_t i = 0; i < 3; ++i)
-    readout.append(
-        "M", {{"q" + std::to_string(i)}, {}, {}, {"m" + std::to_string(i)}});
-  SemanticCircuit logical_mz({{"l"}, {}, {}, {"o"}});
-  logical_mz.append(Opcode::MEASURE_Z, {{"l"}, {}, {}, {"o"}});
-  auto readout_gadget =
-      std::make_shared<Gadget>("measure", std::vector{rep3},
-                               std::vector<std::shared_ptr<SubsystemCode>>{},
-                               std::move(logical_mz), std::move(readout));
+    readout_nodes.push_back(InstructionNode(
+        measured, "M",
+        {{"q" + std::to_string(i)}, {}, {}, {"m" + std::to_string(i)}}));
+  InstructionCircuit readout(measured, {{R, R, R}, {}, 0, 3},
+                             {{"q0", "q1", "q2"}, {}, {}, {"m0", "m1", "m2"}},
+                             std::move(readout_nodes));
+  SemanticCircuit logical_mz(
+      {{R}, {}, 0, 1}, {{"l"}, {}, {}, {"o"}},
+      Nodes{OpcodeNode(Opcode::MEASURE_Z, {{"l"}, {}, {}, {"o"}})});
+  auto readout_gadget = std::make_shared<Gadget>(
+      "measure", std::vector{rep3},
+      std::vector<std::shared_ptr<SubsystemCode>>{}, logical_mz, readout,
+      OutcomeMap{{"o", {{"m0"}}}});
+  // Logical Z of rep3 is Z0, so the objective bit o is measurement m0.
+  auto readout_map = [&](OutcomeMap map) {
+    return Gadget("measure", {rep3}, {}, readout_gadget->get_logical_action(),
+                  readout_gadget->get_realization(), std::move(map));
+  };
+  readout_map({{"o", {{"m1", "m2"}, true}}});
+  if (readout_gadget->trace(0) ||
+      readout_gadget->get_signature() !=
+          Signature{{QubitKind::Real}, {}, 0, 1} ||
+      !throws([&] { readout_map({{"o", {{"m7"}}}}); }) || // unmeasured
+      !throws([&] { readout_map({{"x", {{"m0"}}}}); }) || // not an output
+      !throws([&] { readout_map({}); }) ||                // undefined
+      !throws(
+          [&] { readout_map({{"o", {{"m0"}}}, {"o", {{"m1"}}}}); })) // twice
+    return 1;
   auto readout_noise = [](Pauli pauli) {
     return PhysicalInstructionNoise("M", {{{"m", pauli}}}, {1, {{{0}, {0.1}}}});
   };
-  GadgetNoise(readout_gadget, {{{"m0", Pauli::X}}, {{"q0", Pauli::Z}}},
-              {2, {{{0}, {0.1}}, {{1}, {0.1}}}});
-  InstructionSetNoiseModel(measured, {readout_noise(Pauli::X)});
-  if (!throws([&] {
-        GadgetNoise(readout_gadget, {{{"m0", Pauli::Z}}}, {1, {{{0}, {0.1}}}});
-      }) ||
-      !throws([&] {
-        InstructionSetNoiseModel(measured, {readout_noise(Pauli::Y)});
-      }))
+  if (!GadgetNoise(readout_gadget, {{{"m0", Pauli::X}}, {{"q0", Pauli::Z}}},
+                   {2, {{{0}, {0.1}}, {{1}, {0.1}}}})
+           .validate() ||
+      !InstructionSetNoiseModel(measured, {readout_noise(Pauli::X)})
+           .validate() ||
+      GadgetNoise(readout_gadget, {{{"m0", Pauli::Z}}}, {1, {{{0}, {0.1}}}})
+          .validate() ||
+      InstructionSetNoiseModel(measured, {readout_noise(Pauli::Y)})
+          .validate() ||
+      !gadget->validate() || !readout_gadget->validate())
     return 1;
   // Each native instruction's action is one semantic operation.
   auto action_opcode = [&](std::size_t i) {

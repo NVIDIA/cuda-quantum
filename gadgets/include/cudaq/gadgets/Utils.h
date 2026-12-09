@@ -47,7 +47,8 @@ struct Signature {
 };
 
 /// Images of X and Z on each of a Clifford's n qubits.
-struct CliffordImages {
+class CliffordImages {
+public:
   /// Throws std::invalid_argument unless there are n images of each, all on
   /// n qubits.
   CliffordImages(std::vector<DensePauliString> x,
@@ -78,7 +79,8 @@ struct ConditionalPauli {
 };
 
 /// A diagonal unitary on n qubits, by its 2^n diagonal entries.
-struct DiagonalUnitary {
+class DiagonalUnitary {
+public:
   /// Throws std::invalid_argument unless there are 2^n entries.
   explicit DiagonalUnitary(std::vector<std::complex<double>> diagonal);
   std::size_t size() { return n; }
@@ -90,7 +92,8 @@ private:
 };
 
 /// A unitary on n qubits, by its row-major 2^n x 2^n matrix.
-struct Unitary {
+class Unitary {
+public:
   /// Throws std::invalid_argument unless there are 4^n entries.
   explicit Unitary(std::vector<std::complex<double>> matrix);
   std::size_t size() { return n; }
@@ -109,6 +112,13 @@ struct Wires {
         std::vector<WireId> c_in = {}, std::vector<WireId> c_out = {})
       : q_in(std::move(q_in)), q_out(std::move(q_out)), c_in(std::move(c_in)),
         c_out(std::move(c_out)) {}
+
+  /// Whether the wire counts fit signature.
+  bool fits(Signature &signature) {
+    return q_in.size() == signature.q_in.size() &&
+           q_out.size() == signature.q_out.size() &&
+           c_in.size() == signature.c_in && c_out.size() == signature.c_out;
+  }
 
   std::vector<WireId> q_in;
   std::vector<WireId> q_out;

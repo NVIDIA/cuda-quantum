@@ -43,26 +43,29 @@ struct Entry {
   /// The kind of every qubit the opcode touches.
   QubitKind kind = QubitKind::Real;
 };
+} // namespace
 
-Signature make_signature(Counts counts, QubitKind kind = QubitKind::Real) {
+static Signature make_signature(Counts counts,
+                                QubitKind kind = QubitKind::Real) {
   return {std::vector<QubitKind>(counts.q_in, kind),
           std::vector<QubitKind>(counts.q_out, kind), counts.c_in,
           counts.c_out};
 }
 
-constexpr Entry gate(Opcode op, const char *name, std::size_t width) {
+static constexpr Entry gate(Opcode op, const char *name, std::size_t width) {
   return {op, name, {width, width, 0, 0}, {}};
 }
-constexpr Entry rotation(Opcode op, const char *name) {
+static constexpr Entry rotation(Opcode op, const char *name) {
   return {op, name, {1, 1, 0, 0}, PayloadKind::Param};
 }
-constexpr Entry prepare(Opcode op, const char *name, std::size_t width) {
+static constexpr Entry prepare(Opcode op, const char *name, std::size_t width) {
   return {op, name, {0, width, 0, 0}, {}};
 }
-constexpr Entry measure(Opcode op, const char *name, std::size_t width) {
+static constexpr Entry measure(Opcode op, const char *name, std::size_t width) {
   return {op, name, {width, 0, 0, width}, {}};
 }
-constexpr Entry variable(Opcode op, const char *name, PayloadKind payload) {
+static constexpr Entry variable(Opcode op, const char *name,
+                                PayloadKind payload) {
   return {op, name, {}, payload};
 }
 
@@ -129,7 +132,7 @@ constexpr std::pair<const char *, Opcode> aliases[] = {
     {"FREDKIN", Opcode::CSWAP},
 };
 
-constexpr bool entries_in_opcode_order() {
+static constexpr bool entries_in_opcode_order() {
   for (u32 i = 0; i < std::size(entries); ++i)
     if (static_cast<u32>(entries[i].opcode) != i)
       return false;
@@ -145,7 +148,6 @@ static_assert(payload_is<PayloadKind::Param, ParamValue> &&
               payload_is<PayloadKind::ConditionalPauli, ConditionalPauli> &&
               payload_is<PayloadKind::DiagonalUnitary, DiagonalUnitary> &&
               payload_is<PayloadKind::Unitary, Unitary>);
-} // namespace
 
 Signature get_signature(Opcode opcode, std::optional<Payload> payload) {
   Entry entry = entries[static_cast<u32>(opcode)];

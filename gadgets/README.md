@@ -27,7 +27,7 @@ Everything builds into one library, `cudaq-gadgets`. Tests are in
 | `Opcode`, `Payload`, `get_signature`, `to_string`, `find_opcode`, `OpcodeNode`, `SemanticCircuit` | [circuit/Standard.h](include/cudaq/gadgets/circuit/Standard.h); table in [Standard.cpp](lib/circuit/Standard.cpp) |
 | `Node`, `Circuit` | [circuit/Circuit.h](include/cudaq/gadgets/circuit/Circuit.h) |
 | `InstructionNode`, `InstructionCircuit`, `InstructionSet`, `PhysicalInstructionSet` | [circuit/Instructions.h](include/cudaq/gadgets/circuit/Instructions.h) |
-| `PhysicalInstructionDefinition` | [circuit/Instructions.h](include/cudaq/gadgets/circuit/Instructions.h); signature checks and port tracing in [Instructions.cpp](lib/circuit/Instructions.cpp) |
+| `PhysicalInstructionDefinition` | [circuit/Instructions.h](include/cudaq/gadgets/circuit/Instructions.h); signature checks in [Instructions.cpp](lib/circuit/Instructions.cpp) |
 | `SubsystemCode`, `PauliPair` | [codes/SubsystemCode.h](include/cudaq/gadgets/codes/SubsystemCode.h) |
 | `ParityExpr`, `OutcomeMap` | [gadget/Gadget.h](include/cudaq/gadgets/gadget/Gadget.h) |
 | `Gadget`, `GadgetContract`, `GadgetNode`, `GadgetCircuit` | [gadget/Gadget.h](include/cudaq/gadgets/gadget/Gadget.h); code size checks in [Gadget.cpp](lib/gadget/Gadget.cpp) |
@@ -39,9 +39,17 @@ Everything builds into one library, `cudaq-gadgets`. Tests are in
 - Wires are single-assignment: each wire ID is defined once and names one
   segment.
 - There are no subroutine or repeat nodes.
+- Circuits are immutable and carry a signature. A circuit takes its
+  signature, boundary wires, and nodes at construction, and throws unless the
+  wiring is sound: each node reads outstanding qubits of the right kind and
+  defined bits, and defines only new wires; the outstanding qubits at the end
+  are exactly the qubit outputs, with the signature's kinds; classical
+  outputs are defined bits. `validate()` checks qubit kinds.
+- `trace(k)` gives the output that qubit input k reaches, or nullopt if it
+  ends.
 - A `SemanticCircuit` holds semantic operations (`Opcode`, with payloads). An
   `InstructionCircuit` calls the instructions of a physical instruction set by
-  index.
+  name; each node holds the set it calls into.
 - A `GadgetCircuit` calls gadgets; its qubit wires are code blocks, one per
   input or output code. Code matching between calls is not checked yet.
 - Noise is separate from gadgets and instruction sets. Stochastic Pauli noise
@@ -51,12 +59,27 @@ Everything builds into one library, `cudaq-gadgets`. Tests are in
   `NoiseModel` maps a circuit to its noise; `InstructionSetNoiseModel` places
   each instruction's noise at every call to it.
 
+## Checks
+
+Each structure enforces its own contract, so others can rely on it. Checks are
+split three ways:
+
+- **Constructors** check shape: sizes and counts, indices and names that
+  resolve, uniqueness, and a circuit's wiring.
+- **`validate()`** checks content: what values mean, such as probabilities,
+  qubit kinds, Pauli algebra, and a code's commutation relations.
+- **`verify()`** checks semantics by simulation, such as whether a realization
+  implements its logical action.
+
+Constructors throw `std::invalid_argument`; `validate()` returns a `bool`,
+so callers decide whether to refuse or throw; `verify()` returns a
+`VerificationReport`.
+
 ## TODO
 
-Construction and validation are TODOs throughout: structures can be built,
-but almost nothing checks them, and the spec's algorithms (verification, EDEM
-generation, composition) are stubs or missing. `TODO` comments in the headers
-mark what each structure still needs.
+`verify()` is a stub, as are the spec's other algorithms
+(EDEM generation, composition). `TODO` comments in the headers mark what each
+structure still needs.
 
 ## Build and test
 

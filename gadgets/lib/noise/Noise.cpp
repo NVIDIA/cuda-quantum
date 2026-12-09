@@ -20,18 +20,21 @@ DiscreteDistribution::DiscreteDistribution(std::vector<std::size_t> support,
     : support(std::move(support)), probabilities(std::move(probabilities)) {
   if (this->probabilities.size() != this->support.size())
     throw std::invalid_argument("one probability is needed per outcome");
-  double total = 0;
-  for (std::size_t i = 0; i < this->support.size(); ++i) {
-    if (i > 0 && this->support[i - 1] >= this->support[i])
+  for (std::size_t i = 1; i < this->support.size(); ++i)
+    if (this->support[i - 1] >= this->support[i])
       throw std::invalid_argument("support must be sorted without repeats");
-    if (!(this->probabilities[i] >= 0 && this->probabilities[i] <= 1))
-      throw std::invalid_argument("probabilities must be in [0, 1]");
-    total += this->probabilities[i];
+}
+
+bool DiscreteDistribution::validate() {
+  double total = 0;
+  for (double probability : probabilities) {
+    if (!(probability >= 0 && probability <= 1))
+      return false;
+    total += probability;
   }
   // Allow one rounding error per addition.
-  if (!(total <= 1 + this->probabilities.size() *
-                         std::numeric_limits<double>::epsilon()))
-    throw std::invalid_argument("probabilities sum to more than 1");
+  return total <=
+         1 + probabilities.size() * std::numeric_limits<double>::epsilon();
 }
 
 ProbabilityDistribution::ProbabilityDistribution(
@@ -62,34 +65,44 @@ StochasticPauliNoise::StochasticPauliNoise(std::vector<ElementaryFault> faults,
         "the distribution's support size must be the number of faults");
 }
 
+/// The wires of realization's boundary and nodes, from the given lists.
+static std::unordered_set<WireId>
+realization_wires(InstructionCircuit &realization,
+                  std::vector<std::vector<WireId> Wires::*> lists) {
+  std::vector<Wires *> all = {&realization.get_wires()};
+  for (InstructionNode &node : realization.get_nodes())
+    all.push_back(&node.get_wires());
+  std::unordered_set<WireId> wires;
+  for (Wires *node_wires : all)
+    for (std::vector<WireId> Wires::*list : lists)
+      wires.insert((node_wires->*list).begin(), (node_wires->*list).end());
+  return wires;
+}
+
 GadgetNoise::GadgetNoise(std::shared_ptr<Gadget> target,
                          std::vector<ElementaryFault> faults,
                          ProbabilityDistribution distribution)
     : StochasticPauliNoise(std::move(faults), std::move(distribution)),
       target(std::move(target)) {
-
-  // Every wire of the realization: its boundary and its nodes' wires.
-  InstructionCircuit &realization = this->target->get_realization();
-  std::vector<Wires *> all = {&realization.get_wires()};
-  for (InstructionNode &node : realization.get_nodes())
-    all.push_back(&node.get_wires());
-  std::unordered_set<WireId> quantum, classical;
-  for (Wires *wires : all) {
-    quantum.insert(wires->q_in.begin(), wires->q_in.end());
-    quantum.insert(wires->q_out.begin(), wires->q_out.end());
-    classical.insert(wires->c_in.begin(), wires->c_in.end());
-    classical.insert(wires->c_out.begin(), wires->c_out.end());
-  }
-  for (ElementaryFault fault : get_faults())
-    for (auto &[wire, pauli] : fault) {
-      if (!quantum.contains(wire) && !classical.contains(wire))
+  std::unordered_set<WireId> wires = realization_wires(
+      this->target->get_realization(),
+      {&Wires::q_in, &Wires::q_out, &Wires::c_in, &Wires::c_out});
+  for (ElementaryFault &fault : get_faults())
+    for (auto &[wire, pauli] : fault)
+      if (!wires.contains(wire))
         throw std::invalid_argument("fault on wire '" + wire +
                                     "' outside the realization");
-      // Classical wires only flip.
+}
+
+bool GadgetNoise::validate() {
+  // Classical wires only flip.
+  std::unordered_set<WireId> classical = realization_wires(
+      target->get_realization(), {&Wires::c_in, &Wires::c_out});
+  for (ElementaryFault &fault : get_faults())
+    for (auto &[wire, pauli] : fault)
       if (classical.contains(wire) && pauli != Pauli::X)
-        throw std::invalid_argument("fault on classical wire '" + wire +
-                                    "' must be X");
-    }
+        return false;
+  return StochasticPauliNoise::validate();
 }
 
 InstructionSetNoiseModel::InstructionSetNoiseModel(
@@ -119,18 +132,26 @@ InstructionSetNoiseModel::InstructionSetNoiseModel(
         if (it == ports.end())
           throw std::invalid_argument("noise for '" + name + "' on wire '" +
                                       wire + "' that is not a port");
-        // Classical wires only flip.
-        if ((it->second.first == &Wires::c_in ||
-             it->second.first == &Wires::c_out) &&
-            pauli != Pauli::X)
-          throw std::invalid_argument("fault on classical wire '" + wire +
-                                      "' must be X");
         placed.emplace_back(it->second, pauli);
       }
     }
     if (!instruction_noise.emplace(name, std::move(resolved)).second)
       throw std::invalid_argument("two noise entries for '" + name + "'");
   }
+}
+
+bool InstructionSetNoiseModel::validate() {
+  for (auto &[name, entry] : instruction_noise) {
+    for (auto &fault : entry.faults)
+      for (auto &[port, pauli] : fault)
+        // Classical ports only flip.
+        if ((port.first == &Wires::c_in || port.first == &Wires::c_out) &&
+            pauli != Pauli::X)
+          return false;
+    if (!entry.distribution.validate())
+      return false;
+  }
+  return true;
 }
 
 StochasticPauliNoise

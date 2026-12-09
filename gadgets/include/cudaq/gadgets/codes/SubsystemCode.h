@@ -22,12 +22,12 @@ using PauliPair = std::pair<SparsePauliString, SparsePauliString>;
 
 /// A subsystem code: k logical qubits and k' gauge qubits (unused logical
 /// qubits) encoded in n physical qubits.
-struct SubsystemCode {
+class SubsystemCode {
+public:
   /// Throws std::invalid_argument unless:
   /// - independent indexes generators, without repeats;
   /// - every Pauli acts on qubits below num_qubits;
   /// - r + k + k' = n, for r independent generators.
-  /// TODO: Check commutation relations and independence.
   SubsystemCode(std::string name, std::size_t num_qubits,
                 std::vector<SparsePauliString> generators,
                 std::vector<std::size_t> independent,
@@ -43,7 +43,7 @@ struct SubsystemCode {
   std::string &get_name() { return name; }
   /// n, the number of physical qubits.
   std::size_t get_num_qubits() { return num_qubits; }
-  /// Stabilizer generators, possibly over-complete.
+  /// Stabilizer generators, possibly over-complete; one syndrome bit each.
   std::vector<SparsePauliString> &get_generators() { return generators; }
   /// Indices of generators that form an independent generating set.
   std::vector<std::size_t> &get_independent() { return independent; }
@@ -51,6 +51,11 @@ struct SubsystemCode {
   std::vector<PauliPair> &get_logicals() { return logicals; }
   /// One X/Z pair per gauge qubit; k' pairs.
   std::vector<PauliPair> &get_gauges() { return gauges; }
+
+  /// TODO: Return false unless generators commute with each other and with the
+  /// logical and gauge pairs, each pair anti-commutes within itself and
+  /// commutes with the others, and the independent generators are independent.
+  bool validate() { return true; }
 
 private:
   /// Throws std::invalid_argument unless the code is consistent, as described

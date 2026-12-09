@@ -21,7 +21,8 @@ enum class VerificationResult : u32 { True, False, Unknown };
 
 /// A verification result, with an optional message explaining a False or
 /// Unknown result.
-struct VerificationReport {
+class VerificationReport {
+public:
   explicit VerificationReport(VerificationResult result,
                               std::optional<std::string> message = std::nullopt)
       : result(result), message(std::move(message)) {}

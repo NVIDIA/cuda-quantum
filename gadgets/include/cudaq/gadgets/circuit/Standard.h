@@ -24,6 +24,8 @@ inline namespace v0 {
 using OutcomeRef = std::string;
 
 /// Data a standard operation carries.
+// TODO: validate() that Clifford images form a valid Clifford, and that unitary
+// matrices are unitary.
 using Payload = std::variant<ParamValue, DensePauliString, CliffordImages,
                              ConditionalPauli, DiagonalUnitary, Unitary>;
 
@@ -91,15 +93,19 @@ std::string_view to_string(Opcode opcode);
 std::optional<Opcode> find_opcode(std::string_view name);
 
 /// A semantic operation, with a payload if its opcode takes one.
-struct OpcodeNode : Node {
+class OpcodeNode : public Node {
+public:
   /// Throws std::invalid_argument if the payload or wires do not fit opcode.
   OpcodeNode(Opcode opcode, Wires wires,
              std::optional<Payload> payload = std::nullopt)
-      : Node(std::move(wires)), opcode(opcode), payload(std::move(payload)) {
-    check_signature(get_signature(opcode, this->payload));
-  }
+      : Node(std::move(wires), cudaq::gadgets::get_signature(opcode, payload)),
+        opcode(opcode), payload(std::move(payload)) {}
   Opcode get_opcode() { return opcode; }
   std::optional<Payload> &get_payload() { return payload; }
+  /// Qubit input k continues as output k, if there is one.
+  std::optional<std::size_t> trace(std::size_t k) {
+    return k < get_wires().q_out.size() ? std::optional(k) : std::nullopt;
+  }
 
 private:
   Opcode opcode;
@@ -107,16 +113,9 @@ private:
 };
 
 /// A circuit of semantic operations.
-struct SemanticCircuit : Circuit<OpcodeNode> {
-  explicit SemanticCircuit(Wires wires = {}) : Circuit(std::move(wires)) {}
-
-  using Circuit::append;
-
-  /// Appends an OpcodeNode built from opcode, wires, and payload.
-  std::size_t append(Opcode opcode, Wires wires,
-                     std::optional<Payload> payload = std::nullopt) {
-    return append(OpcodeNode(opcode, std::move(wires), std::move(payload)));
-  }
+class SemanticCircuit : public Circuit<OpcodeNode> {
+public:
+  using Circuit::Circuit;
 };
 
 } // namespace v0

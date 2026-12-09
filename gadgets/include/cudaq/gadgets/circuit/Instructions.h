@@ -23,35 +23,46 @@ inline namespace v0 {
 
 // Instruction sets, codes, and gadgets are immutable and shared.
 template <typename Instruction>
-struct InstructionSet;
-struct PhysicalInstructionDefinition;
+class InstructionSet;
+class PhysicalInstructionDefinition;
 using PhysicalInstructionSet = InstructionSet<PhysicalInstructionDefinition>;
 
 /// A call to an instruction of an instruction set, by name.
-struct InstructionNode : Node {
-  InstructionNode(std::string instruction, Wires wires)
-      : Node(std::move(wires)), instruction(std::move(instruction)) {}
+class InstructionNode : public Node {
+public:
+  /// Throws std::invalid_argument unless instruction_set has instruction and
+  /// wires fit its signature.
+  InstructionNode(std::shared_ptr<PhysicalInstructionSet> instruction_set,
+                  std::string instruction, Wires wires);
+  PhysicalInstructionSet &get_instruction_set() { return *instruction_set; }
   std::string &get_instruction() { return instruction; }
+  /// Qubit input k continues as its instruction traces it.
+  std::optional<std::size_t> trace(std::size_t k);
 
 private:
+  std::shared_ptr<PhysicalInstructionSet> instruction_set;
   std::string instruction;
 };
 
 /// A circuit of calls to the instructions of an instruction set.
-struct InstructionCircuit : Circuit<InstructionNode> {
-  explicit InstructionCircuit(
-      std::shared_ptr<PhysicalInstructionSet> instruction_set, Wires wires = {})
-      : Circuit(std::move(wires)), instruction_set(std::move(instruction_set)) {
-  }
+class InstructionCircuit : public Circuit<InstructionNode> {
+public:
+  /// Takes ownership of nodes. Throws std::invalid_argument as Circuit does.
+  InstructionCircuit(std::shared_ptr<PhysicalInstructionSet> instruction_set,
+                     Signature signature, Wires wires,
+                     std::vector<InstructionNode> &&nodes)
+      : Circuit(std::move(signature), std::move(wires), std::move(nodes)),
+        instruction_set(std::move(instruction_set)) {}
 
   PhysicalInstructionSet &get_instruction_set() { return *instruction_set; }
-  /// Appends node and returns its index. Throws std::invalid_argument if its
-  /// instruction is not in the set, or its wires do not fit the instruction.
-  std::size_t append(InstructionNode node) override;
 
-  /// Appends an InstructionNode built from instruction and wires.
-  std::size_t append(std::string instruction, Wires wires) {
-    return append(InstructionNode(std::move(instruction), std::move(wires)));
+  /// Whether each node calls an instruction of this circuit's set, and as
+  /// for Circuit::validate.
+  bool validate() override {
+    for (InstructionNode &node : get_nodes())
+      if (&node.get_instruction_set() != instruction_set.get())
+        return false;
+    return Circuit::validate();
   }
 
 private:
@@ -60,35 +71,30 @@ private:
 
 /// A physical instruction, defined by an action of standard operations whose
 /// boundary wires bind to its ports by index.
-struct PhysicalInstructionDefinition {
-  /// Derives port_map by tracing each input to the output it reaches. Throws
-  /// std::invalid_argument unless signature matches action's boundary, and
-  /// each node that consumes or produces a boundary qubit agrees on its kind,
-  /// or if an input that is not discarded reaches no output, or reaches one of
-  /// a different kind.
+class PhysicalInstructionDefinition {
+public:
+  /// Throws std::invalid_argument unless signature is the action's.
   /// TODO: Queries for port flags (prepared, reset, discarded, inactive).
   PhysicalInstructionDefinition(std::string name, SemanticCircuit action,
                                 Signature signature);
 
   std::string &get_name() { return name; }
   Signature &get_signature() { return signature; }
-  /// (input port, output port) for each qubit passing through.
-  std::vector<std::pair<std::size_t, std::size_t>> &get_port_map() {
-    return port_map;
-  }
+  /// The output port that input port k continues as, or nullopt if it ends.
+  std::optional<std::size_t> trace(std::size_t k) { return action.trace(k); }
   SemanticCircuit &get_action() { return action; }
 
 private:
   std::string name;
   Signature signature;
-  std::vector<std::pair<std::size_t, std::size_t>> port_map;
   SemanticCircuit action;
 };
 
 /// Named instructions; names are unique and are how instructions are referred
 /// to. Immutable, since circuits and noise models share it.
 template <typename Instruction>
-struct InstructionSet {
+class InstructionSet {
+public:
   /// Throws std::invalid_argument on a duplicate instruction name.
   InstructionSet(std::string name, std::vector<Instruction> instructions)
       : name(std::move(name)), instructions(std::move(instructions)) {

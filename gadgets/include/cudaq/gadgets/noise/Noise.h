@@ -16,14 +16,18 @@ namespace cudaq::gadgets {
 inline namespace v0 {
 
 /// At most one outcome in support occurs, support[i] with probabilities[i].
-struct DiscreteDistribution {
+class DiscreteDistribution {
+public:
   /// Throws std::invalid_argument unless support is sorted without repeats,
-  /// with one probability per entry, each in [0, 1] and summing to at most 1.
+  /// with one probability per entry.
   DiscreteDistribution(std::vector<std::size_t> support,
                        std::vector<double> probabilities);
 
   std::vector<std::size_t> &get_support() { return support; }
   std::vector<double> &get_probabilities() { return probabilities; }
+
+  /// Whether each probability is in [0, 1] and they sum to at most 1.
+  bool validate();
 
 private:
   std::vector<std::size_t> support;
@@ -31,7 +35,8 @@ private:
 };
 
 /// Independent groups over outcomes 0 .. support_size - 1.
-struct ProbabilityDistribution {
+class ProbabilityDistribution {
+public:
   /// Throws std::invalid_argument unless every outcome is in exactly one
   /// group.
   ProbabilityDistribution(std::size_t support_size,
@@ -39,6 +44,14 @@ struct ProbabilityDistribution {
 
   std::size_t get_support_size() { return support_size; }
   std::vector<DiscreteDistribution> &get_groups() { return groups; }
+
+  /// Whether each group is valid.
+  bool validate() {
+    for (DiscreteDistribution &group : groups)
+      if (!group.validate())
+        return false;
+    return true;
+  }
 
 private:
   std::size_t support_size;
@@ -50,14 +63,19 @@ using ElementaryFault = std::vector<std::pair<WireId, Pauli>>;
 
 /// General stochastic Pauli noise: elementary faults, with a distribution over
 /// which occur.
-struct StochasticPauliNoise {
+class StochasticPauliNoise {
+public:
   /// Throws std::invalid_argument unless the distribution's support is the
   /// faults.
   StochasticPauliNoise(std::vector<ElementaryFault> faults,
                        ProbabilityDistribution distribution);
+  virtual ~StochasticPauliNoise() = default;
 
   std::vector<ElementaryFault> &get_faults() { return faults; }
   ProbabilityDistribution &get_distribution() { return distribution; }
+
+  /// Whether the distribution is valid.
+  virtual bool validate() { return distribution.validate(); }
 
 private:
   std::vector<ElementaryFault> faults;
@@ -65,14 +83,18 @@ private:
 };
 
 /// Stochastic Pauli noise on the wires of a gadget's realization.
-struct GadgetNoise : StochasticPauliNoise {
+class GadgetNoise : public StochasticPauliNoise {
+public:
   /// Throws std::invalid_argument unless each fault names wires of the
-  /// target's realization, with only X on classical wires.
+  /// target's realization.
   GadgetNoise(std::shared_ptr<Gadget> target,
               std::vector<ElementaryFault> faults,
               ProbabilityDistribution distribution);
 
   Gadget &get_target() { return *target; }
+
+  /// Whether faults on classical wires are X, and the distribution is valid.
+  bool validate() override;
 
 private:
   std::shared_ptr<Gadget> target;
@@ -80,7 +102,8 @@ private:
 
 /// Stochastic Pauli noise on the wires of a physical instruction's action,
 /// applied at each call to it.
-struct PhysicalInstructionNoise : StochasticPauliNoise {
+class PhysicalInstructionNoise : public StochasticPauliNoise {
+public:
   PhysicalInstructionNoise(std::string target,
                            std::vector<ElementaryFault> faults,
                            ProbabilityDistribution distribution)
@@ -94,17 +117,19 @@ private:
   std::string target;
 };
 
-struct NoiseModel {
+class NoiseModel {
+public:
   virtual ~NoiseModel() = default;
   virtual StochasticPauliNoise noise(InstructionCircuit &circuit) = 0;
 };
 
 /// Noise per instruction, applied at every call to it, independently between
 /// calls. Unlisted instructions are noiseless.
-struct InstructionSetNoiseModel : NoiseModel {
+class InstructionSetNoiseModel : public NoiseModel {
+public:
   /// Throws std::invalid_argument unless each noise targets a distinct
   /// instruction of instruction_set, and its faults name only that
-  /// instruction's boundary wires, with only X on classical wires.
+  /// instruction's boundary wires.
   InstructionSetNoiseModel(
       std::shared_ptr<PhysicalInstructionSet> instruction_set,
       std::vector<PhysicalInstructionNoise> noise);
@@ -113,6 +138,9 @@ struct InstructionSetNoiseModel : NoiseModel {
   /// instruction's port lands on the wire bound to that port. Throws
   /// std::invalid_argument if circuit does not use instruction_set.
   StochasticPauliNoise noise(InstructionCircuit &circuit) override;
+
+  /// Whether faults on classical ports are X, and each distribution is valid.
+  bool validate();
 
 private:
   /// A boundary wire of an instruction: one of its Wires lists, and an index.
