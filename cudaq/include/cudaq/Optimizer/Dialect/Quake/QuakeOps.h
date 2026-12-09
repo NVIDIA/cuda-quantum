@@ -275,7 +275,7 @@ inline Op createAndThreadGate(mlir::OpBuilder &builder, mlir::Location location,
 
 /// Terse forms of `createAndThreadGate`. A lone `Value &` or a
 /// `SmallVectorImpl<Value> &` converts implicitly to `MutableArrayRef<Value>`,
-/// so callers pass their controls and targets as ordinary lvalues; each is
+/// so callers pass their controls and targets as ordinary `lvalue`s; each is
 /// updated in place to the gate's latest wire result. Reference operands are
 /// left unchanged, so the same call works in both reference and value form.
 template <typename Op>
