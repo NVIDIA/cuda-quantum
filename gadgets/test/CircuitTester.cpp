@@ -7,6 +7,7 @@
  ******************************************************************************/
 
 #include "cudaq/gadgets/circuit/Instructions.h"
+#include <cmath>
 #include <cstdio>
 #include <memory>
 #include <type_traits>
@@ -204,6 +205,14 @@ int main() {
         Opcode::CONDITIONAL_PAULI, {{"a"}, {"b"}, {"m", "n"}, {}},
         ConditionalPauli{DensePauliString::fromString("+Z"), 2, true}));
   });
+  double h = 1 / std::sqrt(2.0);
+  expectOk("unitary", [h] { return Unitary({h, h, h, -h}).validate(); });
+  expectInvalid("non-unitary",
+                [h] { return Unitary({h, h, h, h}).validate(); });
+  expectOk("diagonal unitary",
+           [] { return DiagonalUnitary({1, {0, 1}}).validate(); });
+  expectInvalid("non-unitary diagonal",
+                [] { return DiagonalUnitary({1, 2}).validate(); });
 
   Signature two{{K::Real, K::Real}, {K::Real, K::Real}};
   PhysicalInstructionDefinition czDefinition(

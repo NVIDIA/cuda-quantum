@@ -17,7 +17,7 @@ VerificationReport verify(Gadget &) {
   throw std::runtime_error("verify is not implemented");
 }
 
-EDEM get_edem(Gadget &, GadgetContract &, NoiseModel &) {
+EDEM get_edem(Gadget &, GadgetContract &, NoiseModel<InstructionCircuit> &) {
   // TODO: Implement EDEM generation.
   throw std::runtime_error("get_edem is not implemented");
 }

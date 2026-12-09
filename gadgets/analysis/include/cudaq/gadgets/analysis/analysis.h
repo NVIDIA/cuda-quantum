@@ -40,7 +40,8 @@ VerificationReport verify(Gadget &gadget);
 
 /// The gadget's EDEM under noise, with detectors and output syndromes from
 /// contract.
-EDEM get_edem(Gadget &gadget, GadgetContract &contract, NoiseModel &noise);
+EDEM get_edem(Gadget &gadget, GadgetContract &contract,
+              NoiseModel<InstructionCircuit> &noise);
 
 } // namespace v0
 } // namespace cudaq::gadgets

@@ -148,7 +148,7 @@ static_assert(payloadIs<PayloadKind::Param, ParamValue> &&
               payloadIs<PayloadKind::DiagonalUnitary, DiagonalUnitary> &&
               payloadIs<PayloadKind::Unitary, Unitary>);
 
-Signature getSignature(Opcode opcode, std::optional<Payload> payload) {
+Signature getSignature(Opcode opcode, const std::optional<Payload> &payload) {
   Entry entry = entries[static_cast<u32>(opcode)];
   if (payload.has_value() != entry.payload.has_value() ||
       (payload && payload->index() != static_cast<std::size_t>(*entry.payload)))

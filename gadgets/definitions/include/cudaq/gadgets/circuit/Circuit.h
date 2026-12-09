@@ -135,7 +135,7 @@ public:
   const Wires &getWires() const { return wires; }
   const std::vector<NodeType> &getNodes() const { return nodes; }
   /// The qubit output that qubit input k reaches through the nodes, or
-  /// nullopt if it ends.
+  /// none if it ends.
   std::optional<std::size_t> trace(std::size_t k) const { return traced[k]; }
 
   /// Whether each qubit has the kind each node that reads it expects, and the

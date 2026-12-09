@@ -123,7 +123,7 @@ InstructionSetNoiseModel::InstructionSetNoiseModel(
       for (std::size_t k = 0; k < (action.*list).size(); ++k)
         ports[(action.*list)[k]] = {list, k};
     PortNoise resolved{{}, entry.getDistribution()};
-    for (ElementaryFault fault : entry.getFaults()) {
+    for (auto &fault : entry.getFaults()) {
       std::vector<std::pair<Port, Pauli>> &placed =
           resolved.faults.emplace_back();
       for (auto &[wire, pauli] : fault) {

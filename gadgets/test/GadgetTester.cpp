@@ -12,6 +12,8 @@
 #include <cmath>
 #include <memory>
 #include <stdexcept>
+#include <type_traits>
+#include <utility>
 
 using namespace cudaq::gadgets;
 
@@ -165,6 +167,12 @@ int main() {
       placedFaults[1][0].first != "q4" ||
       placed.getDistribution().getGroups().size() != 1)
     return 1;
+  // Getters on a temporary, such as noise()'s result, return values.
+  static_assert(!std::is_reference_v<
+                decltype(std::declval<StochasticPauliNoise>().getFaults())>);
+  static_assert(
+      !std::is_reference_v<
+          decltype(std::declval<StochasticPauliNoise>().getDistribution())>);
   if (!throws([&] {
         InstructionSetNoiseModel(native,
                                  {PhysicalInstructionNoise("T", {}, {0, {}})});

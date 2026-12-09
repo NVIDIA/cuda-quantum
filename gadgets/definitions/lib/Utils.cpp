@@ -7,6 +7,7 @@
  *****************************************************************************/
 
 #include "cudaq/gadgets/Utils.h"
+#include <limits>
 #include <stdexcept>
 
 namespace cudaq::gadgets {
@@ -27,6 +28,29 @@ DiagonalUnitary::DiagonalUnitary(std::vector<std::complex<double>> diagonal)
 
 Unitary::Unitary(std::vector<std::complex<double>> matrix)
     : matrix(std::move(matrix)), n(qubits(this->matrix.size(), 2)) {}
+
+// Both checks allow one rounding error per term summed.
+static constexpr double eps = std::numeric_limits<double>::epsilon();
+
+bool DiagonalUnitary::validate() const {
+  for (auto &entry : diagonal)
+    if (std::abs(std::norm(entry) - 1) > 2 * eps)
+      return false;
+  return true;
+}
+
+bool Unitary::validate() const {
+  std::size_t dim = std::size_t{1} << n;
+  for (std::size_t i = 0; i < dim; ++i)
+    for (std::size_t j = 0; j < dim; ++j) {
+      std::complex<double> sum = 0;
+      for (std::size_t k = 0; k < dim; ++k)
+        sum += std::conj(matrix[k * dim + i]) * matrix[k * dim + j];
+      if (std::abs(sum - (i == j ? 1.0 : 0.0)) > dim * eps)
+        return false;
+    }
+  return true;
+}
 
 } // namespace v0
 } // namespace cudaq::gadgets

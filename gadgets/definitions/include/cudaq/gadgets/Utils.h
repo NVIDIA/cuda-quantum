@@ -87,6 +87,8 @@ public:
   const std::vector<std::complex<double>> &getDiagonal() const {
     return diagonal;
   }
+  /// Whether every entry has modulus 1, to rounding.
+  bool validate() const;
 
 private:
   std::vector<std::complex<double>> diagonal;
@@ -100,6 +102,8 @@ public:
   explicit Unitary(std::vector<std::complex<double>> matrix);
   std::size_t size() const { return n; }
   const std::vector<std::complex<double>> &getMatrix() const { return matrix; }
+  /// Whether U^dagger U is the identity, to rounding.
+  bool validate() const;
 
 private:
   std::vector<std::complex<double>> matrix;

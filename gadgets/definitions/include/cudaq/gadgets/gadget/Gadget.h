@@ -59,8 +59,8 @@ public:
             std::vector<QubitKind>(outCodes.size(), QubitKind::Real),
             logical.cIn.size(), logical.cOut.size()};
   }
-  /// The output code block that input block k's qubits reach through the
-  /// realization, or nullopt if none survive.
+  /// The output code block that the qubits of input block k reach
+  /// through the realization, or none if none survive.
   std::optional<std::size_t> trace(std::size_t k) const { return traced[k]; }
 
   /// Whether the surviving qubits of each input block reach one output block,

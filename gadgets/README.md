@@ -9,20 +9,20 @@ The project is three libraries:
 - `cudaq-gadgets-frontend` (user API): the C ABI version, for now.
 
 All three keep the `cudaq::gadgets` namespace and `cudaq/gadgets/` include
-prefix. The definitions use camelCase functions and variables (MLIR style); the
+prefix. The definitions use `camelCase` functions and variables (MLIR style); the
 analysis and frontend use snake_case (user API style). Each component depends
 only on those above it.
 
 | Component | Headers | Sources | Contents |
 | --- | --- | --- | --- |
-| core | [Core.h](frontend/include/cudaq/gadgets/Core.h) | [Core.cpp](frontend/lib/Core.cpp) | C ABI version |
-| pauli | [Pauli.h](definitions/include/cudaq/gadgets/Pauli.h) | [Pauli.cpp](definitions/lib/Pauli.cpp) | Dense and sparse Pauli strings |
-| utils | [Utils.h](definitions/include/cudaq/gadgets/Utils.h) | [Utils.cpp](definitions/lib/Utils.cpp) | Operation payloads, signatures, and wires |
-| circuit | [circuit/](definitions/include/cudaq/gadgets/circuit/) `Circuit.h` `Standard.h` `Instructions.h` | [circuit/](definitions/lib/circuit/) | Base nodes and circuits; semantic operations and circuits; instruction circuits and sets |
-| codes | [codes/SubsystemCode.h](definitions/include/cudaq/gadgets/codes/SubsystemCode.h) | [codes/](definitions/lib/codes/) | Subsystem codes |
-| gadget | [gadget/Gadget.h](definitions/include/cudaq/gadgets/gadget/Gadget.h) | [gadget/](definitions/lib/gadget/) | Gadgets, outcome maps, contracts, and gadget circuits |
-| noise | [noise/Noise.h](definitions/include/cudaq/gadgets/noise/Noise.h) | [noise/](definitions/lib/noise/) | Stochastic Pauli noise and noise models |
-| analysis | [analysis/analysis.h](analysis/include/cudaq/gadgets/analysis/analysis.h) | [analysis/](analysis/lib/) | Verification and EDEM generation |
+| `core` | [Core.h](frontend/include/cudaq/gadgets/Core.h) | [Core.cpp](frontend/lib/Core.cpp) | C ABI version |
+| `pauli` | [Pauli.h](definitions/include/cudaq/gadgets/Pauli.h) | [Pauli.cpp](definitions/lib/Pauli.cpp) | Dense and sparse Pauli strings |
+| `utils` | [Utils.h](definitions/include/cudaq/gadgets/Utils.h) | [Utils.cpp](definitions/lib/Utils.cpp) | Operation payloads, signatures, and wires |
+| `circuit` | [circuit/](definitions/include/cudaq/gadgets/circuit/) `Circuit.h` `Standard.h` `Instructions.h` | [circuit/](definitions/lib/circuit/) | Base nodes and circuits; semantic operations and circuits; instruction circuits and sets |
+| `codes` | [codes/SubsystemCode.h](definitions/include/cudaq/gadgets/codes/SubsystemCode.h) | [codes/](definitions/lib/codes/) | Subsystem codes |
+| `gadget` | [gadget/Gadget.h](definitions/include/cudaq/gadgets/gadget/Gadget.h) | [gadget/](definitions/lib/gadget/) | Gadgets, outcome maps, contracts, and gadget circuits |
+| `noise` | [noise/Noise.h](definitions/include/cudaq/gadgets/noise/Noise.h) | [noise/](definitions/lib/noise/) | Stochastic Pauli noise and noise models |
+| `analysis` | [analysis/analysis.h](analysis/include/cudaq/gadgets/analysis/analysis.h) | [analysis/](analysis/lib/) | Verification and EDEM generation |
 
 Tests are in [test/](test/).
 
@@ -53,7 +53,7 @@ Tests are in [test/](test/).
   defined bits, and defines only new wires; the outstanding qubits at the end
   are exactly the qubit outputs, with the signature's kinds; classical
   outputs are defined bits. `validate()` checks qubit kinds.
-- `trace(k)` gives the output that qubit input k reaches, or nullopt if it
+- `trace(k)` gives the output that qubit input k reaches, or none if it
   ends.
 - A `SemanticCircuit` holds semantic operations (`Opcode`, with payloads). An
   `InstructionCircuit` calls the instructions of a physical instruction set by
@@ -83,7 +83,7 @@ Constructors throw `std::invalid_argument`; `validate()` returns a `bool`,
 so callers decide whether to refuse or throw; `verify()` returns a
 `VerificationReport`.
 
-## TODO
+## To do
 
 `verify()` is a stub, as are the spec's other algorithms
 (EDEM generation, composition). `TODO` comments in the headers mark what each

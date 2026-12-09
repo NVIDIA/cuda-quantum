@@ -65,15 +65,25 @@ using ElementaryFault = std::vector<std::pair<WireId, Pauli>>;
 /// which occur.
 class StochasticPauliNoise {
 public:
-  /// Throws std::invalid_argument unless the distribution's support is the
-  /// faults.
+  /// Throws std::invalid_argument unless the distribution's support size is
+  /// the number of faults.
   StochasticPauliNoise(std::vector<ElementaryFault> faults,
                        ProbabilityDistribution distribution);
   virtual ~StochasticPauliNoise() = default;
 
-  const std::vector<ElementaryFault> &getFaults() const { return faults; }
-  const ProbabilityDistribution &getDistribution() const {
+  /// The elementary faults; fault i is outcome i of the distribution.
+  const std::vector<ElementaryFault> &getFaults() const & { return faults; }
+  /// Which faults occur, and with what probability.
+  const ProbabilityDistribution &getDistribution() const & {
     return distribution;
+  }
+
+  // On a temporary, such as noise()'s result, these return by value (moved
+  // out), so a reference bound to the result does not dangle.
+
+  std::vector<ElementaryFault> getFaults() && { return std::move(faults); }
+  ProbabilityDistribution getDistribution() && {
+    return std::move(distribution);
   }
 
   /// Whether the distribution is valid.
@@ -119,16 +129,17 @@ private:
   std::string target;
 };
 
+/// Noise on circuits of type CircuitType.
+template <typename CircuitType>
 class NoiseModel {
 public:
   virtual ~NoiseModel() = default;
-  virtual StochasticPauliNoise
-  noise(const InstructionCircuit &circuit) const = 0;
+  virtual StochasticPauliNoise noise(const CircuitType &circuit) const = 0;
 };
 
 /// Noise per instruction, applied at every call to it, independently between
 /// calls. Unlisted instructions are noiseless.
-class InstructionSetNoiseModel : public NoiseModel {
+class InstructionSetNoiseModel : public NoiseModel<InstructionCircuit> {
 public:
   /// Throws std::invalid_argument unless each noise targets a distinct
   /// instruction of instructionSet, and its faults name only that

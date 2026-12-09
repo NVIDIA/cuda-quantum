@@ -44,7 +44,7 @@ private:
                   std::string instruction, Wires wires);
 
   std::string instruction;
-  /// For each qubit input, the output it continues as, or nullopt.
+  /// For each qubit input, the output it continues as, or none.
   std::vector<std::optional<std::size_t>> outputs;
 };
 
@@ -84,7 +84,7 @@ public:
 
   const std::string &getName() const { return name; }
   const Signature &getSignature() const { return signature; }
-  /// The output port that input port k continues as, or nullopt if it ends.
+  /// The output port that input port k continues as, or none if it ends.
   std::optional<std::size_t> trace(std::size_t k) const {
     return action.trace(k);
   }
