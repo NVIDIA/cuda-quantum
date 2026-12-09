@@ -2066,12 +2066,12 @@ transport, data path and worker model:
 Example:
 
 -   [[`cudaq_realtime_test_server.cpp`{.docutils .literal
-    .notranslate}]{.pre}](https://github.com/NVIDIA/cuda-quantum/blob/4fb878ddaaf6dde41f09ea93daa7b50a8e7822bb/realtime/unittests/test_server/cudaq_realtime_test_server.cpp){.reference
+    .notranslate}]{.pre}](https://github.com/NVIDIA/cuda-quantum/blob/11b8b848565848be47b04afa79180b5d94a4257f/realtime/unittests/test_server/cudaq_realtime_test_server.cpp){.reference
     .external}: one server for any bridge library, either data path and
     either worker model, with each wiring step numbered.
 
 The full API can be found in [[`cudaq_realtime.h`{.docutils .literal
-.notranslate}]{.pre}](https://github.com/NVIDIA/cuda-quantum/blob/4fb878ddaaf6dde41f09ea93daa7b50a8e7822bb/realtime/include/cudaq/realtime/daemon/dispatcher/cudaq_realtime.h){.reference
+.notranslate}]{.pre}](https://github.com/NVIDIA/cuda-quantum/blob/11b8b848565848be47b04afa79180b5d94a4257f/realtime/include/cudaq/realtime/daemon/dispatcher/cudaq_realtime.h){.reference
 .external}.
 :::
 
