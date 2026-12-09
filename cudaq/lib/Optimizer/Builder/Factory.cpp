@@ -638,6 +638,25 @@ static unsigned getLargestWidth(cc::StructType structTy) {
   return largest;
 }
 
+// Returns true if \p structTy flattens to 1 to 4 floats or doubles, all of the
+// same type. The flattened members are added to \p leaves.
+static bool isHomogeneousFloatAggregate(cc::StructType structTy,
+                                        SmallVectorImpl<Type> &leaves) {
+  for (auto ty : structTy.getMembers()) {
+    if (auto nestedTy = dyn_cast<cc::StructType>(ty)) {
+      if (!isHomogeneousFloatAggregate(nestedTy, leaves))
+        return false;
+      continue;
+    }
+    if (!isa<FloatType>(ty) || (!leaves.empty() && ty != leaves[0]))
+      return false;
+    leaves.push_back(ty);
+    if (leaves.size() > 4)
+      return false;
+  }
+  return !leaves.empty();
+}
+
 // When the kernel comes from a class, there is always a default `this` argument
 // to the kernel entry function. The CUDA-Q spec doesn't allow the kernel
 // object to contain data members (yet), so we can ignore the `this` pointer.
@@ -733,16 +752,13 @@ FunctionType factory::toHostSideFuncType(FunctionType funcTy, bool addThisPtr,
         } else {
           assert(isAArch64(module) && "aarch64 expected");
           if (onlyArithmeticMembers(strTy)) {
-            // Empirical evidence shows that on aarch64, arguments are packed
-            // into a single i64 or a [2 x i64] typed value based on the size
-            // of the struct. The exception is when there are 2 elements and
-            // they are both float or both double.
-            if ((strTy.getMembers().size() == 2) &&
-                (strTy.getMember(0) == strTy.getMember(1)) &&
-                ((strTy.getMember(0) == Float32Type::get(ctx)) ||
-                 (strTy.getMember(0) == Float64Type::get(ctx))))
+            // On aarch64, a struct of 1 to 4 floats or doubles is passed as
+            // [N x T]. Any other struct is packed into an i64 or a [2 x i64],
+            // based on its size.
+            SmallVector<Type, 4> leaves;
+            if (isHomogeneousFloatAggregate(strTy, leaves))
               inputTys.push_back(
-                  cc::ArrayType::get(ctx, strTy.getMember(0), 2));
+                  cc::ArrayType::get(ctx, leaves[0], leaves.size()));
             else if (strTy.getBitSize() > 64)
               inputTys.push_back(cc::ArrayType::get(ctx, i64Ty, 2));
             else
