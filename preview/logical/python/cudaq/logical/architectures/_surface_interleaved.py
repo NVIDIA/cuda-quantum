@@ -36,7 +36,7 @@ class SurfaceInterleavedNZDefinitions:
     coordinates: tuple[tuple[float, float], ...]
 
 
-def build_definitions(distance):
+def build_definitions(distance, *, decoder=None):
     from cudaq.logical.compiler import compile, project_clifford
 
     code = codes.Surface[distance]
@@ -81,9 +81,13 @@ def build_definitions(distance):
         block = ops.h(block.sx)
         # Resets belong to the next gadget that uses each ancilla. Only data
         # errors cross the encoded interface between extraction rounds.
+        checks = []
         for _, partition, i in ancillas:
-            block, _ = ops.mz(getattr(block, partition)[(i,)],
-                              record=f"{partition}{i}")
+            block, bits = ops.mz(getattr(block, partition)[(i,)],
+                                 record=f"{partition}{i}")
+            checks.append(bits)
+        if decoder is not None:
+            ops.submit_syndrome(checks, decoder=decoder)
         return block
 
     extraction = define(extract, "extract", std.idle, types.patch[encoding])
@@ -110,6 +114,13 @@ def build_definitions(distance):
         # subsequent ancilla interactions, those faults have zero response.
         block = ops.reset(block.sx)
         block = ops.reset(block.sz)
+        if decoder is not None:
+            block, data = ops.mz(block.data, record="terminal")
+            result = ops.decode_bit(data,
+                                    decoder=decoder,
+                                    parity_indices=code.lz[0])
+            ops.discard(block)
+            return result
         logical = []
         for i in range(code.n):
             block, outcome = ops.mz(block.data[(i,)], record=f"data{i}")
@@ -159,7 +170,8 @@ def build_definitions(distance):
             for i in z_boundary_order:
                 parity = gadgets.ProfileParity()
                 for q in code.hz[i]:
-                    parity ^= gadget.record(f"data{q}.data0")
+                    record = f"terminal.data{q}" if decoder is not None else f"data{q}.data0"
+                    parity ^= gadget.record(record)
                 graph.detector(parity ^ records["sz", i])
         else:
             graph.bind(

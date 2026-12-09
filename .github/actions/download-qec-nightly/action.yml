@@ -1,0 +1,52 @@
+name: Download a CUDA-Q QEC nightly wheel
+description: Fetch the upstream CPU-runner client built against CUDA-Q main.
+outputs:
+  directory:
+    description: Directory containing the selected wheel.
+    value: ${{ steps.download.outputs.download-path }}
+  cuda-major:
+    description: CUDA major version of the installed CUDA-Q runtime.
+    value: ${{ steps.select.outputs.cuda }}
+runs:
+  using: composite
+  steps:
+    # The QEC wheel carries native device kernels. Match the runner's Python
+    # version and the installed CUDA-Q wheel's CUDA major when selecting the
+    # artifact built against CUDA-Q main.
+    - name: Select the QEC wheel for this CUDA-Q installation
+      id: select
+      shell: bash
+      env:
+        CUDAQ_DEFAULT_SIMULATOR: stim
+      run: |
+        python3 - <<'PYTHON' >> "$GITHUB_OUTPUT"
+        import sys
+        from cudaq._metadata import cuda_major
+        print(f"cuda={cuda_major}")
+        print(f"name=wheels-py{sys.version_info.major}.{sys.version_info.minor}-amd64-cu{cuda_major}-cudaq-main")
+        PYTHON
+    - name: Find the successful upstream nightly
+      id: nightly
+      uses: actions/github-script@v9
+      with:
+        result-encoding: string
+        script: |
+          const {data} = await github.rest.actions.listWorkflowRuns({
+            owner: 'NVIDIA', repo: 'cudaq-qec', workflow_id: 'nightly_tests.yaml',
+            branch: 'main', event: 'schedule', status: 'success', per_page: 1
+          });
+          const [run] = data.workflow_runs;
+          if (!run) throw new Error('No successful CUDA-Q QEC nightly found');
+          core.info(`Downloading ${process.env.QEC_ARTIFACT} from ${run.html_url}`);
+          return run.id;
+      env:
+        QEC_ARTIFACT: ${{ steps.select.outputs.name }}
+    - name: Download the CUDA-Q main build
+      id: download
+      uses: actions/download-artifact@v8
+      with:
+        github-token: ${{ github.token }}
+        repository: NVIDIA/cudaq-qec
+        run-id: ${{ steps.nightly.outputs.result }}
+        name: ${{ steps.select.outputs.name }}
+        path: ${{ runner.temp }}/cudaq-qec-wheel

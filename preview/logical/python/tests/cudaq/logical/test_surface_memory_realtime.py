@@ -1,0 +1,96 @@
+# ============================================================================ #
+# Copyright (c) 2026 NVIDIA Corporation & Affiliates.                          #
+# All rights reserved.                                                         #
+#                                                                              #
+# This source code and the accompanying materials are made available under     #
+# the terms of the Apache License 2.0 which accompanies this distribution.     #
+# ============================================================================ #
+"""Exercise the standalone decoded memory with the CUDA-Q QEC runtime."""
+
+import os
+import subprocess
+import sys
+from importlib import import_module
+from pathlib import Path
+
+import cudaq
+import pytest
+
+
+@pytest.mark.parametrize("target", ["stim", "quantinuum"])
+def test_memory_corrects_a_terminal_data_fault(monkeypatch, target):
+    """Replay the same fault with and without the model's logical correction.
+
+    The prepared logical zero reads as one with the flip prediction suppressed.
+    Enabling that prediction must restore zero in the bit returned by the kernel.
+    """
+    qec = pytest.importorskip("cudaq_qec")
+    examples = Path(__file__).resolve().parents[4] / "examples" / "standalone"
+    monkeypatch.syspath_prepend(str(examples))
+    memory = import_module("09_realtime_surface_memory")
+    if target == "quantinuum":
+        cudaq.set_target(target, emulate=True, machine="Helios-1SC")
+    else:
+        cudaq.set_target(target)
+    try:
+        build, profiles = memory.compile_memory(3, 4)
+        # Carrier 0 belongs to the selected logical-Z representative. A
+        # readout flip there changes its raw parity and fires a final detector.
+        noise = cudaq.NoiseModel()
+        noise.add_channel("mz", [0], cudaq.XError(.999999))
+        for correct in (False, True):
+            session_id, = build.decoder_sessions.values()
+            config = memory.decoder_config(profiles,
+                                           .001,
+                                           session_id=session_id)
+            if not correct:
+                # Retain the detectors and fault probabilities but suppress
+                # the logical flip prediction for each error mechanism.
+                decoder, = config.decoders
+                decoder.O_sparse = qec.d_sparse([[]])
+                config.decoders = [decoder]
+            try:
+                assert qec.configure_decoders(config) == 0
+                cudaq.set_random_seed(42)
+                bits = cudaq.run(build, shots_count=32, noise_model=noise)
+                assert bits == [not correct] * 32
+            finally:
+                qec.finalize_decoders()
+    finally:
+        cudaq.reset_target()
+
+
+def test_noisy_stim_memory(monkeypatch):
+    pytest.importorskip("cudaq_qec")
+    examples = Path(__file__).resolve().parents[4] / "examples" / "standalone"
+    monkeypatch.syspath_prepend(str(examples))
+    memory = import_module("09_realtime_surface_memory")
+    try:
+        args = memory.parse_args([
+            "--target", "stim", "--distance", "3", "--rounds", "4", "--shots",
+            "200", "--seed", "42"
+        ])
+        # CUDA-Q QEC's realtime memory demo allows one residual failure per 50 shots.
+        assert memory.run(args) <= args.shots // 50
+    finally:
+        cudaq.reset_target()
+
+
+@pytest.mark.parametrize("distance", [3, 5])
+def test_noiseless_quantinuum_emulation(distance):
+    pytest.importorskip("cudaq_qec")
+    example = (Path(__file__).resolve().parents[4] / "examples" / "standalone" /
+               "09_realtime_surface_memory.py")
+    result = subprocess.run([
+        sys.executable,
+        str(example), "--target", "quantinuum", "--emulate", "--distance",
+        str(distance), "--rounds",
+        str(distance), "--shots", "100"
+    ],
+                            env={
+                                **os.environ, "CUDAQ_DEFAULT_SIMULATOR": "stim"
+                            },
+                            capture_output=True,
+                            text=True,
+                            check=True)
+    assert f"Logical Z failures: 0/100 (d={distance}, rounds={distance})" in result.stdout

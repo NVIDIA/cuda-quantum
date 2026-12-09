@@ -1412,6 +1412,52 @@ def Fabric_ResourceRotateProductOp : Fabric_Op<"resource_rotate_product", []> {
 }
 
 //===----------------------------------------------------------------------===//
+// Runtime decoding
+//===----------------------------------------------------------------------===//
+
+def Fabric_SubmitSyndromeOp : Fabric_Op<"submit_syndrome",
+    [AttrSizedOperandSegments]> {
+  let summary = "submit one round of measurement records to a decoder";
+  let description = [{
+    Submits the records for `round` to the named decoder in operand order.
+    Operands can be scalar measurement bits, measurement bundles, or syndrome
+    values. Each bundle contributes its bits in order.
+    The `scalars(...)` form accepts a list of `i1` measurements.
+  }];
+  let arguments = (ins
+    Optional<AnyTypeOf<[I1, Fabric_SyndromeType, AnyRankedTensor]>>:$bits,
+    Variadic<AnyTypeOf<[I1, Fabric_SyndromeType, AnyRankedTensor]>>:$inputs,
+    I64Attr:$round,
+    FlatSymbolRefAttr:$decoder
+  );
+  let hasCustomAssemblyFormat = 1;
+  let hasVerifier = 1;
+}
+
+def Fabric_DecodeBitOp : Fabric_Op<"decode_bit", []> {
+  let summary = "return a decoder-corrected logical measurement";
+  let description = [{
+    Submits all terminal measurement bits to the named decoder.
+    The operand is a measurement bundle or a single `i1` measurement.
+    `parity_indices` selects the bits whose XOR gives the raw logical
+    measurement. Omitting it selects all bits.
+    The `i1` result is the XOR of that parity, `invert`, and the decoder's
+    correction for the observable.
+  }];
+  let arguments = (ins
+    AnyTypeOf<[AnyRankedTensor, I1]>:$data_bits,
+    FlatSymbolRefAttr:$decoder,
+    OptionalAttr<DenseI64ArrayAttr>:$parity_indices,
+    DefaultValuedAttr<BoolAttr, "false">:$invert
+  );
+  let results = (outs I1:$logical_bit);
+  let assemblyFormat = [{
+    $data_bits attr-dict `:` type($data_bits) `->` type($logical_bit)
+  }];
+  let hasVerifier = 1;
+}
+
+//===----------------------------------------------------------------------===//
 // Timing annotations
 //===----------------------------------------------------------------------===//
 

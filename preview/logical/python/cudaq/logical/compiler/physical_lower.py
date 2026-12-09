@@ -5743,6 +5743,31 @@ class _P2ToP3:
                     self._record_ids_by_value[result] = tuple(records)
                     self._assign(operation, local_values, (result,))
                     continue
+                if name in ("fabric.submit_syndrome", "fabric.decode_bit"):
+                    records = [
+                        record for operand in operands for record in (
+                            operand if isinstance(operand, tuple) else (
+                                operand,))
+                    ]
+                    if not records or any(record is None for record in records):
+                        raise ValueError(
+                            f"{name} has no physical decoder input")
+                    mnemonic = name.split(".")[1]
+                    attrs = {
+                        key: operation.attributes[key]
+                        for key in operation.attributes
+                        if key not in ("operandSegmentSizes", "event_id")
+                    }
+                    attrs["event_id"] = mlir_ir.StringAttr.get(
+                        self._event_id(mnemonic), context=self.context)
+                    result = self._emit(
+                        f"phys.{mnemonic}",
+                        operands=records,
+                        results=[v.type for v in operation.results],
+                        attributes=attrs)
+                    if operation.results:
+                        self._assign(operation, local_values, (result.result,))
+                    continue
                 if name == "fabric.xor":
                     conditioned = [self._condition(value) for value in operands]
                     parity = self._emit(

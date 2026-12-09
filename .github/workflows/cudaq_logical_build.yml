@@ -458,6 +458,23 @@ jobs:
           uv pip install "pytest>=7.0" "virtualenv>=20"
           python -m pytest docker/test/installer/test_install_logical_wheel.py -v
 
+      - name: Download the realtime memory decoder
+        id: qec
+        if: needs.resolve.outputs.arch == 'x86_64' && needs.resolve.outputs.python_tag == '311'
+        uses: ./.github/actions/download-qec-nightly
+
+      - name: Install the CPU decoder alongside the candidate wheels
+        if: steps.qec.outputs.directory != ''
+        shell: bash
+        env:
+          QEC_WHEELS: ${{ steps.qec.outputs.directory }}
+          CUDA_MAJOR: ${{ steps.qec.outputs.cuda-major }}
+          CUDAQ_DEFAULT_SIMULATOR: stim
+        run: |
+          uv pip install "custabilizer-cu$CUDA_MAJOR"
+          uv pip install --no-deps "$QEC_WHEELS"/*.whl
+          python -c 'import cudaq_qec'
+
       - name: Run cudaq.logical Python tests
         shell: bash
         timeout-minutes: 30

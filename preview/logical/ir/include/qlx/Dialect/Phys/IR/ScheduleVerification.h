@@ -14,10 +14,18 @@
 #include "mlir/Support/LogicalResult.h"
 #include <cstdint>
 #include <optional>
+#include <string>
+
+namespace mlir {
+class Operation;
+}
 
 namespace qlx::phys {
 
 class ScheduleOp;
+
+/// Return the shared schedule resource for a decoder submission or readout.
+std::optional<std::string> decoderScheduleResource(mlir::Operation *op);
 
 /// Neutral, non-owning semantic claims for one P3 schedule event.  Both the
 /// portable row parser and the native scheduler adapt into this IR-owned form

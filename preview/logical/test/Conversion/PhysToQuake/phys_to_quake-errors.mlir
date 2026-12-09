@@ -409,3 +409,39 @@ module {
     phys.resource_class @q {count = 1 : i64, kind = "qubit", native_actions = [], native_instruments = []}
   }
 }
+
+// -----
+
+phys.machine @m {
+  phys.resource_class @q {count = 1 : i64, kind = "qubit", native_actions = []}
+}
+phys.graph @entry on @m : (i1) -> () {
+^bb0(%s: i1):
+  // expected-error@+1 {{decoder_session must be a nonnegative i64}}
+  %r = phys.decode_bit %s {decoder = @missing, decoder_session = -1 : i64, event_id = "read"} : i1 -> i1
+  phys.return
+}
+
+// -----
+
+phys.machine @m {
+  phys.resource_class @q {count = 1 : i64, kind = "qubit", native_actions = []}
+}
+phys.graph @entry on @m : (i1) -> () {
+^bb0(%s: i1):
+  // expected-error@+1 {{parity index is outside the physical record list}}
+  %r = phys.decode_bit %s {decoder = @logical_z, parity_indices = array<i64: 1>, event_id = "read"} : i1 -> i1
+  phys.return
+}
+
+// -----
+
+phys.machine @m {
+  phys.resource_class @q {count = 1 : i64, kind = "qubit", native_actions = []}
+}
+phys.graph @entry on @m : (i1) -> () {
+^bb0(%bit: i1):
+  // expected-error@+1 {{CUDA-QX submissions require raw measurement records}}
+  phys.submit_syndrome %bit {round = 0 : i64, decoder = @stream, event_id = "submit"} : i1
+  phys.return
+}

@@ -38,6 +38,23 @@ def test_surface_memory_matches_reference(make_memory, stim,
 
 
 @pytest.mark.parametrize("distance", [3, 5])
+def test_decoder_preserves_memory_circuit_and_detector_map(distance, stim):
+
+    def circuit(decoded):
+        recipe = surface.interleaved_nz_definitions(distance, decoded=decoded)
+        gadgets = (recipe.prepare_zero, recipe.syndrome_extraction,
+                   recipe.syndrome_extraction, recipe.measure_z_with_syndrome)
+        return stim.Circuit(
+            cql.compiler.emit_stim(
+                [surface.gadget_contract(gadget) for gadget in gadgets]))
+
+    decoded = circuit(True)
+    assert decoded == circuit(False)
+    assert decoded.num_measurements == 4 * (distance**2 - 1) + distance**2
+    assert decoded.num_observables == 1
+
+
+@pytest.mark.parametrize("distance", [3, 5])
 @pytest.mark.parametrize("preparation, deterministic_family", [
     ("prepare_zero", "z_check"),
     ("prepare_plus", "x_check"),

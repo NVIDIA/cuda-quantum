@@ -825,6 +825,25 @@ class PhysicalBuilder:
             record=record,
         )
 
+    def parity(self, *bits):
+        """XOR physical measurement records or Boolean values."""
+        return self._backend.parity(*bits)
+
+    def cond(self, condition, *, then, else_, carries=()):
+        """Select a physical operation sequence using a runtime bit."""
+        return self._backend.cond(condition, then, else_, tuple(carries))
+
+    def submit_syndrome(self, bits, *, decoder, round=None):
+        """Stream one syndrome round to the named decoder."""
+        self._backend.submit_syndrome(bits, decoder=decoder, round=round)
+
+    def decode_bit(self, bits, *, decoder, parity_indices=None, invert=False):
+        """Submit terminal records and resolve their logical parity."""
+        return self._backend.decode_bit(bits,
+                                        decoder=decoder,
+                                        parity_indices=parity_indices,
+                                        invert=invert)
+
     def delay(self, values, *, duration_ns):
         return self._backend.delay(values, duration_ns=duration_ns)
 

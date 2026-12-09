@@ -1097,6 +1097,7 @@ private:
               qlx::fabric::ResetOp, qlx::fabric::IdleOp, qlx::fabric::TickOp,
               qlx::fabric::TransformBeginOp, qlx::fabric::TransformEndOp,
               qlx::fabric::MzOp, qlx::fabric::ParityOp, qlx::fabric::AllZeroOp,
+              qlx::fabric::SubmitSyndromeOp, qlx::fabric::DecodeBitOp,
               qlx::fabric::XorOp, qlx::fabric::AllFalseOp,
               qlx::event::SelectionOp, qlx::fabric::ProduceResourceOp,
               qlx::fabric::ResourceRequestOp, qlx::event::AwaitOp,
@@ -5609,6 +5610,29 @@ private:
             builder.getI1Type(),
             {builder.getNamedAttr("event_id", nextEvent("all_false"))});
         projected[allZero.getResult()] = PhysicalGroup{result->getResult(0)};
+        continue;
+      }
+      if (isa<qlx::fabric::SubmitSyndromeOp, qlx::fabric::DecodeBitOp>(
+              operation)) {
+        SmallVector<Value> records;
+        for (Value operand : operation.getOperands()) {
+          auto group = projected.find(operand);
+          if (group == projected.end() || group->second.empty())
+            return operation.emitOpError("missing physical decoder input");
+          llvm::append_range(records, group->second.values());
+        }
+        bool decode = isa<qlx::fabric::DecodeBitOp>(operation);
+        NamedAttrList attrs(operation.getAttrs());
+        attrs.erase("operandSegmentSizes");
+        attrs.set("event_id",
+                  nextEvent(decode ? "decode_bit" : "submit_syndrome"));
+        Operation *physical = createGeneric(
+            builder, operation.getLoc(),
+            decode ? "phys.decode_bit" : "phys.submit_syndrome", records,
+            operation.getResultTypes(), attrs.getAttrs());
+        if (decode)
+          projected[operation.getResult(0)] =
+              PhysicalGroup{physical->getResult(0)};
         continue;
       }
       if (auto xored = dyn_cast<qlx::fabric::XorOp>(operation)) {

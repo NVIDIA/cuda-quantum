@@ -64,6 +64,7 @@ on:
 
 env:
   python_version: '3.12'
+  QEC_MEMORY_EXAMPLE: preview/logical/examples/standalone/09_realtime_surface_memory.py
 
 jobs:
   # We need this job purely to choose the container image values because the
@@ -180,9 +181,13 @@ jobs:
     steps:
       - name: Set provider matrix
         id: set-matrix
+        env:
+          SINGLE_TEST: ${{ inputs.single_test_name }}
         run: |
           # Determine which providers to test based on inputs and event type
-          if [[ "${{ github.event_name }}" == "schedule" || "${{ inputs.target }}" == "nightly" ]]; then
+          if [[ "$SINGLE_TEST" == "$QEC_MEMORY_EXAMPLE" ]]; then
+            providers='["quantinuum"]'
+          elif [[ "${{ github.event_name }}" == "schedule" || "${{ inputs.target }}" == "nightly" ]]; then
             providers='["anyon", "fermioniq", "infleqtion", "ionq", "iqm", "oqc", "orca", "pasqal", "qbraid", "quantinuum", "scaleway", "tii"]'
           else
             # Just run the specified target provider
@@ -258,7 +263,7 @@ jobs:
                 ;;
               quantinuum)
                 # Include both legacy Quantinuum and Quantinuum-NG tests
-                filelist="targettests/quantinuum/*.cpp targettests/quantinuum_ng/*.cpp docs/sphinx/targets/python/quantinuum.py"
+                filelist="targettests/quantinuum/*.cpp targettests/quantinuum_ng/*.cpp docs/sphinx/targets/python/quantinuum.py $QEC_MEMORY_EXAMPLE"
                 ;;
               scaleway)
                 filelist="targettests/scaleway/*.cpp docs/sphinx/targets/python/scaleway.py"
@@ -269,6 +274,25 @@ jobs:
             esac
             echo "testlist=$filelist" >> $GITHUB_OUTPUT
           fi
+
+      - name: Download the QEC client for decoded surface memory
+        id: qec
+        if: matrix.provider == 'quantinuum' && contains(steps.gettests.outputs.testlist, env.QEC_MEMORY_EXAMPLE)
+        uses: ./.github/actions/download-qec-nightly
+
+      - name: Install the QEC client for the Quantinuum runner
+        if: steps.qec.outputs.directory != ''
+        shell: bash
+        env:
+          QEC_WHEELS: ${{ steps.qec.outputs.directory }}
+          CUDA_MAJOR: ${{ steps.qec.outputs.cuda-major }}
+          CUDA_VISIBLE_DEVICES: '-1'
+          CUDAQ_DEFAULT_SIMULATOR: stim
+        run: |
+          client="$RUNNER_TEMP/qec-client"
+          python3 -m pip install --target "$client" "custabilizer-cu$CUDA_MAJOR"
+          python3 -m pip install --target "$client" --no-index --no-deps "$QEC_WHEELS"/*.whl
+          PYTHONPATH="$client${PYTHONPATH:+:$PYTHONPATH}" python3 -c 'import cudaq_qec'
 
       # Provider-specific setup steps
       - name: Setup ${{ matrix.provider }} account
@@ -432,6 +456,9 @@ jobs:
 
       # Run the provider-specific tests
       - name: Run tests for ${{ matrix.provider }}
+        env:
+          QUANTINUUM_MEMORY_MACHINE: ${{ inputs.target_machine || 'Helios-1E' }}
+          QUANTINUUM_NEXUS_PROJECT: ${{ matrix.provider == 'quantinuum' && secrets.QUANTINUUM_NEXUS_PROJECT_ID || '' }}
         run: |
           echo "### Testing ${{ matrix.provider }}" >> $GITHUB_STEP_SUMMARY
           export CUDAQ_LOG_LEVEL="info"
@@ -461,6 +488,10 @@ jobs:
           for filename in ${{ steps.gettests.outputs.testlist }}; do
             # Check if file exists
             if [ ! -e "$filename" ]; then
+              if [[ "$filename" == "$QEC_MEMORY_EXAMPLE" ]]; then
+                echo "::error::Missing decoded surface-memory example: $filename"
+                exit 1
+              fi
               echo "::warning::File not found: $filename"
               echo ":warning: Test skipped (file not found): $filename" >> $GITHUB_STEP_SUMMARY
               test_skip_sum=$((test_skip_sum+1))
@@ -747,7 +778,14 @@ jobs:
                   fi
                 elif [[ "$filename" == *.py ]]; then
                   echo "### Running Quantinuum Python test" >> $GITHUB_STEP_SUMMARY
-                  QUANTINUUM_NEXUS_PROJECT=${{ secrets.QUANTINUUM_NEXUS_PROJECT_ID }} python3 $filename 1> /dev/null
+                  if [[ "$filename" == "$QEC_MEMORY_EXAMPLE" ]]; then
+                    # CUDA-Q QEC initializes the decoder on this CPU runner before uploading its configuration.
+                    CUDAQ_DEFAULT_SIMULATOR=stim PYTHONPATH="$RUNNER_TEMP/qec-client${PYTHONPATH:+:$PYTHONPATH}" \
+                      python3 "$filename" --target quantinuum --machine "$QUANTINUUM_MEMORY_MACHINE" --project "$QUANTINUUM_NEXUS_PROJECT" \
+                        --decoder multi_error_lut --distance 3 --rounds 3 --shots 1 --max-cost 6
+                  else
+                    python3 "$filename" 1> /dev/null
+                  fi
                   test_status=$?
                   if [ $test_status -eq 0 ]; then
                     echo ":white_check_mark: Successfully ran test: $filename" >> $GITHUB_STEP_SUMMARY

@@ -3258,6 +3258,36 @@ resolveTypedRecordExpression(Value value) {
       return result;
     }
 
+    // Gadget outcome maps name the raw observable to which the runtime
+    // decoder applies a correction. Resolve its signed measurement support.
+    if (auto decode = current.getDefiningOp<DecodeBitOp>()) {
+      RecordAffineExpression result;
+      result.constant = decode.getInvert();
+      auto indices = decode.getParityIndicesAttr();
+      if (indices && indices.empty())
+        return result;
+      if (decode.getDataBits().getType().isInteger(1)) {
+        auto bit = resolve(decode.getDataBits());
+        if (failed(bit))
+          return failure();
+        xorRecordExpression(result, *bit);
+      } else {
+        auto bundle = resolveTypedRecordBundle(decode.getDataBits());
+        if (failed(bundle))
+          return failure();
+        if (indices) {
+          for (int64_t index : indices.asArrayRef()) {
+            if (index < 0 || static_cast<size_t>(index) >= bundle->size())
+              return failure();
+            xorRecordExpression(result, (*bundle)[index]);
+          }
+        } else {
+          for (const auto &bit : *bundle)
+            xorRecordExpression(result, bit);
+        }
+      }
+      return result;
+    }
     if (auto allZero = current.getDefiningOp<AllZeroOp>()) {
       auto tensor = dyn_cast<RankedTensorType>(allZero.getBits().getType());
       // For one bit, all_zero(b) = 1 XOR b. Wider bundles
@@ -6454,6 +6484,104 @@ LogicalResult PackResourceOp::verify() {
           "each payload_encodings entry must match its consumed patch type");
   }
   return verifyRegisteredResourcePack(*this);
+}
+
+ParseResult SubmitSyndromeOp::parse(OpAsmParser &parser,
+                                    OperationState &result) {
+  auto &builder = parser.getBuilder();
+  // Streaming form:  scalars(%b0, %b1, ... : i1, i1, ...) attr-dict
+  if (succeeded(parser.parseOptionalKeyword("scalars"))) {
+    SmallVector<OpAsmParser::UnresolvedOperand> scalars;
+    SmallVector<Type> scalarTypes;
+    if (parser.parseLParen() || parser.parseOperandList(scalars) ||
+        parser.parseColonTypeList(scalarTypes) || parser.parseRParen() ||
+        parser.parseOptionalAttrDict(result.attributes))
+      return failure();
+    if (llvm::any_of(scalarTypes, [](Type t) { return !t.isInteger(1); }))
+      return parser.emitError(parser.getCurrentLocation(),
+                              "scalars requires i1 operands");
+    if (parser.resolveOperands(scalars, scalarTypes,
+                               parser.getCurrentLocation(), result.operands))
+      return failure();
+    result.addAttribute("operandSegmentSizes",
+                        builder.getDenseI32ArrayAttr(
+                            {0, static_cast<int32_t>(scalars.size())}));
+    return success();
+  }
+  SmallVector<OpAsmParser::UnresolvedOperand> inputs;
+  SmallVector<Type> types;
+  if (parser.parseOperandList(inputs) || inputs.empty() ||
+      parser.parseOptionalAttrDict(result.attributes) ||
+      parser.parseColonTypeList(types) ||
+      parser.resolveOperands(inputs, types, parser.getCurrentLocation(),
+                             result.operands))
+    return failure();
+  int32_t size = static_cast<int32_t>(inputs.size());
+  result.addAttribute(
+      "operandSegmentSizes",
+      builder.getDenseI32ArrayAttr({size == 1, size == 1 ? 0 : size}));
+  return success();
+}
+
+void SubmitSyndromeOp::print(OpAsmPrinter &printer) {
+  SmallVector<StringRef, 1> elided{"operandSegmentSizes"};
+  if (getBits()) {
+    printer << " " << getBits() << " ";
+    printer.printOptionalAttrDict((*this)->getAttrs(), elided);
+    printer << " : " << getBits().getType();
+  } else if (llvm::all_of(getInputs().getTypes(),
+                          [](Type type) { return type.isInteger(1); })) {
+    printer << " scalars(";
+    printer.printOperands(getInputs());
+    printer << " : ";
+    llvm::interleaveComma(getInputs().getTypes(), printer.getStream());
+    printer << ") ";
+    printer.printOptionalAttrDict((*this)->getAttrs(), elided);
+  } else {
+    printer << " ";
+    printer.printOperands(getInputs());
+    printer << " ";
+    printer.printOptionalAttrDict((*this)->getAttrs(), elided);
+    printer << " : ";
+    llvm::interleaveComma(getInputs().getTypes(), printer.getStream());
+  }
+}
+
+LogicalResult SubmitSyndromeOp::verify() {
+  if (getRoundAttr().getInt() < 0)
+    return emitOpError("round must be nonnegative");
+  bool single = static_cast<bool>(getBits());
+  bool multiple = !getInputs().empty();
+  if (single == multiple)
+    return emitOpError("requires one input or a nonempty list of inputs");
+  for (Type type : getOperandTypes())
+    if (auto tensor = dyn_cast<RankedTensorType>(type);
+        tensor &&
+        (tensor.getRank() != 1 || !tensor.getElementType().isInteger(1)))
+      return emitOpError("requires a rank-one tensor of measurement bits");
+  return success();
+}
+
+LogicalResult DecodeBitOp::verify() {
+  if (auto tensor = dyn_cast<RankedTensorType>(getDataBits().getType()))
+    if (tensor.getRank() != 1 || !tensor.getElementType().isInteger(1))
+      return emitOpError("requires a rank-one tensor of measurement bits");
+  if (!getParityIndicesAttr())
+    return success();
+  int64_t width = getDataBits().getType().isInteger(1) ? 1 : -1;
+  if (auto tensor = dyn_cast<RankedTensorType>(getDataBits().getType());
+      tensor && tensor.getRank() == 1 && !tensor.isDynamicDim(0))
+    width = tensor.getDimSize(0);
+  llvm::SmallDenseSet<int64_t> support;
+  for (int64_t index : getParityIndicesAttr().asArrayRef()) {
+    if (!support.insert(index).second)
+      return emitOpError("parity_indices must be distinct");
+    if (index < 0)
+      return emitOpError("parity_indices must be nonnegative");
+    if (width >= 0 && index >= width)
+      return emitOpError("parity index exceeds the measurement width");
+  }
+  return success();
 }
 
 LogicalResult AllZeroOp::verify() {

@@ -474,7 +474,7 @@ public:
     if (cached != resourceMembers.end())
       return &cached->second;
     std::set<std::string> result;
-    if (resource.starts_with("control:")) {
+    if (resource.starts_with("control:") || resource.starts_with("decoder:")) {
       resourceMembers[resource] = result;
       return &resourceMembers.find(resource)->second;
     }
@@ -525,7 +525,7 @@ public:
     if (cached != resourceQubits.end())
       return &cached->second;
     std::set<std::string> result;
-    if (resource.starts_with("control:")) {
+    if (resource.starts_with("control:") || resource.starts_with("decoder:")) {
       resourceQubits[resource] = result;
       return &resourceQubits.find(resource)->second;
     }

@@ -1521,8 +1521,10 @@ def definitions(distance: int) -> SurfaceDefinitions:
 
 
 @lru_cache(maxsize=None)
-def interleaved_nz_definitions(
-        distance: int) -> SurfaceInterleavedNZDefinitions:
+def interleaved_nz_definitions(distance: int,
+                               *,
+                               decoded: bool = False,
+                               decoder=None) -> SurfaceInterleavedNZDefinitions:
     """Return preparation, SEC and SEC-plus-Z-readout with the N/Z schedule.
 
     All three include a round of interleaved N/Z extraction. Their contracts
@@ -1532,10 +1534,18 @@ def interleaved_nz_definitions(
     closes the Z-check detectors and returns the logical-Z parity. Its
     terminal ancilla resets preserve the standard physical schedule's reset
     fault sites, including faults with zero response.
+
+    Set decoded=True for one whole-shot stream shared by these gadgets, or
+    pass a DecoderSpec to control sharing when composing protocols.
     """
+    if decoded:
+        if decoder is not None:
+            raise ValueError("select decoded=True or provide a decoder spec")
+        from cudaq.logical.qec import DecoderSpec
+        decoder = DecoderSpec("surface_memory")
     from ._surface_interleaved import build_definitions
 
-    result, contracts, sites = build_definitions(distance)
+    result, contracts, sites = build_definitions(distance, decoder=decoder)
     for contract in contracts:
         _register_contract(contract.gadget, ("contract", contract))
     for gadget, projection, before, carriers in sites:
