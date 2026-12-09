@@ -81,10 +81,11 @@ public:
 
   complex_matrix(const complex_matrix &other, order order);
 
-  complex_matrix(complex_matrix &&other)
+  complex_matrix(complex_matrix &&other) noexcept
       : dimensions{other.dimensions}, data{other.data},
         internal_order(other.internal_order) {
     other.data = nullptr;
+    other.dimensions = {};
   }
 
   complex_matrix(const std::vector<value_type> &v,
@@ -104,12 +105,12 @@ public:
       std::copy(other.data, other.data + get_size(other.dimensions), new_data);
     delete[] data;
     data = new_data;
-    dimensions = other.dimensions;
+    dimensions = new_data ? other.dimensions : Dimensions{};
     internal_order = other.internal_order;
     return *this;
   }
 
-  complex_matrix &operator=(complex_matrix &&other) {
+  complex_matrix &operator=(complex_matrix &&other) noexcept {
     if (this == &other)
       return *this;
     delete[] data;
@@ -229,14 +230,6 @@ public:
   complex_matrix::value_type *get_data(order order);
 
 private:
-  complex_matrix(const complex_matrix::value_type *v, const Dimensions &dim,
-                 order order)
-      : dimensions{dim}, data{new complex_matrix::value_type[get_size(dim)]},
-        internal_order(order) {
-    auto size = get_size(dimensions);
-    std::copy(v, v + size, data);
-  }
-
   static std::size_t get_size(const Dimensions &dim) {
     return dim.first * dim.second;
   }
