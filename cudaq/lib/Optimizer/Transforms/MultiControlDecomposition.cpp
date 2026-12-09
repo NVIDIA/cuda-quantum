@@ -82,7 +82,7 @@ Decomposer::extractControls(cudaq::quake::OperatorInterface op,
                             SmallVectorImpl<bool> &negatedControls) {
   auto negControls = op.getNegatedControls();
   for (auto [index, control] : llvm::enumerate(op.getControls())) {
-    size_t size = 1;
+    std::size_t size = 1;
     Type controlTy = control.getType();
     if (isa<cudaq::quake::RefType, cudaq::quake::WireType>(controlTy)) {
       newControls.push_back(control);
@@ -90,7 +90,7 @@ Decomposer::extractControls(cudaq::quake::OperatorInterface op,
       if (!veq.hasSpecifiedSize())
         return failure();
       size = veq.getSize();
-      for (size_t i = 0; i < size; ++i)
+      for (std::size_t i = 0; i < size; ++i)
         newControls.push_back(cudaq::quake::ExtractRefOp::create(
             builder, op.getLoc(), control, i));
     } else
@@ -109,7 +109,7 @@ SmallVector<Value> Decomposer::getAncillas(Location loc,
   if (useRefSemantics) {
     OpBuilder::InsertionGuard g(builder);
     builder.setInsertionPointToStart(entryBlock);
-    for (size_t i = allocatedRefAncillas.size(); i < numAncillas; ++i) {
+    for (std::size_t i = allocatedRefAncillas.size(); i < numAncillas; ++i) {
       allocatedRefAncillas.push_back(cudaq::quake::AllocaOp::create(
           builder, loc, cudaq::quake::RefType::get(builder.getContext())));
     }
@@ -120,7 +120,7 @@ SmallVector<Value> Decomposer::getAncillas(Location loc,
 
   SmallVector<Value> ancillas;
   auto wireTy = cudaq::quake::WireType::get(builder.getContext());
-  for (size_t i = 0; i < numAncillas; ++i) {
+  for (std::size_t i = 0; i < numAncillas; ++i) {
     ancillas.push_back(cudaq::quake::NullWireOp::create(builder, loc, wireTy));
   }
   return ancillas;
@@ -157,9 +157,9 @@ LogicalResult Decomposer::v_decomposition(cudaq::quake::OperatorInterface op) {
 
   // Leave two controls on X and Z for the gate-basis decomposition pass.
   // Reduce other gates to one control.
-  size_t requiredAncillas = isa<cudaq::quake::XOp, cudaq::quake::ZOp>(op)
-                                ? controls.size() - 2
-                                : controls.size() - 1;
+  std::size_t requiredAncillas = isa<cudaq::quake::XOp, cudaq::quake::ZOp>(op)
+                                     ? controls.size() - 2
+                                     : controls.size() - 1;
   auto ancillas = getAncillas(loc, requiredAncillas, operandsAreRefOnly);
 
   /*** 1. Ancilla Preparation ***/
@@ -180,11 +180,11 @@ LogicalResult Decomposer::v_decomposition(cudaq::quake::OperatorInterface op) {
             : mlir::DenseBoolArrayAttr());
   };
 
-  auto setNthAncilla = [&](size_t n) {
+  auto setNthAncilla = [&](std::size_t n) {
     // to set the n^th ancilla, we need to use the previous ancilla and (n+1)^th
     // control
-    size_t controlAncillaIdx = n - 1;
-    size_t controlIdx = n + 1;
+    std::size_t controlAncillaIdx = n - 1;
+    std::size_t controlIdx = n + 1;
 
     cs = {controls[controlIdx], ancillas[controlAncillaIdx]};
     targetAncilla = ancillas[n];
@@ -206,7 +206,7 @@ LogicalResult Decomposer::v_decomposition(cudaq::quake::OperatorInterface op) {
   setFirstAncilla(ancillas[0]);
 
   // handle intermediate controls past the first 2
-  for (size_t aIdx = 1; aIdx < ancillas.size(); ++aIdx) {
+  for (std::size_t aIdx = 1; aIdx < ancillas.size(); ++aIdx) {
     setNthAncilla(aIdx);
   }
 
