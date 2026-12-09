@@ -25,32 +25,32 @@ int main() {
     return false;
   };
   auto rejects = [&](Opcode opcode, std::optional<Payload> payload) {
-    return throws([&] { get_signature(opcode, payload); });
+    return throws([&] { getSignature(opcode, payload); });
   };
-  Signature cx = get_signature(Opcode::CX);
-  Signature prep = get_signature(Opcode::PREPARE_Z);
-  Signature measure = get_signature(Opcode::MEASURE_Z);
-  if (cx.q_in.size() != 2 || cx.q_out.size() != 2 || cx.c_out != 0 ||
-      !prep.q_in.empty() || prep.q_out.size() != 1 || !measure.q_out.empty() ||
-      measure.c_out != 1 ||
-      get_signature(Opcode::RX, ParamValue(0.5)).q_in.size() != 1 ||
+  Signature cx = getSignature(Opcode::CX);
+  Signature prep = getSignature(Opcode::PREPARE_Z);
+  Signature measure = getSignature(Opcode::MEASURE_Z);
+  if (cx.qIn.size() != 2 || cx.qOut.size() != 2 || cx.cOut != 0 ||
+      !prep.qIn.empty() || prep.qOut.size() != 1 || !measure.qOut.empty() ||
+      measure.cOut != 1 ||
+      getSignature(Opcode::RX, ParamValue(0.5)).qIn.size() != 1 ||
       !rejects(Opcode::RX, std::nullopt) ||
       !rejects(Opcode::X, ParamValue(0.5)) ||
       !rejects(Opcode::UNITARY, std::nullopt) ||
       !rejects(Opcode::UNITARY,
                DiagonalUnitary(std::vector<std::complex<double>>(4))) ||
-      get_signature(Opcode::UNITARY,
-                    Unitary(std::vector<std::complex<double>>(16)))
-              .q_in.size() != 2 ||
-      get_signature(Opcode::PAULI_MEASUREMENT,
-                    DensePauliString::from_string("ZZZ"))
-              .c_out != 1 ||
-      get_signature(Opcode::CREATE_PHANTOM) !=
+      getSignature(Opcode::UNITARY,
+                   Unitary(std::vector<std::complex<double>>(16)))
+              .qIn.size() != 2 ||
+      getSignature(Opcode::PAULI_MEASUREMENT,
+                   DensePauliString::fromString("ZZZ"))
+              .cOut != 1 ||
+      getSignature(Opcode::CREATE_PHANTOM) !=
           Signature{{}, {QubitKind::Phantom}, 0, 0} ||
-      get_signature(Opcode::DESTROY_PHANTOM) !=
+      getSignature(Opcode::DESTROY_PHANTOM) !=
           Signature{{QubitKind::Phantom}, {}, 0, 0} ||
-      find_opcode("CNOT") != Opcode::CX || to_string(Opcode::CX) != "CX" ||
-      find_opcode("MPP"))
+      findOpcode("CNOT") != Opcode::CX || toString(Opcode::CX) != "CX" ||
+      findOpcode("MPP"))
     return 1;
 
   using P = Pauli;
@@ -81,20 +81,19 @@ int main() {
   // Realization on rep3's three qubits; logical action the identity on one.
   InstructionCircuit realization(
       native, {{R, R, R}, {R, R, R}}, {{"q0", "q2", "q5"}, {"q3", "q4", "q5"}},
-      {InstructionNode(native, "X", {{"q0"}, {"q1"}}),
-       InstructionNode(native, "CZ", {{"q1", "q2"}, {"q3", "q4"}})});
+      {{"X", {{"q0"}, {"q1"}}}, {"CZ", {{"q1", "q2"}, {"q3", "q4"}}}});
   SemanticCircuit identity({{R}, {R}}, {{"l"}, {"l"}}, Nodes{});
   InstructionCircuit empty(native, {}, {}, {});
   // q0 -> X -> CZ -> q3, q2 -> CZ -> q4, q5 straight through.
   if (realization.trace(0) != 0 || realization.trace(1) != 1 ||
       realization.trace(2) != 2)
     return 1;
-  auto rejects_gadget = [&](SemanticCircuit action,
-                            InstructionCircuit physical) {
+  auto rejectsGadget = [&](SemanticCircuit action,
+                           InstructionCircuit physical) {
     return throws([&] { Gadget("bad", {rep3}, {rep3}, action, physical); });
   };
-  if (!rejects_gadget(identity, empty) ||
-      !rejects_gadget(SemanticCircuit({}, {}, Nodes{}), realization))
+  if (!rejectsGadget(identity, empty) ||
+      !rejectsGadget(SemanticCircuit({}, {}, Nodes{}), realization))
     return 1;
   auto gadget = std::make_shared<Gadget>(
       "identity", std::vector{rep3}, std::vector{rep3}, identity, realization);
@@ -104,20 +103,20 @@ int main() {
                         {GadgetNode(gadget, {{"b0"}, {"b1"}}),
                          GadgetNode(gadget, {{"b1"}, {"b2"}})});
   if (gadget->trace(0) != 0 || program.trace(0) != 0 ||
-      &program.get_nodes()[0].get_gadget() != gadget.get() ||
+      &program.getNodes()[0].getGadget() != gadget.get() ||
       !throws([&] { GadgetNode(gadget, {{"b2", "b3"}, {"b4"}}); }))
     return 1;
 
   // One output syndrome per rep3 generator, including the redundant Z0Z2:
   // the identity passes the input syndromes v0, v1, v2 through.
-  std::vector<ParityExpr> output_syndromes = {{{"v0"}}, {{"v1"}}, {{"v2"}}};
+  std::vector<ParityExpr> outputSyndromes = {{{"v0"}}, {{"v1"}}, {{"v2"}}};
   GadgetContract contract(gadget, {{{"m0"}, false}}, {}, {{{"m0"}, true}},
-                          output_syndromes);
-  if (&contract.get_target() != gadget.get() ||
-      contract.get_detectors().size() != 1 ||
-      contract.get_heralding_detectors().size() != 1 ||
-      contract.get_output_syndromes().size() != 3 ||
-      !gadget->get_outcome_map().empty() || !throws([&] {
+                          outputSyndromes);
+  if (&contract.getTarget() != gadget.get() ||
+      contract.getDetectors().size() != 1 ||
+      contract.getHeraldingDetectors().size() != 1 ||
+      contract.getOutputSyndromes().size() != 3 ||
+      !gadget->getOutcomeMap().empty() || !throws([&] {
         GadgetContract(gadget, {}, {}, {}, {{{"v0"}}, {{"v1"}}});
       }))
     return 1;
@@ -125,7 +124,7 @@ int main() {
   std::vector<ElementaryFault> faults = {{{"q0", Pauli::X}},
                                          {{"q3", Pauli::Z}, {"q4", Pauli::Z}}};
   GadgetNoise noise(gadget, faults, {2, {{{0}, {0.01}}, {{1}, {0.002}}}});
-  if (noise.get_faults().size() != 2 || &noise.get_target() != gadget.get())
+  if (noise.getFaults().size() != 2 || &noise.getTarget() != gadget.get())
     return 1;
   ElementaryFault x0 = {{"q0", Pauli::X}};
   // Sums to 1.0000000000000002 in doubles; within rounding.
@@ -150,22 +149,21 @@ int main() {
         GadgetNoise(gadget, {{{"nowhere", Pauli::X}}}, {1, {{{0}, {0.1}}}});
       }))
     return 1;
-  PhysicalInstructionNoise cz_noise("CZ",
-                                    {{{"c", Pauli::Z}}, {{"d", Pauli::Z}}},
-                                    {2, {{{0, 1}, {0.001, 0.001}}}});
-  if (cz_noise.get_target() != "CZ" || cz_noise.get_faults().size() != 2 ||
+  PhysicalInstructionNoise czNoise("CZ", {{{"c", Pauli::Z}}, {{"d", Pauli::Z}}},
+                                   {2, {{{0, 1}, {0.001, 0.001}}}});
+  if (czNoise.getTarget() != "CZ" || czNoise.getFaults().size() != 2 ||
       !throws([] {
         PhysicalInstructionNoise("CZ", {{{"c", Pauli::Z}}},
                                  {2, {{{0, 1}, {0.1, 0.1}}}});
       }))
     return 1;
   // The model places CZ's noise on its call's outputs: c, d -> q3, q4.
-  InstructionSetNoiseModel model(native, {cz_noise});
-  StochasticPauliNoise placed = model.noise(gadget->get_realization());
-  auto &placed_faults = placed.get_faults();
-  if (placed_faults.size() != 2 || placed_faults[0][0].first != "q3" ||
-      placed_faults[1][0].first != "q4" ||
-      placed.get_distribution().get_groups().size() != 1)
+  InstructionSetNoiseModel model(native, {czNoise});
+  StochasticPauliNoise placed = model.noise(gadget->getRealization());
+  auto &placedFaults = placed.getFaults();
+  if (placedFaults.size() != 2 || placedFaults[0][0].first != "q3" ||
+      placedFaults[1][0].first != "q4" ||
+      placed.getDistribution().getGroups().size() != 1)
     return 1;
   if (!throws([&] {
         InstructionSetNoiseModel(native,
@@ -176,7 +174,7 @@ int main() {
             native, {PhysicalInstructionNoise("CZ", {{{"inside", Pauli::X}}},
                                               {1, {{{0}, {0.1}}}})});
       }) ||
-      !throws([&] { InstructionSetNoiseModel(native, {cz_noise, cz_noise}); }))
+      !throws([&] { InstructionSetNoiseModel(native, {czNoise, czNoise}); }))
     return 1;
 
   // Faults on classical wires must be bit flips: a transversal measurement.
@@ -188,56 +186,50 @@ int main() {
       {{R}, {}, 0, 1});
   auto measured =
       std::make_shared<PhysicalInstructionSet>("measured", std::vector{mz});
-  std::vector<InstructionNode> readout_nodes;
+  std::vector<InstructionCall> readoutCalls;
   for (std::size_t i = 0; i < 3; ++i)
-    readout_nodes.push_back(InstructionNode(
-        measured, "M",
-        {{"q" + std::to_string(i)}, {}, {}, {"m" + std::to_string(i)}}));
+    readoutCalls.push_back(
+        {"M", {{"q" + std::to_string(i)}, {}, {}, {"m" + std::to_string(i)}}});
   InstructionCircuit readout(measured, {{R, R, R}, {}, 0, 3},
                              {{"q0", "q1", "q2"}, {}, {}, {"m0", "m1", "m2"}},
-                             std::move(readout_nodes));
-  SemanticCircuit logical_mz(
+                             std::move(readoutCalls));
+  SemanticCircuit logicalMz(
       {{R}, {}, 0, 1}, {{"l"}, {}, {}, {"o"}},
       Nodes{OpcodeNode(Opcode::MEASURE_Z, {{"l"}, {}, {}, {"o"}})});
-  auto readout_gadget = std::make_shared<Gadget>(
-      "measure", std::vector{rep3},
-      std::vector<std::shared_ptr<SubsystemCode>>{}, logical_mz, readout,
-      OutcomeMap{{"o", {{"m0"}}}});
+  auto readoutGadget =
+      std::make_shared<Gadget>("measure", std::vector{rep3},
+                               std::vector<std::shared_ptr<SubsystemCode>>{},
+                               logicalMz, readout, OutcomeMap{{"o", {{"m0"}}}});
   // Logical Z of rep3 is Z0, so the objective bit o is measurement m0.
-  auto readout_map = [&](OutcomeMap map) {
-    return Gadget("measure", {rep3}, {}, readout_gadget->get_logical_action(),
-                  readout_gadget->get_realization(), std::move(map));
+  auto readoutMap = [&](OutcomeMap map) {
+    return Gadget("measure", {rep3}, {}, readoutGadget->getLogicalAction(),
+                  readoutGadget->getRealization(), std::move(map));
   };
-  readout_map({{"o", {{"m1", "m2"}, true}}});
-  if (readout_gadget->trace(0) ||
-      readout_gadget->get_signature() !=
-          Signature{{QubitKind::Real}, {}, 0, 1} ||
-      !throws([&] { readout_map({{"o", {{"m7"}}}}); }) || // unmeasured
-      !throws([&] { readout_map({{"x", {{"m0"}}}}); }) || // not an output
-      !throws([&] { readout_map({}); }) ||                // undefined
-      !throws(
-          [&] { readout_map({{"o", {{"m0"}}}, {"o", {{"m1"}}}}); })) // twice
+  readoutMap({{"o", {{"m1", "m2"}, true}}});
+  if (readoutGadget->trace(0) ||
+      readoutGadget->getSignature() != Signature{{QubitKind::Real}, {}, 0, 1} ||
+      !throws([&] { readoutMap({{"o", {{"m7"}}}}); }) || // unmeasured
+      !throws([&] { readoutMap({{"x", {{"m0"}}}}); }) || // not an output
+      !throws([&] { readoutMap({}); }) ||                // undefined
+      !throws([&] { readoutMap({{"o", {{"m0"}}}, {"o", {{"m1"}}}}); })) // twice
     return 1;
-  auto readout_noise = [](Pauli pauli) {
+  auto readoutNoise = [](Pauli pauli) {
     return PhysicalInstructionNoise("M", {{{"m", pauli}}}, {1, {{{0}, {0.1}}}});
   };
-  if (!GadgetNoise(readout_gadget, {{{"m0", Pauli::X}}, {{"q0", Pauli::Z}}},
+  if (!GadgetNoise(readoutGadget, {{{"m0", Pauli::X}}, {{"q0", Pauli::Z}}},
                    {2, {{{0}, {0.1}}, {{1}, {0.1}}}})
            .validate() ||
-      !InstructionSetNoiseModel(measured, {readout_noise(Pauli::X)})
+      !InstructionSetNoiseModel(measured, {readoutNoise(Pauli::X)})
            .validate() ||
-      GadgetNoise(readout_gadget, {{{"m0", Pauli::Z}}}, {1, {{{0}, {0.1}}}})
+      GadgetNoise(readoutGadget, {{{"m0", Pauli::Z}}}, {1, {{{0}, {0.1}}}})
           .validate() ||
-      InstructionSetNoiseModel(measured, {readout_noise(Pauli::Y)})
-          .validate() ||
-      !gadget->validate() || !readout_gadget->validate())
+      InstructionSetNoiseModel(measured, {readoutNoise(Pauli::Y)}).validate() ||
+      !gadget->validate() || !readoutGadget->validate())
     return 1;
   // Each native instruction's action is one semantic operation.
-  auto action_opcode = [&](std::size_t i) {
-    std::string &name =
-        gadget->get_realization().get_nodes()[i].get_instruction();
-    return native->find(name)->get_action().get_nodes().front().get_opcode();
+  auto actionOpcode = [&](std::size_t i) {
+    auto &name = gadget->getRealization().getNodes()[i].getInstruction();
+    return native->find(name)->getAction().getNodes().front().getOpcode();
   };
-  return action_opcode(0) == Opcode::X && action_opcode(1) == Opcode::CZ ? 0
-                                                                         : 1;
+  return actionOpcode(0) == Opcode::X && actionOpcode(1) == Opcode::CZ ? 0 : 1;
 }

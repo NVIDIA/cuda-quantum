@@ -2,37 +2,45 @@
 
 ## Layout
 
-Each component depends only on those above it.
+The project is three libraries:
+
+- `cudaq-gadgets-definitions` (internal): Pauli strings through noise models.
+- `cudaq-gadgets-analysis` (user API): verification and EDEM generation.
+- `cudaq-gadgets-frontend` (user API): the C ABI version, for now.
+
+All three keep the `cudaq::gadgets` namespace and `cudaq/gadgets/` include
+prefix. The definitions use camelCase functions and variables (MLIR style); the
+analysis and frontend use snake_case (user API style). Each component depends
+only on those above it.
 
 | Component | Headers | Sources | Contents |
 | --- | --- | --- | --- |
-| core | [Core.h](include/cudaq/gadgets/Core.h) | [Core.cpp](lib/Core.cpp) | C ABI version |
-| pauli | [Pauli.h](include/cudaq/gadgets/Pauli.h) | [Pauli.cpp](lib/Pauli.cpp) | Dense and sparse Pauli strings |
-| utils | [Utils.h](include/cudaq/gadgets/Utils.h) | [Utils.cpp](lib/Utils.cpp) | Operation payloads, signatures, and wires |
-| circuit | [circuit/](include/cudaq/gadgets/circuit/) `Circuit.h` `Standard.h` `Instructions.h` | [circuit/](lib/circuit/) | Base nodes and circuits; semantic operations and circuits; instruction circuits and sets |
-| codes | [codes/SubsystemCode.h](include/cudaq/gadgets/codes/SubsystemCode.h) | [codes/](lib/codes/) | Subsystem codes |
-| gadget | [gadget/Gadget.h](include/cudaq/gadgets/gadget/Gadget.h) | [gadget/](lib/gadget/) | Gadgets, outcome maps, contracts, and gadget circuits |
-| noise | [noise/Noise.h](include/cudaq/gadgets/noise/Noise.h) | [noise/](lib/noise/) | Stochastic Pauli noise and noise models |
-| analysis | [analysis/analysis.h](include/cudaq/gadgets/analysis/analysis.h) | [analysis/](lib/analysis/) | Verification and EDEM generation |
+| core | [Core.h](frontend/include/cudaq/gadgets/Core.h) | [Core.cpp](frontend/lib/Core.cpp) | C ABI version |
+| pauli | [Pauli.h](definitions/include/cudaq/gadgets/Pauli.h) | [Pauli.cpp](definitions/lib/Pauli.cpp) | Dense and sparse Pauli strings |
+| utils | [Utils.h](definitions/include/cudaq/gadgets/Utils.h) | [Utils.cpp](definitions/lib/Utils.cpp) | Operation payloads, signatures, and wires |
+| circuit | [circuit/](definitions/include/cudaq/gadgets/circuit/) `Circuit.h` `Standard.h` `Instructions.h` | [circuit/](definitions/lib/circuit/) | Base nodes and circuits; semantic operations and circuits; instruction circuits and sets |
+| codes | [codes/SubsystemCode.h](definitions/include/cudaq/gadgets/codes/SubsystemCode.h) | [codes/](definitions/lib/codes/) | Subsystem codes |
+| gadget | [gadget/Gadget.h](definitions/include/cudaq/gadgets/gadget/Gadget.h) | [gadget/](definitions/lib/gadget/) | Gadgets, outcome maps, contracts, and gadget circuits |
+| noise | [noise/Noise.h](definitions/include/cudaq/gadgets/noise/Noise.h) | [noise/](definitions/lib/noise/) | Stochastic Pauli noise and noise models |
+| analysis | [analysis/analysis.h](analysis/include/cudaq/gadgets/analysis/analysis.h) | [analysis/](analysis/lib/) | Verification and EDEM generation |
 
-Everything builds into one library, `cudaq-gadgets`. Tests are in
-[test/](test/).
+Tests are in [test/](test/).
 
 ## Where things are defined
 
 | Structure | Definition |
 | --- | --- |
-| `Pauli`, `DensePauliString`, `SparsePauliString` | [Pauli.h](include/cudaq/gadgets/Pauli.h) |
-| `QubitKind`, `Signature`, `Wires`, `CliffordImages`, `ConditionalPauli`, `DiagonalUnitary`, `Unitary` | [Utils.h](include/cudaq/gadgets/Utils.h) |
-| `Opcode`, `Payload`, `get_signature`, `to_string`, `find_opcode`, `OpcodeNode`, `SemanticCircuit` | [circuit/Standard.h](include/cudaq/gadgets/circuit/Standard.h); table in [Standard.cpp](lib/circuit/Standard.cpp) |
-| `Node`, `Circuit` | [circuit/Circuit.h](include/cudaq/gadgets/circuit/Circuit.h) |
-| `InstructionNode`, `InstructionCircuit`, `InstructionSet`, `PhysicalInstructionSet` | [circuit/Instructions.h](include/cudaq/gadgets/circuit/Instructions.h) |
-| `PhysicalInstructionDefinition` | [circuit/Instructions.h](include/cudaq/gadgets/circuit/Instructions.h); signature checks in [Instructions.cpp](lib/circuit/Instructions.cpp) |
-| `SubsystemCode`, `PauliPair` | [codes/SubsystemCode.h](include/cudaq/gadgets/codes/SubsystemCode.h) |
-| `ParityExpr`, `OutcomeMap` | [gadget/Gadget.h](include/cudaq/gadgets/gadget/Gadget.h) |
-| `Gadget`, `GadgetContract`, `GadgetNode`, `GadgetCircuit` | [gadget/Gadget.h](include/cudaq/gadgets/gadget/Gadget.h); code size checks in [Gadget.cpp](lib/gadget/Gadget.cpp) |
-| `NoiseModel`, `InstructionSetNoiseModel`, `ElementaryFault`, `DiscreteDistribution`, `ProbabilityDistribution`, `StochasticPauliNoise`, `GadgetNoise`, `PhysicalInstructionNoise` | [noise/Noise.h](include/cudaq/gadgets/noise/Noise.h) |
-| `EDEM`, `VerificationResult`, `VerificationReport`, `verify`, `get_edem` | [analysis/analysis.h](include/cudaq/gadgets/analysis/analysis.h) |
+| `Pauli`, `DensePauliString`, `SparsePauliString` | [Pauli.h](definitions/include/cudaq/gadgets/Pauli.h) |
+| `QubitKind`, `Signature`, `Wires`, `CliffordImages`, `ConditionalPauli`, `DiagonalUnitary`, `Unitary` | [Utils.h](definitions/include/cudaq/gadgets/Utils.h) |
+| `Opcode`, `Payload`, `getSignature`, `toString`, `findOpcode`, `OpcodeNode`, `SemanticCircuit` | [circuit/Standard.h](definitions/include/cudaq/gadgets/circuit/Standard.h); table in [Standard.cpp](definitions/lib/circuit/Standard.cpp) |
+| `Node`, `Circuit` | [circuit/Circuit.h](definitions/include/cudaq/gadgets/circuit/Circuit.h) |
+| `InstructionNode`, `InstructionCircuit`, `InstructionSet`, `PhysicalInstructionSet` | [circuit/Instructions.h](definitions/include/cudaq/gadgets/circuit/Instructions.h) |
+| `PhysicalInstructionDefinition` | [circuit/Instructions.h](definitions/include/cudaq/gadgets/circuit/Instructions.h); signature checks in [Instructions.cpp](definitions/lib/circuit/Instructions.cpp) |
+| `SubsystemCode`, `PauliPair` | [codes/SubsystemCode.h](definitions/include/cudaq/gadgets/codes/SubsystemCode.h) |
+| `ParityExpr`, `OutcomeMap` | [gadget/Gadget.h](definitions/include/cudaq/gadgets/gadget/Gadget.h) |
+| `Gadget`, `GadgetContract`, `GadgetNode`, `GadgetCircuit` | [gadget/Gadget.h](definitions/include/cudaq/gadgets/gadget/Gadget.h); code size checks in [Gadget.cpp](definitions/lib/gadget/Gadget.cpp) |
+| `NoiseModel`, `InstructionSetNoiseModel`, `ElementaryFault`, `DiscreteDistribution`, `ProbabilityDistribution`, `StochasticPauliNoise`, `GadgetNoise`, `PhysicalInstructionNoise` | [noise/Noise.h](definitions/include/cudaq/gadgets/noise/Noise.h) |
+| `EDEM`, `VerificationResult`, `VerificationReport`, `verify`, `get_edem` | [analysis/analysis.h](analysis/include/cudaq/gadgets/analysis/analysis.h) |
 
 ## Differences from the spec
 
@@ -49,7 +57,7 @@ Everything builds into one library, `cudaq-gadgets`. Tests are in
   ends.
 - A `SemanticCircuit` holds semantic operations (`Opcode`, with payloads). An
   `InstructionCircuit` calls the instructions of a physical instruction set by
-  name; each node holds the set it calls into.
+  name.
 - A `GadgetCircuit` calls gadgets; its qubit wires are code blocks, one per
   input or output code. Code matching between calls is not checked yet.
 - Noise is separate from gadgets and instruction sets. Stochastic Pauli noise

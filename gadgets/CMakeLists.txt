@@ -33,42 +33,23 @@ if(NOT TARGET cudaq-edem)
   add_subdirectory(../edem "${CMAKE_CURRENT_BINARY_DIR}/edem")
 endif()
 
-add_library(cudaq-gadgets
-  lib/Core.cpp
-  lib/Pauli.cpp
-  lib/Utils.cpp
-  lib/analysis/analysis.cpp
-  lib/circuit/Instructions.cpp
-  lib/circuit/Standard.cpp
-  lib/codes/SubsystemCode.cpp
-  lib/gadget/Gadget.cpp
-  lib/noise/Noise.cpp)
-add_library(cudaq::gadgets ALIAS cudaq-gadgets)
-target_sources(cudaq-gadgets PUBLIC
-  FILE_SET HEADERS
-  BASE_DIRS include
-  FILES include/cudaq/gadgets/Core.h
-    include/cudaq/gadgets/Pauli.h
-    include/cudaq/gadgets/Utils.h
-    include/cudaq/gadgets/analysis/analysis.h
-    include/cudaq/gadgets/circuit/Circuit.h
-    include/cudaq/gadgets/circuit/Instructions.h
-    include/cudaq/gadgets/circuit/Standard.h
-    include/cudaq/gadgets/codes/SubsystemCode.h
-    include/cudaq/gadgets/gadget/Gadget.h
-    include/cudaq/gadgets/noise/Noise.h
-)
-target_link_libraries(cudaq-gadgets PUBLIC cudaq::edem)
-target_compile_features(cudaq-gadgets PUBLIC c_std_11)
-target_compile_features(cudaq-gadgets PUBLIC cxx_std_20)
-set_target_properties(cudaq-gadgets PROPERTIES
-  EXPORT_NAME gadgets
-  C_EXTENSIONS OFF
-  CXX_EXTENSIONS OFF
-  POSITION_INDEPENDENT_CODE ON
-  VERSION "${CUDAQ_GADGETS_VERSION}"
-  SOVERSION 0
-)
+# Internal definitions; user-facing analysis and frontend.
+add_subdirectory(definitions)
+add_subdirectory(analysis)
+add_subdirectory(frontend)
+
+set(CUDAQ_GADGETS_TARGETS
+  cudaq-gadgets-definitions cudaq-gadgets-analysis cudaq-gadgets-frontend)
+foreach(target IN LISTS CUDAQ_GADGETS_TARGETS)
+  target_compile_features(${target} PUBLIC cxx_std_20)
+  set_target_properties(${target} PROPERTIES
+    C_EXTENSIONS OFF
+    CXX_EXTENSIONS OFF
+    POSITION_INDEPENDENT_CODE ON
+    VERSION "${CUDAQ_GADGETS_VERSION}"
+    SOVERSION 0
+  )
+endforeach()
 
 set(CUDAQ_GADGETS_LIBRARY_COMPONENT Runtime)
 set(CUDAQ_GADGETS_DEVELOPMENT_COMPONENT Development)
@@ -79,7 +60,7 @@ if(DEFINED CUDAQ_CORE_DEVELOPMENT_COMPONENT)
   set(CUDAQ_GADGETS_DEVELOPMENT_COMPONENT "${CUDAQ_CORE_DEVELOPMENT_COMPONENT}")
 endif()
 
-install(TARGETS cudaq-gadgets
+install(TARGETS ${CUDAQ_GADGETS_TARGETS}
   EXPORT cudaq-gadgets-targets
   RUNTIME DESTINATION "${CMAKE_INSTALL_BINDIR}"
     COMPONENT "${CUDAQ_GADGETS_LIBRARY_COMPONENT}"
