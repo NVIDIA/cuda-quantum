@@ -163,7 +163,7 @@ LogicalResult Decomposer::v_decomposition(cudaq::quake::OperatorInterface op) {
   auto ancillas = getAncillas(loc, requiredAncillas, operandsAreRefOnly);
 
   /*** 1. Ancilla Preparation ***/
-  mlir::SmallVector<Value, 2> cs = {controls[0], controls[1]};
+  SmallVector<Value, 2> cs = {controls[0], controls[1]};
   Value targetAncilla = ancillas[0];
 
   // special case for setting the first ancilla where we use the first two
