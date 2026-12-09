@@ -14,6 +14,11 @@ static constexpr const char mangledNameMap[] = "quake.mangled_name_map";
 
 static constexpr const char sizeofStringAttrName[] = "cc.sizeof_string";
 
+static constexpr const char alignofStringAttrName[] = "cc.alignof_string";
+
+static constexpr const char sizeofVectorBoolAttrName[] =
+    "cc.sizeof_vector_bool";
+
 static constexpr const char enableCudaqRun[] = "quake.cudaq_run";
 
 static constexpr const char pythonUniqueAttrName[] = "quake.python_uniqued";

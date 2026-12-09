@@ -304,15 +304,12 @@ public:
     }
 
     // Create a constant with the name of the callback func as a C string.
-    auto callbackNameObj = [&]() -> mlir::LLVM::GlobalOp {
+    auto callbackNameObj = [&]() -> cudaq::cc::GlobalOp {
       OpBuilder::InsertionGuard guard(rewriter);
       rewriter.setInsertionPointToEnd(module.getBody());
-      return LLVM::GlobalOp::create(
-          rewriter, loc,
-          cudaq::opt::factory::getStringType(ctx, devFuncName.size() + 1),
-          /*isConstant=*/true, LLVM::Linkage::External,
-          devFuncName.str() + ".callbackName",
-          rewriter.getStringAttr(devFuncName.str() + '\0'), /*alignment=*/0);
+      return cudaq::IRBuilder(rewriter).genStringGlobal(
+          loc, devFuncName.str() + ".callbackName", devFuncName.str() + '\0',
+          /*isPublic=*/true);
     }();
 
     // The device call dispatcher will then call the `unmarshalFunc`, which is
@@ -360,9 +357,9 @@ public:
 
   static void genNewMarshalFunc(
       Location loc, func::FuncOp marshalFunc, PatternRewriter &rewriter,
-      std::optional<std::uint64_t> deviceId, LLVM::GlobalOp callbackNameObj,
-      func::FuncOp unmarshalFunc, cudaq::cc::StructType bufferTy,
-      func::FuncOp devFunc, ModuleOp module,
+      std::optional<std::uint64_t> deviceId,
+      cudaq::cc::GlobalOp callbackNameObj, func::FuncOp unmarshalFunc,
+      cudaq::cc::StructType bufferTy, func::FuncOp devFunc, ModuleOp module,
       ArrayRef<std::optional<std::uint64_t>> vecNumBlocks,
       ArrayRef<std::optional<std::uint64_t>> vecNumThreadsPerBlock) {
     auto i64Ty = rewriter.getI64Type();
@@ -383,8 +380,7 @@ public:
 
     // Arg 2: the callback name.
     Value callbackNameVal = cudaq::cc::AddressOfOp::create(
-        rewriter, loc, cudaq::cc::PointerType::get(callbackNameObj.getType()),
-        callbackNameObj.getSymName());
+        rewriter, loc, callbackNameObj.getType(), callbackNameObj.getSymName());
     dispatchArgs.push_back(
         cudaq::cc::CastOp::create(rewriter, loc, ptrTy, callbackNameVal));
 
@@ -795,7 +791,7 @@ public:
 
   static void genRegistrationHook(Location loc, StringRef callbackName,
                                   PatternRewriter &rewriter,
-                                  LLVM::GlobalOp callbackNameObj,
+                                  cudaq::cc::GlobalOp callbackNameObj,
                                   func::FuncOp unmarshalFunc,
                                   func::FuncOp devFunc, ModuleOp module) {
     auto *ctx = rewriter.getContext();
@@ -808,8 +804,7 @@ public:
     auto *initFunEntry = initFun.addEntryBlock(rewriter);
     rewriter.setInsertionPointToStart(initFunEntry);
     auto callbackAddr = cudaq::cc::AddressOfOp::create(
-        rewriter, loc, cudaq::cc::PointerType::get(callbackNameObj.getType()),
-        callbackNameObj.getSymName());
+        rewriter, loc, callbackNameObj.getType(), callbackNameObj.getSymName());
     auto castCallbackRef =
         cudaq::cc::CastOp::create(rewriter, loc, ptrType, callbackAddr);
     auto unmarshalCon =

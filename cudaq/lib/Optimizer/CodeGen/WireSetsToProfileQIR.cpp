@@ -348,11 +348,8 @@ struct MzRewrite : OpConversionPattern<cudaq::quake::MzOp> {
       // NB: This is thread safe as it should never do an insertion, just a
       // lookup.
       auto nameObj = irb.genCStringLiteralAppendNul(loc, mod, *regName);
-      auto arrI8Ty = mlir::LLVM::LLVMArrayType::get(rewriter.getI8Type(),
-                                                    regName->size() + 1);
-      auto ptrArrTy = cudaq::cc::PointerType::get(arrI8Ty);
-      Value nameVal = cudaq::cc::AddressOfOp::create(rewriter, loc, ptrArrTy,
-                                                     nameObj.getName());
+      Value nameVal = cudaq::cc::AddressOfOp::create(
+          rewriter, loc, nameObj.getType(), nameObj.getName());
       auto cstrTy = cudaq::cc::PointerType::get(rewriter.getI8Type());
       Value nameValCStr =
           cudaq::cc::CastOp::create(rewriter, loc, cstrTy, nameVal);

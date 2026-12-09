@@ -87,6 +87,21 @@ void registerCodegenForQIRPipeline();
 /// conversion.
 void registerPrepareForWiresetPipeline();
 
+struct LoopUnrollOptions;
+/// Append the `prepare-for-wireset` pipeline: unroll loops as
+/// \p loopUnrollOptions allows and convert to linear values. With
+/// \p addWireset, also borrow every qubit from a new wire set. With
+/// \p decomposeExpPauli, decompose each `exp_pauli` whose Pauli word is
+/// known. With \p eraseImplicitOutput, erase the implicit output, so that
+/// qubits the kernel never measures can be dropped. With
+/// \p uniqueRegisterNames, give each measurement that shares a register
+/// name a unique name.
+void addPrepareForWiresetPipeline(mlir::OpPassManager &pm,
+                                  const LoopUnrollOptions &loopUnrollOptions,
+                                  bool addWireset, bool decomposeExpPauli,
+                                  bool eraseImplicitOutput,
+                                  bool uniqueRegisterNames);
+
 void registerWireSetToProfileQIRPipeline();
 void populateCCTypeConversions(mlir::LLVMTypeConverter *converter);
 void addLowerToCCPipeline(mlir::OpPassManager &pm);

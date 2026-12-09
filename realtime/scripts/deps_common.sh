@@ -28,8 +28,7 @@ function retry {
 
 
 # Version pins and helpers shared by the CUDA-Q Realtime dependency scripts,
-# i.e., install_dev_prerequisites.sh (standard apt path) and install_devdeps.sh
-# (containers that already ship Mellanox OFED).
+# i.e., install_devdeps.sh and the RHEL assets image.
 #
 # Usage:
 # This file is meant to be sourced, not executed:
@@ -41,6 +40,10 @@ HOLOSCAN_SDK_VERSION=${HOLOSCAN_SDK_VERSION:-4.6.0.0}
 HOLOSCAN_SDK_INSTALL_PREFIX=${HOLOSCAN_SDK_INSTALL_PREFIX:-/opt/nvidia/holoscan}
 CUDAQ_REALTIME_HSB_REPO=${CUDAQ_REALTIME_HSB_REPO:-https://github.com/nvidia-holoscan/holoscan-sensor-bridge.git}
 CUDAQ_REALTIME_HSB_REF=${CUDAQ_REALTIME_HSB_REF:-EA_CUDAQ_10_26}
+
+CMAKE_VERSION=4.0.7
+CMAKE_LINUX_INSTALLER_URL_BASE="https://github.com/Kitware/CMake/releases/download/v${CMAKE_VERSION}/cmake-${CMAKE_VERSION}-linux-"
+
 # HSB changes CUDA-Q Realtime needs before HSB releases them, applied to every
 # clone. Resolved from this file's location, since it is sourced. Set to an
 # empty string to build HSB unpatched.
@@ -98,6 +101,38 @@ cudaq_realtime_download() {
   fi
 }
 
+# Succeed if version $1 is $2 or newer. A $1 that is not a version, e.g., empty
+# or apt's "(none)", is never new enough.
+cudaq_realtime_version_at_least() {
+  case "$1" in
+    [0-9]*) ;;
+    *) return 1 ;;
+  esac
+  [ "$(printf '%s\n%s\n' "$2" "$1" | sort -V | head -n 1)" = "$2" ]
+}
+
+# Install Kitware's CMake $CMAKE_VERSION into /usr/local, unless a cmake that
+# new is already on PATH. /usr/local/bin comes ahead of a distro cmake that is
+# too old, e.g., Ubuntu 24.04's 3.28.
+cudaq_realtime_install_cmake() {
+  _cudaq_realtime_cmake_installed=$(cmake --version 2>/dev/null | awk 'NR==1 {print $3}' || true)
+  if cudaq_realtime_version_at_least "$_cudaq_realtime_cmake_installed" "$CMAKE_VERSION"; then
+    echo "Using the installed CMake $_cudaq_realtime_cmake_installed."
+    return 0
+  fi
+
+  _cudaq_realtime_cmake_url="${CMAKE_LINUX_INSTALLER_URL_BASE}$(uname -m).sh"
+  echo "Installing CMake $CMAKE_VERSION from $_cudaq_realtime_cmake_url"
+  _cudaq_realtime_cmake_tmp=$(mktemp -d)
+  retry cudaq_realtime_download "$_cudaq_realtime_cmake_url" \
+    "$_cudaq_realtime_cmake_tmp/cmake-install.sh" &&
+    bash "$_cudaq_realtime_cmake_tmp/cmake-install.sh" \
+      --skip-license --exclude-subdir --prefix=/usr/local
+  _cudaq_realtime_cmake_status=$?
+  rm -rf "$_cudaq_realtime_cmake_tmp"
+  return $_cudaq_realtime_cmake_status
+}
+
 # Directory naming the DOCA repository uses for this distro. Ubuntu is named by
 # id and version, while the RHEL family is served by major version alone under
 # the id of the distro it is built for rather than the one running.
@@ -128,14 +163,18 @@ cudaq_realtime_add_doca_repo() {
   _cudaq_realtime_distro=$(cudaq_realtime_doca_distro) || return 1
   export DOCA_URL="https://linux.mellanox.com/public/repo/doca/$DOCA_VERSION/$_cudaq_realtime_distro/$_cudaq_realtime_doca_arch/"
   echo "Using DOCA_REPO_LINK=${DOCA_URL}"
+  _cudaq_realtime_doca_key=https://linux.mellanox.com/public/repo/doca/public_keys/nvidia-doca-rpm-gpg-public-key.asc
 
   if [ -x "$(command -v apt-get)" ]; then
-    if [ ! -x "$(command -v curl)" ] || [ ! -x "$(command -v gpg)" ]; then
+    # apt reads the ASCII-armored key as is, so no gpg is needed. Later steps of
+    # the install scripts download with curl too.
+    if [ ! -x "$(command -v curl)" ]; then
       retry apt-get update
-      retry apt-get install -y --no-install-recommends curl gnupg
+      retry apt-get install -y --no-install-recommends ca-certificates curl
     fi
-    curl -fsSL https://linux.mellanox.com/public/repo/doca/public_keys/nvidia-doca-rpm-gpg-public-key.asc | gpg --dearmor > /etc/apt/trusted.gpg.d/GPG-KEY-Mellanox.pub
-    echo "deb [signed-by=/etc/apt/trusted.gpg.d/GPG-KEY-Mellanox.pub] $DOCA_URL ./" > /etc/apt/sources.list.d/doca.list
+    mkdir -p /etc/apt/keyrings
+    curl -fsSL "$_cudaq_realtime_doca_key" -o /etc/apt/keyrings/doca.asc
+    echo "deb [signed-by=/etc/apt/keyrings/doca.asc] $DOCA_URL ./" > /etc/apt/sources.list.d/doca.list
     retry apt-get update
   elif [ -x "$(command -v dnf)" ]; then
     # dnf fetches the keys itself, so nothing has to be installed to set this
@@ -148,7 +187,7 @@ name=NVIDIA DOCA $DOCA_VERSION
 baseurl=$DOCA_URL
 enabled=1
 gpgcheck=1
-gpgkey=https://linux.mellanox.com/public/repo/doca/public_keys/nvidia-doca-rpm-gpg-public-key.asc
+gpgkey=$_cudaq_realtime_doca_key
 EOF
     retry dnf -y makecache
   else

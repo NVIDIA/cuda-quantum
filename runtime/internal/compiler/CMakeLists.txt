@@ -22,11 +22,12 @@ target_include_directories(cudaq-mlir-runtime-headers INTERFACE
 add_library(cudaq-mlir-runtime
   SHARED
     ArgumentConversion.cpp
+    ArgumentLayout.cpp
     Compiler.cpp
     CompiledModuleHelper.cpp
-    JITTargetPipeline.cpp
     JIT.cpp
     LoweringHandler.cpp
+    PassPipeline.cpp
     QuakeMappedHandler.cpp
     QuakeReferenceSemanticsHandler.cpp
     QuakeUnmappedHandler.cpp

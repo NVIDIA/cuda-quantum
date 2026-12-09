@@ -15,6 +15,7 @@
 #include "common/Environment.h"
 #include "common/Timing.h"
 #include "cudaq_internal/compiler/ArgumentConversion.h"
+#include "cudaq_internal/compiler/ArgumentLayout.h"
 #include "cudaq_internal/compiler/CompiledModuleHelper.h"
 #include "cudaq_internal/compiler/Compiler.h"
 #include "cudaq_internal/compiler/LayoutInfo.h"
@@ -223,17 +224,13 @@ void cudaq::handleStructMemberVariable(void *data, std::size_t offset,
         // into the struct.
         auto asList = nanobind::cast<nanobind::list>(value);
         void *values = handleVectorElements<style>(ty.getElementType(), asList);
-        // synthesis reads only a {ptr, size} span prefix (element-type
-        // independent); argsCreator copies the full host std::vector header,
-        // and std::vector<bool> is bit-packed and larger than
-        // std::vector<char>, so bool is sized separately.
-        std::size_t copySize;
-        if constexpr (style == cudaq::PackingStyle::synthesis)
-          copySize = sizeof(std::pair<char *, std::size_t>);
-        else
-          copySize = ty.getElementType().isInteger(1)
-                         ? sizeof(std::vector<bool>)
-                         : sizeof(std::vector<char>);
+        // Copy the std::vector header into the struct. For synthesis a
+        // vector of bools is a std::vector<char>, like any other vector. For
+        // argsCreator it is a std::vector<bool>, which is larger.
+        std::size_t copySize = sizeof(std::vector<char>);
+        if constexpr (style == cudaq::PackingStyle::argsCreator)
+          if (ty.getElementType().isInteger(1))
+            copySize = sizeof(std::vector<bool>);
         std::memcpy(((char *)data) + offset, values, copySize);
       })
       .Default([&](mlir::Type ty) {
@@ -497,10 +494,16 @@ void cudaq::packArgs(
         })
         .Case([&](cc::StructType ty) {
           auto mod = kernelFuncOp->getParentOfType<mlir::ModuleOp>();
-          cc::StructType layoutTy = ty;
+          // Lay the members out as the reader expects. The `argsCreator`
+          // thunk reads the C++ struct. Argument synthesis reads the same,
+          // except that a vector of bools is like any other vector.
+          cc::StructType layoutTy;
           if constexpr (style == cudaq::PackingStyle::argsCreator)
             layoutTy = cast<cc::StructType>(
                 cudaq::opt::factory::convertToHostSideType(ty, mod));
+          else
+            layoutTy = cast<cc::StructType>(
+                cudaq_internal::compiler::getArgumentLayoutType(ty, mod));
           auto [size, offsets] =
               cudaq_internal::compiler::getTargetLayout(mod, layoutTy);
           auto memberTys = ty.getMembers();
