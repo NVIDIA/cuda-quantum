@@ -86,12 +86,12 @@ protected:
   std::int64_t m_tensorId = InvalidTensorIndexValue;
   /// True if the gate tensor data can be replaced (see `updateOpData`).
   bool m_updatable = false;
-  /// `cutensornet` id of each entry in `m_tensorOps` (updatable states only).
+  /// `cutensornet` id of each entry in `m_tensorOps` (`updatable` states only).
   std::vector<std::int64_t> m_tensorOpIds;
   /// Whether the data of each entry in `m_tensorOps` can be replaced
-  /// (updatable states only).
+  /// (`updatable` states only).
   std::vector<bool> m_tensorOpMutable;
-  /// Whether the next gate tensor is applied as mutable (updatable states
+  /// Whether the next gate tensor is applied as mutable (`updatable` states
   /// only).
   bool m_applyMutable = true;
   struct TempDevicePtrDeleter {
@@ -253,7 +253,8 @@ public:
   /// @param product_terms the terms of the observable (operator sum)
   /// @param numberTrajectories the number of trajectories to use
   /// @param groupByLightCone reuse the contraction path only among terms whose
-  /// lightcones span the same qubits, which keeps the lightcone simplification.
+  /// `lightcones` span the same qubits, which keeps the `lightcone`
+  /// simplification.
   std::vector<DataType>
   computeExpVals(const std::vector<cudaq::spin_op_term> &product_terms,
                  const std::optional<std::size_t> &numberTrajectories,
