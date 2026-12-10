@@ -8,6 +8,7 @@
 
 #pragma once
 #include "tensornet_state.h"
+#include <algorithm>
 #include <random>
 #include <string>
 #include <unordered_map>
@@ -63,6 +64,10 @@ public:
     LOG_API_TIME();
     if (windowSize == 0 || windowSize > 30)
       throw std::invalid_argument("Invalid sampling window size.");
+    // A window never holds more than all the measured qubits.
+    windowSize = std::min(windowSize, measuredQubits.size());
+    if (windowSize == 0)
+      throw std::invalid_argument("No qubits to sample.");
     m_probs_h.resize(1ull << windowSize);
     HANDLE_CUDA_ERROR(
         cudaMalloc(&m_probs_d, m_probs_h.size() * sizeof(DataType)));
