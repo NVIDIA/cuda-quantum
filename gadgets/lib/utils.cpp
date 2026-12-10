@@ -1,0 +1,57 @@
+/******************************************************************************
+ * Copyright (c) 2026 NVIDIA Corporation & Affiliates.                        *
+ * All rights reserved.                                                       *
+ *                                                                            *
+ * This source code and the accompanying materials are made available under   *
+ * the terms of the Apache License 2.0 which accompanies this distribution.   *
+ *****************************************************************************/
+
+#include "cudaq/gadgets/utils.h"
+#include <limits>
+#include <stdexcept>
+
+namespace cudaq::gadgets {
+inline namespace v0 {
+
+/// n such that size == 2^(bits * n); throws std::invalid_argument otherwise.
+static std::size_t qubits(std::size_t size, std::size_t bits) {
+  std::size_t n = 0;
+  while ((std::size_t{1} << (bits * n)) < size)
+    ++n;
+  if ((std::size_t{1} << (bits * n)) != size)
+    throw std::invalid_argument("unitary size does not fit whole qubits");
+  return n;
+}
+
+diagonal_unitary::diagonal_unitary(
+    const std::vector<std::complex<double>> &diagonal)
+    : diagonal(diagonal), n(qubits(this->diagonal.size(), 1)) {}
+
+unitary::unitary(const std::vector<std::complex<double>> &matrix)
+    : matrix(matrix), n(qubits(this->matrix.size(), 2)) {}
+
+// Both checks allow one rounding error per term summed.
+static constexpr double eps = std::numeric_limits<double>::epsilon();
+
+bool diagonal_unitary::validate() const {
+  for (auto &entry : diagonal)
+    if (std::abs(std::norm(entry) - 1) > 2 * eps)
+      return false;
+  return true;
+}
+
+bool unitary::validate() const {
+  std::size_t dim = std::size_t{1} << n;
+  for (std::size_t i = 0; i < dim; ++i)
+    for (std::size_t j = 0; j < dim; ++j) {
+      std::complex<double> sum = 0;
+      for (std::size_t k = 0; k < dim; ++k)
+        sum += std::conj(matrix[k * dim + i]) * matrix[k * dim + j];
+      if (std::abs(sum - (i == j ? 1.0 : 0.0)) > dim * eps)
+        return false;
+    }
+  return true;
+}
+
+} // namespace v0
+} // namespace cudaq::gadgets

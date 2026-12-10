@@ -6,7 +6,7 @@
  * the terms of the Apache License 2.0 which accompanies this distribution.   *
  *****************************************************************************/
 
-#include "cudaq/gadgets/Core.h"
+#include "cudaq/gadgets/core.h"
 #include <stdio.h>
 #include <stdlib.h>
 
