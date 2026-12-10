@@ -564,9 +564,11 @@ public:
       unsigned j = 0;
       for (std::int32_t i = 0, N = gatherArgs.size(); i < N; ++i, ++j) {
         auto blkArg = gatherArgs[i];
+        // The vector has one slot per kernel argument (`j`). A struct passed in
+        // two registers is two host arguments (`i`).
         auto pos = cudaq::cc::ComputePtrOp::create(
             builder, loc, ptrPtrTy, buffer,
-            ArrayRef<cudaq::cc::ComputePtrArg>{i});
+            ArrayRef<cudaq::cc::ComputePtrArg>{static_cast<std::int32_t>(j)});
         if (cudaq::opt::marshal::hasSequenceBool(devFuncTy.getInput(j))) {
           // Pass the argument as unpacked above, never a `std::vector<bool>`.
           auto castArg = cudaq::cc::CastOp::create(builder, loc, ptrI8Ty,
@@ -592,14 +594,17 @@ public:
               temp);
           cudaq::cc::StoreOp::create(builder, loc, blkArg, part1);
           auto blkArg2 = gatherArgs[++i];
+          // The second register always holds the second 8 bytes.
           auto cast2 = cudaq::cc::CastOp::create(
               builder, loc,
-              cudaq::cc::PointerType::get(
-                  cudaq::cc::ArrayType::get(blkArg2.getType())),
+              cudaq::cc::PointerType::get(cudaq::cc::ArrayType::get(i64Ty)),
               temp);
-          auto part2 = cudaq::cc::ComputePtrOp::create(
+          auto half2 = cudaq::cc::ComputePtrOp::create(
+              builder, loc, cudaq::cc::PointerType::get(i64Ty), cast2,
+              ArrayRef<cudaq::cc::ComputePtrArg>{1});
+          auto part2 = cudaq::cc::CastOp::create(
               builder, loc, cudaq::cc::PointerType::get(blkArg2.getType()),
-              cast2, ArrayRef<cudaq::cc::ComputePtrArg>{1});
+              half2);
           cudaq::cc::StoreOp::create(builder, loc, blkArg2, part2);
         } else if (isa<cudaq::cc::CallableType>(blkArg.getType())) {
           // In C++, callables are already resolved. There is nothing to pass.
@@ -957,11 +962,13 @@ public:
 
   /// Copy the argument attributes from \p origEntryFunc to \p runEntryKern.
   /// This assumes that \p origEntryFunc \e must have a return value which is
-  /// elided in \p runEntryKern.
+  /// elided in \p runEntryKern. \p kernTy is the type of the kernel.
   static void copyArgumentAttributes(func::FuncOp origEntryFunc,
-                                     func::FuncOp runEntryKern) {
+                                     func::FuncOp runEntryKern,
+                                     FunctionType kernTy) {
     assert(runEntryKern && "must have a run entry FuncOp");
-    auto ua = UnitAttr::get(runEntryKern->getContext());
+    auto *ctx = runEntryKern->getContext();
+    auto ua = UnitAttr::get(ctx);
     runEntryKern->setAttr("no_this", ua);
     if (!origEntryFunc)
       return;
@@ -971,21 +978,44 @@ public:
     auto arrAttrs = dyn_cast<ArrayAttr>(*attrs);
     if (!arrAttrs)
       return;
-    const bool hasSRet =
-        cudaq::opt::factory::hasHiddenSRet(origEntryFunc.getFunctionType());
+    const bool hasSRet = cudaq::opt::factory::hasSRet(origEntryFunc);
     const bool hasThis = !origEntryFunc->hasAttr("no_this");
     const unsigned numHidden = cudaq::cc::numberOfHiddenArgs(hasThis, hasSRet);
+    const bool isX86_64 = cudaq::opt::factory::isX86_64(
+        runEntryKern->getParentOfType<ModuleOp>());
+    auto origTy = origEntryFunc.getFunctionType();
+    auto runTy = runEntryKern.getFunctionType();
 
-    // TODO: this assumes that the layout of the argument array attrs uses
-    // the 0-th position for the result attributes. We should find a more
-    // robust way to make copies that doesn't rely on this assumption.
-    for (unsigned i = numHidden + 1, j = 0, end = arrAttrs.size(); i < end;
-         ++i, ++j)
-      if (auto dict = dyn_cast_if_present<DictionaryAttr>(arrAttrs[i])) {
-        SmallVector<NamedAttribute> attrCopy;
-        attrCopy.append(dict.getValue().begin(), dict.getValue().end());
-        runEntryKern.setArgAttrs(j, attrCopy);
+    // A struct passed in two registers is two host arguments.
+    auto hostArgs = [&](FunctionType hostTy, unsigned pos, Type kernArgTy) {
+      return isX86_64 && pos < hostTy.getNumInputs() &&
+                     !isa<cudaq::cc::PointerType>(hostTy.getInput(pos)) &&
+                     cudaq::opt::factory::structUsesTwoArguments(kernArgTy)
+                 ? 2u
+                 : 1u;
+    };
+
+    // The argument attributes have one entry per host argument. Skip the hidden
+    // arguments. The two functions have different hidden arguments, so the same
+    // struct may be in registers in one and in memory in the other.
+    unsigned i = numHidden;
+    unsigned j = 0;
+    for (auto kernArgTy : kernTy.getInputs()) {
+      const unsigned origArgs = hostArgs(origTy, i, kernArgTy);
+      const unsigned runArgs = hostArgs(runTy, j, kernArgTy);
+      if (origArgs == runArgs) {
+        for (unsigned k = 0; k < origArgs && i + k < arrAttrs.size(); ++k)
+          if (auto dict = dyn_cast_if_present<DictionaryAttr>(arrAttrs[i + k]))
+            runEntryKern.setArgAttrs(j + k, dict.getValue());
+      } else if (runArgs == 1) {
+        // The struct is in memory in the run entry function only.
+        auto ptrTy = cast<cudaq::cc::PointerType>(runTy.getInput(j));
+        runEntryKern.setArgAttr(j, LLVM::LLVMDialect::getByValAttrName(),
+                                TypeAttr::get(ptrTy.getElementType()));
       }
+      i += origArgs;
+      j += runArgs;
+    }
   }
 
   void runOnOperation() override {
@@ -1085,7 +1115,7 @@ public:
               return {};
             return module.lookupSymbol<func::FuncOp>(kernName.getValue());
           }();
-          copyArgumentAttributes(origEntryFunc, runEntryKern);
+          copyArgumentAttributes(origEntryFunc, runEntryKern, runKernTy);
           OpBuilder::InsertionGuard guard(builder);
           Block *entry = runEntryKern.addEntryBlock();
           builder.setInsertionPointToStart(entry);
