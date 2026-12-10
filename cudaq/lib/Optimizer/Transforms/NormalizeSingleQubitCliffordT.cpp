@@ -34,12 +34,6 @@ using namespace mlir;
 
 namespace {
 
-struct Candidate {
-  cudaq::opt::SingleQubitChain chain;
-  llvm::SmallVector<bool> controlPolarities;
-  cudaq::synth::Circuit normalized;
-};
-
 struct CircuitCost {
   int tCount;
   std::size_t emittedGateCount;
@@ -57,7 +51,7 @@ public:
 
 } // namespace
 
-// The gates with an exact Clifford+T word. The collector separately requires
+// The gates with an exact Clifford+T word. The chain queries separately require
 // that all of a gate's operands thread `!quake.wire` values.
 static bool isExactGate(Operation *operation) {
   return isa<cudaq::quake::HOp, cudaq::quake::SOp, cudaq::quake::TOp,
@@ -106,7 +100,7 @@ static void appendExactGate(cudaq::synth::Circuit &circuit,
         circuit.push_back(Gate::S);
       })
       .Default([](Operation *) {
-        llvm_unreachable("collected an unsupported exact gate");
+        llvm_unreachable("chain holds an unsupported exact gate");
       });
 }
 
@@ -193,37 +187,26 @@ emitCircuit(OpBuilder &builder, Location location, ValueRange inputs,
 }
 
 static void normalizeBlock(Block &block) {
-  llvm::SmallVector<Candidate, 0> candidates;
-  auto chains = cudaq::opt::collectSingleQubitChains(block, isExactGate);
+  cudaq::opt::forEachSingleQubitChain(
+      block, isExactGate, [](cudaq::opt::SingleQubitChain &chain) {
+        // A single exact gate cannot improve the T-count or emitted gate count
+        // used by this pass, so it does not need normal-form construction.
+        if (chain.operations.size() == 1)
+          return;
 
-  for (cudaq::opt::SingleQubitChain &chain : chains) {
-    // A single exact gate cannot improve the T-count or emitted gate count
-    // used by this pass, so it does not need normal-form construction.
-    if (chain.operations.size() == 1)
-      continue;
+        cudaq::synth::Circuit inputCircuit =
+            buildMatrixProduct(chain.operations);
+        cudaq::synth::Circuit normalized = inputCircuit.normalized();
+        if (emittedCost(normalized) >= inputCost(chain.operations))
+          return;
 
-    cudaq::synth::Circuit inputCircuit = buildMatrixProduct(chain.operations);
-    cudaq::synth::Circuit normalized = inputCircuit.normalized();
-    if (emittedCost(normalized) >= inputCost(chain.operations))
-      continue;
-
-    Candidate candidate;
-    candidate.controlPolarities = getPolarities(chain.operations.front());
-    candidate.chain = std::move(chain);
-    candidate.normalized = std::move(normalized);
-    candidates.push_back(std::move(candidate));
-  }
-
-  // Later candidates are rewritten first so recorded endpoints for earlier
-  // chains remain valid throughout block mutation.
-  for (Candidate &candidate : llvm::reverse(candidates)) {
-    OpBuilder builder(candidate.chain.operations.front());
-    llvm::SmallVector<Value> outputs =
-        emitCircuit(builder, candidate.chain.operations.front()->getLoc(),
-                    candidate.chain.inputs, candidate.controlPolarities,
-                    candidate.normalized);
-    cudaq::opt::replaceSingleQubitChain(std::move(candidate.chain), outputs);
-  }
+        Operation *head = chain.operations.front();
+        OpBuilder builder(head);
+        llvm::SmallVector<Value> outputs =
+            emitCircuit(builder, head->getLoc(), chain.inputs,
+                        getPolarities(head), normalized);
+        cudaq::opt::replaceSingleQubitChain(std::move(chain), outputs);
+      });
 }
 
 void NormalizeSingleQubitCliffordTPass::runOnOperation() {

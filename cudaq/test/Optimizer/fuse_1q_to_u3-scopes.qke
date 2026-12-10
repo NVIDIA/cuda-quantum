@@ -1,0 +1,59 @@
+// ========================================================================== //
+// Copyright (c) 2026 NVIDIA Corporation & Affiliates.                        //
+// All rights reserved.                                                       //
+//                                                                            //
+// This source code and the accompanying materials are made available under   //
+// the terms of the Apache License 2.0 which accompanies this distribution.   //
+// ========================================================================== //
+
+// RUN: cudaq-opt --fuse-1q-to-u3=basis=u3 %s | FileCheck %s
+
+// A chain follows a wire through an ordinary single-block scope. Its one
+// `cc.continue` gives the scope result a single producer, so the three gates
+// fuse into one `u3` emitted ahead of the scope.
+// CHECK-LABEL: func.func @single_block_scope(
+// CHECK:         quake.u3
+// CHECK-NOT:     quake.t
+// CHECK-NOT:     quake.s
+// CHECK:         cc.scope -> (!quake.wire) {
+// CHECK-NEXT:      cc.continue
+// CHECK-NEXT:    }
+func.func @single_block_scope(%w: !quake.wire) -> !quake.wire {
+  %0 = quake.t %w : (!quake.wire) -> !quake.wire
+  %1 = cc.scope -> (!quake.wire) {
+    %2 = quake.s %0 : (!quake.wire) -> !quake.wire
+    cc.continue %2 : !quake.wire
+  }
+  %3 = quake.t %1 : (!quake.wire) -> !quake.wire
+  return %3 : !quake.wire
+}
+
+// A scope with several exits merges its results, like a phi. The wire it
+// yields has no single producer, so no chain may cross it: the `t` inside one
+// exit and the `s` after the scope each become their own `u3`.
+// CHECK-LABEL: func.func @multi_exit_scope(
+// CHECK:         cc.scope -> (!quake.wire) {
+// CHECK:           cf.cond_br
+// CHECK:         ^bb1:
+// CHECK:           quake.u3
+// CHECK-NOT:       quake.t
+// CHECK:           cc.continue
+// CHECK:         ^bb2:
+// CHECK:           cc.continue
+// CHECK:         }
+// CHECK:         quake.u3
+// CHECK-NOT:     quake.s
+func.func @multi_exit_scope(%c: i1) -> !quake.wire {
+  %0 = cc.scope -> (!quake.wire) {
+    cf.cond_br %c, ^bb1, ^bb2
+  ^bb1:
+    %1 = quake.null_wire
+    %2 = quake.t %1 : (!quake.wire) -> !quake.wire
+    cc.continue %2 : !quake.wire
+  ^bb2:
+    %3 = quake.null_wire
+    cc.continue %3 : !quake.wire
+  }
+  %4 = quake.s %0 : (!quake.wire) -> !quake.wire
+  return %4 : !quake.wire
+}
