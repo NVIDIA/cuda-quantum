@@ -962,11 +962,13 @@ public:
 
   /// Copy the argument attributes from \p origEntryFunc to \p runEntryKern.
   /// This assumes that \p origEntryFunc \e must have a return value which is
-  /// elided in \p runEntryKern.
+  /// elided in \p runEntryKern. \p kernTy is the type of the kernel.
   static void copyArgumentAttributes(func::FuncOp origEntryFunc,
-                                     func::FuncOp runEntryKern) {
+                                     func::FuncOp runEntryKern,
+                                     FunctionType kernTy) {
     assert(runEntryKern && "must have a run entry FuncOp");
-    auto ua = UnitAttr::get(runEntryKern->getContext());
+    auto *ctx = runEntryKern->getContext();
+    auto ua = UnitAttr::get(ctx);
     runEntryKern->setAttr("no_this", ua);
     if (!origEntryFunc)
       return;
@@ -979,16 +981,41 @@ public:
     const bool hasSRet = cudaq::opt::factory::hasSRet(origEntryFunc);
     const bool hasThis = !origEntryFunc->hasAttr("no_this");
     const unsigned numHidden = cudaq::cc::numberOfHiddenArgs(hasThis, hasSRet);
+    const bool isX86_64 = cudaq::opt::factory::isX86_64(
+        runEntryKern->getParentOfType<ModuleOp>());
+    auto origTy = origEntryFunc.getFunctionType();
+    auto runTy = runEntryKern.getFunctionType();
 
-    // The argument attributes have one entry per argument. Skip the hidden
-    // arguments.
-    for (unsigned i = numHidden, j = 0, end = arrAttrs.size(); i < end;
-         ++i, ++j)
-      if (auto dict = dyn_cast_if_present<DictionaryAttr>(arrAttrs[i])) {
-        SmallVector<NamedAttribute> attrCopy;
-        attrCopy.append(dict.getValue().begin(), dict.getValue().end());
-        runEntryKern.setArgAttrs(j, attrCopy);
+    // A struct passed in two registers is two host arguments.
+    auto hostArgs = [&](FunctionType hostTy, unsigned pos, Type kernArgTy) {
+      return isX86_64 && pos < hostTy.getNumInputs() &&
+                     !isa<cudaq::cc::PointerType>(hostTy.getInput(pos)) &&
+                     cudaq::opt::factory::structUsesTwoArguments(kernArgTy)
+                 ? 2u
+                 : 1u;
+    };
+
+    // The argument attributes have one entry per host argument. Skip the hidden
+    // arguments. The two functions have different hidden arguments, so the same
+    // struct may be in registers in one and in memory in the other.
+    unsigned i = numHidden;
+    unsigned j = 0;
+    for (auto kernArgTy : kernTy.getInputs()) {
+      const unsigned origArgs = hostArgs(origTy, i, kernArgTy);
+      const unsigned runArgs = hostArgs(runTy, j, kernArgTy);
+      if (origArgs == runArgs) {
+        for (unsigned k = 0; k < origArgs && i + k < arrAttrs.size(); ++k)
+          if (auto dict = dyn_cast_if_present<DictionaryAttr>(arrAttrs[i + k]))
+            runEntryKern.setArgAttrs(j + k, dict.getValue());
+      } else if (runArgs == 1) {
+        // The struct is in memory in the run entry function only.
+        auto ptrTy = cast<cudaq::cc::PointerType>(runTy.getInput(j));
+        runEntryKern.setArgAttr(j, LLVM::LLVMDialect::getByValAttrName(),
+                                TypeAttr::get(ptrTy.getElementType()));
       }
+      i += origArgs;
+      j += runArgs;
+    }
   }
 
   void runOnOperation() override {
@@ -1088,7 +1115,7 @@ public:
               return {};
             return module.lookupSymbol<func::FuncOp>(kernName.getValue());
           }();
-          copyArgumentAttributes(origEntryFunc, runEntryKern);
+          copyArgumentAttributes(origEntryFunc, runEntryKern, runKernTy);
           OpBuilder::InsertionGuard guard(builder);
           Block *entry = runEntryKern.addEntryBlock();
           builder.setInsertionPointToStart(entry);

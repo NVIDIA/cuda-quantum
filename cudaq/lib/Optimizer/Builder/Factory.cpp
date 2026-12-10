@@ -729,6 +729,29 @@ FunctionType factory::toHostSideFuncType(FunctionType funcTy, bool addThisPtr,
   if (addThisPtr)
     inputTys.push_back(ptrTy);
 
+  // On x86_64, count the argument registers that are still free. A struct is
+  // passed in registers only if all of its registers are free. The hidden
+  // arguments are pointers.
+  int freeIntRegs = 6 - static_cast<int>(inputTys.size());
+  int freeSSERegs = 8;
+  auto takeRegs = [&](ArrayRef<Type> tys, bool allOrNone) {
+    int needInt = 0;
+    int needSSE = 0;
+    for (auto ty : tys) {
+      if (isa<IntegerType, cc::PointerType>(ty))
+        needInt++;
+      else if (auto cplxTy = dyn_cast<ComplexType>(ty))
+        needSSE += cplxTy.getElementType() == Float32Type::get(ctx) ? 1 : 2;
+      else
+        needSSE++;
+    }
+    if (allOrNone && (needInt > freeIntRegs || needSSE > freeSSERegs))
+      return false;
+    freeIntRegs = std::max(freeIntRegs - needInt, 0);
+    freeSSERegs = std::max(freeSSERegs - needSSE, 0);
+    return true;
+  };
+
   // Add all the explicit (not hidden) arguments after the hidden ones.
   for (auto kernelTy : funcTy.getInputs()) {
     auto hostTy = convertToHostSideType(kernelTy, module);
@@ -740,11 +763,13 @@ FunctionType factory::toHostSideFuncType(FunctionType funcTy, bool addThisPtr,
           strTy.getBitSize() <= CommonSmallStructSize) {
         if (isX86_64(module)) {
           SmallVector<Type, 2> packedTys;
-          if (shouldExpand(packedTys, strTy)) {
-            for (auto ty : packedTys)
-              inputTys.push_back(ty);
-            continue;
-          } else if (!packedTys.empty()) {
+          // A struct in one register has the same layout on the stack. A
+          // struct in two registers is passed in memory if both are not free.
+          if (shouldExpand(packedTys, strTy)
+                  ? takeRegs(packedTys, /*allOrNone=*/true)
+                  : !packedTys.empty()) {
+            if (packedTys.size() == 1)
+              takeRegs(packedTys, /*allOrNone=*/false);
             for (auto ty : packedTys)
               inputTys.push_back(ty);
             continue;
@@ -767,11 +792,19 @@ FunctionType factory::toHostSideFuncType(FunctionType funcTy, bool addThisPtr,
           }
         }
       }
-      // Pass a struct as a byval pointer.
+      // Pass a struct as a byval pointer. A byval struct is in memory and uses
+      // no register. A struct that is dynamic or has no known size is passed
+      // as a pointer in a register.
       hostTy = cc::PointerType::get(hostTy);
+      if (!isa<cc::StructType>(kernelTy) || cc::isDynamicType(kernelTy) ||
+          strTy.getBitSize() == 0)
+        takeRegs({hostTy}, /*allOrNone=*/false);
     } else if (isa<cc::ArrayType>(hostTy)) {
       // Pass a raw data block as a pointer. (It's a struct passed as a blob.)
       hostTy = cc::PointerType::get(hostTy);
+      takeRegs({hostTy}, /*allOrNone=*/false);
+    } else {
+      takeRegs({hostTy}, /*allOrNone=*/false);
     }
     inputTys.push_back(hostTy);
   }
