@@ -40,16 +40,16 @@ def test_surface_memory_matches_reference(make_memory, stim,
 @pytest.mark.parametrize("distance", [3, 5])
 def test_decoder_preserves_memory_circuit_and_detector_map(distance, stim):
 
-    stream = cql.qec.DecoderSpec("test")
+    decoder_spec = cql.qec.DecoderSpec("test")
 
     def submit(records):
         cql.ops.submit_syndrome(tuple(reversed(records.values())),
-                                decoder=stream)
+                                decoder=decoder_spec)
 
     def correct(records, support):
         order = tuple(reversed(records))
         return cql.ops.decode_bit(tuple(records[key] for key in order),
-                                  decoder=stream,
+                                  decoder=decoder_spec,
                                   parity_indices=tuple(
                                       order.index(key) for key in support))
 
@@ -74,7 +74,7 @@ def test_decoder_preserves_memory_circuit_and_detector_map(distance, stim):
     assert (decoded,
             layout) == circuit(surface.interleaved_nz_definitions(distance))
     assert (decoded, layout) == circuit(
-        surface.interleaved_nz_definitions(distance, decoder=stream))
+        surface.interleaved_nz_definitions(distance, decoder=decoder_spec))
     assert decoded.num_measurements == 4 * (distance**2 - 1) + distance**2
     assert decoded.num_observables == 1
 

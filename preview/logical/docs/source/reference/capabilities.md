@@ -63,85 +63,11 @@ or decoding are added. See the
 [Steane Bernstein–Vazirani](../use-cases/examples/steane-bernstein-vazirani.md)
 and [T-factory](../use-cases/examples/t-factory-evaluation.md) execution examples.
 
-**Realtime decoding and corrected logical readout.**
-
-A QEC protocol can stream measurement records to a named decoder as each
-syndrome round completes. At a decision point, `decode_bit` submits the
-terminal measurement records and returns a Boolean. The kernel takes the
-parity on the declared support and applies the optional sign inversion.
-It then combines that bit with the decoder's predicted flip using XOR.
-The Boolean can control a gate in that shot.
-
-For example, a three-qubit repetition code measures the two adjacent Z checks
-each round. In this physical graph fragment, `check01` and `check12` are the
-syndrome measurements. Later, `a`, `b`, and `c` are the data readouts. The
-protocol chooses Z on the first data qubit as its logical Z representative.
-
-```python
-stream = cql.qec.DecoderSpec("logical_z")
-ops.submit_syndrome((check01, check12), decoder=stream, round=0)
-# Subsequent rounds can submit more measurements to the same stream.
-result = ops.decode_bit((a, b, c), decoder=stream, parity_indices=(0,))
-target, = ops.cond(result, carries=(target,),
-                   then=lambda q: (ops.apply(actions.X, q),),
-                   else_=lambda q: (q,))
-```
-
-For the interleaved surface recipe, pass `decoder=stream` to
-`surface.interleaved_nz_definitions` to submit each round's syndrome
-measurements and return the corrected logical Z readout.
-To customize it, give the recipe a distinct `name` and pass either or both
-callbacks. `on_checks(records)` receives the named check measurements in
-circuit order. `readout(records, support)` receives the terminal data and the
-names that form the raw logical parity, and returns the logical bit.
-If a callback reorders measurements, the decoder model must use that order.
-
-A gadget or protocol expresses these operations in Fabric. A physical
-projector preserves the decoder name and record order in
-`phys.submit_syndrome` and `phys.decode_bit`. A direct physical builder can
-emit the same operations. Omitting `parity_indices` takes the parity of all
-terminal records. The decoder receives every terminal record, including
-records outside the logical support.
-
-Submissions and readouts with the same stream name share decoder state.
-After physical compilation, use `physical.decoder_sessions[stream.name]`
-as the ID when configuring that stream’s CUDA-Q QEC model.
-For a model that jointly predicts flips of two observables, set
-`num_observables=2` on the `DecoderSpec`. Supply one `decode_bit` per observable
-in the model's order and in the same control-flow block after gadget inlining.
-Both terminal measurements must reach the decoder before either corrected bit
-can be used. A gadget's affine outcome map identifies the raw signed observable
-used to configure the model.
-
-The Quake lowering calls the CUDA-Q QEC kernels `reset_decoder`,
-`enqueue_syndromes` and `get_corrections`. Each referenced decoder resets at
-shot entry. Submissions take raw measurement handles directly. To select
-between records measured on different paths, submit the chosen record inside
-its branch. Express parities of input records in the decoder's
-measurement-to-detector map.
-
-**How Logical links a CUDA-Q QEC device kernel.** For a single observable,
-`GraphLowering::lowerDecodeBit` emits a Quake call to
-`@cudaq_qec.get_corrections(session_id, 1, false)`. The arguments identify
-the decoder session, request one correction bit, and retain the session state.
-Quake lowering declares the callee, and `Build.to_quake()` links its implementation.
-
-CUDA-Q QEC exposes the C++ `__qpu__` kernel through its Python bindings.
-Its target callback loads the device library for the selected target and then
-registers the compiled Quake under the qualified Python binding name.
-Logical's `link_decoder_kernels` retrieves the registered definition, checks
-its signature, and merges it under the symbol used by the caller.
-[Target callback](https://github.com/NVIDIA/cudaq-qec/blob/main/libs/qec/python/cudaq_qec/loader.py)
-and [kernel registration](https://github.com/NVIDIA/cudaq-qec/blob/main/libs/qec/python/bindings/py_decoding.cpp).
-
-Python's role in this call ends at linking. During a Quantinuum shot, the
-linked C++ wrapper invokes `cudaq::device_call(get_corrections_ui64, ...)`
-and unpacks the reply into correction bits. The Logical kernel XORs the
-corresponding bit with the raw logical parity to produce the readout.
-[Quantinuum device kernel](https://github.com/NVIDIA/cudaq-qec/blob/main/libs/qec/lib/realtime/quantinuum/quantinuum_device.cpp).
-
-The standalone example `09_realtime_surface_memory.py` runs this workflow
-from a P0 logical program.
+**Realtime decoding.** A QEC protocol can send syndrome measurements to a
+decoder during execution and use its correction to interpret a logical
+measurement. The corrected bit can control later operations in the same shot.
+The application configures the CUDA-Q QEC decoder for the target. See the
+[surface memory example](../../../examples/standalone/09_realtime_surface_memory.py).
 
 **A CUDA-Q kernel returns measured bits.** A `@cudaq.kernel` compiled for a
 Logical target can return nothing, a measurement as a `bool`, or a

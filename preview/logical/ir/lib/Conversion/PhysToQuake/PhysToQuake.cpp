@@ -175,6 +175,9 @@ static FailureOr<SmallVector<Value>> emitBuiltinGate(OpBuilder &builder,
 
 namespace {
 
+// Phys-to-Quake emits calls to these symbols. Their suffixes match CUDA-Q QEC's
+// Python binding names, which link_decoder_kernels in decoder_kernels.py uses
+// to look up the decoder kernels registered for the active target.
 constexpr StringLiteral resetDecoder = "cudaq_qec.reset_decoder";
 constexpr StringLiteral enqueueSyndromes = "cudaq_qec.enqueue_syndromes";
 constexpr StringLiteral getCorrections = "cudaq_qec.get_corrections";
@@ -230,12 +233,13 @@ private:
     UnrealizedConversionCastOp pending;
     Value parity;
   };
-  struct DecoderStream {
+  struct DecoderSession {
     Value id;
-    unsigned width;
-    SmallVector<Readout> group;
+    uint64_t numObservables;
+    SmallVector<Readout> pendingReadouts;
   };
-  DenseMap<StringAttr, DecoderStream> decoderStreams;
+  void emitDecoderCorrections(Location loc, DecoderSession &session);
+  DenseMap<StringAttr, DecoderSession> decoderSessions;
   SmallVector<std::pair<UnrealizedConversionCastOp, Value>> resolvedReadouts;
   LogicalResult finishReadouts(func::FuncOp entry);
   Block *entryBlock = nullptr;
@@ -402,10 +406,12 @@ FailureOr<func::FuncOp> GraphLowering::lower() {
 }
 
 LogicalResult GraphLowering::finishReadouts(func::FuncOp entry) {
-  for (const auto &[symbol, stream] : decoderStreams)
-    if (!stream.group.empty())
+  for (const auto &[decoderName, session] : decoderSessions)
+    if (!session.pendingReadouts.empty())
       return graph.emitOpError("incomplete terminal readout group for ")
-             << symbol;
+             << decoderName;
+  // A joint correction is emitted at the last readout. Every use of an
+  // earlier placeholder must be reachable only after that correction.
   DominanceInfo dominance(entry);
   for (auto &[pending, corrected] : resolvedReadouts) {
     for (Operation *user : pending->getUsers())
@@ -1136,59 +1142,55 @@ Value GraphLowering::toBoolean(Value physValue) {
   return bit;
 }
 
-/// Reset each referenced stream once at shot entry, including streams whose
-/// first use is inside a loop or a conditional. Enqueue at the source site.
 LogicalResult GraphLowering::lowerDecoderRecords(Operation *op,
                                                  ValueRange records,
                                                  FlatSymbolRefAttr decoder,
                                                  int64_t tag) {
   Location loc = op->getLoc();
-  auto &stream = decoderStreams[decoder.getAttr()];
-  if (!stream.id) {
+  auto &session = decoderSessions[decoder.getAttr()];
+  // Reset at shot entry so a first use inside a loop still resets only once.
+  // The insertion guard restores the source position for the submission.
+  if (!session.id) {
     auto width = op->getAttrOfType<IntegerAttr>("decoder_num_observables");
-    if (width && width.getInt() > 64)
-      return op->emitOpError("decoder supports at most 64 observables");
-    stream.width = width ? width.getInt() : 1;
+    session.numObservables = width ? width.getInt() : 1;
     OpBuilder::InsertionGuard guard(builder);
     builder.setInsertionPointToStart(entryBlock);
-    stream.id = arith::ConstantIntOp::create(
+    session.id = arith::ConstantIntOp::create(
         builder, loc, builder.getI64Type(),
         op->getAttrOfType<IntegerAttr>("decoder_session").getValue());
     func::CallOp::create(builder, loc, resetDecoder, TypeRange{},
-                         ValueRange{stream.id});
+                         ValueRange{session.id});
   }
   auto word = [&](int64_t value) -> Value {
     return arith::ConstantIntOp::create(builder, loc, value, 64);
   };
-  // Preserve event order across batches. All supported CUDA-QX targets
-  // accept a sequence of up to 64 measurements per submission.
+  // Keep the original measurement handles in operand order. Each enqueue
+  // represents one submission with the round tag supplied by the caller.
   auto eventType = cudaq::quake::MeasureType::get(builder.getContext());
-  for (size_t offset = 0; offset < records.size(); offset += 64) {
-    ValueRange chunk =
-        records.slice(offset, std::min<size_t>(64, records.size() - offset));
-    auto array = cudaq::cc::ArrayType::get(builder.getContext(), eventType,
-                                           chunk.size());
-    Value buffer = cudaq::cc::AllocaOp::create(builder, loc, array);
-    for (auto [i, record] : llvm::enumerate(chunk)) {
-      Value event = values.lookup(record);
-      if (event.getType() != eventType || invertedHandles.contains(event))
-        return op->emitOpError(
-            "CUDA-QX submissions require raw measurement records");
-      Value address = cudaq::cc::ComputePtrOp::create(
-          builder, loc, cudaq::cc::PointerType::get(eventType), buffer,
-          ArrayRef<cudaq::cc::ComputePtrArg>{static_cast<int32_t>(i)});
-      cudaq::cc::StoreOp::create(builder, loc, event, address);
-    }
-    Value events = cudaq::cc::SequenceInitOp::create(
-        builder, loc, cudaq::cc::SequenceType::get(eventType), buffer,
-        word(chunk.size()));
-    func::CallOp::create(builder, loc, enqueueSyndromes, TypeRange{},
-                         ValueRange{stream.id, events, word(tag)});
+  auto array = cudaq::cc::ArrayType::get(builder.getContext(), eventType,
+                                         records.size());
+  Value buffer = cudaq::cc::AllocaOp::create(builder, loc, array);
+  for (auto [i, record] : llvm::enumerate(records)) {
+    Value event = values.lookup(record);
+    if (event.getType() != eventType || invertedHandles.contains(event))
+      return op->emitOpError(
+          "CUDA-QX submissions require raw measurement records");
+    Value address = cudaq::cc::ComputePtrOp::create(
+        builder, loc, cudaq::cc::PointerType::get(eventType), buffer,
+        ArrayRef<cudaq::cc::ComputePtrArg>{static_cast<int32_t>(i)});
+    cudaq::cc::StoreOp::create(builder, loc, event, address);
   }
+  Value events = cudaq::cc::SequenceInitOp::create(
+      builder, loc, cudaq::cc::SequenceType::get(eventType), buffer,
+      word(records.size()));
+  func::CallOp::create(builder, loc, enqueueSyndromes, TypeRange{},
+                       ValueRange{session.id, events, word(tag)});
   return success();
 }
 
 LogicalResult GraphLowering::lowerDecodeBit(qlx::phys::DecodeBitOp op) {
+  // The decoder receives every terminal record. The raw observable uses
+  // only the parity support selected by the gadget.
   if (failed(lowerDecoderRecords(op, op.getRecords(), op.getDecoderAttr(),
                                  /*tag=*/0)))
     return failure();
@@ -1204,34 +1206,44 @@ LogicalResult GraphLowering::lowerDecodeBit(qlx::phys::DecodeBitOp op) {
     for (Value record : op.getRecords())
       addBit(record);
   }
-  auto &stream = decoderStreams[op.getDecoderAttr().getAttr()];
-  if (!stream.group.empty() &&
-      stream.group.front().pending->getBlock() != builder.getInsertionBlock())
+  // A joint model returns all its corrections together. Keep a placeholder
+  // for each result until every observable in this block has supplied its
+  // parity.
+  auto &session = decoderSessions[op.getDecoderAttr().getAttr()];
+  if (!session.pendingReadouts.empty() &&
+      session.pendingReadouts.front().pending->getBlock() !=
+          builder.getInsertionBlock())
     return op.emitOpError(
         "joint readouts must be in the same block after gadget inlining");
   auto pending = UnrealizedConversionCastOp::create(
       builder, loc, TypeRange{builder.getI1Type()}, ValueRange{parity});
   mapValue(op.getResult(), pending.getResult(0));
-  stream.group.push_back({pending, parity});
-  if (stream.group.size() != stream.width)
-    return success();
-  auto word = [&](int64_t value) -> Value {
-    return arith::ConstantIntOp::create(builder, loc, value, 64);
-  };
+  session.pendingReadouts.push_back({pending, parity});
+  if (session.pendingReadouts.size() == session.numObservables)
+    emitDecoderCorrections(loc, session);
+  return success();
+}
+
+void GraphLowering::emitDecoderCorrections(Location loc,
+                                           DecoderSession &session) {
   auto bitType = builder.getI1Type();
   auto byteType = builder.getIntegerType(8);
   auto resultType = cudaq::cc::SequenceType::get(bitType);
-  Value keep = arith::ConstantIntOp::create(builder, loc, 0, 1);
+  Value count =
+      arith::ConstantIntOp::create(builder, loc, session.numObservables, 64);
+  Value reset = arith::ConstantIntOp::create(builder, loc, false, 1);
   Value flips =
       func::CallOp::create(builder, loc, getCorrections, TypeRange{resultType},
-                           ValueRange{stream.id, word(stream.width), keep})
+                           ValueRange{session.id, count, reset})
           .getResult(0);
+  // The returned sequence owns a buffer with one byte per correction.
+  // Read each bit in model order before releasing the buffer.
   auto bytePtr = cudaq::cc::PointerType::get(byteType);
   Value data = cudaq::cc::SequenceDataOp::create(builder, loc, bytePtr, flips);
   Value array = cudaq::cc::CastOp::create(
       builder, loc,
       cudaq::cc::PointerType::get(cudaq::cc::ArrayType::get(byteType)), data);
-  for (auto [index, readout] : llvm::enumerate(stream.group)) {
+  for (auto [index, readout] : llvm::enumerate(session.pendingReadouts)) {
     Value slot = cudaq::cc::ComputePtrOp::create(
         builder, loc, bytePtr, array,
         ArrayRef<cudaq::cc::ComputePtrArg>{static_cast<int32_t>(index)});
@@ -1241,8 +1253,7 @@ LogicalResult GraphLowering::lowerDecodeBit(qlx::phys::DecodeBitOp op) {
     resolvedReadouts.emplace_back(readout.pending, corrected);
   }
   func::CallOp::create(builder, loc, "free", TypeRange{}, ValueRange{data});
-  stream.group.clear();
-  return success();
+  session.pendingReadouts.clear();
 }
 
 /// `phys.condition` is true when its source bit, from a record or an `i1`,
@@ -1307,22 +1318,25 @@ LogicalResult GraphLowering::lowerReturn(qlx::phys::ReturnOp op) {
 
 namespace {
 
-/// Reserve explicit deployment IDs first, then assign the remaining protocol
-/// streams consecutive free IDs in first-use order within this entry graph.
+/// Reserve explicit deployment IDs first, then assign the remaining decoder
+/// names consecutive free IDs in first-use order within this entry graph.
 static LogicalResult resolveDecoderSessions(qlx::phys::GraphOp graph,
                                             NamedAttrList *bindings = nullptr) {
   struct Session {
     IntegerAttr id;
-    int64_t width;
+    int64_t numObservables;
+    SmallVector<Operation *> uses;
   };
   llvm::MapVector<StringAttr, Session> sessions;
   DenseSet<int64_t> reserved;
-  SmallVector<Operation *> operations;
+  // Collect constraints from every use before assigning IDs. A later use
+  // can pin the ID of a decoder first encountered without one.
   auto result = graph.walk([&](Operation *op) -> WalkResult {
     if (!isa<qlx::phys::SubmitSyndromeOp, qlx::phys::DecodeBitOp>(op))
       return WalkResult::advance();
-    auto symbol = op->getAttrOfType<FlatSymbolRefAttr>("decoder").getAttr();
-    int64_t width = 1;
+    auto name = op->getAttrOfType<FlatSymbolRefAttr>("decoder").getAttr();
+    // All operations on the same decoder must agree on the correction count.
+    int64_t numObservables = 1;
     if (auto attr = op->getAttr("decoder_num_observables")) {
       auto integer = dyn_cast<IntegerAttr>(attr);
       if (!integer || !integer.getType().isSignlessInteger(64) ||
@@ -1330,14 +1344,17 @@ static LogicalResult resolveDecoderSessions(qlx::phys::GraphOp graph,
         op->emitOpError("decoder_num_observables must be a positive i64");
         return WalkResult::interrupt();
       }
-      width = integer.getInt();
+      numObservables = integer.getInt();
     }
-    auto [it, inserted] = sessions.insert({symbol, Session{{}, width}});
+    auto [it, inserted] =
+        sessions.insert({name, Session{{}, numObservables, {}}});
     auto &session = it->second;
-    if (!inserted && session.width != width) {
-      op->emitOpError("inconsistent observable count for decoder ") << symbol;
+    if (!inserted && session.numObservables != numObservables) {
+      op->emitOpError("inconsistent observable count for decoder ") << name;
       return WalkResult::interrupt();
     }
+    // Repeated uses may request the same ID. Two decoder names sharing it
+    // would send measurements to the same runtime session.
     if (auto attr = op->getAttr("decoder_session")) {
       auto id = dyn_cast<IntegerAttr>(attr);
       if (!id || !id.getType().isSignlessInteger(64) || id.getInt() < 0) {
@@ -1346,36 +1363,36 @@ static LogicalResult resolveDecoderSessions(qlx::phys::GraphOp graph,
       }
       if (session.id && session.id != id) {
         op->emitOpError("conflicting runtime IDs for decoder @")
-            << symbol.getValue();
+            << name.getValue();
         return WalkResult::interrupt();
       }
       if (!session.id && !reserved.insert(id.getInt()).second) {
         op->emitOpError("runtime ID ")
-            << id.getInt() << " is shared by distinct decoder streams";
+            << id.getInt() << " is shared by distinct decoder names";
         return WalkResult::interrupt();
       }
       session.id = id;
     }
-    operations.push_back(op);
+    session.uses.push_back(op);
     return WalkResult::advance();
   });
   if (result.wasInterrupted())
     return failure();
 
+  // MapVector preserves first-use order. Skip all explicitly reserved IDs
+  // so automatic assignments are deterministic and respect deployment IDs.
   Builder builder(graph.getContext());
   int64_t next = 0;
-  for (auto &[symbol, session] : sessions) {
+  for (auto &[name, session] : sessions) {
     if (!session.id) {
       while (reserved.contains(next))
         ++next;
       session.id = builder.getI64IntegerAttr(next++);
     }
     if (bindings)
-      bindings->append(symbol, session.id);
-  }
-  for (Operation *op : operations) {
-    auto symbol = op->getAttrOfType<FlatSymbolRefAttr>("decoder").getAttr();
-    op->setAttr("decoder_session", sessions.find(symbol)->second.id);
+      bindings->append(name, session.id);
+    for (Operation *op : session.uses)
+      op->setAttr("decoder_session", session.id);
   }
   return success();
 }

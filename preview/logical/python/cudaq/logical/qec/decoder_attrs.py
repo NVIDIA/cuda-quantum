@@ -12,7 +12,7 @@ from cudaq.logical.qec.decoder_spec import DecoderSpec
 
 
 def decoder_attributes(decoder, context):
-    """Encode the stream reference shared by Fabric and Phys decoder operations.
+    """Encode the decoder reference shared by Fabric and Phys decoder operations.
 
     An absent session ID lets the compiler assign one at the physical entry
     graph. An absent observable count denotes a single correction bit.

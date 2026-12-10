@@ -496,7 +496,7 @@ def test_conditional_cannot_consume_an_uncarried_carrier():
                      else_=lambda q: (q,))
 
 
-def test_wide_syndrome_round_keeps_its_stream():
+def test_wide_syndrome_round_keeps_its_decoder_id():
     builder = PhysicalBuilder("word_boundary", architecture=machine)
     q, = builder.acquire(machine.qubits, count=1)
     bit = builder.measure(q)
@@ -523,7 +523,7 @@ def test_wide_syndrome_round_keeps_its_stream():
     module = decoder_quake(build)
     module.operation.walk(collect)
     assert sorted(calls["cudaq_qec.reset_decoder"]) == [0, 1]
-    assert calls["cudaq_qec.enqueue_syndromes"] == [1, 1, 0, 1, 0]
+    assert calls["cudaq_qec.enqueue_syndromes"] == [1, 0, 1, 0]
     assert calls["cudaq_qec.get_corrections"] == [1, 0]
 
 

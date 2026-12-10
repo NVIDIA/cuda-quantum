@@ -5,7 +5,7 @@
 # This source code and the accompanying materials are made available under     #
 # the terms of the Apache License 2.0 which accompanies this distribution.     #
 # ============================================================================ #
-"""Run a P0 rotated-surface memory with in-shot CUDA-Q QEC decoding."""
+"""Run a P0 rotated-surface memory with realtime CUDA-Q QEC decoding."""
 
 import argparse
 
@@ -158,8 +158,7 @@ def run(args):
         cudaq.set_target("stim")
     cudaq.set_random_seed(args.seed)
     physical, contracts = compile_memory(args.distance, args.rounds)
-    # The memory recipe uses one stream. Configure its model at the ID
-    # assigned to that stream in the executable.
+    # Configure the model with the runtime ID assigned to the memory decoder.
     session_id = physical.decoder_sessions[MEMORY_DECODER.name]
     configuration = decoder_config(contracts,
                                    args.p_cnot,

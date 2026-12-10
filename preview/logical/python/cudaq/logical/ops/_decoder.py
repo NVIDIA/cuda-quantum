@@ -5,7 +5,7 @@
 # This source code and the accompanying materials are made available under     #
 # the terms of the Apache License 2.0 which accompanies this distribution.     #
 # ============================================================================ #
-"""Author the streaming decoder operations shared by QEC and physical graphs."""
+"""Author the realtime decoding operations shared by QEC and physical graphs."""
 
 import cudaq.mlir.ir as ir
 
@@ -64,7 +64,7 @@ class DecoderBuilder:
         self._emit(f"{self._decoder_dialect}.submit_syndrome",
                    operands=operands,
                    attributes=attrs)
-        # An explicit round advances the next automatic tag for this stream
+        # An explicit round advances the next automatic tag for this decoder
         # within this trace. An earlier explicit tag must not rewind it.
         self._decoder_rounds[decoder.name] = max(
             self._decoder_rounds.get(decoder.name, 0), round + 1)

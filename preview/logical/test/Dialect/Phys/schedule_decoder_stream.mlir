@@ -9,8 +9,8 @@
 // RUN: qlx-opt %s --phys-schedule='graph=entry result=schedule' | qlx-opt | FileCheck %s
 
 // The extra X delays @s's syndrome input past the terminal measurement.
-// Its readout must still wait for round0. The other stream can submit as
-// soon as its measurement is available.
+// Its readout must still wait for round0. The other decoder can receive
+// its measurement as soon as it is available.
 phys.machine @m {
   phys.resource_class @qubits {count = 2 : i64, kind = "qubit", native_actions = [@x], native_instruments = [@mz]}
 }

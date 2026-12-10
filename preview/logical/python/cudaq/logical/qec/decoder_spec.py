@@ -12,9 +12,9 @@ from dataclasses import dataclass
 
 @dataclass(frozen=True, slots=True)
 class DecoderSpec:
-    """Reference a protocol decoder stream and specify its correction width.
+    """Identify a decoder and specify how many logical observables it corrects.
 
-    Reuse a name to share the stream across gadgets. Execution preparation
+    Reuse a name to share decoder state across gadgets. Execution preparation
     assigns distinct runtime IDs to distinct names in the selected graph.
     Supply session_id only when deployment requires a fixed ID.
 

@@ -62,7 +62,7 @@ def build_definitions(distance, *, name=None, on_checks=None, readout_fn=None):
 
     prefix = f"surface_d{distance}_circuit"
     if name is not None:
-        # Preserve distinct stream names when forming a compiler symbol.
+        # Preserve distinct gadget names when forming a compiler symbol.
         suffix = name if name.isascii() and name.isidentifier(
         ) else "$" + name.encode().hex()
         prefix += f"_{suffix}"

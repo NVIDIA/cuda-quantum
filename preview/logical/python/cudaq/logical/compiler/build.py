@@ -2522,7 +2522,7 @@ class Build:
 
     @property
     def decoder_sessions(self):
-        """Read-only mapping from protocol stream names to runtime IDs in this P3 entry."""
+        """Read-only mapping from decoder names to runtime IDs in this P3 entry."""
         if self.root.kind != "physical_graph":
             raise ValueError("decoder_sessions requires a physical graph")
         if not self.root.symbol or _symbol_re.search(self.root.symbol):

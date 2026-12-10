@@ -12,7 +12,7 @@
 include "mlir/Pass/PassBase.td"
 
 def PhysResolveDecoderSessions : Pass<"phys-resolve-decoder-sessions", "mlir::ModuleOp"> {
-  let summary = "Assign runtime IDs to the decoder streams used by one physical graph";
+  let summary = "Assign runtime IDs to the named decoders used by one physical graph";
   let options = [
     Option<"entry", "entry", "std::string", /*default=*/"\"\"",
            "Symbol of the phys.graph to prepare">
@@ -61,7 +61,7 @@ def PhysToQuake : Pass<"phys-to-quake", "mlir::ModuleOp"> {
         in the module. The Phys graph verifier resolves actions the same way.
       - `phys.condition`, `phys.xor`, and `phys.all_false` become `i1` logic.
         A measurement stays a `!quake.measure` until a Boolean is needed.
-      - `phys.submit_syndrome` enqueues a round on the protocol’s decoder stream.
+      - `phys.submit_syndrome` submits a round of measurements to the named decoder.
         Each referenced decoder resets once at entry.
         `phys.decode_bit` enqueues its terminal records. Once all observables in the
         model have supplied their raw records, the CUDA-Q QEC kernel
