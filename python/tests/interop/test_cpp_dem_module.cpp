@@ -6,18 +6,21 @@
  * the terms of the Apache License 2.0 which accompanies this distribution.    *
  ******************************************************************************/
 
-// `dem_from_kernel` runs on the default execution manager, so this module links
-// cudaq-em-default. Keep it separate from cudaq_test_cpp_algo, which checks
-// that kernels compiled with `nvq++ -c` can be called without it.
+// This module links cudaq-em-default for dem_from_kernel and also exercises a
+// native run caller. cudaq_test_cpp_algo checks that kernels compiled with
+// `nvq++ -c` can be called without that library.
 
 #include "quantum_lib/quantum_lib.h"
 #include "runtime/interop/PythonCppInterop.h"
 #include "cudaq/algorithms/dem.h"
+#include "cudaq/algorithms/run.h"
 #include "cudaq/qis/qkernel.h"
 #include <nanobind/nanobind.h>
 #include <nanobind/stl/vector.h>
 
 NB_MODULE(cudaq_test_cpp_dem, m) {
+  m.def("run_native_bit",
+        []() -> bool { return cudaq::run(1, cudaq::read_one).front(); });
   m.def(
       "run_measure_handle_callback",
       [](nanobind::object qern) {

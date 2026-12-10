@@ -19,6 +19,32 @@ def run_and_clear_registries():
     cudaq.__clearKernelRegistries()
 
 
+def test_registered_cpp_caller_requires_typed_run_entry():
+    native = pytest.importorskip('cudaq_test_cpp_dem',
+                                 exc_type=ModuleNotFoundError)
+    from cudaq._experimental import CompileTarget, CustomTarget, RuntimeEndpoint
+
+    class Endpoint(RuntimeEndpoint):
+        supports_jit = False
+
+        def run(self, module, args, **kwargs):
+            pytest.fail(
+                'native caller reached Python endpoint without a return schema')
+
+    cudaq.set_target('qpp-cpu')
+    try:
+        assert native.run_native_bit() is True
+        cudaq.set_target(
+            CustomTarget(runtime_endpoint=Endpoint(),
+                         compile_target=CompileTarget(fully_specialize=False)))
+        with pytest.raises(
+                RuntimeError,
+                match=r'compiled \.run entry with return type metadata'):
+            native.run_native_bit()
+    finally:
+        cudaq.reset_target()
+
+
 def test_mergeExternal():
 
     @cudaq.kernel
