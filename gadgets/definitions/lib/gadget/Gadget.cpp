@@ -23,19 +23,29 @@ blocksOf(const std::vector<std::shared_ptr<SubsystemCode>> &codes) {
   return blocks;
 }
 
-Gadget::Gadget(std::string name,
-               std::vector<std::shared_ptr<SubsystemCode>> inCodes,
-               std::vector<std::shared_ptr<SubsystemCode>> outCodes,
-               SemanticCircuit logicalAction, InstructionCircuit realization,
-               OutcomeMap outcomeMap)
-    : name(std::move(name)), inCodes(std::move(inCodes)),
-      outCodes(std::move(outCodes)), logicalAction(std::move(logicalAction)),
-      realization(std::move(realization)), outcomeMap(std::move(outcomeMap)) {
+Gadget::Gadget(const std::string &name,
+               const std::vector<std::shared_ptr<SubsystemCode>> &inCodes,
+               const std::vector<std::shared_ptr<SubsystemCode>> &outCodes,
+               const SemanticCircuit &logicalAction,
+               const InstructionCircuit &realization,
+               const OutcomeMap &outcomeMap)
+    : name(name), inCodes(inCodes), outCodes(outCodes),
+      logicalAction(logicalAction), realization(realization),
+      outcomeMap(outcomeMap) {
+  auto checkCodes =
+      [this](const std::vector<std::shared_ptr<SubsystemCode>> &codes,
+             const char *side) {
+        for (std::size_t i = 0; i < codes.size(); ++i)
+          nonNull(codes[i], "gadget '" + this->name + "': " + side + " code " +
+                                std::to_string(i));
+      };
+  checkCodes(this->inCodes, "input");
+  checkCodes(this->outCodes, "output");
   // Total physical (or logical) qubits of codes.
-  auto qubits = [](std::vector<std::shared_ptr<SubsystemCode>> codes,
+  auto qubits = [](const std::vector<std::shared_ptr<SubsystemCode>> &codes,
                    bool logical) {
     std::size_t total = 0;
-    for (std::shared_ptr<SubsystemCode> &code : codes)
+    for (auto &code : codes)
       total += logical ? code->getLogicals().size() : code->getNumQubits();
     return total;
   };
@@ -107,24 +117,13 @@ bool Gadget::validate() const {
   return true;
 }
 
-GadgetContract::GadgetContract(std::shared_ptr<Gadget> target,
-                               std::vector<ParityExpr> detectors,
-                               std::vector<ParityExpr> inactiveDetectors,
-                               std::vector<ParityExpr> heraldingDetectors,
-                               std::vector<ParityExpr> outputSyndromes)
-    : target(std::move(target)), detectors(std::move(detectors)),
-      inactiveDetectors(std::move(inactiveDetectors)),
-      heraldingDetectors(std::move(heraldingDetectors)),
-      outputSyndromes(std::move(outputSyndromes)) {
+bool GadgetContract::validate() const {
+  if (!target)
+    return false;
   std::size_t generators = 0;
-  for (auto &code : this->target->getOutCodes())
+  for (auto &code : target->getOutCodes())
     generators += code->getGenerators().size();
-  if (this->outputSyndromes.size() != generators)
-    throw std::invalid_argument(
-        "gadget '" + this->target->getName() +
-        "': " + std::to_string(this->outputSyndromes.size()) +
-        " output syndromes for " + std::to_string(generators) +
-        " output code generators");
+  return outputSyndromes.size() == generators;
 }
 
 } // namespace v0

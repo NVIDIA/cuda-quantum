@@ -33,7 +33,9 @@ class InstructionNode : public Node {
 public:
   const std::string &getInstruction() const { return instruction; }
   /// Qubit input k continues as its instruction traces it.
-  std::optional<std::size_t> trace(std::size_t k) const { return outputs[k]; }
+  std::optional<std::size_t> trace(std::size_t k) const {
+    return outputs.at(k);
+  }
 
 private:
   friend class InstructionCircuit;
@@ -41,7 +43,7 @@ private:
   /// Throws std::invalid_argument unless instructionSet has instruction and
   /// wires fit its signature.
   InstructionNode(const PhysicalInstructionSet &instructionSet,
-                  std::string instruction, Wires wires);
+                  const std::string &instruction, const Wires &wires);
 
   std::string instruction;
   /// For each qubit input, the output it continues as, or none.
@@ -55,11 +57,12 @@ using InstructionCall = std::pair<std::string, Wires>;
 class InstructionCircuit : public Circuit<InstructionNode> {
 public:
   /// Makes a node for each call, in order. Throws std::invalid_argument unless
-  /// instructionSet has each call's instruction and its wires fit, or as
-  /// Circuit does.
-  InstructionCircuit(std::shared_ptr<PhysicalInstructionSet> instructionSet,
-                     Signature signature, Wires wires,
-                     std::vector<InstructionCall> calls);
+  /// instructionSet is set and has each call's instruction and its wires fit,
+  /// or as Circuit does.
+  InstructionCircuit(
+      const std::shared_ptr<PhysicalInstructionSet> &instructionSet,
+      const Signature &signature, const Wires &wires,
+      const std::vector<InstructionCall> &calls);
 
   const PhysicalInstructionSet &getInstructionSet() const {
     return *instructionSet;
@@ -68,7 +71,7 @@ public:
 private:
   static std::vector<InstructionNode>
   makeNodes(const PhysicalInstructionSet &instructionSet,
-            std::vector<InstructionCall> calls);
+            const std::vector<InstructionCall> &calls);
 
   std::shared_ptr<PhysicalInstructionSet> instructionSet;
 };
@@ -79,12 +82,14 @@ class PhysicalInstructionDefinition {
 public:
   /// Throws std::invalid_argument unless signature is the action's.
   /// TODO: Queries for port flags (prepared, reset, discarded, inactive).
-  PhysicalInstructionDefinition(std::string name, SemanticCircuit action,
-                                Signature signature);
+  PhysicalInstructionDefinition(const std::string &name,
+                                const SemanticCircuit &action,
+                                const Signature &signature);
 
   const std::string &getName() const { return name; }
   const Signature &getSignature() const { return signature; }
   /// The output port that input port k continues as, or none if it ends.
+  /// Throws std::out_of_range unless k is a qubit input.
   std::optional<std::size_t> trace(std::size_t k) const {
     return action.trace(k);
   }
@@ -102,14 +107,14 @@ template <typename Instruction>
 class InstructionSet {
 public:
   /// Throws std::invalid_argument on a duplicate instruction name.
-  InstructionSet(std::string name, std::vector<Instruction> instructions)
-      : name(std::move(name)), instructions(std::move(instructions)) {
+  InstructionSet(const std::string &name,
+                 const std::vector<Instruction> &instructions)
+      : name(name), instructions(instructions) {
     for (Instruction &instruction : this->instructions)
       if (find(instruction.getName()) != &instruction)
         throw std::invalid_argument("instruction set already has '" +
                                     instruction.getName() + "'");
   }
-  InstructionSet &operator=(InstructionSet &) = delete;
 
   const std::string &getName() const { return name; }
   const std::vector<Instruction> &getInstructions() const {

@@ -23,11 +23,12 @@ static std::size_t qubits(std::size_t size, std::size_t bits) {
   return n;
 }
 
-DiagonalUnitary::DiagonalUnitary(std::vector<std::complex<double>> diagonal)
-    : diagonal(std::move(diagonal)), n(qubits(this->diagonal.size(), 1)) {}
+DiagonalUnitary::DiagonalUnitary(
+    const std::vector<std::complex<double>> &diagonal)
+    : diagonal(diagonal), n(qubits(this->diagonal.size(), 1)) {}
 
-Unitary::Unitary(std::vector<std::complex<double>> matrix)
-    : matrix(std::move(matrix)), n(qubits(this->matrix.size(), 2)) {}
+Unitary::Unitary(const std::vector<std::complex<double>> &matrix)
+    : matrix(matrix), n(qubits(this->matrix.size(), 2)) {}
 
 // Both checks allow one rounding error per term summed.
 static constexpr double eps = std::numeric_limits<double>::epsilon();

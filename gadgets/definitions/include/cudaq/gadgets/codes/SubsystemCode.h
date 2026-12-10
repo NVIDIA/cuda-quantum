@@ -28,16 +28,17 @@ public:
   /// - independent indexes generators, without repeats;
   /// - every Pauli acts on qubits below numQubits;
   /// - r + k + k' = n, for r independent generators.
-  SubsystemCode(std::string name, std::size_t numQubits,
-                std::vector<SparsePauliString> generators,
-                std::vector<std::size_t> independent,
-                std::vector<PauliPair> logicals, std::vector<PauliPair> gauges);
+  SubsystemCode(const std::string &name, std::size_t numQubits,
+                const std::vector<SparsePauliString> &generators,
+                const std::vector<std::size_t> &independent,
+                const std::vector<PauliPair> &logicals,
+                const std::vector<PauliPair> &gauges);
 
   /// As above, with every generator independent.
-  SubsystemCode(std::string name, std::size_t numQubits,
-                std::vector<SparsePauliString> generators,
-                std::vector<PauliPair> logicals, std::vector<PauliPair> gauges);
-  SubsystemCode &operator=(SubsystemCode &) = delete;
+  SubsystemCode(const std::string &name, std::size_t numQubits,
+                const std::vector<SparsePauliString> &generators,
+                const std::vector<PauliPair> &logicals,
+                const std::vector<PauliPair> &gauges);
 
   /// Unique name, to refer to the code unambiguously.
   const std::string &getName() const { return name; }

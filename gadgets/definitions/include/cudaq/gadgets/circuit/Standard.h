@@ -95,14 +95,16 @@ std::optional<Opcode> findOpcode(std::string_view name);
 class OpcodeNode : public Node {
 public:
   /// Throws std::invalid_argument if the payload or wires do not fit opcode.
-  OpcodeNode(Opcode opcode, Wires wires,
-             std::optional<Payload> payload = std::nullopt)
-      : Node(std::move(wires), cudaq::gadgets::getSignature(opcode, payload)),
-        opcode(opcode), payload(std::move(payload)) {}
+  OpcodeNode(Opcode opcode, const Wires &wires,
+             const std::optional<Payload> &payload = std::nullopt)
+      : Node(wires, cudaq::gadgets::getSignature(opcode, payload)),
+        opcode(opcode), payload(payload) {}
   Opcode getOpcode() const { return opcode; }
   const std::optional<Payload> &getPayload() const { return payload; }
   /// Qubit input k continues as output k, if there is one.
   std::optional<std::size_t> trace(std::size_t k) const {
+    if (k >= getWires().qIn.size())
+      throw std::out_of_range("no qubit input " + std::to_string(k));
     return k < getWires().qOut.size() ? std::optional(k) : std::nullopt;
   }
 

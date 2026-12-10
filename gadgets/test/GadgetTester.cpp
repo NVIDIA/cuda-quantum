@@ -44,9 +44,8 @@ int main() {
       getSignature(Opcode::UNITARY,
                    Unitary(std::vector<std::complex<double>>(16)))
               .qIn.size() != 2 ||
-      getSignature(Opcode::PAULI_MEASUREMENT,
-                   DensePauliString::fromString("ZZZ"))
-              .cOut != 1 ||
+      getSignature(Opcode::PAULI_MEASUREMENT, DensePauliString("ZZZ")).cOut !=
+          1 ||
       getSignature(Opcode::CREATE_PHANTOM) !=
           Signature{{}, {QubitKind::Phantom}, 0, 0} ||
       getSignature(Opcode::DESTROY_PHANTOM) !=
@@ -55,15 +54,10 @@ int main() {
       findOpcode("MPP"))
     return 1;
 
-  using P = Pauli;
-  auto rep3 = std::make_shared<SubsystemCode>(SubsystemCode(
-      "rep3", 3,
-      {{false, {{P::Z, 0}, {P::Z, 1}}},
-       {false, {{P::Z, 1}, {P::Z, 2}}},
-       {false, {{P::Z, 0}, {P::Z, 2}}}},
-      {0, 1},
-      {{{false, {{P::X, 0}, {P::X, 1}, {P::X, 2}}}, {false, {{P::Z, 0}}}}},
-      {}));
+  using S = SparsePauliString;
+  auto rep3 = std::make_shared<SubsystemCode>(
+      SubsystemCode("rep3", 3, {S("Z0 Z1"), S("Z1 Z2"), S("Z0 Z2")}, {0, 1},
+                    {{S("X0 X1 X2"), S("Z0")}}, {}));
 
   QubitKind R = QubitKind::Real;
   using Nodes = std::vector<OpcodeNode>;
@@ -90,15 +84,30 @@ int main() {
   if (realization.trace(0) != 0 || realization.trace(1) != 1 ||
       realization.trace(2) != 2)
     return 1;
-  auto rejectsGadget = [&](SemanticCircuit action,
-                           InstructionCircuit physical) {
-    return throws([&] { Gadget("bad", {rep3}, {rep3}, action, physical); });
+  auto rejectsGadget = [&](const SemanticCircuit &action,
+                           const InstructionCircuit &physical) {
+    return throws([&] { Gadget("bad", {rep3}, {rep3}, action, physical, {}); });
   };
   if (!rejectsGadget(identity, empty) ||
       !rejectsGadget(SemanticCircuit({}, {}, Nodes{}), realization))
     return 1;
-  auto gadget = std::make_shared<Gadget>(
-      "identity", std::vector{rep3}, std::vector{rep3}, identity, realization);
+  auto gadget =
+      std::make_shared<Gadget>("identity", std::vector{rep3}, std::vector{rep3},
+                               identity, realization, OutcomeMap{});
+  // Null pointers are rejected.
+  std::shared_ptr<Gadget> noGadget;
+  std::shared_ptr<PhysicalInstructionSet> noSet;
+  if (!throws([&] {
+        Gadget("null", {nullptr}, {rep3}, identity, realization, {});
+      }) ||
+      !throws([&] {
+        Gadget("null", {rep3}, {nullptr}, identity, realization, {});
+      }) ||
+      !throws([&] { GadgetNode(noGadget, {}); }) ||
+      !throws([&] { GadgetNoise(noGadget, {}, {0, {}}); }) ||
+      !throws([&] { InstructionCircuit(noSet, {}, {}, {}); }) ||
+      !throws([&] { InstructionSetNoiseModel(noSet, {}); }))
+    return 1;
 
   // Two calls of the identity gadget, joined by a code block.
   GadgetCircuit program({{R}, {R}}, {{"b0"}, {"b2"}},
@@ -112,15 +121,11 @@ int main() {
   // One output syndrome per rep3 generator, including the redundant Z0Z2:
   // the identity passes the input syndromes v0, v1, v2 through.
   std::vector<ParityExpr> outputSyndromes = {{{"v0"}}, {{"v1"}}, {{"v2"}}};
-  GadgetContract contract(gadget, {{{"m0"}, false}}, {}, {{{"m0"}, true}},
-                          outputSyndromes);
-  if (&contract.getTarget() != gadget.get() ||
-      contract.getDetectors().size() != 1 ||
-      contract.getHeraldingDetectors().size() != 1 ||
-      contract.getOutputSyndromes().size() != 3 ||
-      !gadget->getOutcomeMap().empty() || !throws([&] {
-        GadgetContract(gadget, {}, {}, {}, {{{"v0"}}, {{"v1"}}});
-      }))
+  GadgetContract contract{
+      gadget, {{{"m0"}, false}}, outputSyndromes, {}, {{{"m0"}, true}}};
+  if (!contract.validate() || !gadget->getOutcomeMap().empty() ||
+      GadgetContract{gadget, {}, {{{"v0"}}, {{"v1"}}}}.validate() ||
+      GadgetContract{noGadget, {}, {}}.validate())
     return 1;
   // X on q0 and a correlated ZZ, each independently in its own group.
   std::vector<ElementaryFault> faults = {{{"q0", Pauli::X}},
@@ -200,7 +205,7 @@ int main() {
         {"M", {{"q" + std::to_string(i)}, {}, {}, {"m" + std::to_string(i)}}});
   InstructionCircuit readout(measured, {{R, R, R}, {}, 0, 3},
                              {{"q0", "q1", "q2"}, {}, {}, {"m0", "m1", "m2"}},
-                             std::move(readoutCalls));
+                             readoutCalls);
   SemanticCircuit logicalMz(
       {{R}, {}, 0, 1}, {{"l"}, {}, {}, {"o"}},
       Nodes{OpcodeNode(Opcode::MEASURE_Z, {{"l"}, {}, {}, {"o"}})});
@@ -209,9 +214,9 @@ int main() {
                                std::vector<std::shared_ptr<SubsystemCode>>{},
                                logicalMz, readout, OutcomeMap{{"o", {{"m0"}}}});
   // Logical Z of rep3 is Z0, so the objective bit o is measurement m0.
-  auto readoutMap = [&](OutcomeMap map) {
+  auto readoutMap = [&](const OutcomeMap &map) {
     return Gadget("measure", {rep3}, {}, readoutGadget->getLogicalAction(),
-                  readoutGadget->getRealization(), std::move(map));
+                  readoutGadget->getRealization(), map);
   };
   readoutMap({{"o", {{"m1", "m2"}, true}}});
   if (readoutGadget->trace(0) ||

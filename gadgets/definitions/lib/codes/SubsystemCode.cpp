@@ -13,24 +13,22 @@
 namespace cudaq::gadgets {
 inline namespace v0 {
 
-SubsystemCode::SubsystemCode(std::string name, std::size_t numQubits,
-                             std::vector<SparsePauliString> generators,
-                             std::vector<std::size_t> independent,
-                             std::vector<PauliPair> logicals,
-                             std::vector<PauliPair> gauges)
-    : name(std::move(name)), numQubits(numQubits),
-      generators(std::move(generators)), independent(std::move(independent)),
-      logicals(std::move(logicals)), gauges(std::move(gauges)) {
+SubsystemCode::SubsystemCode(const std::string &name, std::size_t numQubits,
+                             const std::vector<SparsePauliString> &generators,
+                             const std::vector<std::size_t> &independent,
+                             const std::vector<PauliPair> &logicals,
+                             const std::vector<PauliPair> &gauges)
+    : name(name), numQubits(numQubits), generators(generators),
+      independent(independent), logicals(logicals), gauges(gauges) {
   check();
 }
 
-SubsystemCode::SubsystemCode(std::string name, std::size_t numQubits,
-                             std::vector<SparsePauliString> generators,
-                             std::vector<PauliPair> logicals,
-                             std::vector<PauliPair> gauges)
-    : name(std::move(name)), numQubits(numQubits),
-      generators(std::move(generators)), logicals(std::move(logicals)),
-      gauges(std::move(gauges)) {
+SubsystemCode::SubsystemCode(const std::string &name, std::size_t numQubits,
+                             const std::vector<SparsePauliString> &generators,
+                             const std::vector<PauliPair> &logicals,
+                             const std::vector<PauliPair> &gauges)
+    : name(name), numQubits(numQubits), generators(generators),
+      logicals(logicals), gauges(gauges) {
   for (std::size_t i = 0; i < this->generators.size(); ++i)
     independent.push_back(i);
   check();

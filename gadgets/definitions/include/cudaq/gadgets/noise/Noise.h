@@ -20,8 +20,8 @@ class DiscreteDistribution {
 public:
   /// Throws std::invalid_argument unless support is sorted without repeats,
   /// with one probability per entry.
-  DiscreteDistribution(std::vector<std::size_t> support,
-                       std::vector<double> probabilities);
+  DiscreteDistribution(const std::vector<std::size_t> &support,
+                       const std::vector<double> &probabilities);
 
   const std::vector<std::size_t> &getSupport() const { return support; }
   const std::vector<double> &getProbabilities() const { return probabilities; }
@@ -40,7 +40,7 @@ public:
   /// Throws std::invalid_argument unless every outcome is in exactly one
   /// group.
   ProbabilityDistribution(std::size_t supportSize,
-                          std::vector<DiscreteDistribution> groups);
+                          const std::vector<DiscreteDistribution> &groups);
 
   std::size_t getSupportSize() const { return supportSize; }
   const std::vector<DiscreteDistribution> &getGroups() const { return groups; }
@@ -67,8 +67,8 @@ class StochasticPauliNoise {
 public:
   /// Throws std::invalid_argument unless the distribution's support size is
   /// the number of faults.
-  StochasticPauliNoise(std::vector<ElementaryFault> faults,
-                       ProbabilityDistribution distribution);
+  StochasticPauliNoise(const std::vector<ElementaryFault> &faults,
+                       const ProbabilityDistribution &distribution);
   virtual ~StochasticPauliNoise() = default;
 
   /// The elementary faults; fault i is outcome i of the distribution.
@@ -97,11 +97,11 @@ private:
 /// Stochastic Pauli noise on the wires of a gadget's realization.
 class GadgetNoise : public StochasticPauliNoise {
 public:
-  /// Throws std::invalid_argument unless each fault names wires of the
-  /// target's realization.
-  GadgetNoise(std::shared_ptr<Gadget> target,
-              std::vector<ElementaryFault> faults,
-              ProbabilityDistribution distribution);
+  /// Throws std::invalid_argument unless target is set and each fault names
+  /// wires of its realization.
+  GadgetNoise(const std::shared_ptr<Gadget> &target,
+              const std::vector<ElementaryFault> &faults,
+              const ProbabilityDistribution &distribution);
 
   const Gadget &getTarget() const { return *target; }
 
@@ -116,11 +116,10 @@ private:
 /// applied at each call to it.
 class PhysicalInstructionNoise : public StochasticPauliNoise {
 public:
-  PhysicalInstructionNoise(std::string target,
-                           std::vector<ElementaryFault> faults,
-                           ProbabilityDistribution distribution)
-      : StochasticPauliNoise(std::move(faults), std::move(distribution)),
-        target(std::move(target)) {}
+  PhysicalInstructionNoise(const std::string &target,
+                           const std::vector<ElementaryFault> &faults,
+                           const ProbabilityDistribution &distribution)
+      : StochasticPauliNoise(faults, distribution), target(target) {}
 
   /// The name of the instruction.
   const std::string &getTarget() const { return target; }
@@ -141,12 +140,12 @@ public:
 /// calls. Unlisted instructions are noiseless.
 class InstructionSetNoiseModel : public NoiseModel<InstructionCircuit> {
 public:
-  /// Throws std::invalid_argument unless each noise targets a distinct
-  /// instruction of instructionSet, and its faults name only that
+  /// Throws std::invalid_argument unless instructionSet is set, each noise
+  /// targets a distinct instruction of it, and its faults name only that
   /// instruction's boundary wires.
   InstructionSetNoiseModel(
-      std::shared_ptr<PhysicalInstructionSet> instructionSet,
-      std::vector<PhysicalInstructionNoise> noise);
+      const std::shared_ptr<PhysicalInstructionSet> &instructionSet,
+      const std::vector<PhysicalInstructionNoise> &noise);
 
   /// Each call's instruction noise, on the call's wires: a fault on an
   /// instruction's port lands on the wire bound to that port. Throws

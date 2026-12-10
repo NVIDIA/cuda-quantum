@@ -12,6 +12,7 @@
 #include <complex>
 #include <cstddef>
 #include <cstdint>
+#include <memory>
 #include <stdexcept>
 #include <string>
 #include <string_view>
@@ -51,9 +52,9 @@ class CliffordImages {
 public:
   /// Throws std::invalid_argument unless there are n images of each, all on
   /// n qubits.
-  CliffordImages(std::vector<DensePauliString> x,
-                 std::vector<DensePauliString> z)
-      : x(std::move(x)), z(std::move(z)) {
+  CliffordImages(const std::vector<DensePauliString> &x,
+                 const std::vector<DensePauliString> &z)
+      : x(x), z(z) {
     bool square = this->z.size() == size();
     for (auto *side : {&this->x, &this->z})
       for (DensePauliString image : *side)
@@ -82,7 +83,7 @@ struct ConditionalPauli {
 class DiagonalUnitary {
 public:
   /// Throws std::invalid_argument unless there are 2^n entries.
-  explicit DiagonalUnitary(std::vector<std::complex<double>> diagonal);
+  explicit DiagonalUnitary(const std::vector<std::complex<double>> &diagonal);
   std::size_t size() const { return n; }
   const std::vector<std::complex<double>> &getDiagonal() const {
     return diagonal;
@@ -99,7 +100,7 @@ private:
 class Unitary {
 public:
   /// Throws std::invalid_argument unless there are 4^n entries.
-  explicit Unitary(std::vector<std::complex<double>> matrix);
+  explicit Unitary(const std::vector<std::complex<double>> &matrix);
   std::size_t size() const { return n; }
   const std::vector<std::complex<double>> &getMatrix() const { return matrix; }
   /// Whether U^dagger U is the identity, to rounding.
@@ -110,14 +111,24 @@ private:
   std::size_t n;
 };
 
+/// ptr; throws std::invalid_argument naming what if it is null.
+template <typename T>
+const std::shared_ptr<T> &nonNull(const std::shared_ptr<T> &ptr,
+                                  const std::string &what) {
+  if (!ptr)
+    throw std::invalid_argument(what + " is null");
+  return ptr;
+}
+
 using WireId = std::string;
 
 /// Qubit and classical input and output wires, of a node or a circuit.
 struct Wires {
-  Wires(std::vector<WireId> qIn = {}, std::vector<WireId> qOut = {},
-        std::vector<WireId> cIn = {}, std::vector<WireId> cOut = {})
-      : qIn(std::move(qIn)), qOut(std::move(qOut)), cIn(std::move(cIn)),
-        cOut(std::move(cOut)) {}
+  Wires(const std::vector<WireId> &qIn = {},
+        const std::vector<WireId> &qOut = {},
+        const std::vector<WireId> &cIn = {},
+        const std::vector<WireId> &cOut = {})
+      : qIn(qIn), qOut(qOut), cIn(cIn), cOut(cOut) {}
 
   /// Whether the wire counts fit signature.
   bool fits(const Signature &signature) const {

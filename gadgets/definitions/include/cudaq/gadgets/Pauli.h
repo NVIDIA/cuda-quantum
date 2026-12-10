@@ -29,8 +29,11 @@ Pauli pauliFromChar(char c);
 /// (-1)^negative * ops[0] (x) ops[1] (x) ..., one op per qubit.
 class DensePauliString {
 public:
-  DensePauliString(std::vector<Pauli> ops = {}, bool negative = false)
-      : ops(std::move(ops)), negative(negative) {}
+  DensePauliString(const std::vector<Pauli> &ops = {}, bool negative = false)
+      : ops(ops), negative(negative) {}
+  /// Parses toString's format; the sign defaults to "+", and "_" means I.
+  /// Throws std::invalid_argument on bad input.
+  explicit DensePauliString(std::string_view text);
 
   std::size_t size() const { return ops.size(); }
   bool isNegative() const { return negative; }
@@ -40,10 +43,6 @@ public:
   /// Sign and ops, e.g. "-XIZ".
   std::string toString() const;
 
-  /// Inverse of toString; the sign defaults to "+", and "_" means I.
-  /// Throws std::invalid_argument on bad input.
-  static DensePauliString fromString(std::string_view text);
-
 private:
   std::vector<Pauli> ops;
   bool negative;
@@ -52,7 +51,14 @@ private:
 /// (-1)^negative times the product of the listed Paulis (X, Y, or Z), each on
 /// its qubit index; other qubits are I.
 struct SparsePauliString {
-  bool negative = false;
+  SparsePauliString(const std::vector<std::pair<Pauli, std::size_t>> &ops = {},
+                    bool negative = false)
+      : negative(negative), ops(ops) {}
+  /// Parses a sign (default "+") and space-separated terms of a Pauli and its
+  /// qubit index, e.g. "-X0 Z5". Throws std::invalid_argument on bad input.
+  explicit SparsePauliString(std::string_view text);
+
+  bool negative;
   std::vector<std::pair<Pauli, std::size_t>> ops;
 };
 

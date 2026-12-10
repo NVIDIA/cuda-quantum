@@ -7,6 +7,7 @@
  *****************************************************************************/
 
 #include "cudaq/gadgets/Pauli.h"
+#include <charconv>
 #include <stdexcept>
 
 namespace cudaq::gadgets {
@@ -50,16 +51,39 @@ std::string DensePauliString::toString() const {
   return result;
 }
 
-DensePauliString DensePauliString::fromString(std::string_view text) {
-  bool negative = false;
-  if (!text.empty() && (text[0] == '+' || text[0] == '-')) {
-    negative = text[0] == '-';
+/// Removes a leading sign from text; whether it was "-".
+static bool takeSign(std::string_view &text) {
+  bool negative = !text.empty() && text[0] == '-';
+  if (!text.empty() && (text[0] == '+' || text[0] == '-'))
     text.remove_prefix(1);
-  }
-  std::vector<Pauli> ops;
+  return negative;
+}
+
+DensePauliString::DensePauliString(std::string_view text)
+    : negative(takeSign(text)) {
   for (char c : text)
     ops.push_back(pauliFromChar(c));
-  return DensePauliString(std::move(ops), negative);
+}
+
+SparsePauliString::SparsePauliString(std::string_view text)
+    : negative(takeSign(text)) {
+  while (true) {
+    std::size_t start = text.find_first_not_of(' ');
+    if (start == std::string_view::npos)
+      return;
+    text.remove_prefix(start);
+    std::string_view term = text.substr(0, text.find(' '));
+    text.remove_prefix(term.size());
+    std::size_t qubit = 0;
+    auto [end, error] =
+        std::from_chars(term.data() + 1, term.data() + term.size(), qubit);
+    Pauli pauli = pauliFromChar(term[0]);
+    if (pauli == Pauli::I || term.size() == 1 || error != std::errc() ||
+        end != term.data() + term.size())
+      throw std::invalid_argument("invalid sparse Pauli term '" +
+                                  std::string(term) + "'");
+    ops.push_back({pauli, qubit});
+  }
 }
 
 } // namespace v0

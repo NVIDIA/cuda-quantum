@@ -22,9 +22,10 @@ find(const PhysicalInstructionSet &instructionSet, const std::string &name) {
 }
 
 InstructionNode::InstructionNode(const PhysicalInstructionSet &instructionSet,
-                                 std::string instruction, Wires wires)
-    : Node(std::move(wires), find(instructionSet, instruction).getSignature()),
-      instruction(std::move(instruction)) {
+                                 const std::string &instruction,
+                                 const Wires &wires)
+    : Node(wires, find(instructionSet, instruction).getSignature()),
+      instruction(instruction) {
   auto &definition = find(instructionSet, this->instruction);
   for (std::size_t k = 0; k < getWires().qIn.size(); ++k)
     outputs.push_back(definition.trace(k));
@@ -32,25 +33,25 @@ InstructionNode::InstructionNode(const PhysicalInstructionSet &instructionSet,
 
 std::vector<InstructionNode>
 InstructionCircuit::makeNodes(const PhysicalInstructionSet &instructionSet,
-                              std::vector<InstructionCall> calls) {
+                              const std::vector<InstructionCall> &calls) {
   std::vector<InstructionNode> nodes;
   for (auto &[instruction, wires] : calls)
-    nodes.push_back(InstructionNode(instructionSet, std::move(instruction),
-                                    std::move(wires)));
+    nodes.push_back(InstructionNode(instructionSet, instruction, wires));
   return nodes;
 }
 
 InstructionCircuit::InstructionCircuit(
-    std::shared_ptr<PhysicalInstructionSet> instructionSet, Signature signature,
-    Wires wires, std::vector<InstructionCall> calls)
-    : Circuit(std::move(signature), std::move(wires),
-              makeNodes(*instructionSet, std::move(calls))),
-      instructionSet(std::move(instructionSet)) {}
+    const std::shared_ptr<PhysicalInstructionSet> &instructionSet,
+    const Signature &signature, const Wires &wires,
+    const std::vector<InstructionCall> &calls)
+    : Circuit(signature, wires,
+              makeNodes(*nonNull(instructionSet, "instruction set"), calls)),
+      instructionSet(instructionSet) {}
 
 PhysicalInstructionDefinition::PhysicalInstructionDefinition(
-    std::string name, SemanticCircuit action, Signature signature)
-    : name(std::move(name)), signature(std::move(signature)),
-      action(std::move(action)) {
+    const std::string &name, const SemanticCircuit &action,
+    const Signature &signature)
+    : name(name), signature(signature), action(action) {
   if (this->signature != this->action.getSignature())
     throw std::invalid_argument("instruction '" + this->name +
                                 "': signature does not match the action's");

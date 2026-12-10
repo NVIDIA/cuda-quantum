@@ -31,15 +31,15 @@ using OutcomeMap = std::vector<std::pair<OutcomeRef, ParityExpr>>;
 // TODO: Outcome-map references to input virtual outcomes.
 class Gadget {
 public:
-  /// Throws std::invalid_argument unless the realization's qubit inputs
-  /// (outputs) number the input (output) codes' physical qubits, the logical
-  /// action's number their logical qubits, and outcomeMap defines each
-  /// logical classical output once from bits the realization measures.
-  Gadget(std::string name, std::vector<std::shared_ptr<SubsystemCode>> inCodes,
-         std::vector<std::shared_ptr<SubsystemCode>> outCodes,
-         SemanticCircuit logicalAction, InstructionCircuit realization,
-         OutcomeMap outcomeMap = {});
-  Gadget &operator=(Gadget &) = delete;
+  /// Throws std::invalid_argument unless every code is set, the realization's
+  /// qubit inputs (outputs) number the input (output) codes' physical qubits,
+  /// the logical action's number their logical qubits, and outcomeMap defines
+  /// each logical classical output once from bits the realization measures.
+  Gadget(const std::string &name,
+         const std::vector<std::shared_ptr<SubsystemCode>> &inCodes,
+         const std::vector<std::shared_ptr<SubsystemCode>> &outCodes,
+         const SemanticCircuit &logicalAction,
+         const InstructionCircuit &realization, const OutcomeMap &outcomeMap);
 
   const std::string &getName() const { return name; }
   const std::vector<std::shared_ptr<SubsystemCode>> &getInCodes() const {
@@ -60,8 +60,9 @@ public:
             logical.cIn.size(), logical.cOut.size()};
   }
   /// The output code block that the qubits of input block k reach
-  /// through the realization, or none if none survive.
-  std::optional<std::size_t> trace(std::size_t k) const { return traced[k]; }
+  /// through the realization, or none if none survive. Throws
+  /// std::out_of_range unless k is an input block.
+  std::optional<std::size_t> trace(std::size_t k) const { return traced.at(k); }
 
   /// Whether the surviving qubits of each input block reach one output block,
   /// which continues no other input block.
@@ -81,10 +82,11 @@ private:
 /// A call to a gadget; its qubit wires are code blocks.
 class GadgetNode : public Node {
 public:
-  /// Throws std::invalid_argument unless the wires fit the gadget's signature.
-  GadgetNode(std::shared_ptr<Gadget> gadget, Wires wires)
-      : Node(std::move(wires), gadget->getSignature()),
-        gadget(std::move(gadget)) {}
+  /// Throws std::invalid_argument unless gadget is set and the wires fit its
+  /// signature.
+  GadgetNode(const std::shared_ptr<Gadget> &gadget, const Wires &wires)
+      : Node(wires, nonNull(gadget, "gadget")->getSignature()), gadget(gadget) {
+  }
   const Gadget &getGadget() const { return *gadget; }
   /// Code block k continues as the gadget traces it.
   std::optional<std::size_t> trace(std::size_t k) const {
@@ -106,36 +108,18 @@ public:
 /// entry is an extended outcome parity: over the realization's outcomes and
 /// the input codes' virtual outcomes. Output syndromes: one per output code
 /// generator, redundant ones included.
-// TODO: Constructor check that outcome references exist, once input virtual
-// outcomes can be referred to.
-class GadgetContract {
-public:
-  /// Throws std::invalid_argument unless there is one output syndrome per
-  /// generator of the target's output codes.
-  GadgetContract(std::shared_ptr<Gadget> target,
-                 std::vector<ParityExpr> detectors,
-                 std::vector<ParityExpr> inactiveDetectors = {},
-                 std::vector<ParityExpr> heraldingDetectors = {},
-                 std::vector<ParityExpr> outputSyndromes = {});
-
-  const Gadget &getTarget() const { return *target; }
-  const std::vector<ParityExpr> &getDetectors() const { return detectors; }
-  const std::vector<ParityExpr> &getInactiveDetectors() const {
-    return inactiveDetectors;
-  }
-  const std::vector<ParityExpr> &getHeraldingDetectors() const {
-    return heraldingDetectors;
-  }
-  const std::vector<ParityExpr> &getOutputSyndromes() const {
-    return outputSyndromes;
-  }
-
-private:
+// TODO: validate() that outcome references exist, once input virtual outcomes
+// can be referred to.
+struct GadgetContract {
   std::shared_ptr<Gadget> target;
   std::vector<ParityExpr> detectors;
-  std::vector<ParityExpr> inactiveDetectors;
-  std::vector<ParityExpr> heraldingDetectors;
   std::vector<ParityExpr> outputSyndromes;
+  std::vector<ParityExpr> inactiveDetectors = {};
+  std::vector<ParityExpr> heraldingDetectors = {};
+
+  /// Whether target is set and there is one output syndrome per generator of
+  /// its output codes.
+  bool validate() const;
 };
 
 } // namespace v0

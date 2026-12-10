@@ -15,9 +15,10 @@
 namespace cudaq::gadgets {
 inline namespace v0 {
 
-DiscreteDistribution::DiscreteDistribution(std::vector<std::size_t> support,
-                                           std::vector<double> probabilities)
-    : support(std::move(support)), probabilities(std::move(probabilities)) {
+DiscreteDistribution::DiscreteDistribution(
+    const std::vector<std::size_t> &support,
+    const std::vector<double> &probabilities)
+    : support(support), probabilities(probabilities) {
   if (this->probabilities.size() != this->support.size())
     throw std::invalid_argument("one probability is needed per outcome");
   for (std::size_t i = 1; i < this->support.size(); ++i)
@@ -38,8 +39,8 @@ bool DiscreteDistribution::validate() const {
 }
 
 ProbabilityDistribution::ProbabilityDistribution(
-    std::size_t supportSize, std::vector<DiscreteDistribution> groups)
-    : supportSize(supportSize), groups(std::move(groups)) {
+    std::size_t supportSize, const std::vector<DiscreteDistribution> &groups)
+    : supportSize(supportSize), groups(groups) {
   std::vector<bool> covered(supportSize);
   for (DiscreteDistribution group : this->groups)
     for (std::size_t outcome : group.getSupport()) {
@@ -57,9 +58,10 @@ ProbabilityDistribution::ProbabilityDistribution(
                                   " is in no group");
 }
 
-StochasticPauliNoise::StochasticPauliNoise(std::vector<ElementaryFault> faults,
-                                           ProbabilityDistribution distribution)
-    : faults(std::move(faults)), distribution(std::move(distribution)) {
+StochasticPauliNoise::StochasticPauliNoise(
+    const std::vector<ElementaryFault> &faults,
+    const ProbabilityDistribution &distribution)
+    : faults(faults), distribution(distribution) {
   if (this->distribution.getSupportSize() != this->faults.size())
     throw std::invalid_argument(
         "the distribution's support size must be the number of faults");
@@ -79,11 +81,11 @@ realizationWires(const InstructionCircuit &realization,
   return wires;
 }
 
-GadgetNoise::GadgetNoise(std::shared_ptr<Gadget> target,
-                         std::vector<ElementaryFault> faults,
-                         ProbabilityDistribution distribution)
-    : StochasticPauliNoise(std::move(faults), std::move(distribution)),
-      target(std::move(target)) {
+GadgetNoise::GadgetNoise(const std::shared_ptr<Gadget> &target,
+                         const std::vector<ElementaryFault> &faults,
+                         const ProbabilityDistribution &distribution)
+    : StochasticPauliNoise(faults, distribution),
+      target(nonNull(target, "noise target")) {
   std::unordered_set<WireId> wires =
       realizationWires(this->target->getRealization(),
                        {&Wires::qIn, &Wires::qOut, &Wires::cIn, &Wires::cOut});
@@ -106,10 +108,10 @@ bool GadgetNoise::validate() const {
 }
 
 InstructionSetNoiseModel::InstructionSetNoiseModel(
-    std::shared_ptr<PhysicalInstructionSet> instructionSet,
-    std::vector<PhysicalInstructionNoise> noise)
-    : instructionSet(std::move(instructionSet)) {
-  for (PhysicalInstructionNoise &entry : noise) {
+    const std::shared_ptr<PhysicalInstructionSet> &instructionSet,
+    const std::vector<PhysicalInstructionNoise> &noise)
+    : instructionSet(nonNull(instructionSet, "instruction set")) {
+  for (auto &entry : noise) {
     auto &name = entry.getTarget();
     auto *instruction = this->instructionSet->find(name);
     if (!instruction)
@@ -176,12 +178,11 @@ InstructionSetNoiseModel::noise(const InstructionCircuit &circuit) const {
       std::vector<std::size_t> support;
       for (std::size_t outcome : group.getSupport())
         support.push_back(offset + outcome);
-      groups.emplace_back(std::move(support), group.getProbabilities());
+      groups.emplace_back(support, group.getProbabilities());
     }
   }
   std::size_t size = faults.size();
-  return StochasticPauliNoise(std::move(faults),
-                              ProbabilityDistribution(size, std::move(groups)));
+  return StochasticPauliNoise(faults, ProbabilityDistribution(size, groups));
 }
 
 } // namespace v0

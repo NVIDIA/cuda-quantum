@@ -9,6 +9,7 @@
 #pragma once
 
 #include "cudaq/gadgets/Utils.h"
+#include <concepts>
 #include <cstddef>
 #include <optional>
 #include <stdexcept>
@@ -30,8 +31,8 @@ public:
 
 protected:
   /// Throws std::invalid_argument unless the wire counts fit signature.
-  Node(Wires wires, Signature signature)
-      : wires(std::move(wires)), signature(std::move(signature)) {
+  Node(const Wires &wires, const Signature &signature)
+      : wires(wires), signature(signature) {
     if (!this->wires.fits(this->signature))
       throw std::invalid_argument("wire counts do not match the operation");
   }
@@ -41,11 +42,21 @@ private:
   Signature signature;
 };
 
-/// An immutable circuit: boundary wires and nodes of NodeType, in order.
+/// A node type: a Node whose trace(k) gives the qubit output that qubit input
+/// k continues as, or none if it ends, and throws std::out_of_range unless k is
+/// a qubit input.
 template <typename NodeType>
+concept CircuitNode = std::is_base_of_v<Node, NodeType> &&
+                      requires(const NodeType &node, std::size_t k) {
+                        {
+                          node.trace(k)
+                        } -> std::same_as<std::optional<std::size_t>>;
+                      };
+
+/// An immutable circuit: boundary wires and nodes of NodeType, in order.
+template <CircuitNode NodeType>
 class Circuit {
 public:
-  static_assert(std::is_base_of_v<Node, NodeType>);
   using node_type = NodeType;
 
   /// Takes ownership of nodes. Throws std::invalid_argument unless wires fit
@@ -53,9 +64,9 @@ public:
   /// or a node; each node reads outstanding qubits (defined, not yet consumed)
   /// and defined bits; the outstanding qubits at the end are exactly the qubit
   /// outputs; and classical outputs are distinct defined bits.
-  Circuit(Signature signature, Wires wires, std::vector<NodeType> &&nodes)
-      : signature(std::move(signature)), wires(std::move(wires)),
-        nodes(std::move(nodes)) {
+  Circuit(const Signature &signature, const Wires &wires,
+          std::vector<NodeType> &&nodes)
+      : signature(signature), wires(wires), nodes(std::move(nodes)) {
     auto fail = [](std::string message) {
       throw std::invalid_argument(message);
     };
@@ -135,8 +146,8 @@ public:
   const Wires &getWires() const { return wires; }
   const std::vector<NodeType> &getNodes() const { return nodes; }
   /// The qubit output that qubit input k reaches through the nodes, or
-  /// none if it ends.
-  std::optional<std::size_t> trace(std::size_t k) const { return traced[k]; }
+  /// none if it ends. Throws std::out_of_range unless k is a qubit input.
+  std::optional<std::size_t> trace(std::size_t k) const { return traced.at(k); }
 
   /// Whether each qubit has the kind each node that reads it expects, and the
   /// signature's kind at the outputs. Circuit types add their own checks.

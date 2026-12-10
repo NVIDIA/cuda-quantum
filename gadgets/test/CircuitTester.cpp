@@ -18,11 +18,11 @@ using WireList = std::vector<WireId>;
 namespace {
 int failures = 0;
 
-template <typename F>
+template <typename E = std::invalid_argument, typename F>
 void expectThrow(const char *name, F f) {
   try {
     f();
-  } catch (std::invalid_argument &) {
+  } catch (E &) {
     return;
   }
   std::printf("FAIL: %s did not throw\n", name);
@@ -61,8 +61,7 @@ void expectInvalid(const char *name, F f) {
 }
 
 OpcodeNode op(Opcode opcode, WireList qIn, WireList qOut, WireList cOut = {}) {
-  return OpcodeNode(opcode,
-                    {std::move(qIn), std::move(qOut), {}, std::move(cOut)});
+  return OpcodeNode(opcode, {qIn, qOut, {}, cOut});
 }
 
 /// Builds node; its constructor checks the payload and wire counts.
@@ -75,12 +74,11 @@ using Nodes = std::vector<OpcodeNode>;
 SemanticCircuit bellCorrection() {
   return SemanticCircuit(
       {{K::Real, K::Real}, {K::Real}, 0, 1}, {{"a0", "b0"}, {"b2"}, {}, {"m"}},
-      Nodes{
-          op(Opcode::H, {"a0"}, {"a1"}),
-          op(Opcode::CX, {"a1", "b0"}, {"a2", "b1"}),
-          op(Opcode::MEASURE_Z, {"a2"}, {}, {"m"}),
-          OpcodeNode(Opcode::CONDITIONAL_PAULI, {{"b1"}, {"b2"}, {"m"}, {}},
-                     ConditionalPauli{DensePauliString::fromString("+X"), 1})});
+      Nodes{op(Opcode::H, {"a0"}, {"a1"}),
+            op(Opcode::CX, {"a1", "b0"}, {"a2", "b1"}),
+            op(Opcode::MEASURE_Z, {"a2"}, {}, {"m"}),
+            OpcodeNode(Opcode::CONDITIONAL_PAULI, {{"b1"}, {"b2"}, {"m"}, {}},
+                       ConditionalPauli{DensePauliString("+X"), 1})});
 }
 
 /// A one-qubit circuit a -> out with nodes.
@@ -106,6 +104,11 @@ int main() {
       ++failures;
     }
   }
+  expectThrow<std::out_of_range>("trace past the inputs",
+                                 [] { return bellCorrection().trace(2); });
+  expectThrow<std::out_of_range>("trace of a node without inputs", [] {
+    return op(Opcode::PREPARE_Z, {}, {"a"}).trace(0);
+  });
   expectOk("random bit, idle, and reset", [] {
     return SemanticCircuit(
                {{K::Real}, {K::Real}, 0, 1}, {{"a"}, {"c"}, {}, {"r"}},
@@ -134,10 +137,9 @@ int main() {
              Nodes{op(Opcode::H, {"a"}, {"b"}), op(Opcode::H, {"b"}, {"a"})});
   });
   expectThrow("bit not defined", [] {
-    oneQubit("b",
-             Nodes{OpcodeNode(
-                 Opcode::CONDITIONAL_PAULI, {{"a"}, {"b"}, {"m"}, {}},
-                 ConditionalPauli{DensePauliString::fromString("+X"), 1})});
+    oneQubit("b", Nodes{OpcodeNode(
+                      Opcode::CONDITIONAL_PAULI, {{"a"}, {"b"}, {"m"}, {}},
+                      ConditionalPauli{DensePauliString("+X"), 1})});
   });
   expectThrow("input defined twice", [] {
     SemanticCircuit({{K::Real}, {K::Real}, 1}, {{"a"}, {"a"}, {"a"}}, Nodes{});
@@ -163,21 +165,20 @@ int main() {
   expectThrow("wire counts", [] { build(op(Opcode::CX, {"a"}, {"b"})); });
   expectThrow("conditional Pauli width", [] {
     build(OpcodeNode(Opcode::CONDITIONAL_PAULI, {{"a"}, {"b"}},
-                     ConditionalPauli{DensePauliString::fromString("+ZZ")}));
+                     ConditionalPauli{DensePauliString("+ZZ")}));
   });
   expectThrow("conditional Pauli bits", [] {
     build(OpcodeNode(Opcode::CONDITIONAL_PAULI, {{"a"}, {"b"}, {"m", "n"}, {}},
-                     ConditionalPauli{DensePauliString::fromString("+Z"), 1}));
+                     ConditionalPauli{DensePauliString("+Z"), 1}));
   });
   expectThrow("Clifford images", [] {
-    CliffordImages({DensePauliString::fromString("X")},
-                   {DensePauliString::fromString("ZZ")});
+    CliffordImages({DensePauliString("X")}, {DensePauliString("ZZ")});
   });
-  expectThrow("imaginary phase", [] { DensePauliString::fromString("+iZ"); });
-  if (DensePauliString::fromString("-XIZ").toString() != "-XIZ" ||
-      DensePauliString::fromString("Y").toString() != "+Y" ||
-      DensePauliString::fromString("-XYZ")[1] != Pauli::Y ||
-      !DensePauliString::fromString("-XYZ").isNegative()) {
+  expectThrow("imaginary phase", [] { DensePauliString("+iZ"); });
+  if (DensePauliString("-XIZ").toString() != "-XIZ" ||
+      DensePauliString("Y").toString() != "+Y" ||
+      DensePauliString("-XYZ")[1] != Pauli::Y ||
+      !DensePauliString("-XYZ").isNegative()) {
     std::printf("FAIL: Pauli string round trip\n");
     ++failures;
   }
@@ -191,19 +192,17 @@ int main() {
   });
   expectOk("payloads", [] {
     build(OpcodeNode(Opcode::RX, {{"a"}, {"b"}}, ParamValue("theta")));
-    build(OpcodeNode(Opcode::CLIFFORD, {{"a", "b"}, {"c", "d"}},
-                     CliffordImages{{DensePauliString::fromString("IX"),
-                                     DensePauliString::fromString("XI")},
-                                    {DensePauliString::fromString("IZ"),
-                                     DensePauliString::fromString("ZI")}}));
+    build(OpcodeNode(
+        Opcode::CLIFFORD, {{"a", "b"}, {"c", "d"}},
+        CliffordImages{{DensePauliString("IX"), DensePauliString("XI")},
+                       {DensePauliString("IZ"), DensePauliString("ZI")}}));
     build(OpcodeNode(Opcode::PAULI_MEASUREMENT,
                      {{"a", "b"}, {"c", "d"}, {}, {"m"}},
-                     DensePauliString::fromString("ZZ")));
+                     DensePauliString("ZZ")));
     build(OpcodeNode(Opcode::DIAGONAL_UNITARY, {{"a"}, {"b"}},
                      DiagonalUnitary({1, {0, 1}})));
-    build(OpcodeNode(
-        Opcode::CONDITIONAL_PAULI, {{"a"}, {"b"}, {"m", "n"}, {}},
-        ConditionalPauli{DensePauliString::fromString("+Z"), 2, true}));
+    build(OpcodeNode(Opcode::CONDITIONAL_PAULI, {{"a"}, {"b"}, {"m", "n"}, {}},
+                     ConditionalPauli{DensePauliString("+Z"), 2, true}));
   });
   double h = 1 / std::sqrt(2.0);
   expectOk("unitary", [h] { return Unitary({h, h, h, -h}).validate(); });
@@ -241,8 +240,7 @@ int main() {
     PhysicalInstructionSet("native", {czDefinition, czDefinition});
   });
   auto physical = [&](std::vector<InstructionCall> calls) {
-    return InstructionCircuit(native, two, {{"a", "b"}, {"c", "d"}},
-                              std::move(calls));
+    return InstructionCircuit(native, two, {{"a", "b"}, {"c", "d"}}, calls);
   };
   expectOk("instruction", [&] {
     InstructionCircuit circuit = physical({{"CZ", {{"a", "b"}, {"c", "d"}}}});
