@@ -131,7 +131,6 @@ Kutta
 König
 LGPL
 LICM
-LLM
 LLVM
 LSB
 LVM
@@ -218,8 +217,6 @@ QPU’s
 QPs
 QRMI
 QROM
-QSP
-QSVT
 QTX
 QX
 QaaS

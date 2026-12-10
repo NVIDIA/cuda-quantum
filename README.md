@@ -43,59 +43,38 @@ instructions](./Building.md).
 [github_packages]:
     https://github.com/orgs/NVIDIA/packages?repo_name=cuda-quantum
 
-## AI Coding Agent Skills and LLM Documentation
+## AI Coding Agent Skills
 
-CUDA-Q publishes official Agent Skills for AI coding harnesses (Claude Code,
-Codex, Cursor, and other [Agent Skills][agent_skills_spec]-compatible tools)
-through the [NVIDIA Agent Skills catalog][nvidia_skills_repo].
+CUDA-Q publishes verified [Agent Skills][agent_skills_spec] for Claude Code,
+Codex, Cursor, and other compatible coding agents in the
+[NVIDIA Agent Skills catalog][nvidia_skills_repo]:
 
-Install individual skills without cloning this repository:
+- [`cudaq-guide`][cudaq_guide_skill]: CUDA-Q setup, CPU/GPU simulation targets,
+  QPU access, multi-GPU execution, and `@cudaq.kernel` authoring.
+- [`cudaq-importing`][cudaq_importing_skill]: Porting quantum circuits from
+  Qiskit and other frameworks into CUDA-Q Python kernels.
+- [`cudaq-algorithms`][cudaq_algorithms_skill]: CUDA-Q Algorithms contracts for
+  state preparation, chemistry, dynamics, and fault-tolerant primitives.
 
-```bash
-npx skills@latest add nvidia/skills --skill cudaq-guide --yes
-npx skills@latest add nvidia/skills --skill cudaq-importing --yes
-npx skills@latest add nvidia/skills --skill cudaq-algorithms --yes
-```
-
-Pass `--agent claude-code`, `--agent codex`, or `--agent cursor` to target a
-specific harness (see [NVIDIA Agent Skills documentation][nvidia_skills_docs]
-for advanced installation and verification options).
-
-For web-based AI assistants or environments without a local clone, direct
-file URLs are listed below (GitHub's `robots.txt` disallows `/tree/` directory
-views for automated fetchers, so link to individual files or the hosted docs
-instead):
-
-- **`cudaq-guide`**: CUDA-Q setup, CPU/GPU simulation targets, QPU access,
-  multi-GPU execution, and `@cudaq.kernel` authoring
-  ([`SKILL.md`][cudaq_guide_skill],
-  [`onboarding.md`][cudaq_guide_onboarding],
-  [`authoring.md`][cudaq_guide_authoring]).
-- **`cudaq-importing`**: Porting quantum circuits from Qiskit and other
-  frameworks into CUDA-Q Python kernels
-  ([`SKILL.md`][cudaq_importing_skill],
-  [`porting-reference.md`][cudaq_importing_ref]).
-- **`cudaq-algorithms`**: CUDA-Q Algorithms contracts including `state_prep`,
-  QSP/QSVT, chemistry, dynamics, and fault-tolerant circuit primitives
-  ([`SKILL.md`][cudaq_algorithms_skill] in `NVIDIA/skills`).
-
-For LLM-friendly API and documentation lookup, use the hosted
-[`llms.txt`][cudaq_llms_txt] index or concatenated
-[`llms-full.txt`][cudaq_llms_full_txt]. To browse examples or skills locally:
+Install skills without cloning this repository (see
+[NVIDIA Agent Skills docs][nvidia_skills_docs] for `--agent` and verification
+options):
 
 ```bash
-git clone https://github.com/NVIDIA/cuda-quantum.git
-# or: gh repo clone NVIDIA/cuda-quantum
+npx skills add nvidia/skills --skill cudaq-guide
+npx skills add nvidia/skills --skill cudaq-importing
+npx skills add nvidia/skills --skill cudaq-algorithms
 ```
+
+For machine-readable API and documentation indexes (including direct links to
+all skill reference files), see [`llms.txt`][cudaq_llms_txt] and
+[`llms-full.txt`][cudaq_llms_full_txt].
 
 [agent_skills_spec]: https://agentskills.io
 [nvidia_skills_repo]: https://github.com/NVIDIA/skills
 [nvidia_skills_docs]: https://docs.nvidia.com/skills
-[cudaq_guide_skill]: https://github.com/NVIDIA/cuda-quantum/blob/main/skills/cudaq-guide/SKILL.md
-[cudaq_guide_onboarding]: https://github.com/NVIDIA/cuda-quantum/blob/main/skills/cudaq-guide/references/onboarding.md
-[cudaq_guide_authoring]: https://github.com/NVIDIA/cuda-quantum/blob/main/skills/cudaq-guide/references/authoring.md
-[cudaq_importing_skill]: https://github.com/NVIDIA/cuda-quantum/blob/main/skills/cudaq-importing/SKILL.md
-[cudaq_importing_ref]: https://github.com/NVIDIA/cuda-quantum/blob/main/skills/cudaq-importing/references/porting-reference.md
+[cudaq_guide_skill]: https://github.com/NVIDIA/skills/blob/main/skills/cudaq-guide/SKILL.md
+[cudaq_importing_skill]: https://github.com/NVIDIA/skills/blob/main/skills/cudaq-importing/SKILL.md
 [cudaq_algorithms_skill]: https://github.com/NVIDIA/skills/blob/main/skills/cudaq-algorithms/SKILL.md
 [cudaq_llms_txt]: https://nvidia.github.io/cuda-quantum/latest/llms.txt
 [cudaq_llms_full_txt]: https://nvidia.github.io/cuda-quantum/latest/llms-full.txt

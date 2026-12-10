@@ -389,7 +389,7 @@ if [ "$docs_exit_code" -eq "0" ]; then
         if [ -f "$DOCS_INSTALL_PREFIX/llms.txt" ]; then
             llms_full_file="$DOCS_INSTALL_PREFIX/llms-full.txt"
             rm -f "$llms_full_file"
-            grep -oE '\]\([^)]+\.md\)' "$DOCS_INSTALL_PREFIX/llms.txt" | \
+            grep -oE '\]\([^):]+\.md\)' "$DOCS_INSTALL_PREFIX/llms.txt" | \
             sed -e 's|^](||' -e 's|)$||' -e 's|^latest/||' | while read -r md_path; do
                 if [ -f "$DOCS_INSTALL_PREFIX/$md_path" ]; then
                     printf '\n\n<!-- Source: %s -->\n\n' "$md_path" >> "$llms_full_file"
