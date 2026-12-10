@@ -195,9 +195,8 @@ public:
           casted->m_state->m_tempDevicePtrs.end());
     }
   }
-  /// Sample all the PTSBE trajectories with a single sampler. The
-  /// trajectories only differ in the data of the noise operators, so the
-  /// contraction path is found once.
+  /// Sample the PTSBE trajectories with one shared sampler, so the contraction
+  /// path is found once. Trajectories with many shots get their own sampler.
   std::vector<cudaq::sample_result>
   sampleWithPTSBE(const cudaq::ptsbe::PTSBatch &batch) override {
     LOG_API_TIME();
@@ -238,14 +237,25 @@ public:
               cudaq::ExecutionResult{cudaq::CountsDictionary{}}});
           continue;
         }
-        // Identity operators are included so that all the trajectories have
-        // the same structure.
+        const bool shareSampler =
+            windowSize > 0 || traj.num_shots < minShotsForOwnSampler;
+        // Identities give the shared trajectories the same structure.
         this->setToZeroState();
         const auto tasks = cudaq::ptsbe::mergeTasksWithTrajectory<ScalarType>(
-            batch.trace, traj, /*includeIdentity*/ true);
+            batch.trace, traj, /*includeIdentity*/ shareSampler);
         for (const auto &task : tasks)
           this->applyGate(task);
         this->flushGateQueue();
+
+        if (!shareSampler) {
+          cudaq::ExecutionResult result(m_state->sample(
+              measuredBitIds, static_cast<std::int32_t>(traj.num_shots),
+              requireCacheWorkspace()));
+          if (batch.includeSequentialData)
+            fillSequentialData(result, traj.num_shots);
+          results.push_back(cudaq::sample_result{std::move(result)});
+          continue;
+        }
 
         if (samplerState && samplerState->canUpdateFrom(*m_state)) {
           samplerState->updateOpData(*m_state);
@@ -284,12 +294,8 @@ public:
                                   sampler, workDesc, measuredBitIds,
                                   static_cast<std::int32_t>(traj.num_shots),
                                   /*enableCacheWorkspace*/ false));
-        if (batch.includeSequentialData) {
-          result.sequentialData.reserve(traj.num_shots);
-          for (const auto &[bits, count] : result.counts)
-            result.sequentialData.insert(result.sequentialData.end(), count,
-                                         bits);
-        }
+        if (batch.includeSequentialData)
+          fillSequentialData(result, traj.num_shots);
         results.push_back(cudaq::sample_result{std::move(result)});
       }
     } catch (...) {
@@ -310,6 +316,17 @@ public:
   }
 
 private:
+  /// From this many shots, a trajectory gets its own sampler. The shared
+  /// sampler's mutable tensors stop cuTensorNet from caching between shots.
+  static constexpr std::size_t minShotsForOwnSampler = 16;
+
+  static void fillSequentialData(cudaq::ExecutionResult &result,
+                                 std::size_t shots) {
+    result.sequentialData.reserve(shots);
+    for (const auto &[bits, count] : result.counts)
+      result.sequentialData.insert(result.sequentialData.end(), count, bits);
+  }
+
   /// Number of qubits sampled at a time in PTSBE batch sampling, or 0 to use
   /// the cuTensorNet sampler.
   static std::size_t getPtsbeSamplingWindowSize() {

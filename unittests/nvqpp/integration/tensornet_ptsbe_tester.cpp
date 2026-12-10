@@ -59,6 +59,15 @@ CUDAQ_TEST(TensorNetPTSBETester, checkBatchMatchesGeneric) {
   EXPECT_EQ(batch.to_map(), generic.to_map());
 }
 
+CUDAQ_TEST(TensorNetPTSBETester, checkSharedSamplerMatchesGeneric) {
+  // Few shots per trajectory, so the trajectories share one sampler.
+  const auto batch = runPtsbe(200);
+  const auto generic = runPtsbe(200, "CUDAQ_PTSBE_FORCE_GENERIC", "1");
+  EXPECT_EQ(batch.get_total_shots(), 200);
+  EXPECT_GT(batch.size(), 2);
+  EXPECT_EQ(batch.to_map(), generic.to_map());
+}
+
 CUDAQ_TEST(TensorNetPTSBETester, checkSamplingWindow) {
   // Sampling the qubits window by window gives the same distribution.
   const std::size_t shots = 20000;
