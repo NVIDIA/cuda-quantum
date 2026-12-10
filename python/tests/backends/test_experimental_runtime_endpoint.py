@@ -190,6 +190,49 @@ def test_run_returns_typed_shots(kernel, results, batched, jit):
     assert endpoint.calls == ([3] if batched else [1, 1, 1])
 
 
+@pytest.mark.parametrize("kernel,results", [
+    (return_bit, [True]),
+    (return_bits, [[True, False]]),
+])
+def test_run_reads_return_type_after_qir_lowering(kernel, results):
+    endpoint = BooleanRunEndpoint([results], jit=False)
+    set_custom_target(
+        endpoint,
+        CompileTarget(custom_pipeline="codegen-for-qir",
+                      fully_specialize=False))
+    assert cudaq.run(kernel, shots_count=1) == results
+    assert endpoint.calls == [1]
+
+
+def test_run_reads_scalar_argument_after_qir_lowering():
+
+    @cudaq.kernel
+    def measured_bit(count: int) -> bool:
+        q = cudaq.qubit()
+        if count > 7:
+            x(q)
+        return mz(q)
+
+    class ArgumentEndpoint(RuntimeEndpoint):
+        supports_jit = False
+
+        def __init__(self):
+            self.counts = []
+
+        def run(self, module, args, **kwargs):
+            self.counts.append(args[0])
+            return [args[0] > 7] * kwargs["shots_count"]
+
+    endpoint = ArgumentEndpoint()
+    set_custom_target(
+        endpoint,
+        CompileTarget(custom_pipeline="codegen-for-qir",
+                      fully_specialize=False))
+    assert cudaq.run(measured_bit, 7, shots_count=1) == [False]
+    assert cudaq.run(measured_bit, 8, shots_count=1) == [True]
+    assert endpoint.counts == [7, 8]
+
+
 class ListSubclass(list):
     pass
 
@@ -289,6 +332,30 @@ def test_run_arguments_are_valid_only_during_callback(fail):
         len(endpoint.args)
     with pytest.raises(RuntimeError, match="unknown argument type"):
         endpoint.args[0]
+
+
+def test_sample_arguments_are_valid_only_during_callback():
+
+    @cudaq.kernel
+    def with_argument(count: int):
+        q = cudaq.qubit()
+        if count > 2:
+            x(q)
+
+    class RetainingEndpoint(RuntimeEndpoint):
+        supports_jit = False
+
+        def sample(self, module, args, *, shots_count, **kwargs):
+            self.args = args
+            self.value = args[0]
+            return cudaq.SampleResult({"1": shots_count})
+
+    endpoint = RetainingEndpoint()
+    set_custom_target(endpoint)
+    assert cudaq.sample(with_argument, 5, shots_count=10).count("1") == 10
+    assert endpoint.value == 5
+    with pytest.raises(RuntimeError, match="unknown number of arguments"):
+        len(endpoint.args)
 
 
 def test_observe_launch():

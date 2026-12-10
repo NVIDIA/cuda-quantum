@@ -97,20 +97,21 @@ class SupportsRun(RuntimeEndpoint, Protocol):
 
     def run(self, module: CompiledModule, args: KernelArgs,
             **kwargs) -> list[bool] | list[list[bool]]:
-        """Return one value per shot in execution order.
-
-        For a Python kernel returning ``bool``, return a list of Booleans.
-        For a kernel returning ``list[bool]``, return a list of Boolean lists.
-        Inner lengths may differ, including zero. Use the built-in ``list``
-        and ``bool`` types throughout. Raise an exception if a shot fails.
+        """Return a list of ``shots_count`` results, each corresponding to the
+        value returned by the kernel for one shot. Currently supports kernel
+        returning ``bool`` and ``list[bool]``. Use the built-in ``list`` for
+        the result and for each shot of a ``list[bool]`` kernel, and the
+        built-in ``bool`` for each value.
 
         Read ``args`` during the callback. Its values expire on return.
         Keyword arguments include ``shots_count`` (int) and ``noise_model``
         (currently always ``None``). CUDA-Q calls the endpoint once per shot
         unless ``is_emulated = True`` batches all requested shots into one call.
-        With ``is_remote = True``, synchronous run raises ``RuntimeError``.
-        ``cudaq.run_async`` also raises ``RuntimeError`` on a run-only endpoint.
-        Neither calls this method.
+        For a positive ``shots_count``, ``cudaq.run`` raises ``RuntimeError``
+        when ``is_remote = True``, and ``cudaq.run_async`` raises
+        ``RuntimeError`` on a run-only endpoint. With ``shots_count=0``,
+        ``cudaq.run`` and ``cudaq.run_async(...).get()`` return ``[]``. None of
+        these calls reach this method.
         """
         ...
 

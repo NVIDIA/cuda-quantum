@@ -24,6 +24,7 @@
 #include "cudaq/utils/cudaq_utils.h"
 #include "mlir/IR/BuiltinOps.h"
 #include "mlir/IR/BuiltinTypes.h"
+#include "mlir/Interfaces/FunctionInterfaces.h"
 #include <memory>
 #include <nanobind/nanobind.h>
 #include <nanobind/stl/function.h>
@@ -33,6 +34,7 @@
 #include <stdexcept>
 #include <string>
 #include <string_view>
+#include <variant>
 #include <vector>
 
 using namespace cudaq;
@@ -84,16 +86,20 @@ static PyObj makeEndpointHandle(nanobind::object obj) {
 
 namespace {
 
-/// Find the kernel in the compiled module's MLIR, if available.
-mlir::func::FuncOp lookupKernel(const CompiledModule &compiled) {
+/// Find the kernel in the compiled module's MLIR, if available. A target
+/// pipeline may have lowered the kernel from `func.func` to `llvm.func`.
+mlir::FunctionOpInterface lookupKernel(const CompiledModule &compiled) {
   auto artifact = compiled.getMlir();
   if (!artifact) {
     return {};
   }
   auto module = cudaq_internal::compiler::CompiledModuleHelper::getMlirModuleOp(
       *artifact);
-  return module ? getKernelFuncOp</*noThrow=*/true>(module, compiled.getName())
-                : mlir::func::FuncOp{};
+  if (!module) {
+    return {};
+  }
+  return module.lookupSymbol<mlir::FunctionOpInterface>(
+      runtime::cudaqGenPrefixName + compiled.getName());
 }
 
 /// The `cudaq::KernelArgs` view handed to a Python endpoint.
@@ -153,19 +159,11 @@ struct PyKernelArgs {
 private:
   /// Recover the kernel argument types from the compiled module's MLIR.
   void parseSignature(const CompiledModule &compiled) {
-    auto mlirArt = compiled.getMlir();
-    if (!mlirArt)
+    auto function = lookupKernel(compiled);
+    if (!function)
       return;
-    mlir::ModuleOp modOp =
-        cudaq_internal::compiler::CompiledModuleHelper::getMlirModuleOp(
-            *mlirArt);
-    if (!modOp)
-      return;
-    auto funcOp = getKernelFuncOp</*noThrow=*/true>(modOp, compiled.getName());
-    if (!funcOp)
-      return;
-    auto inputs = funcOp.getFunctionType().getInputs();
-    module = modOp;
+    auto inputs = function.getArgumentTypes();
+    module = function->getParentOfType<mlir::ModuleOp>();
     argTypes = std::vector<mlir::Type>(inputs.begin(), inputs.end());
   }
 };
@@ -174,8 +172,35 @@ private:
 template <launch_policy Policy>
 struct PyProtocol {};
 
+/// Result handling for protocols whose endpoint method returns the Python
+/// binding of the policy's result type.
+template <launch_policy Policy>
+struct PyBoundResultProtocol {
+  static std::monostate resultSchema(const Policy &, const CompiledModule &) {
+    return {};
+  }
+
+  static typename Policy::result_type
+  convertResult(const Policy &, std::monostate,
+                const nanobind::object &result) {
+    using Result = typename Policy::result_type;
+    if (!nanobind::isinstance<Result>(result)) {
+      auto got = getPythonClassName(result);
+      auto expected = getBoundTypeName<Result>();
+      std::stringstream errMsg;
+      errMsg << "Expected runtime endpoint method '"
+             << PyProtocol<Policy>::Method << "' to return a " << expected;
+      if (!got.empty())
+        errMsg << ", but got '" << got << "'";
+      errMsg << ".";
+      throw nanobind::type_error(errMsg.str().c_str());
+    }
+    return nanobind::cast<Result>(result);
+  }
+};
+
 template <>
-struct PyProtocol<sample_policy> {
+struct PyProtocol<sample_policy> : PyBoundResultProtocol<sample_policy> {
   static constexpr const char *Method = "sample";
 
   static nanobind::dict kwargs(const sample_policy &policy) {
@@ -307,7 +332,7 @@ struct PyProtocol<run_policy> {
 };
 
 template <>
-struct PyProtocol<observe_policy> {
+struct PyProtocol<observe_policy> : PyBoundResultProtocol<observe_policy> {
   static constexpr const char *Method = "observe";
 
   static nanobind::dict kwargs(const observe_policy &policy) {
@@ -321,7 +346,7 @@ struct PyProtocol<observe_policy> {
 };
 
 template <>
-struct PyProtocol<dem_policy> {
+struct PyProtocol<dem_policy> : PyBoundResultProtocol<dem_policy> {
   static constexpr const char *Method = "dem_from_kernel";
 
   static nanobind::dict kwargs(const dem_policy &policy) {
@@ -345,7 +370,7 @@ struct PyProtocol<dem_policy> {
 };
 
 template <>
-struct PyProtocol<estimate_policy> {
+struct PyProtocol<estimate_policy> : PyBoundResultProtocol<estimate_policy> {
   static constexpr const char *Method = "estimate";
 
   static nanobind::dict kwargs(const estimate_policy &policy) {
@@ -396,32 +421,15 @@ pyLaunch(std::any &impl, const Policy &policy, const CompiledModule &module,
                                nanobind::rv_policy::move);
 
   auto kwargs = Protocol::kwargs(policy);
-  if constexpr (requires { Protocol::resultSchema(policy, module); }) {
-    const auto schema = Protocol::resultSchema(policy, module);
-    auto result = detail::try_finally(
-        [&] { return obj.attr(Protocol::Method)(pyModule, pyArgs, **kwargs); },
-        [&] {
-          // The endpoint may retain this view after the launch releases its
-          // arguments.
-          *nanobind::inst_ptr<PyKernelArgs>(pyArgs) = {};
-        });
-    return Protocol::convertResult(policy, schema, result);
-  } else {
-    using Result = typename Policy::result_type;
-    auto result = obj.attr(Protocol::Method)(pyModule, pyArgs, **kwargs);
-    if (!nanobind::isinstance<Result>(result)) {
-      auto got = getPythonClassName(result);
-      auto expected = getBoundTypeName<Result>();
-      std::stringstream errMsg;
-      errMsg << "Expected runtime endpoint method '" << Protocol::Method
-             << "' to return a " << expected;
-      if (!got.empty())
-        errMsg << ", but got '" << got << "'";
-      errMsg << ".";
-      throw nanobind::type_error(errMsg.str().c_str());
-    }
-    return nanobind::cast<Result>(result);
-  }
+  const auto schema = Protocol::resultSchema(policy, module);
+  auto result = detail::try_finally(
+      [&] { return obj.attr(Protocol::Method)(pyModule, pyArgs, **kwargs); },
+      [&] {
+        // The endpoint may retain this view after the launch releases its
+        // arguments.
+        *nanobind::inst_ptr<PyKernelArgs>(pyArgs) = {};
+      });
+  return Protocol::convertResult(policy, schema, result);
 }
 
 static bool getAttrOrDefault(const nanobind::object &obj, const char *attr,
