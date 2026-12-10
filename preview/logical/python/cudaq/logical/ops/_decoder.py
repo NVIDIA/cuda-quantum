@@ -28,9 +28,6 @@ class DecoderBuilder:
         if self._decoder_dialect == "phys":
             types = (PhysicalRecord, LogicalBool)
         elif terminal:
-            if sequence:
-                raise TypeError(
-                    "fabric.decode_bit expects a measurement bundle or scalar")
             types = (LogicalBool, MeasurementBits)
         else:
             types = (LogicalBool, MeasurementBits, SyndromeValue)

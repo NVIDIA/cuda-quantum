@@ -36,7 +36,16 @@ class SurfaceInterleavedNZDefinitions:
     coordinates: tuple[tuple[float, float], ...]
 
 
-def build_definitions(distance, *, decoder=None):
+@dataclass(frozen=True)
+class InterleavedContract:
+    contract: gadgets.GadgetContract
+    site: tuple
+
+    def __call__(self, gadget):
+        return self.contract
+
+
+def build_definitions(distance, *, name=None, on_checks=None, readout_fn=None):
     from cudaq.logical.compiler import compile, project_clifford
 
     code = codes.Surface[distance]
@@ -51,9 +60,15 @@ def build_definitions(distance, *, decoder=None):
         key=lambda item: (item[0][1], item[0][0]))
     z_boundary_order = sorted(range(len(zs)), key=lambda i: zs[i].coordinate)
 
+    prefix = f"surface_d{distance}_circuit"
+    if name is not None:
+        # Preserve distinct stream names when forming a compiler symbol.
+        suffix = name if name.isascii() and name.isidentifier(
+        ) else "$" + name.encode().hex()
+        prefix += f"_{suffix}"
+
     def define(function, name, action, result):
-        function.__name__ = function.__qualname__ = (
-            f"surface_d{distance}_circuit_{name}")
+        function.__name__ = function.__qualname__ = f"{prefix}_{name}"
         function.__annotations__ = {
             "block": types.patch[encoding],
             "return": result
@@ -81,13 +96,13 @@ def build_definitions(distance, *, decoder=None):
         block = ops.h(block.sx)
         # Resets belong to the next gadget that uses each ancilla. Only data
         # errors cross the encoded interface between extraction rounds.
-        checks = []
+        records = {}
         for _, partition, i in ancillas:
-            block, bits = ops.mz(getattr(block, partition)[(i,)],
-                                 record=f"{partition}{i}")
-            checks.append(bits)
-        if decoder is not None:
-            ops.submit_syndrome(checks, decoder=decoder)
+            name = f"{partition}{i}"
+            block, records[name] = ops.mz(getattr(block, partition)[(i,)],
+                                          record=name)
+        if on_checks is not None:
+            on_checks(records)
         return block
 
     extraction = define(extract, "extract", std.idle, types.patch[encoding])
@@ -114,26 +129,19 @@ def build_definitions(distance, *, decoder=None):
         # subsequent ancilla interactions, those faults have zero response.
         block = ops.reset(block.sx)
         block = ops.reset(block.sz)
-        if decoder is not None:
-            block, data = ops.mz(block.data, record="terminal")
-            result = ops.decode_bit(data,
-                                    decoder=decoder,
-                                    parity_indices=code.lz[0])
-            ops.discard(block)
-            return result
-        logical = []
+        records = {}
         for i in range(code.n):
-            block, outcome = ops.mz(block.data[(i,)], record=f"data{i}")
-            if i in code.lz[0]:
-                logical.append(outcome)
+            name = f"data{i}"
+            block, records[name] = ops.mz(block.data[(i,)], record=name)
+        support = tuple(f"data{i}" for i in code.lz[0])
         ops.discard(block)
-        return ops.parity(*logical)
+        if readout_fn is not None:
+            return readout_fn(records, support)
+        return ops.parity(*(records[name] for name in support))
 
     mz = define(readout, "measure_z", std.measure_z, bool)
 
-    sites = []
-
-    def contract(gadget, kind):
+    def attach_contract(gadget, kind):
         projection = project_clifford(compile(gadget), gadget=gadget.name)
         port, = projection.interface.inputs or projection.interface.outputs
         measured = {
@@ -152,7 +160,6 @@ def build_definitions(distance, *, decoder=None):
         prefix = ".".join((*call_path, ""))
         entry = next(op for op in projection.instructions
                      if op.site_id.startswith(prefix))
-        sites.append((gadget, projection, entry.site_id, port.data_carriers))
         records = {
             (partition, i): measured[q] for partition in ("sx", "sz")
             for i, q in enumerate(port.carriers(partition))
@@ -170,7 +177,7 @@ def build_definitions(distance, *, decoder=None):
             for i in z_boundary_order:
                 parity = gadgets.ProfileParity()
                 for q in code.hz[i]:
-                    record = f"terminal.data{q}" if decoder is not None else f"data{q}.data0"
+                    record = f"data{q}.data0"
                     parity ^= gadget.record(record)
                 graph.detector(parity ^ records["sz", i])
         else:
@@ -179,13 +186,14 @@ def build_definitions(distance, *, decoder=None):
                 tuple(records[partition, i]
                       for partition, faces in (("sx", xs), ("sz", zs))
                       for i in range(len(faces))))
-        return graph.freeze()
+        site = (projection, entry.site_id, port.data_carriers)
+        gadget._attach_contract_factory(
+            InterleavedContract(graph.freeze(), site))
 
-    definitions = SurfaceInterleavedNZDefinitions(
+    attach_contract(prep, "prep")
+    attach_contract(sec, "sec")
+    attach_contract(mz, "readout")
+    return SurfaceInterleavedNZDefinitions(
         distance, code, prep, sec, mz,
         lattice.coordinates + tuple(face.coordinate for face in xs) +
         tuple(face.coordinate for face in zs))
-    contracts = (contract(prep,
-                          "prep"), contract(sec,
-                                            "sec"), contract(mz, "readout"))
-    return definitions, contracts, sites

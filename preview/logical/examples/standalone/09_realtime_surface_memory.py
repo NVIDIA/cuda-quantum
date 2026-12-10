@@ -15,6 +15,8 @@ from cudaq.logical.architectures import surface
 import cudaq_qec as qec
 import cudaq_edem as edem
 
+MEMORY_DECODER = cql.qec.DecoderSpec("surface_memory")
+
 
 def compile_memory(distance, rounds):
     """Compile a logical-Z memory experiment for a distance-d surface code.
@@ -33,8 +35,8 @@ def compile_memory(distance, rounds):
 
     # The recipe bundles the rotated surface code, its qubit coordinates, and
     # three GadgetDefinitions using the interleaved N/Z extraction schedule.
-    # decoded=True makes all three gadgets share one whole-shot decoder.
-    recipe = surface.interleaved_nz_definitions(distance, decoded=True)
+    recipe = surface.interleaved_nz_definitions(distance,
+                                                decoder=MEMORY_DECODER)
 
     # Give the QEC compiler implementations for prepare_zero, idle (one round),
     # and measure_z. The QECArchitecture pairs these link roots with the code's
@@ -158,7 +160,7 @@ def run(args):
     physical, contracts = compile_memory(args.distance, args.rounds)
     # The memory recipe uses one stream. Configure its model at the ID
     # assigned to that stream in the executable.
-    session_id, = physical.decoder_sessions.values()
+    session_id = physical.decoder_sessions[MEMORY_DECODER.name]
     configuration = decoder_config(contracts,
                                    args.p_cnot,
                                    session_id=session_id,

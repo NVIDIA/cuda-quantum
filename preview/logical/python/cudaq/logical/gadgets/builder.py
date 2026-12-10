@@ -2959,12 +2959,24 @@ class GadgetBuilder(DecoderBuilder):
                                    invert=invert)
         # The outcome map identifies the nominal observable used to configure a
         # decoder. The runtime result also includes the predicted error flip.
-        if indices == ():
-            producer = ProfileParity()
-        elif isinstance(bits, MeasurementBits):
-            producer = self._measurement_parity(bits, indices=indices)
-        else:
-            producer = bits.producer
+        components = []
+        for operand in bits if isinstance(bits, (list, tuple)) else (bits,):
+            if isinstance(operand, MeasurementBits):
+                bundle = self._measurement_parity(operand)
+                if bundle is None:
+                    components.extend([None] * operand.mlir_value.type.shape[0])
+                else:
+                    components.extend(bundle.records)
+            else:
+                components.append(operand.producer)
+        producer = ProfileParity()
+        for i in range(len(components)) if indices is None else indices:
+            if i >= len(components):
+                raise ValueError("parity index exceeds the measurement width")
+            if components[i] is None:
+                producer = None
+                break
+            producer ^= components[i]
         if isinstance(producer, ProfileParity) and invert:
             producer = producer ^ True
         return LogicalBool(value.mlir_value, owner=self, producer=producer)

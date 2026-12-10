@@ -9,6 +9,7 @@
 
 import gc
 import math
+import sys
 
 import pytest
 
@@ -473,6 +474,16 @@ def test_decoder_protocol_submits_measurements(native):
     assert quake.count("call @cudaq_qec.enqueue_syndromes(") == 2
     assert quake.count("call @cudaq_qec.get_corrections(") == 1
     assert "!cc.sequence<!quake.measure>" in quake
+
+
+def test_decoder_link_reports_missing_qec(monkeypatch):
+    monkeypatch.setitem(sys.modules, "cudaq_qec", None)
+    assert "cudaq_qec." not in str(physical_build(computed_booleans).to_quake())
+    with pytest.raises(
+            ModuleNotFoundError,
+            match="decoder device calls.*install.*CUDA-Q QEC") as exc:
+        physical_build(decoded_readout).to_quake()
+    assert exc.value.name == "cudaq_qec"
 
 
 def test_conditional_cannot_consume_an_uncarried_carrier():

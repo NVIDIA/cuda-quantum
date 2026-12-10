@@ -63,7 +63,7 @@ or decoding are added. See the
 [Steane Bernstein–Vazirani](../use-cases/examples/steane-bernstein-vazirani.md)
 and [T-factory](../use-cases/examples/t-factory-evaluation.md) execution examples.
 
-**Streaming syndrome decoding and logical readout.**
+**Realtime decoding and corrected logical readout.**
 
 A QEC protocol can stream measurement records to a named decoder as each
 syndrome round completes. At a decision point, `decode_bit` submits the
@@ -86,6 +86,15 @@ target, = ops.cond(result, carries=(target,),
                    then=lambda q: (ops.apply(actions.X, q),),
                    else_=lambda q: (q,))
 ```
+
+For the interleaved surface recipe, pass `decoder=stream` to
+`surface.interleaved_nz_definitions` to submit each round's syndrome
+measurements and return the corrected logical Z readout.
+To customize it, give the recipe a distinct `name` and pass either or both
+callbacks. `on_checks(records)` receives the named check measurements in
+circuit order. `readout(records, support)` receives the terminal data and the
+names that form the raw logical parity, and returns the logical bit.
+If a callback reorders measurements, the decoder model must use that order.
 
 A gadget or protocol expresses these operations in Fabric. A physical
 projector preserves the decoder name and record order in

@@ -31,7 +31,16 @@ def link_decoder_kernels(module):
     if not declarations:
         return module
 
-    import cudaq_qec
+    try:
+        import cudaq_qec
+    except ModuleNotFoundError as error:
+        if error.name != "cudaq_qec":
+            raise
+        raise ModuleNotFoundError(
+            "This program uses decoder device calls. To link them, install "
+            "a CUDA-Q QEC package compatible with your CUDA-Q installation "
+            "in the active Python environment (missing module 'cudaq_qec').",
+            name=error.name) from error
     from cudaq import cudaq_runtime
 
     with module.context:

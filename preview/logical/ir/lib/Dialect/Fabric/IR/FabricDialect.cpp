@@ -3266,25 +3266,29 @@ resolveTypedRecordExpression(Value value) {
       auto indices = decode.getParityIndicesAttr();
       if (indices && indices.empty())
         return result;
-      if (decode.getDataBits().getType().isInteger(1)) {
-        auto bit = resolve(decode.getDataBits());
-        if (failed(bit))
-          return failure();
-        xorRecordExpression(result, *bit);
-      } else {
-        auto bundle = resolveTypedRecordBundle(decode.getDataBits());
-        if (failed(bundle))
-          return failure();
-        if (indices) {
-          for (int64_t index : indices.asArrayRef()) {
-            if (index < 0 || static_cast<size_t>(index) >= bundle->size())
-              return failure();
-            xorRecordExpression(result, (*bundle)[index]);
-          }
+      SmallVector<RecordAffineExpression> bits;
+      for (Value operand : decode.getDataBits()) {
+        if (operand.getType().isInteger(1)) {
+          auto bit = resolve(operand);
+          if (failed(bit))
+            return failure();
+          bits.push_back(*bit);
         } else {
-          for (const auto &bit : *bundle)
-            xorRecordExpression(result, bit);
+          auto bundle = resolveTypedRecordBundle(operand);
+          if (failed(bundle))
+            return failure();
+          llvm::append_range(bits, *bundle);
         }
+      }
+      if (indices) {
+        for (int64_t index : indices.asArrayRef()) {
+          if (index < 0 || static_cast<size_t>(index) >= bits.size())
+            return failure();
+          xorRecordExpression(result, bits[index]);
+        }
+      } else {
+        for (const auto &bit : bits)
+          xorRecordExpression(result, bit);
       }
       return result;
     }
@@ -6563,22 +6567,31 @@ LogicalResult SubmitSyndromeOp::verify() {
 }
 
 LogicalResult DecodeBitOp::verify() {
-  if (auto tensor = dyn_cast<RankedTensorType>(getDataBits().getType()))
-    if (tensor.getRank() != 1 || !tensor.getElementType().isInteger(1))
-      return emitOpError("requires a rank-one tensor of measurement bits");
+  if (getDataBits().empty())
+    return emitOpError("requires terminal measurement records");
+  int64_t width = 0;
+  bool dynamic = false;
+  for (Type type : getOperandTypes()) {
+    if (auto tensor = dyn_cast<RankedTensorType>(type)) {
+      if (tensor.getRank() != 1 || !tensor.getElementType().isInteger(1))
+        return emitOpError("requires a rank-one tensor of measurement bits");
+      if (tensor.isDynamicDim(0))
+        dynamic = true;
+      else
+        width += tensor.getDimSize(0);
+    } else {
+      ++width;
+    }
+  }
   if (!getParityIndicesAttr())
     return success();
-  int64_t width = getDataBits().getType().isInteger(1) ? 1 : -1;
-  if (auto tensor = dyn_cast<RankedTensorType>(getDataBits().getType());
-      tensor && tensor.getRank() == 1 && !tensor.isDynamicDim(0))
-    width = tensor.getDimSize(0);
   llvm::SmallDenseSet<int64_t> support;
   for (int64_t index : getParityIndicesAttr().asArrayRef()) {
     if (!support.insert(index).second)
       return emitOpError("parity_indices must be distinct");
     if (index < 0)
       return emitOpError("parity_indices must be nonnegative");
-    if (width >= 0 && index >= width)
+    if (!dynamic && index >= width)
       return emitOpError("parity index exceeds the measurement width");
   }
   return success();
