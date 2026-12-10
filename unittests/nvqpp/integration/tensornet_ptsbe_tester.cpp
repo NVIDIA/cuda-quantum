@@ -69,7 +69,8 @@ CUDAQ_TEST(TensorNetPTSBETester, checkSharedSamplerMatchesGeneric) {
 }
 
 CUDAQ_TEST(TensorNetPTSBETester, checkSamplingWindow) {
-  // Sampling the qubits window by window gives the same distribution.
+  // Sampling the qubits window by window gives the same distribution. The
+  // likely trajectories get their own sampler, the others share one.
   const std::size_t shots = 20000;
   const auto reference = runPtsbe(shots).to_map();
   const auto windowed =

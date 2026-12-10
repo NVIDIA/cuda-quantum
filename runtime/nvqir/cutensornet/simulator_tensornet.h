@@ -238,7 +238,8 @@ public:
           continue;
         }
         const bool shareSampler =
-            windowSize > 0 || traj.num_shots < minShotsForOwnSampler;
+            traj.num_shots < (windowSize > 0 ? minShotsForOwnWindowSampler
+                                             : minShotsForOwnSampler);
         // Identities give the shared trajectories the same structure.
         this->setToZeroState();
         const auto tasks = cudaq::ptsbe::mergeTasksWithTrajectory<ScalarType>(
@@ -248,9 +249,15 @@ public:
         this->flushGateQueue();
 
         if (!shareSampler) {
-          cudaq::ExecutionResult result(m_state->sample(
-              measuredBitIds, static_cast<std::int32_t>(traj.num_shots),
-              requireCacheWorkspace()));
+          cudaq::ExecutionResult result(
+              windowSize > 0
+                  ? MarginalSampler<ScalarType>(*m_state, measuredBitIds,
+                                                windowSize, scratchPad,
+                                                m_randomEngine)
+                        .sample(traj.num_shots)
+                  : m_state->sample(measuredBitIds,
+                                    static_cast<std::int32_t>(traj.num_shots),
+                                    requireCacheWorkspace()));
           if (batch.includeSequentialData)
             fillSequentialData(result, traj.num_shots);
           results.push_back(cudaq::sample_result{std::move(result)});
@@ -319,6 +326,9 @@ private:
   /// From this many shots, a trajectory gets its own sampler. The shared
   /// sampler's mutable tensors stop cuTensorNet from caching between shots.
   static constexpr std::size_t minShotsForOwnSampler = 16;
+  /// Same for the window sampler. The identities of the shared sampler make
+  /// each contraction slower.
+  static constexpr std::size_t minShotsForOwnWindowSampler = 24;
 
   static void fillSequentialData(cudaq::ExecutionResult &result,
                                  std::size_t shots) {
