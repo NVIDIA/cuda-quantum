@@ -5,7 +5,7 @@
 # This source code and the accompanying materials are made available under     #
 # the terms of the Apache License 2.0 which accompanies this distribution.     #
 # ============================================================================ #
-"""Resolve the decoder kernel declarations against CUDA-QX on the active target."""
+"""Resolve the decoder kernel declarations against CUDA-Q QEC on the active target."""
 
 from cudaq.mlir import ir
 
@@ -52,13 +52,13 @@ def link_decoder_kernels(module):
                 module, key)
             if registered is None:
                 raise RuntimeError(
-                    f"CUDA-QX has no registered device kernel for {key}")
+                    f"CUDA-Q QEC has no registered device kernel for {key}")
             symbol, code = registered
             try:
                 library = ir.Module.parse(code, context=module.context)
             except ir.MLIRError as error:
                 raise RuntimeError(
-                    f"Cannot parse the registered CUDA-QX kernel {key}. "
+                    f"Cannot parse the registered CUDA-Q QEC kernel {key}. "
                     "Check that its target library was built with a compatible CUDA-Q compiler."
                 ) from error
             definition = ir.SymbolTable(library.operation)[symbol]

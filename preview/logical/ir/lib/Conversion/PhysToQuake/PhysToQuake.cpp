@@ -1174,7 +1174,7 @@ LogicalResult GraphLowering::lowerDecoderRecords(Operation *op,
     Value event = values.lookup(record);
     if (event.getType() != eventType || invertedHandles.contains(event))
       return op->emitOpError(
-          "CUDA-QX submissions require raw measurement records");
+          "CUDA-Q QEC submissions require raw measurement records");
     Value address = cudaq::cc::ComputePtrOp::create(
         builder, loc, cudaq::cc::PointerType::get(eventType), buffer,
         ArrayRef<cudaq::cc::ComputePtrArg>{static_cast<int32_t>(i)});
@@ -1458,7 +1458,8 @@ public:
     for (Operation *op : llvm::reverse(source))
       op->erase();
     module.push_back(*entryPoint);
-    // Materialize the typed declarations that CUDA-QX resolves for the target.
+    // Materialize the typed declarations that CUDA-Q QEC resolves for the
+    // target.
     SymbolTable symbols(module);
     entryPoint->walk([&](func::CallOp call) {
       if ((call.getCallee() != resetDecoder &&

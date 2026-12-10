@@ -23,7 +23,7 @@ class DecoderSpec:
     observable in the model's order.
 
     Syndrome measurements are submitted in gadget order. The selected target
-    supplies the CUDA-QX device kernels. The application configures the decoder.
+    supplies the CUDA-Q QEC device kernels. The application configures the decoder.
     """
 
     name: str

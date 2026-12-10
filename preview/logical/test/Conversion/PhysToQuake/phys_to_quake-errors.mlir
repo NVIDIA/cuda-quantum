@@ -441,7 +441,7 @@ phys.machine @m {
 }
 phys.graph @entry on @m : (i1) -> () {
 ^bb0(%bit: i1):
-  // expected-error@+1 {{CUDA-QX submissions require raw measurement records}}
+  // expected-error@+1 {{CUDA-Q QEC submissions require raw measurement records}}
   phys.submit_syndrome %bit {round = 0 : i64, decoder = @memory_decoder, event_id = "submit"} : i1
   phys.return
 }
