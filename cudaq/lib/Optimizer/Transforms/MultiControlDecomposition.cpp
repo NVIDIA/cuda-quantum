@@ -11,6 +11,7 @@
 #include "cudaq/Optimizer/Builder/CompilerNames.h"
 #include "cudaq/Optimizer/Dialect/Quake/QuakeInterfaces.h"
 #include "cudaq/Optimizer/Transforms/Passes.h"
+#include "mlir/Support/LLVM.h"
 
 namespace cudaq::opt {
 #define GEN_PASS_DEF_MULTICONTROLDECOMPOSITION
@@ -66,8 +67,11 @@ private:
                                 SmallVectorImpl<Value> &newControls,
                                 SmallVectorImpl<bool> &negatedControls);
 
-  SmallVector<Value> getAncillas(Location loc, std::size_t numAncillas,
-                                 bool useRefSemantics);
+  /// Returns a view into \p allocatedRefAncillas, and allocates additional
+  /// ref ancillas if required
+  MutableArrayRef<Value> getRefAncillas(Location loc, std::size_t numAncillas);
+
+  SmallVector<Value> createWireAncillas(Location loc, std::size_t numAncillas);
 
   OpBuilder builder;
   Block *entryBlock;
@@ -103,21 +107,20 @@ Decomposer::extractControls(cudaq::quake::OperatorInterface op,
 
 /// Reuse cached refs for gates with reference semantics. Create fresh wire
 /// ancillas for gates with wire operands.
-SmallVector<Value> Decomposer::getAncillas(Location loc,
-                                           std::size_t numAncillas,
-                                           bool useRefSemantics) {
-  if (useRefSemantics) {
-    OpBuilder::InsertionGuard g(builder);
-    builder.setInsertionPointToStart(entryBlock);
-    for (std::size_t i = allocatedRefAncillas.size(); i < numAncillas; ++i) {
-      allocatedRefAncillas.push_back(cudaq::quake::AllocaOp::create(
-          builder, loc, cudaq::quake::RefType::get(builder.getContext())));
-    }
-
-    return {allocatedRefAncillas.begin(),
-            allocatedRefAncillas.begin() + numAncillas};
+MutableArrayRef<Value> Decomposer::getRefAncillas(Location loc,
+                                                  std::size_t numAncillas) {
+  OpBuilder::InsertionGuard g(builder);
+  builder.setInsertionPointToStart(entryBlock);
+  for (std::size_t i = allocatedRefAncillas.size(); i < numAncillas; ++i) {
+    allocatedRefAncillas.push_back(cudaq::quake::AllocaOp::create(
+        builder, loc, cudaq::quake::RefType::get(builder.getContext())));
   }
 
+  return MutableArrayRef<Value>{allocatedRefAncillas}.take_front(numAncillas);
+}
+
+SmallVector<Value> Decomposer::createWireAncillas(Location loc,
+                                                  std::size_t numAncillas) {
   SmallVector<Value> ancillas;
   auto wireTy = cudaq::quake::WireType::get(builder.getContext());
   for (std::size_t i = 0; i < numAncillas; ++i) {
@@ -155,12 +158,22 @@ LogicalResult Decomposer::v_decomposition(cudaq::quake::OperatorInterface op) {
   SmallVector<Value> targets(originalTargets.begin(), originalTargets.end());
   bool operandsAreRefOnly = isAllReferences(op);
 
+  /*** Ancilla allocation ***/
+  MutableArrayRef<Value> ancillas;
+  SmallVector<Value> wireAncillas;
+
   // Leave two controls on X and Z for the gate-basis decomposition pass.
   // Reduce other gates to one control.
   std::size_t requiredAncillas = isa<cudaq::quake::XOp, cudaq::quake::ZOp>(op)
                                      ? controls.size() - 2
                                      : controls.size() - 1;
-  auto ancillas = getAncillas(loc, requiredAncillas, operandsAreRefOnly);
+
+  if (operandsAreRefOnly) {
+    ancillas = getRefAncillas(loc, requiredAncillas);
+  } else {
+    wireAncillas = createWireAncillas(loc, requiredAncillas);
+    ancillas = MutableArrayRef<Value>{wireAncillas.data(), wireAncillas.size()};
+  }
 
   /*** 1. Ancilla Preparation ***/
   SmallVector<Value, 2> cs = {controls[0], controls[1]};
