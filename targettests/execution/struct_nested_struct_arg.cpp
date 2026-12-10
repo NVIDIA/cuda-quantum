@@ -147,6 +147,19 @@ struct run_pair {
   int operator()(Pair s) __qpu__ { return 10 * s.p.i + s.q.i; }
 };
 
+// The struct is smaller than its register.
+struct Chars {
+  char a, b, c, d, e;
+};
+struct Small {
+  Chars in;
+};
+struct run_small {
+  int operator()(Small s, char next) __qpu__ {
+    return 100 * s.in.a + 10 * s.in.e + next;
+  }
+};
+
 int main() {
   Outer o{1, {2, 3}, 6};
   cudaq::sample(sample_outer{}, o).dump();
@@ -186,6 +199,10 @@ int main() {
 
   printf("pair: %d\n", cudaq::run(1, run_pair{}, Pair{{1}, {2}})[0]);
   // CHECK: pair: 12
+
+  printf("small: %d\n",
+         cudaq::run(1, run_small{}, Small{{1, 2, 3, 4, 5}}, char(7))[0]);
+  // CHECK: small: 157
 
   return 0;
 }

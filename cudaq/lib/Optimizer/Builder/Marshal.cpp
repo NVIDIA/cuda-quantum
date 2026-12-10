@@ -846,9 +846,20 @@ void populateMessageBufferImpl(
     if (isa<cudaq::cc::PointerType>(devArgTy))
       arg = cudaq::cc::CastOp::create(builder, loc, memberTy, arg);
 
-    // A struct passed in one register is an integer, a float, or a vector.
-    if ((isa<cudaq::cc::StructType, cudaq::cc::ArrayType>(arg.getType()) ||
-         isa<cudaq::cc::StructType>(devArgTy)) &&
+    // A struct passed in one register may be smaller than the register. Spill
+    // the register and store the struct.
+    if (isa<cudaq::cc::StructType>(devArgTy) &&
+        !isa<cudaq::cc::StructType, cudaq::cc::ArrayType>(arg.getType())) {
+      auto tmp =
+          cudaq::cc::AllocaOp::create(builder, loc, builder.getI64Type());
+      auto tmpArg = cudaq::cc::CastOp::create(
+          builder, loc, cudaq::cc::PointerType::get(arg.getType()), tmp);
+      cudaq::cc::StoreOp::create(builder, loc, arg, tmpArg);
+      auto tmpMem = cudaq::cc::CastOp::create(builder, loc, ptrTy, tmp);
+      arg = cudaq::cc::LoadOp::create(builder, loc, tmpMem);
+    }
+
+    if (isa<cudaq::cc::StructType, cudaq::cc::ArrayType>(arg.getType()) &&
         (cudaq::cc::PointerType::get(arg.getType()) != slot.getType())) {
       slot = cudaq::cc::CastOp::create(
           builder, loc, cudaq::cc::PointerType::get(arg.getType()), slot);
