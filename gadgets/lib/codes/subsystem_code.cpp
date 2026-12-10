@@ -1,10 +1,10 @@
-/******************************************************************************
- * Copyright (c) 2026 NVIDIA Corporation & Affiliates.                        *
- * All rights reserved.                                                       *
- *                                                                            *
- * This source code and the accompanying materials are made available under   *
- * the terms of the Apache License 2.0 which accompanies this distribution.   *
- *****************************************************************************/
+/*******************************************************************************
+ * Copyright (c) 2026 NVIDIA Corporation & Affiliates.                         *
+ * All rights reserved.                                                        *
+ *                                                                             *
+ * This source code and the accompanying materials are made available under    *
+ * the terms of the Apache License 2.0 which accompanies this distribution.    *
+ ******************************************************************************/
 
 #include "cudaq/gadgets/codes/subsystem_code.h"
 #include <stdexcept>
@@ -37,24 +37,26 @@ subsystem_code::subsystem_code(
 }
 
 void subsystem_code::check() {
-  auto fail = [this](std::string message) {
+  auto throw_invalid = [this](std::string message) {
     throw std::invalid_argument("code '" + name + "': " + message);
   };
   std::vector<bool> seen(generators.size());
   for (std::size_t i : independent) {
     if (i >= generators.size())
-      fail("independent generator " + std::to_string(i) + " does not exist");
+      throw_invalid("independent generator " + std::to_string(i) +
+                    " does not exist");
     if (seen[i])
-      fail("independent generator " + std::to_string(i) + " is repeated");
+      throw_invalid("independent generator " + std::to_string(i) +
+                    " is repeated");
     seen[i] = true;
   }
-  auto check_qubits = [&](sparse_pauli_string pauli) {
+  auto check_qubits = [&](const sparse_pauli_string &pauli) {
     for (auto &[op, qubit] : pauli.ops)
       if (qubit >= num_qubits)
-        fail("Pauli acts on qubit " + std::to_string(qubit) +
-             " outside the code");
+        throw_invalid("Pauli acts on qubit " + std::to_string(qubit) +
+                      " outside the code");
   };
-  for (sparse_pauli_string generator : generators)
+  for (auto &generator : generators)
     check_qubits(generator);
   for (auto *pairs : {&logicals, &gauges})
     for (auto &[x, z] : *pairs) {
@@ -64,7 +66,7 @@ void subsystem_code::check() {
   // Each independent generator, logical pair, and gauge pair accounts for one
   // qubit.
   if (independent.size() + logicals.size() + gauges.size() != num_qubits)
-    fail("r + k + k' must be n");
+    throw_invalid("r + k + k' must be n");
 }
 
 } // namespace v0

@@ -58,7 +58,7 @@ public:
     auto &logical = logical_action.get_wires();
     return {std::vector<qubit_kind>(in_codes.size(), qubit_kind::real),
             std::vector<qubit_kind>(out_codes.size(), qubit_kind::real),
-            logical.c_in.size(), logical.c_out.size()};
+            logical.bit_inputs.size(), logical.bit_outputs.size()};
   }
   /// The output code block that the qubits of input block k reach
   /// through the realization, or none if none survive. Throws
@@ -67,7 +67,7 @@ public:
 
   /// Whether the surviving qubits of each input block reach one output block,
   /// which continues no other input block.
-  bool validate() const;
+  bool check_legal() const;
 
 private:
   std::string name;
@@ -99,7 +99,7 @@ private:
 };
 
 /// A circuit of gadget calls, joined by code blocks and classical wires.
-// TODO: validate() that each block carries the code its consumer expects.
+// TODO: check_legal() that each block carries the code its consumer expects.
 class gadget_circuit : public circuit<gadget_node> {
 public:
   using circuit::circuit;
@@ -109,8 +109,8 @@ public:
 /// entry is an extended outcome parity: over the realization's outcomes and
 /// the input codes' virtual outcomes. Output syndromes: one per output code
 /// generator, redundant ones included.
-// TODO: validate() that outcome references exist, once input virtual outcomes
-// can be referred to.
+// TODO: check_legal() that outcome references exist, once input virtual
+// outcomes can be referred to.
 struct gadget_contract {
   std::shared_ptr<gadget> target;
   std::vector<parity_expr> detectors;
@@ -120,7 +120,7 @@ struct gadget_contract {
 
   /// Whether target is set and there is one output syndrome per generator of
   /// its output codes.
-  bool validate() const;
+  bool check_legal() const;
 };
 
 } // namespace v0

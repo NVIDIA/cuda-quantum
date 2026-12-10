@@ -1,10 +1,10 @@
-/******************************************************************************
- * Copyright (c) 2026 NVIDIA Corporation & Affiliates.                        *
- * All rights reserved.                                                       *
- *                                                                            *
- * This source code and the accompanying materials are made available under   *
- * the terms of the Apache License 2.0 which accompanies this distribution.   *
- *****************************************************************************/
+/*******************************************************************************
+ * Copyright (c) 2026 NVIDIA Corporation & Affiliates.                         *
+ * All rights reserved.                                                        *
+ *                                                                             *
+ * This source code and the accompanying materials are made available under    *
+ * the terms of the Apache License 2.0 which accompanies this distribution.    *
+ ******************************************************************************/
 
 #include "cudaq/gadgets/noise/noise.h"
 #include <limits>
@@ -26,7 +26,7 @@ discrete_distribution::discrete_distribution(
       throw std::invalid_argument("support must be sorted without repeats");
 }
 
-bool discrete_distribution::validate() const {
+bool discrete_distribution::check_legal() const {
   double total = 0;
   for (double probability : probabilities) {
     if (!(probability >= 0 && probability <= 1))
@@ -42,7 +42,7 @@ probability_distribution::probability_distribution(
     std::size_t support_size, const std::vector<discrete_distribution> &groups)
     : support_size(support_size), groups(groups) {
   std::vector<bool> covered(support_size);
-  for (discrete_distribution group : this->groups)
+  for (auto &group : this->groups)
     for (std::size_t outcome : group.get_support()) {
       if (outcome >= support_size)
         throw std::invalid_argument("outcome " + std::to_string(outcome) +
@@ -69,8 +69,8 @@ stochastic_pauli_noise::stochastic_pauli_noise(
 
 /// The wires of realization's boundary and nodes, from the given lists.
 static std::unordered_set<wire_id>
-realization_wires(const instruction_circuit &realization,
-                  std::vector<std::vector<wire_id> wires::*> lists) {
+collect_realization_wires(const instruction_circuit &realization,
+                          std::vector<std::vector<wire_id> wires::*> lists) {
   std::vector<const wires *> all = {&realization.get_wires()};
   for (auto &node : realization.get_nodes())
     all.push_back(&node.get_wires());
@@ -86,9 +86,10 @@ gadget_noise::gadget_noise(const std::shared_ptr<gadget> &target,
                            const probability_distribution &distribution)
     : stochastic_pauli_noise(faults, distribution),
       target(non_null(target, "noise target")) {
-  std::unordered_set<wire_id> wires = realization_wires(
-      this->target->get_realization(),
-      {&wires::q_in, &wires::q_out, &wires::c_in, &wires::c_out});
+  std::unordered_set<wire_id> wires =
+      collect_realization_wires(this->target->get_realization(),
+                                {&wires::qubit_inputs, &wires::qubit_outputs,
+                                 &wires::bit_inputs, &wires::bit_outputs});
   for (auto &fault : get_faults())
     for (auto &[wire, pauli] : fault)
       if (!wires.contains(wire))
@@ -96,15 +97,15 @@ gadget_noise::gadget_noise(const std::shared_ptr<gadget> &target,
                                     "' outside the realization");
 }
 
-bool gadget_noise::validate() const {
+bool gadget_noise::check_legal() const {
   // Classical wires only flip.
-  std::unordered_set<wire_id> classical = realization_wires(
-      target->get_realization(), {&wires::c_in, &wires::c_out});
+  std::unordered_set<wire_id> classical = collect_realization_wires(
+      target->get_realization(), {&wires::bit_inputs, &wires::bit_outputs});
   for (auto &fault : get_faults())
     for (auto &[wire, pauli] : fault)
       if (classical.contains(wire) && pauli != pauli::X)
         return false;
-  return stochastic_pauli_noise::validate();
+  return stochastic_pauli_noise::check_legal();
 }
 
 instruction_set_noise_model::instruction_set_noise_model(
@@ -121,7 +122,8 @@ instruction_set_noise_model::instruction_set_noise_model(
     auto &action = instruction->get_action().get_wires();
     std::unordered_map<wire_id, port> ports;
     for (std::vector<wire_id> wires::*list :
-         {&wires::q_in, &wires::c_in, &wires::q_out, &wires::c_out})
+         {&wires::qubit_inputs, &wires::bit_inputs, &wires::qubit_outputs,
+          &wires::bit_outputs})
       for (std::size_t k = 0; k < (action.*list).size(); ++k)
         ports[(action.*list)[k]] = {list, k};
     port_noise resolved{{}, entry.get_distribution()};
@@ -141,15 +143,16 @@ instruction_set_noise_model::instruction_set_noise_model(
   }
 }
 
-bool instruction_set_noise_model::validate() const {
+bool instruction_set_noise_model::check_legal() const {
   for (auto &[name, entry] : instruction_noise) {
     for (auto &fault : entry.faults)
       for (auto &[port, pauli] : fault)
         // Classical ports only flip.
-        if ((port.first == &wires::c_in || port.first == &wires::c_out) &&
+        if ((port.first == &wires::bit_inputs ||
+             port.first == &wires::bit_outputs) &&
             pauli != pauli::X)
           return false;
-    if (!entry.distribution.validate())
+    if (!entry.distribution.check_legal())
       return false;
   }
   return true;
@@ -174,7 +177,7 @@ instruction_set_noise_model::noise(const instruction_circuit &circuit) const {
       for (auto &[port, pauli] : fault)
         placed.emplace_back((call.*port.first)[port.second], pauli);
     }
-    for (discrete_distribution group : entry.distribution.get_groups()) {
+    for (auto &group : entry.distribution.get_groups()) {
       std::vector<std::size_t> support;
       for (std::size_t outcome : group.get_support())
         support.push_back(offset + outcome);

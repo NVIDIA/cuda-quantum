@@ -27,7 +27,7 @@ public:
   const std::vector<double> &get_probabilities() const { return probabilities; }
 
   /// Whether each probability is in [0, 1] and they sum to at most 1.
-  bool validate() const;
+  bool check_legal() const;
 
 private:
   std::vector<std::size_t> support;
@@ -48,9 +48,9 @@ public:
   }
 
   /// Whether each group is valid.
-  bool validate() const {
+  bool check_legal() const {
     for (auto &group : groups)
-      if (!group.validate())
+      if (!group.check_legal())
         return false;
     return true;
   }
@@ -89,7 +89,7 @@ public:
   }
 
   /// Whether the distribution is valid.
-  virtual bool validate() const { return distribution.validate(); }
+  virtual bool check_legal() const { return distribution.check_legal(); }
 
 private:
   std::vector<elementary_fault> faults;
@@ -108,7 +108,7 @@ public:
   const gadget &get_target() const { return *target; }
 
   /// Whether faults on classical wires are X, and the distribution is valid.
-  bool validate() const override;
+  bool check_legal() const override;
 
 private:
   std::shared_ptr<gadget> target;
@@ -156,7 +156,7 @@ public:
   noise(const instruction_circuit &circuit) const override;
 
   /// Whether faults on classical ports are X, and each distribution is valid.
-  bool validate() const;
+  bool check_legal() const;
 
 private:
   /// A boundary wire of an instruction: one of its wires lists, and an index.

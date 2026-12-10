@@ -60,7 +60,7 @@ public:
   /// TODO: Return false unless generators commute with each other and with the
   /// logical and gauge pairs, each pair anti-commutes within itself and
   /// commutes with the others, and the independent generators are independent.
-  bool validate() const { return true; }
+  bool check_legal() const { return true; }
 
 private:
   /// Throws std::invalid_argument unless the code is consistent, as described

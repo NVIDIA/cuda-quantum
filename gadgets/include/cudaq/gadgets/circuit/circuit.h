@@ -67,37 +67,38 @@ public:
   circuit(const signature &signature, const wires &wires,
           std::vector<NodeType> &&nodes)
       : sig(signature), boundary(wires), nodes(std::move(nodes)) {
-    auto fail = [](std::string message) {
+    auto throw_invalid = [](std::string message) {
       throw std::invalid_argument(message);
     };
     if (!boundary.fits(sig))
-      fail("boundary wires do not match the signature");
+      throw_invalid("boundary wires do not match the signature");
 
     std::unordered_set<wire_id> seen;
     auto define = [&](auto &wire) {
       if (!seen.insert(wire).second)
-        fail("wire '" + wire + "' is defined twice");
+        throw_invalid("wire '" + wire + "' is defined twice");
     };
     std::unordered_set<wire_id> outstanding;
     // The circuit input each outstanding qubit continues, if any.
     std::unordered_map<wire_id, std::size_t> inputs;
     std::unordered_set<wire_id> bits;
-    for (std::size_t k = 0; k < boundary.q_in.size(); ++k) {
-      define(boundary.q_in[k]);
-      outstanding.insert(boundary.q_in[k]);
-      inputs[boundary.q_in[k]] = k;
+    for (std::size_t k = 0; k < boundary.qubit_inputs.size(); ++k) {
+      define(boundary.qubit_inputs[k]);
+      outstanding.insert(boundary.qubit_inputs[k]);
+      inputs[boundary.qubit_inputs[k]] = k;
     }
-    for (auto &bit : boundary.c_in) {
+    for (auto &bit : boundary.bit_inputs) {
       define(bit);
       bits.insert(bit);
     }
     for (auto &node : this->nodes) {
       auto &node_wires = node.get_wires();
-      std::vector<std::optional<std::size_t>> carried(node_wires.q_out.size());
-      for (std::size_t k = 0; k < node_wires.q_in.size(); ++k) {
-        auto &qubit = node_wires.q_in[k];
+      std::vector<std::optional<std::size_t>> carried(
+          node_wires.qubit_outputs.size());
+      for (std::size_t k = 0; k < node_wires.qubit_inputs.size(); ++k) {
+        auto &qubit = node_wires.qubit_inputs[k];
         if (!outstanding.erase(qubit))
-          fail("qubit '" + qubit + "' is not outstanding");
+          throw_invalid("qubit '" + qubit + "' is not outstanding");
         auto input = inputs.find(qubit);
         if (input == inputs.end())
           continue;
@@ -105,35 +106,35 @@ public:
           carried[*output] = input->second;
         inputs.erase(input);
       }
-      for (auto &bit : node_wires.c_in)
+      for (auto &bit : node_wires.bit_inputs)
         if (!bits.contains(bit))
-          fail("bit '" + bit + "' is not defined");
-      for (std::size_t k = 0; k < node_wires.q_out.size(); ++k) {
-        define(node_wires.q_out[k]);
-        outstanding.insert(node_wires.q_out[k]);
+          throw_invalid("bit '" + bit + "' is not defined");
+      for (std::size_t k = 0; k < node_wires.qubit_outputs.size(); ++k) {
+        define(node_wires.qubit_outputs[k]);
+        outstanding.insert(node_wires.qubit_outputs[k]);
         if (carried[k])
-          inputs[node_wires.q_out[k]] = *carried[k];
+          inputs[node_wires.qubit_outputs[k]] = *carried[k];
       }
-      for (auto &bit : node_wires.c_out) {
+      for (auto &bit : node_wires.bit_outputs) {
         define(bit);
         bits.insert(bit);
       }
     }
 
-    traced.assign(boundary.q_in.size(), std::nullopt);
-    for (std::size_t k = 0; k < boundary.q_out.size(); ++k) {
-      auto &qubit = boundary.q_out[k];
+    traced.assign(boundary.qubit_inputs.size(), std::nullopt);
+    for (std::size_t k = 0; k < boundary.qubit_outputs.size(); ++k) {
+      auto &qubit = boundary.qubit_outputs[k];
       if (!outstanding.erase(qubit))
-        fail("output qubit '" + qubit + "' is not outstanding");
+        throw_invalid("output qubit '" + qubit + "' is not outstanding");
       if (auto input = inputs.find(qubit); input != inputs.end())
         traced[input->second] = k;
     }
     if (!outstanding.empty())
-      fail("qubit '" + *outstanding.begin() + "' is not an output");
+      throw_invalid("qubit '" + *outstanding.begin() + "' is not an output");
     std::unordered_set<wire_id> outputs;
-    for (auto &bit : boundary.c_out)
+    for (auto &bit : boundary.bit_outputs)
       if (!bits.contains(bit) || !outputs.insert(bit).second)
-        fail("output bit '" + bit + "' is not a distinct defined bit");
+        throw_invalid("output bit '" + bit + "' is not a distinct defined bit");
   }
   circuit(const circuit &) = default;
   circuit(circuit &&) noexcept = default;
@@ -150,21 +151,21 @@ public:
 
   /// Whether each qubit has the kind each node that reads it expects, and the
   /// signature's kind at the outputs. Circuit types add their own checks.
-  virtual bool validate() const {
+  virtual bool check_legal() const {
     std::unordered_map<wire_id, qubit_kind> kinds;
-    for (std::size_t k = 0; k < boundary.q_in.size(); ++k)
-      kinds[boundary.q_in[k]] = sig.q_in[k];
+    for (std::size_t k = 0; k < boundary.qubit_inputs.size(); ++k)
+      kinds[boundary.qubit_inputs[k]] = sig.qubit_inputs[k];
     for (auto &node : nodes) {
       auto &node_wires = node.get_wires();
       auto &node_signature = node.get_signature();
-      for (std::size_t k = 0; k < node_wires.q_in.size(); ++k)
-        if (kinds[node_wires.q_in[k]] != node_signature.q_in[k])
+      for (std::size_t k = 0; k < node_wires.qubit_inputs.size(); ++k)
+        if (kinds[node_wires.qubit_inputs[k]] != node_signature.qubit_inputs[k])
           return false;
-      for (std::size_t k = 0; k < node_wires.q_out.size(); ++k)
-        kinds[node_wires.q_out[k]] = node_signature.q_out[k];
+      for (std::size_t k = 0; k < node_wires.qubit_outputs.size(); ++k)
+        kinds[node_wires.qubit_outputs[k]] = node_signature.qubit_outputs[k];
     }
-    for (std::size_t k = 0; k < boundary.q_out.size(); ++k)
-      if (kinds[boundary.q_out[k]] != sig.q_out[k])
+    for (std::size_t k = 0; k < boundary.qubit_outputs.size(); ++k)
+      if (kinds[boundary.qubit_outputs[k]] != sig.qubit_outputs[k])
         return false;
     return true;
   }

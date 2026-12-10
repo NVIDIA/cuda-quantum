@@ -1,10 +1,10 @@
-/******************************************************************************
- * Copyright (c) 2026 NVIDIA Corporation & Affiliates.                        *
- * All rights reserved.                                                       *
- *                                                                            *
- * This source code and the accompanying materials are made available under   *
- * the terms of the Apache License 2.0 which accompanies this distribution.   *
- *****************************************************************************/
+/*******************************************************************************
+ * Copyright (c) 2026 NVIDIA Corporation & Affiliates.                         *
+ * All rights reserved.                                                        *
+ *                                                                             *
+ * This source code and the accompanying materials are made available under    *
+ * the terms of the Apache License 2.0 which accompanies this distribution.    *
+ ******************************************************************************/
 
 #include "cudaq/gadgets/utils.h"
 #include <limits>
@@ -14,7 +14,7 @@ namespace cudaq::gadgets {
 inline namespace v0 {
 
 /// n such that size == 2^(bits * n); throws std::invalid_argument otherwise.
-static std::size_t qubits(std::size_t size, std::size_t bits) {
+static std::size_t count_qubits(std::size_t size, std::size_t bits) {
   std::size_t n = 0;
   while ((std::size_t{1} << (bits * n)) < size)
     ++n;
@@ -25,23 +25,23 @@ static std::size_t qubits(std::size_t size, std::size_t bits) {
 
 diagonal_unitary::diagonal_unitary(
     const std::vector<std::complex<double>> &diagonal)
-    : diagonal(diagonal), n(qubits(this->diagonal.size(), 1)) {}
+    : diagonal(diagonal), num_qubits(count_qubits(this->diagonal.size(), 1)) {}
 
 unitary::unitary(const std::vector<std::complex<double>> &matrix)
-    : matrix(matrix), n(qubits(this->matrix.size(), 2)) {}
+    : matrix(matrix), num_qubits(count_qubits(this->matrix.size(), 2)) {}
 
 // Both checks allow one rounding error per term summed.
 static constexpr double eps = std::numeric_limits<double>::epsilon();
 
-bool diagonal_unitary::validate() const {
+bool diagonal_unitary::check_legal() const {
   for (auto &entry : diagonal)
     if (std::abs(std::norm(entry) - 1) > 2 * eps)
       return false;
   return true;
 }
 
-bool unitary::validate() const {
-  std::size_t dim = std::size_t{1} << n;
+bool unitary::check_legal() const {
+  std::size_t dim = std::size_t{1} << num_qubits;
   for (std::size_t i = 0; i < dim; ++i)
     for (std::size_t j = 0; j < dim; ++j) {
       std::complex<double> sum = 0;

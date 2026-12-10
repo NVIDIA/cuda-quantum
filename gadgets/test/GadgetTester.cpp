@@ -30,25 +30,26 @@ int main() {
     return throws([&] { get_signature(opcode, payload); });
   };
   signature cx = get_signature(opcode::CX);
-  signature prep = get_signature(opcode::PREPARE_Z);
-  signature measure = get_signature(opcode::MEASURE_Z);
-  if (cx.q_in.size() != 2 || cx.q_out.size() != 2 || cx.c_out != 0 ||
-      !prep.q_in.empty() || prep.q_out.size() != 1 || !measure.q_out.empty() ||
-      measure.c_out != 1 ||
-      get_signature(opcode::RX, param_value(0.5)).q_in.size() != 1 ||
+  signature prep = get_signature(opcode::PrepareZ);
+  signature measure = get_signature(opcode::MeasureZ);
+  if (cx.qubit_inputs.size() != 2 || cx.qubit_outputs.size() != 2 ||
+      cx.bit_outputs != 0 || !prep.qubit_inputs.empty() ||
+      prep.qubit_outputs.size() != 1 || !measure.qubit_outputs.empty() ||
+      measure.bit_outputs != 1 ||
+      get_signature(opcode::RX, param_value(0.5)).qubit_inputs.size() != 1 ||
       !rejects(opcode::RX, std::nullopt) ||
       !rejects(opcode::X, param_value(0.5)) ||
-      !rejects(opcode::UNITARY, std::nullopt) ||
-      !rejects(opcode::UNITARY,
+      !rejects(opcode::Unitary, std::nullopt) ||
+      !rejects(opcode::Unitary,
                diagonal_unitary(std::vector<std::complex<double>>(4))) ||
-      get_signature(opcode::UNITARY,
+      get_signature(opcode::Unitary,
                     unitary(std::vector<std::complex<double>>(16)))
-              .q_in.size() != 2 ||
-      get_signature(opcode::PAULI_MEASUREMENT, dense_pauli_string("ZZZ"))
-              .c_out != 1 ||
-      get_signature(opcode::CREATE_PHANTOM) !=
+              .qubit_inputs.size() != 2 ||
+      get_signature(opcode::PauliMeasurement, dense_pauli_string("ZZZ"))
+              .bit_outputs != 1 ||
+      get_signature(opcode::CreatePhantom) !=
           signature{{}, {qubit_kind::phantom}, 0, 0} ||
-      get_signature(opcode::DESTROY_PHANTOM) !=
+      get_signature(opcode::DestroyPhantom) !=
           signature{{qubit_kind::phantom}, {}, 0, 0} ||
       find_opcode("CNOT") != opcode::CX || to_string(opcode::CX) != "CX" ||
       find_opcode("MPP"))
@@ -127,9 +128,10 @@ int main() {
                            output_syndromes,
                            {},
                            {{{"m0"}, true}}};
-  if (!contract.validate() || !identity_gadget->get_outcome_map().empty() ||
-      gadget_contract{identity_gadget, {}, {{{"v0"}}, {{"v1"}}}}.validate() ||
-      gadget_contract{no_gadget, {}, {}}.validate())
+  if (!contract.check_legal() || !identity_gadget->get_outcome_map().empty() ||
+      gadget_contract{identity_gadget, {}, {{{"v0"}}, {{"v1"}}}}
+          .check_legal() ||
+      gadget_contract{no_gadget, {}, {}}.check_legal())
     return 1;
   // X on q0 and a correlated ZZ, each independently in its own group.
   std::vector<elementary_fault> faults = {{{"q0", pauli::X}},
@@ -141,13 +143,13 @@ int main() {
     return 1;
   elementary_fault x0 = {{"q0", pauli::X}};
   // Sums to 1.0000000000000002 in doubles; within rounding.
-  if (!discrete_distribution({0, 1, 2}, {0.33, 0.56, 0.11}).validate() ||
-      !noise.validate() ||
-      discrete_distribution({0}, {-0.1}).validate() ||               // negative
-      discrete_distribution({0}, {std::nan("")}).validate() ||       // NaN
-      discrete_distribution({0, 1}, {0.6, 0.6}).validate() ||        // sum
-      discrete_distribution({0, 1}, {0.5, 0.5 + 1e-9}).validate() || // sum
-      probability_distribution(1, {{{0}, {1.5}}}).validate())        // group
+  if (!discrete_distribution({0, 1, 2}, {0.33, 0.56, 0.11}).check_legal() ||
+      !noise.check_legal() ||
+      discrete_distribution({0}, {-0.1}).check_legal() ||         // negative
+      discrete_distribution({0}, {std::nan("")}).check_legal() || // NaN
+      discrete_distribution({0, 1}, {0.6, 0.6}).check_legal() ||  // sum
+      discrete_distribution({0, 1}, {0.5, 0.5 + 1e-9}).check_legal() || // sum
+      probability_distribution(1, {{{0}, {1.5}}}).check_legal())        // group
     return 1;
   if (!throws([] { discrete_distribution({0}, {}); }) ||              // sizes
       !throws([] { discrete_distribution({1, 0}, {0.1, 0.1}); }) ||   // order
@@ -206,7 +208,7 @@ int main() {
       "M",
       semantic_circuit(
           {{R}, {}, 0, 1}, {{"q"}, {}, {}, {"m"}},
-          Nodes{opcode_node(opcode::MEASURE_Z, {{"q"}, {}, {}, {"m"}})}),
+          Nodes{opcode_node(opcode::MeasureZ, {{"q"}, {}, {}, {"m"}})}),
       {{R}, {}, 0, 1});
   auto measured =
       std::make_shared<physical_instruction_set>("measured", std::vector{mz});
@@ -219,7 +221,7 @@ int main() {
                               readout_calls);
   semantic_circuit logical_mz(
       {{R}, {}, 0, 1}, {{"l"}, {}, {}, {"o"}},
-      Nodes{opcode_node(opcode::MEASURE_Z, {{"l"}, {}, {}, {"o"}})});
+      Nodes{opcode_node(opcode::MeasureZ, {{"l"}, {}, {}, {"o"}})});
   auto readout_gadget = std::make_shared<gadget>(
       "measure", std::vector{rep3},
       std::vector<std::shared_ptr<subsystem_code>>{}, logical_mz, readout,
@@ -245,14 +247,14 @@ int main() {
   };
   if (!gadget_noise(readout_gadget, {{{"m0", pauli::X}}, {{"q0", pauli::Z}}},
                     {2, {{{0}, {0.1}}, {{1}, {0.1}}}})
-           .validate() ||
+           .check_legal() ||
       !instruction_set_noise_model(measured, {readout_noise(pauli::X)})
-           .validate() ||
+           .check_legal() ||
       gadget_noise(readout_gadget, {{{"m0", pauli::Z}}}, {1, {{{0}, {0.1}}}})
-          .validate() ||
+          .check_legal() ||
       instruction_set_noise_model(measured, {readout_noise(pauli::Y)})
-          .validate() ||
-      !identity_gadget->validate() || !readout_gadget->validate())
+          .check_legal() ||
+      !identity_gadget->check_legal() || !readout_gadget->check_legal())
     return 1;
   // Each native instruction's action is one semantic operation.
   auto action_opcode = [&](std::size_t i) {

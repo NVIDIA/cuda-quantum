@@ -24,12 +24,12 @@ inline namespace v0 {
 using outcome_ref = std::string;
 
 /// Data a standard operation carries.
-// TODO: validate() that Clifford images form a valid Clifford.
+// TODO: check_legal() that Clifford images form a valid Clifford.
 using payload = std::variant<param_value, dense_pauli_string, clifford_images,
                              conditional_pauli, diagonal_unitary, unitary>;
 
 /// Standard operations. Variable-width ones take their width from a payload.
-enum class opcode : u32 {
+enum class opcode : std::uint32_t {
   // Paulis.
   I,
   X,
@@ -43,43 +43,44 @@ enum class opcode : u32 {
   CX,
   CZ,
   CY,
-  SWAP,
-  CLIFFORD, // Variable width: images of X and Z.
+  Swap,
+  Clifford, // Variable width: images of X and Z.
   // Preparation of the +1 eigenstate, measurement, and reset.
-  PREPARE_X,
-  PREPARE_Y,
-  PREPARE_Z,
-  MEASURE_X, // Destructive.
-  MEASURE_Y,
-  MEASURE_Z,
-  BELL_MEASURE, // Destructive.
-  BELL_PREPARE,
-  RESET,
-  IDLE,
-  RANDOM_BIT,     // Produces a uniformly random bit.
-  CREATE_PHANTOM, // Phantom qubits: only these two operations touch them.
-  DESTROY_PHANTOM,
-  PAULI_MEASUREMENT, // Variable width: joint, by Pauli string; one outcome.
-  CONDITIONAL_PAULI, // Variable width: on the parity of outcomes.
+  PrepareX,
+  PrepareY,
+  PrepareZ,
+  MeasureX, // Destructive.
+  MeasureY,
+  MeasureZ,
+  BellMeasure, // Destructive.
+  BellPrepare,
+  Reset,
+  Idle,
+  RandomBit,     // Produces a uniformly random bit.
+  CreatePhantom, // Phantom qubits: only these two operations touch them.
+  DestroyPhantom,
+  PauliMeasurement, // Variable width: joint, by Pauli string; one outcome.
+  ConditionalPauli, // Variable width: on the parity of outcomes.
   // Non-Cliffords.
   T,
-  SQRT_T,
+  SqrtT,
   CS,
   CCZ,
   CCX,
-  CSWAP,
+  CSwap,
   RX,
   RY,
   RZ,
-  DIAGONAL_UNITARY, // Variable width: by its diagonal.
-  UNITARY,          // Variable width: by its matrix. Keep last.
+  DiagonalUnitary, // Variable width: by its diagonal.
+  Unitary,         // Variable width: by its matrix. Keep last.
 };
 
-inline constexpr u32 num_opcodes = static_cast<u32>(opcode::UNITARY) + 1;
+inline constexpr std::uint32_t num_opcodes =
+    static_cast<std::uint32_t>(opcode::Unitary) + 1;
 
 /// The signature of opcode given its payload; a variable-width opcode takes its
-/// width from the payload. Input i continues as output i. CREATE_PHANTOM
-/// produces and DESTROY_PHANTOM consumes a phantom qubit; all other qubits are
+/// width from the payload. Input i continues as output i. CreatePhantom
+/// produces and DestroyPhantom consumes a phantom qubit; all other qubits are
 /// real. Throws std::invalid_argument if the payload does not fit the opcode.
 signature get_signature(opcode opcode,
                         const std::optional<payload> &payload = std::nullopt);
@@ -103,9 +104,10 @@ public:
   const std::optional<payload> &get_payload() const { return data; }
   /// Qubit input k continues as output k, if there is one.
   std::optional<std::size_t> trace(std::size_t k) const {
-    if (k >= get_wires().q_in.size())
+    if (k >= get_wires().qubit_inputs.size())
       throw std::out_of_range("no qubit input " + std::to_string(k));
-    return k < get_wires().q_out.size() ? std::optional(k) : std::nullopt;
+    return k < get_wires().qubit_outputs.size() ? std::optional(k)
+                                                : std::nullopt;
   }
 
 private:

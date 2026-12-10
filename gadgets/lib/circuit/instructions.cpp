@@ -1,10 +1,10 @@
-/******************************************************************************
- * Copyright (c) 2026 NVIDIA Corporation & Affiliates.                        *
- * All rights reserved.                                                       *
- *                                                                            *
- * This source code and the accompanying materials are made available under   *
- * the terms of the Apache License 2.0 which accompanies this distribution.   *
- *****************************************************************************/
+/*******************************************************************************
+ * Copyright (c) 2026 NVIDIA Corporation & Affiliates.                         *
+ * All rights reserved.                                                        *
+ *                                                                             *
+ * This source code and the accompanying materials are made available under    *
+ * the terms of the Apache License 2.0 which accompanies this distribution.    *
+ ******************************************************************************/
 
 #include "cudaq/gadgets/circuit/instructions.h"
 
@@ -27,7 +27,7 @@ instruction_node::instruction_node(
     : node(wires, find(instruction_set, instruction).get_signature()),
       instruction(instruction) {
   auto &definition = find(instruction_set, this->instruction);
-  for (std::size_t k = 0; k < get_wires().q_in.size(); ++k)
+  for (std::size_t k = 0; k < get_wires().qubit_inputs.size(); ++k)
     outputs.push_back(definition.trace(k));
 }
 

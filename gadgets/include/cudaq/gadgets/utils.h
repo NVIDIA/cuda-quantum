@@ -23,28 +23,23 @@
 namespace cudaq::gadgets {
 inline namespace v0 {
 
-using u32 = std::uint32_t;
 using param = std::string;
 /// A constant or a parameter name.
 using param_value = std::variant<double, param>;
 
-/// Whether a qubit is real or phantom. Only CREATE_PHANTOM and DESTROY_PHANTOM
+/// Whether a qubit is real or phantom. Only CreatePhantom and DestroyPhantom
 /// may touch a phantom qubit.
 enum class qubit_kind : std::uint8_t { real, phantom };
 
 /// An operation's inputs and outputs: the kind of each qubit, and the number of
 /// classical bits.
 struct signature {
-  std::vector<qubit_kind> q_in;
-  std::vector<qubit_kind> q_out;
-  std::size_t c_in = 0;
-  std::size_t c_out = 0;
+  std::vector<qubit_kind> qubit_inputs;
+  std::vector<qubit_kind> qubit_outputs;
+  std::size_t bit_inputs = 0;
+  std::size_t bit_outputs = 0;
 
-  bool operator==(const signature &other) const {
-    return q_in == other.q_in && q_out == other.q_out && c_in == other.c_in &&
-           c_out == other.c_out;
-  }
-  bool operator!=(const signature &other) const { return !(*this == other); }
+  bool operator==(const signature &) const = default;
 };
 
 /// Images of X and Z on each of a Clifford's n qubits.
@@ -57,7 +52,7 @@ public:
       : x(x), z(z) {
     bool square = this->z.size() == size();
     for (auto *side : {&this->x, &this->z})
-      for (dense_pauli_string image : *side)
+      for (auto &image : *side)
         square = square && image.size() == size();
     if (!square)
       throw std::invalid_argument("Clifford images are not n x n");
@@ -84,16 +79,16 @@ class diagonal_unitary {
 public:
   /// Throws std::invalid_argument unless there are 2^n entries.
   explicit diagonal_unitary(const std::vector<std::complex<double>> &diagonal);
-  std::size_t size() const { return n; }
+  std::size_t size() const { return num_qubits; }
   const std::vector<std::complex<double>> &get_diagonal() const {
     return diagonal;
   }
   /// Whether every entry has modulus 1, to rounding.
-  bool validate() const;
+  bool check_legal() const;
 
 private:
   std::vector<std::complex<double>> diagonal;
-  std::size_t n;
+  std::size_t num_qubits;
 };
 
 /// A unitary on n qubits, by its row-major 2^n x 2^n matrix.
@@ -101,14 +96,14 @@ class unitary {
 public:
   /// Throws std::invalid_argument unless there are 4^n entries.
   explicit unitary(const std::vector<std::complex<double>> &matrix);
-  std::size_t size() const { return n; }
+  std::size_t size() const { return num_qubits; }
   const std::vector<std::complex<double>> &get_matrix() const { return matrix; }
   /// Whether U^dagger U is the identity, to rounding.
-  bool validate() const;
+  bool check_legal() const;
 
 private:
   std::vector<std::complex<double>> matrix;
-  std::size_t n;
+  std::size_t num_qubits;
 };
 
 /// The pointer, unless it is null; then throws std::invalid_argument naming
@@ -125,23 +120,25 @@ using wire_id = std::string;
 
 /// Qubit and classical input and output wires, of a node or a circuit.
 struct wires {
-  wires(const std::vector<wire_id> &q_in = {},
-        const std::vector<wire_id> &q_out = {},
-        const std::vector<wire_id> &c_in = {},
-        const std::vector<wire_id> &c_out = {})
-      : q_in(q_in), q_out(q_out), c_in(c_in), c_out(c_out) {}
+  wires(const std::vector<wire_id> &qubit_inputs = {},
+        const std::vector<wire_id> &qubit_outputs = {},
+        const std::vector<wire_id> &bit_inputs = {},
+        const std::vector<wire_id> &bit_outputs = {})
+      : qubit_inputs(qubit_inputs), qubit_outputs(qubit_outputs),
+        bit_inputs(bit_inputs), bit_outputs(bit_outputs) {}
 
   /// Whether the wire counts fit signature.
   bool fits(const signature &signature) const {
-    return q_in.size() == signature.q_in.size() &&
-           q_out.size() == signature.q_out.size() &&
-           c_in.size() == signature.c_in && c_out.size() == signature.c_out;
+    return qubit_inputs.size() == signature.qubit_inputs.size() &&
+           qubit_outputs.size() == signature.qubit_outputs.size() &&
+           bit_inputs.size() == signature.bit_inputs &&
+           bit_outputs.size() == signature.bit_outputs;
   }
 
-  std::vector<wire_id> q_in;
-  std::vector<wire_id> q_out;
-  std::vector<wire_id> c_in;
-  std::vector<wire_id> c_out;
+  std::vector<wire_id> qubit_inputs;
+  std::vector<wire_id> qubit_outputs;
+  std::vector<wire_id> bit_inputs;
+  std::vector<wire_id> bit_outputs;
 };
 
 } // namespace v0

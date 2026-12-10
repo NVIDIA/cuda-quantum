@@ -7,6 +7,7 @@
  ******************************************************************************/
 
 #include "cudaq/gadgets/circuit/standard.h"
+#include <cassert>
 #include <iterator>
 #include <stdexcept>
 #include <type_traits>
@@ -16,7 +17,7 @@ namespace cudaq::gadgets {
 inline namespace v0 {
 namespace {
 /// The alternatives of payload, in order.
-enum class payload_kind : u32 {
+enum class payload_kind : std::uint32_t {
   param,
   dense_pauli_string,
   clifford_images,
@@ -27,10 +28,10 @@ enum class payload_kind : u32 {
 
 /// Numbers of qubit and classical inputs and outputs.
 struct counts {
-  std::size_t q_in = 0;
-  std::size_t q_out = 0;
-  std::size_t c_in = 0;
-  std::size_t c_out = 0;
+  std::size_t qubit_inputs = 0;
+  std::size_t qubit_outputs = 0;
+  std::size_t bit_inputs = 0;
+  std::size_t bit_outputs = 0;
 };
 
 struct entry {
@@ -47,98 +48,109 @@ struct entry {
 
 static signature make_signature(counts counts,
                                 qubit_kind kind = qubit_kind::real) {
-  return {std::vector<qubit_kind>(counts.q_in, kind),
-          std::vector<qubit_kind>(counts.q_out, kind), counts.c_in,
-          counts.c_out};
+  return {std::vector<qubit_kind>(counts.qubit_inputs, kind),
+          std::vector<qubit_kind>(counts.qubit_outputs, kind),
+          counts.bit_inputs, counts.bit_outputs};
 }
 
-static constexpr entry gate(opcode op, const char *name, std::size_t width) {
+static constexpr entry make_gate(opcode op, const char *name,
+                                 std::size_t width) {
   return {op, name, {width, width, 0, 0}, {}};
 }
-static constexpr entry rotation(opcode op, const char *name) {
+static constexpr entry make_rotation(opcode op, const char *name) {
   return {op, name, {1, 1, 0, 0}, payload_kind::param};
 }
-static constexpr entry prepare(opcode op, const char *name, std::size_t width) {
+static constexpr entry make_prepare(opcode op, const char *name,
+                                    std::size_t width) {
   return {op, name, {0, width, 0, 0}, {}};
 }
-static constexpr entry measure(opcode op, const char *name, std::size_t width) {
+static constexpr entry make_measure(opcode op, const char *name,
+                                    std::size_t width) {
   return {op, name, {width, 0, 0, width}, {}};
 }
-static constexpr entry variable(opcode op, const char *name,
-                                payload_kind payload) {
+static constexpr entry make_variable(opcode op, const char *name,
+                                     payload_kind payload) {
   return {op, name, {}, payload};
 }
 
 /// Indexed by opcode.
 constexpr entry entries[] = {
-    gate(opcode::I, "I", 1),
-    gate(opcode::X, "X", 1),
-    gate(opcode::Y, "Y", 1),
-    gate(opcode::Z, "Z", 1),
-    gate(opcode::H, "H", 1),
-    gate(opcode::S, "S", 1),
-    gate(opcode::SX, "SX", 1),
-    gate(opcode::SY, "SY", 1),
-    gate(opcode::CX, "CX", 2),
-    gate(opcode::CZ, "CZ", 2),
-    gate(opcode::CY, "CY", 2),
-    gate(opcode::SWAP, "SWAP", 2),
-    variable(opcode::CLIFFORD, "CLIFFORD", payload_kind::clifford_images),
-    prepare(opcode::PREPARE_X, "PREPARE_X", 1),
-    prepare(opcode::PREPARE_Y, "PREPARE_Y", 1),
-    prepare(opcode::PREPARE_Z, "PREPARE_Z", 1),
-    measure(opcode::MEASURE_X, "MEASURE_X", 1),
-    measure(opcode::MEASURE_Y, "MEASURE_Y", 1),
-    measure(opcode::MEASURE_Z, "MEASURE_Z", 1),
-    measure(opcode::BELL_MEASURE, "BELL_MEASURE", 2),
-    prepare(opcode::BELL_PREPARE, "BELL_PREPARE", 2),
-    gate(opcode::RESET, "RESET", 1),
-    gate(opcode::IDLE, "IDLE", 1),
-    {opcode::RANDOM_BIT, "RANDOM_BIT", {0, 0, 0, 1}, {}},
-    {opcode::CREATE_PHANTOM,
+    make_gate(opcode::I, "I", 1),
+    make_gate(opcode::X, "X", 1),
+    make_gate(opcode::Y, "Y", 1),
+    make_gate(opcode::Z, "Z", 1),
+    make_gate(opcode::H, "H", 1),
+    make_gate(opcode::S, "S", 1),
+    make_gate(opcode::SX, "SX", 1),
+    make_gate(opcode::SY, "SY", 1),
+    make_gate(opcode::CX, "CX", 2),
+    make_gate(opcode::CZ, "CZ", 2),
+    make_gate(opcode::CY, "CY", 2),
+    make_gate(opcode::Swap, "SWAP", 2),
+    make_variable(opcode::Clifford, "CLIFFORD", payload_kind::clifford_images),
+    make_prepare(opcode::PrepareX, "PREPARE_X", 1),
+    make_prepare(opcode::PrepareY, "PREPARE_Y", 1),
+    make_prepare(opcode::PrepareZ, "PREPARE_Z", 1),
+    make_measure(opcode::MeasureX, "MEASURE_X", 1),
+    make_measure(opcode::MeasureY, "MEASURE_Y", 1),
+    make_measure(opcode::MeasureZ, "MEASURE_Z", 1),
+    make_measure(opcode::BellMeasure, "BELL_MEASURE", 2),
+    make_prepare(opcode::BellPrepare, "BELL_PREPARE", 2),
+    make_gate(opcode::Reset, "RESET", 1),
+    make_gate(opcode::Idle, "IDLE", 1),
+    {opcode::RandomBit, "RANDOM_BIT", {0, 0, 0, 1}, {}},
+    {opcode::CreatePhantom,
      "CREATE_PHANTOM",
      {0, 1, 0, 0},
      {},
      qubit_kind::phantom},
-    {opcode::DESTROY_PHANTOM,
+    {opcode::DestroyPhantom,
      "DESTROY_PHANTOM",
      {1, 0, 0, 0},
      {},
      qubit_kind::phantom},
-    variable(opcode::PAULI_MEASUREMENT, "PAULI_MEASUREMENT",
-             payload_kind::dense_pauli_string),
-    variable(opcode::CONDITIONAL_PAULI, "CONDITIONAL_PAULI",
-             payload_kind::conditional_pauli),
-    gate(opcode::T, "T", 1),
-    gate(opcode::SQRT_T, "SQRT_T", 1),
-    gate(opcode::CS, "CS", 2),
-    gate(opcode::CCZ, "CCZ", 3),
-    gate(opcode::CCX, "CCX", 3),
-    gate(opcode::CSWAP, "CSWAP", 3),
-    rotation(opcode::RX, "RX"),
-    rotation(opcode::RY, "RY"),
-    rotation(opcode::RZ, "RZ"),
-    variable(opcode::DIAGONAL_UNITARY, "DIAGONAL_UNITARY",
-             payload_kind::diagonal_unitary),
-    variable(opcode::UNITARY, "UNITARY", payload_kind::unitary),
+    make_variable(opcode::PauliMeasurement, "PAULI_MEASUREMENT",
+                  payload_kind::dense_pauli_string),
+    make_variable(opcode::ConditionalPauli, "CONDITIONAL_PAULI",
+                  payload_kind::conditional_pauli),
+    make_gate(opcode::T, "T", 1),
+    make_gate(opcode::SqrtT, "SQRT_T", 1),
+    make_gate(opcode::CS, "CS", 2),
+    make_gate(opcode::CCZ, "CCZ", 3),
+    make_gate(opcode::CCX, "CCX", 3),
+    make_gate(opcode::CSwap, "CSWAP", 3),
+    make_rotation(opcode::RX, "RX"),
+    make_rotation(opcode::RY, "RY"),
+    make_rotation(opcode::RZ, "RZ"),
+    make_variable(opcode::DiagonalUnitary, "DIAGONAL_UNITARY",
+                  payload_kind::diagonal_unitary),
+    make_variable(opcode::Unitary, "UNITARY", payload_kind::unitary),
 };
 
 constexpr std::pair<const char *, opcode> aliases[] = {
     {"NOT", opcode::X},
     {"CNOT", opcode::CX},
-    {"PREPARE_ZERO", opcode::PREPARE_Z},
-    {"PREPARE_PLUS", opcode::PREPARE_X},
+    {"PREPARE_ZERO", opcode::PrepareZ},
+    {"PREPARE_PLUS", opcode::PrepareX},
     {"TOFFOLI", opcode::CCX},
-    {"FREDKIN", opcode::CSWAP},
+    {"FREDKIN", opcode::CSwap},
 };
 
 static constexpr bool entries_in_opcode_order() {
-  for (u32 i = 0; i < std::size(entries); ++i)
-    if (static_cast<u32>(entries[i].op) != i)
+  for (std::uint32_t i = 0; i < std::size(entries); ++i)
+    if (static_cast<std::uint32_t>(entries[i].op) != i)
       return false;
   return true;
 }
 static_assert(entries_in_opcode_order() && std::size(entries) == num_opcodes);
+
+/// The table entry of op; throws std::out_of_range for an invalid opcode.
+static const entry &entry_of(opcode op) {
+  auto index = static_cast<std::uint32_t>(op);
+  if (index >= num_opcodes)
+    throw std::out_of_range("invalid opcode " + std::to_string(index));
+  return entries[index];
+}
 template <payload_kind kind, typename T>
 constexpr bool payload_is = std::is_same_v<
     std::variant_alternative_t<static_cast<std::size_t>(kind), payload>, T>;
@@ -151,43 +163,44 @@ static_assert(
     payload_is<payload_kind::unitary, unitary>);
 
 signature get_signature(opcode opcode, const std::optional<payload> &payload) {
-  entry entry = entries[static_cast<u32>(opcode)];
+  auto &entry = entry_of(opcode);
   if (payload.has_value() != entry.payload.has_value() ||
       (payload && payload->index() != static_cast<std::size_t>(*entry.payload)))
     throw std::invalid_argument("payload does not match the opcode");
   if (!entry.payload || *entry.payload == payload_kind::param)
     return make_signature(entry.arity, entry.kind);
 
-  std::size_t n = 0, c_in = 0, c_out = 0;
+  std::size_t n = 0, bit_inputs = 0, bit_outputs = 0;
   switch (opcode) {
-  case opcode::CLIFFORD:
+  case opcode::Clifford:
     n = std::get<clifford_images>(*payload).size();
     break;
-  case opcode::PAULI_MEASUREMENT:
+  case opcode::PauliMeasurement:
     n = std::get<dense_pauli_string>(*payload).size();
-    c_out = 1; // The parity.
+    bit_outputs = 1; // The parity.
     break;
-  case opcode::CONDITIONAL_PAULI: {
+  case opcode::ConditionalPauli: {
     auto &conditional = std::get<conditional_pauli>(*payload);
     n = conditional.pauli.size();
-    c_in = conditional.num_bits;
+    bit_inputs = conditional.num_bits;
     break;
   }
-  case opcode::DIAGONAL_UNITARY:
+  case opcode::DiagonalUnitary:
     n = std::get<diagonal_unitary>(*payload).size();
     break;
-  default: // UNITARY
+  case opcode::Unitary:
     n = std::get<unitary>(*payload).size();
+    break;
+  default:
+    assert(false && "fixed-width opcodes return above");
   }
-  return make_signature({n, n, c_in, c_out});
+  return make_signature({n, n, bit_inputs, bit_outputs});
 }
 
-std::string_view to_string(opcode opcode) {
-  return entries[static_cast<u32>(opcode)].name;
-}
+std::string_view to_string(opcode opcode) { return entry_of(opcode).name; }
 
 std::optional<opcode> find_opcode(std::string_view name) {
-  for (entry entry : entries)
+  for (auto &entry : entries)
     if (name == entry.name)
       return entry.op;
   for (auto &[alias, opcode] : aliases)

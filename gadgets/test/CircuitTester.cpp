@@ -46,7 +46,7 @@ void expect_ok(const char *name, F f) {
   }
 }
 
-/// Expects f, a validate(), to return false without throwing.
+/// Expects f, a check_legal(), to return false without throwing.
 template <typename F>
 void expect_invalid(const char *name, F f) {
   try {
@@ -60,9 +60,9 @@ void expect_invalid(const char *name, F f) {
   }
 }
 
-opcode_node op(opcode opcode, WireList q_in, WireList q_out,
-               WireList c_out = {}) {
-  return opcode_node(opcode, {q_in, q_out, {}, c_out});
+opcode_node op(opcode opcode, WireList qubit_inputs, WireList qubit_outputs,
+               WireList bit_outputs = {}) {
+  return opcode_node(opcode, {qubit_inputs, qubit_outputs, {}, bit_outputs});
 }
 
 /// Builds node; its constructor checks the payload and wire counts.
@@ -71,14 +71,14 @@ void build(opcode_node) {}
 using K = qubit_kind;
 using Nodes = std::vector<opcode_node>;
 
-/// H a; CX a b; MEASURE_Z a -> m; X b if m.
+/// H a; CX a b; MeasureZ a -> m; X b if m.
 semantic_circuit bell_correction() {
   return semantic_circuit(
       {{K::real, K::real}, {K::real}, 0, 1}, {{"a0", "b0"}, {"b2"}, {}, {"m"}},
       Nodes{op(opcode::H, {"a0"}, {"a1"}),
             op(opcode::CX, {"a1", "b0"}, {"a2", "b1"}),
-            op(opcode::MEASURE_Z, {"a2"}, {}, {"m"}),
-            opcode_node(opcode::CONDITIONAL_PAULI, {{"b1"}, {"b2"}, {"m"}, {}},
+            op(opcode::MeasureZ, {"a2"}, {}, {"m"}),
+            opcode_node(opcode::ConditionalPauli, {{"b1"}, {"b2"}, {"m"}, {}},
                         conditional_pauli{dense_pauli_string("+X"), 1})});
 }
 
@@ -90,12 +90,12 @@ semantic_circuit one_qubit(wire_id out, Nodes nodes) {
 } // namespace
 
 int main() {
-  expect_ok("valid circuit", [] { return bell_correction().validate(); });
+  expect_ok("valid circuit", [] { return bell_correction().check_legal(); });
   {
     semantic_circuit bell = bell_correction();
     circuit<opcode_node> &circuit = bell;
     if (circuit.get_nodes().size() != 4 ||
-        circuit.get_nodes()[2].get_wires().c_out != WireList{"m"}) {
+        circuit.get_nodes()[2].get_wires().bit_outputs != WireList{"m"}) {
       std::printf("FAIL: nodes through the base circuit\n");
       ++failures;
     }
@@ -108,15 +108,15 @@ int main() {
   expect_throw<std::out_of_range>("trace past the inputs",
                                   [] { return bell_correction().trace(2); });
   expect_throw<std::out_of_range>("trace of a node without inputs", [] {
-    return op(opcode::PREPARE_Z, {}, {"a"}).trace(0);
+    return op(opcode::PrepareZ, {}, {"a"}).trace(0);
   });
   expect_ok("random bit, idle, and reset", [] {
     return semantic_circuit(
                {{K::real}, {K::real}, 0, 1}, {{"a"}, {"c"}, {}, {"r"}},
-               Nodes{opcode_node(opcode::RANDOM_BIT, {{}, {}, {}, {"r"}}),
-                     op(opcode::IDLE, {"a"}, {"b"}),
-                     op(opcode::RESET, {"b"}, {"c"})})
-        .validate();
+               Nodes{opcode_node(opcode::RandomBit, {{}, {}, {}, {"r"}}),
+                     op(opcode::Idle, {"a"}, {"b"}),
+                     op(opcode::Reset, {"b"}, {"c"})})
+        .check_legal();
   });
   expect_throw("boundary does not fit the signature", [] {
     semantic_circuit({{K::real}, {K::real}}, {{"a", "b"}, {"c"}}, Nodes{});
@@ -139,7 +139,7 @@ int main() {
   });
   expect_throw("bit not defined", [] {
     one_qubit("b", Nodes{opcode_node(
-                       opcode::CONDITIONAL_PAULI, {{"a"}, {"b"}, {"m"}, {}},
+                       opcode::ConditionalPauli, {{"a"}, {"b"}, {"m"}, {}},
                        conditional_pauli{dense_pauli_string("+X"), 1})});
   });
   expect_throw("input defined twice", [] {
@@ -153,24 +153,23 @@ int main() {
     semantic_circuit({{K::real}, {K::real}, 0, 1}, {{"a"}, {"a"}, {}, {"m"}},
                      Nodes{});
   });
-  // Qubit kinds are checked by validate().
+  // Qubit kinds are checked by check_legal().
   expect_invalid("qubit kind disagrees with node", [] {
-    return semantic_circuit(
-               {{K::real}, {}}, {{"a"}},
-               Nodes{opcode_node(opcode::DESTROY_PHANTOM, {{"a"}})})
-        .validate();
+    return semantic_circuit({{K::real}, {}}, {{"a"}},
+                            Nodes{opcode_node(opcode::DestroyPhantom, {{"a"}})})
+        .check_legal();
   });
   expect_invalid("output kind disagrees with signature", [] {
     return semantic_circuit({{K::real}, {K::phantom}}, {{"a"}, {"a"}}, Nodes{})
-        .validate();
+        .check_legal();
   });
   expect_throw("wire counts", [] { build(op(opcode::CX, {"a"}, {"b"})); });
   expect_throw("conditional Pauli width", [] {
-    build(opcode_node(opcode::CONDITIONAL_PAULI, {{"a"}, {"b"}},
+    build(opcode_node(opcode::ConditionalPauli, {{"a"}, {"b"}},
                       conditional_pauli{dense_pauli_string("+ZZ")}));
   });
   expect_throw("conditional Pauli bits", [] {
-    build(opcode_node(opcode::CONDITIONAL_PAULI, {{"a"}, {"b"}, {"m", "n"}, {}},
+    build(opcode_node(opcode::ConditionalPauli, {{"a"}, {"b"}, {"m", "n"}, {}},
                       conditional_pauli{dense_pauli_string("+Z"), 1}));
   });
   expect_throw("Clifford images", [] {
@@ -189,31 +188,31 @@ int main() {
     build(opcode_node(opcode::X, {{"a"}, {"b"}}, param_value(1.0)));
   });
   expect_throw("unitary size", [] {
-    build(opcode_node(opcode::UNITARY, {{"a"}, {"b"}},
+    build(opcode_node(opcode::Unitary, {{"a"}, {"b"}},
                       unitary(std::vector<std::complex<double>>(2))));
   });
   expect_ok("payloads", [] {
     build(opcode_node(opcode::RX, {{"a"}, {"b"}}, param_value("theta")));
     build(opcode_node(
-        opcode::CLIFFORD, {{"a", "b"}, {"c", "d"}},
+        opcode::Clifford, {{"a", "b"}, {"c", "d"}},
         clifford_images{{dense_pauli_string("IX"), dense_pauli_string("XI")},
                         {dense_pauli_string("IZ"), dense_pauli_string("ZI")}}));
-    build(opcode_node(opcode::PAULI_MEASUREMENT,
+    build(opcode_node(opcode::PauliMeasurement,
                       {{"a", "b"}, {"c", "d"}, {}, {"m"}},
                       dense_pauli_string("ZZ")));
-    build(opcode_node(opcode::DIAGONAL_UNITARY, {{"a"}, {"b"}},
+    build(opcode_node(opcode::DiagonalUnitary, {{"a"}, {"b"}},
                       diagonal_unitary({1, {0, 1}})));
-    build(opcode_node(opcode::CONDITIONAL_PAULI, {{"a"}, {"b"}, {"m", "n"}, {}},
+    build(opcode_node(opcode::ConditionalPauli, {{"a"}, {"b"}, {"m", "n"}, {}},
                       conditional_pauli{dense_pauli_string("+Z"), 2, true}));
   });
   double h = 1 / std::sqrt(2.0);
-  expect_ok("unitary", [h] { return unitary({h, h, h, -h}).validate(); });
+  expect_ok("unitary", [h] { return unitary({h, h, h, -h}).check_legal(); });
   expect_invalid("non-unitary",
-                 [h] { return unitary({h, h, h, h}).validate(); });
+                 [h] { return unitary({h, h, h, h}).check_legal(); });
   expect_ok("diagonal unitary",
-            [] { return diagonal_unitary({1, {0, 1}}).validate(); });
+            [] { return diagonal_unitary({1, {0, 1}}).check_legal(); });
   expect_invalid("non-unitary diagonal",
-                 [] { return diagonal_unitary({1, 2}).validate(); });
+                 [] { return diagonal_unitary({1, 2}).check_legal(); });
 
   signature two{{K::real, K::real}, {K::real, K::real}};
   physical_instruction_definition cz_definition(
@@ -246,14 +245,14 @@ int main() {
   };
   expect_ok("instruction", [&] {
     instruction_circuit circuit = physical({{"CZ", {{"a", "b"}, {"c", "d"}}}});
-    return circuit.validate() && circuit.trace(1) == 1;
+    return circuit.check_legal() && circuit.trace(1) == 1;
   });
   expect_throw("instruction wire count",
                [&] { physical({{"CZ", {{"a"}, {"c"}}}}); });
   expect_throw("instruction not in the set",
                [&] { physical({{"T", {{"a", "b"}, {"c", "d"}}}}); });
 
-  // Ports traced: a -> H -> RESET -> out 1, b measured destructively, c
+  // Ports traced: a -> H -> Reset -> out 1, b measured destructively, c
   // straight to out 2, out 0 prepared.
   {
     signature signature{
@@ -263,9 +262,9 @@ int main() {
         semantic_circuit(signature,
                          {{"a", "b", "c"}, {"p", "a2", "c"}, {}, {"m"}},
                          Nodes{op(opcode::H, {"a"}, {"a1"}),
-                               op(opcode::RESET, {"a1"}, {"a2"}),
-                               op(opcode::MEASURE_Z, {"b"}, {}, {"m"}),
-                               op(opcode::PREPARE_Z, {}, {"p"})}),
+                               op(opcode::Reset, {"a1"}, {"a2"}),
+                               op(opcode::MeasureZ, {"b"}, {}, {"m"}),
+                               op(opcode::PrepareZ, {}, {"p"})}),
         signature);
     if (def.trace(0) != 1 || def.trace(1) || def.trace(2) != 2) {
       std::printf("FAIL: instruction trace\n");
@@ -280,8 +279,8 @@ int main() {
         "phantom",
         semantic_circuit(
             signature, {{"a", "b"}, {"b", "p"}},
-            Nodes{opcode_node(opcode::DESTROY_PHANTOM, {{"a"}}),
-                  opcode_node(opcode::CREATE_PHANTOM, {{}, {"p"}})}),
+            Nodes{opcode_node(opcode::DestroyPhantom, {{"a"}}),
+                  opcode_node(opcode::CreatePhantom, {{}, {"p"}})}),
         signature);
     if (def.get_signature() != signature) {
       std::printf("FAIL: phantom signature\n");

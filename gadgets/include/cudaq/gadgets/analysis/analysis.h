@@ -17,7 +17,7 @@ inline namespace v0 {
 
 using EDEM = cudaq::edem::PackedEDEM;
 
-enum class verification_result : u32 { True, False, Unknown };
+enum class verification_result : std::uint32_t { True, False, Unknown };
 
 /// A verification result, with an optional message explaining a False or
 /// Unknown result.
@@ -37,12 +37,12 @@ private:
 };
 
 /// Checks the fault-free realization against the logical action.
-verification_report verify(gadget &gadget);
+verification_report verify(const gadget &gadget);
 
 /// The gadget's EDEM under noise, with detectors and output syndromes from
 /// contract.
-EDEM get_edem(gadget &gadget, gadget_contract &contract,
-              noise_model<instruction_circuit> &noise);
+EDEM get_edem(const gadget &gadget, const gadget_contract &contract,
+              const noise_model<instruction_circuit> &noise);
 
 } // namespace v0
 } // namespace cudaq::gadgets

@@ -45,7 +45,7 @@ Everything builds into one library, `cudaq-gadgets`. Tests are in
   wiring is sound: each node reads outstanding qubits of the right kind and
   defined bits, and defines only new wires; the outstanding qubits at the end
   are exactly the qubit outputs, with the signature's kinds; classical
-  outputs are defined bits. `validate()` checks qubit kinds.
+  outputs are defined bits. `check_legal()` checks qubit kinds.
 - `trace(k)` gives the output that qubit input k reaches, or none if it
   ends.
 - A `semantic_circuit` holds semantic operations (`opcode`, with payloads). An
@@ -67,12 +67,12 @@ split three ways:
 
 - **Constructors** check shape: sizes and counts, indices and names that
   resolve, uniqueness, and a circuit's wiring.
-- **`validate()`** checks content: what values mean, such as probabilities,
+- **`check_legal()`** checks content: what values mean, such as probabilities,
   qubit kinds, Pauli algebra, and a code's commutation relations.
 - **`verify()`** checks semantics by simulation, such as whether a realization
   implements its logical action.
 
-Constructors throw `std::invalid_argument`; `validate()` returns a `bool`,
+Constructors throw `std::invalid_argument`; `check_legal()` returns a `bool`,
 so callers decide whether to refuse or throw; `verify()` returns a
 `verification_report`.
 
