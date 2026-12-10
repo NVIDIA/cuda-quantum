@@ -18,15 +18,27 @@ import pytest
 
 
 @pytest.mark.parametrize("target", ["stim", "quantinuum"])
-def test_memory_corrects_a_terminal_data_fault(monkeypatch, target):
+def test_memory_corrects_a_terminal_data_fault(target):
     """Replay the same fault with and without the model's logical correction.
 
     The prepared logical zero reads as one with the flip prediction suppressed.
     Enabling that prediction must restore zero in the bit returned by the kernel.
     """
-    qec = pytest.importorskip("cudaq_qec")
+    pytest.importorskip("cudaq_qec")
+    # Quantinuum emulation selects its simulator when CUDA-Q is imported.
+    # Start Python with Stim so the injected measurement noise is applied.
+    subprocess.run([sys.executable, __file__, target],
+                   env={
+                       **os.environ, "CUDAQ_DEFAULT_SIMULATOR": "stim"
+                   },
+                   check=True)
+
+
+def _check_terminal_data_fault(target):
+    import cudaq_qec as qec
+
     examples = Path(__file__).resolve().parents[4] / "examples" / "standalone"
-    monkeypatch.syspath_prepend(str(examples))
+    sys.path.insert(0, str(examples))
     memory = import_module("09_realtime_surface_memory")
     if target == "quantinuum":
         cudaq.set_target(target, emulate=True, machine="Helios-1SC")
@@ -166,3 +178,7 @@ def test_two_memories_have_independent_decoders(monkeypatch):
     finally:
         qec.finalize_decoders()
         cudaq.reset_target()
+
+
+if __name__ == "__main__":
+    _check_terminal_data_fault(sys.argv[1])
