@@ -759,6 +759,14 @@ FunctionType factory::toHostSideFuncType(FunctionType funcTy, bool addThisPtr,
   for (auto kernelTy : funcTy.getInputs()) {
     auto hostTy = convertToHostSideType(kernelTy, module);
     if (auto strTy = dyn_cast<cc::StructType>(hostTy)) {
+      // On aarch64, a struct of 1 to 4 floats or doubles is passed as [N x T]
+      // in floating-point registers, even if it is larger than 128 bits.
+      SmallVector<Type, 4> leaves;
+      if (isAArch64(module) && strTy.getBitSize() != 0 &&
+          isHomogeneousFloatAggregate(strTy, leaves)) {
+        inputTys.push_back(cc::ArrayType::get(ctx, leaves[0], leaves.size()));
+        continue;
+      }
       // On x86_64 and aarch64, a struct that is smaller than 128 bits may be
       // passed in registers as separate arguments. See classifyArgumentType()
       // in CodeGen/TargetInfo.cpp.
@@ -780,14 +788,9 @@ FunctionType factory::toHostSideFuncType(FunctionType funcTy, bool addThisPtr,
         } else {
           assert(isAArch64(module) && "aarch64 expected");
           if (onlyArithmeticMembers(strTy)) {
-            // On aarch64, a struct of 1 to 4 floats or doubles is passed as
-            // [N x T]. Any other struct is packed into an i64 or a [2 x i64],
-            // based on its size.
-            SmallVector<Type, 4> leaves;
-            if (isHomogeneousFloatAggregate(strTy, leaves))
-              inputTys.push_back(
-                  cc::ArrayType::get(ctx, leaves[0], leaves.size()));
-            else if (strTy.getBitSize() > 64)
+            // Any other struct is packed into an i64 or a [2 x i64], based on
+            // its size.
+            if (strTy.getBitSize() > 64)
               inputTys.push_back(cc::ArrayType::get(ctx, i64Ty, 2));
             else
               inputTys.push_back(i64Ty);
