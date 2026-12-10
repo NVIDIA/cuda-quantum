@@ -1,0 +1,122 @@
+// ========================================================================== //
+// Copyright (c) 2026 NVIDIA Corporation & Affiliates.                        //
+// All rights reserved.                                                       //
+//                                                                            //
+// This source code and the accompanying materials are made available under   //
+// the terms of the Apache License 2.0 which accompanies this distribution.   //
+// ========================================================================== //
+
+// RUN: cudaq-opt --fuse-1q-to-u3=basis=u3 %s | FileCheck %s
+
+// An atomic quantum region is a barrier: a chain of one-qubit gates must not
+// cross its boundary, neither on entry nor on exit. Chains that lie entirely
+// inside the region, and chains on wires unrelated to the region, are still
+// fused. `t` and `s` are outside the basis, so each chain becomes a `u3`, even
+// a chain of a single gate.
+
+// A chain inside the region fuses into one `u3` inside the region.
+func.func @chain_inside_atomic_scope(%w: !quake.wire) -> !quake.wire {
+  %0 = cc.scope -> (!quake.wire) atomic {
+    %1 = quake.t %w : (!quake.wire) -> !quake.wire
+    %2 = quake.s %1 : (!quake.wire) -> !quake.wire
+    %3 = quake.t %2 : (!quake.wire) -> !quake.wire
+    cc.continue %3 : !quake.wire
+  }
+  return %0 : !quake.wire
+}
+
+// CHECK-LABEL: func.func @chain_inside_atomic_scope(
+// CHECK:         cc.scope -> (!quake.wire) atomic {
+// CHECK:           quake.u3
+// CHECK-NOT:       quake.u3
+// CHECK-NOT:       quake.{{[ts]}}
+// CHECK:           cc.continue
+// CHECK-NEXT:    }
+
+// The `t` before the region and the `s` inside it are separate chains: one
+// `u3` on each side of the boundary.
+func.func @entry_is_a_barrier(%w: !quake.wire) -> !quake.wire {
+  %0 = quake.t %w : (!quake.wire) -> !quake.wire
+  %1 = cc.scope -> (!quake.wire) atomic {
+    %2 = quake.s %0 : (!quake.wire) -> !quake.wire
+    cc.continue %2 : !quake.wire
+  }
+  return %1 : !quake.wire
+}
+
+// CHECK-LABEL: func.func @entry_is_a_barrier(
+// CHECK:         quake.u3
+// CHECK-NOT:     quake.{{[ts]}}
+// CHECK:         cc.scope -> (!quake.wire) atomic {
+// CHECK:           quake.u3
+// CHECK-NOT:       quake.{{[ts]}}
+// CHECK:           cc.continue
+// CHECK-NEXT:    }
+
+// The `t` inside the region and the `s` after it are separate chains.
+func.func @exit_is_a_barrier(%w: !quake.wire) -> !quake.wire {
+  %0 = cc.scope -> (!quake.wire) atomic {
+    %1 = quake.t %w : (!quake.wire) -> !quake.wire
+    cc.continue %1 : !quake.wire
+  }
+  %2 = quake.s %0 : (!quake.wire) -> !quake.wire
+  return %2 : !quake.wire
+}
+
+// CHECK-LABEL: func.func @exit_is_a_barrier(
+// CHECK:         cc.scope -> (!quake.wire) atomic {
+// CHECK:           quake.u3
+// CHECK-NOT:       quake.{{[ts]}}
+// CHECK:           cc.continue
+// CHECK-NEXT:    }
+// CHECK:         quake.u3
+// CHECK-NOT:     quake.{{[ts]}}
+
+// A wire that leaves one atomic region and enters the next crosses two
+// boundaries, so the gates in the two regions do not fuse either.
+func.func @adjacent_atomic_scopes(%w: !quake.wire) -> !quake.wire {
+  %0 = cc.scope -> (!quake.wire) atomic {
+    %1 = quake.t %w : (!quake.wire) -> !quake.wire
+    cc.continue %1 : !quake.wire
+  }
+  %2 = cc.scope -> (!quake.wire) atomic {
+    %3 = quake.s %0 : (!quake.wire) -> !quake.wire
+    cc.continue %3 : !quake.wire
+  }
+  return %2 : !quake.wire
+}
+
+// CHECK-LABEL: func.func @adjacent_atomic_scopes(
+// CHECK:         cc.scope -> (!quake.wire) atomic {
+// CHECK:           quake.u3
+// CHECK:           cc.continue
+// CHECK-NEXT:    }
+// CHECK:         cc.scope -> (!quake.wire) atomic {
+// CHECK:           quake.u3
+// CHECK:           cc.continue
+// CHECK-NEXT:    }
+// CHECK-NOT:     quake.{{[ts]}}
+
+// A wire that never touches the region is not blocked by its position: the
+// `t` and `s` on `%outer` fuse into one `u3`, emitted ahead of the region, and
+// the `h` inside the region becomes its own `u3`.
+func.func @unrelated_wire_is_fused(%inside: !quake.wire, %outer: !quake.wire)
+    -> (!quake.wire, !quake.wire) {
+  %0 = quake.t %outer : (!quake.wire) -> !quake.wire
+  %1 = cc.scope -> (!quake.wire) atomic {
+    %2 = quake.h %inside : (!quake.wire) -> !quake.wire
+    cc.continue %2 : !quake.wire
+  }
+  %3 = quake.s %0 : (!quake.wire) -> !quake.wire
+  return %1, %3 : !quake.wire, !quake.wire
+}
+
+// CHECK-LABEL: func.func @unrelated_wire_is_fused(
+// CHECK:         quake.u3
+// CHECK-NOT:     quake.u3
+// CHECK:         cc.scope -> (!quake.wire) atomic {
+// CHECK:           quake.u3
+// CHECK:           cc.continue
+// CHECK-NEXT:    }
+// CHECK-NOT:     quake.u3
+// CHECK-NOT:     quake.{{[ts]}}
