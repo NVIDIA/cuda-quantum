@@ -43,22 +43,22 @@ instructions](./Building.md).
 [github_packages]:
     https://github.com/orgs/NVIDIA/packages?repo_name=cuda-quantum
 
-## AI Coding Agent Skills
+## Agent Skills
 
-CUDA-Q publishes verified [Agent Skills][agent_skills_spec] for Claude Code,
-Codex, Cursor, and other compatible coding agents in the
+CUDA-Q publishes NVIDIA-verified (scanned, evaluated, and signed)
+[Agent Skills][agent_skills_spec] for Claude Code, Codex, Cursor, and other
+compatible coding agents in the
 [NVIDIA Agent Skills catalog][nvidia_skills_repo]:
 
 - [`cudaq-guide`][cudaq_guide_skill]: CUDA-Q setup, CPU/GPU simulation targets,
   QPU access, multi-GPU execution, and `@cudaq.kernel` authoring.
 - [`cudaq-importing`][cudaq_importing_skill]: Porting quantum circuits from
   Qiskit and other frameworks into CUDA-Q Python kernels.
-- [`cudaq-algorithms`][cudaq_algorithms_skill]: CUDA-Q Algorithms contracts for
-  state preparation, chemistry, dynamics, and fault-tolerant primitives.
+- [`cudaq-algorithms`][cudaq_algorithms_skill]: Using the CUDA-Q Algorithms
+  library for state preparation, chemistry, dynamics, and fault-tolerant
+  primitives.
 
-Install skills without cloning this repository (see
-[NVIDIA Agent Skills docs][nvidia_skills_docs] for `--agent` and verification
-options):
+Install skills without cloning this repository:
 
 ```bash
 npx skills add nvidia/skills --skill cudaq-guide
@@ -66,9 +66,12 @@ npx skills add nvidia/skills --skill cudaq-importing
 npx skills add nvidia/skills --skill cudaq-algorithms
 ```
 
-For machine-readable API and documentation indexes (including direct links to
-all skill reference files), see [`llms.txt`][cudaq_llms_txt] and
-[`llms-full.txt`][cudaq_llms_full_txt].
+Requires Node.js and the `skills` CLI 1.5.16 or newer. See the
+[NVIDIA Agent Skills docs][nvidia_skills_docs] for `--agent` and verification
+options.
+
+For machine-readable API documentation and links to each skill's entry point,
+see [`llms.txt`][cudaq_llms_txt].
 
 [agent_skills_spec]: https://agentskills.io
 [nvidia_skills_repo]: https://github.com/NVIDIA/skills
@@ -77,7 +80,6 @@ all skill reference files), see [`llms.txt`][cudaq_llms_txt] and
 [cudaq_importing_skill]: https://github.com/NVIDIA/skills/blob/main/skills/cudaq-importing/SKILL.md
 [cudaq_algorithms_skill]: https://github.com/NVIDIA/skills/blob/main/skills/cudaq-algorithms/SKILL.md
 [cudaq_llms_txt]: https://nvidia.github.io/cuda-quantum/latest/llms.txt
-[cudaq_llms_full_txt]: https://nvidia.github.io/cuda-quantum/latest/llms-full.txt
 
 ## Research Preview: Pulse-Level Programming
 
