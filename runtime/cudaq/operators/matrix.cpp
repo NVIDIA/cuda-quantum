@@ -232,14 +232,14 @@ cudaq::operator*(const cudaq::complex_matrix &matrix,
 
 cudaq::complex_matrix cudaq::operator*(cudaq::complex_matrix::value_type scalar,
                                        const cudaq::complex_matrix &right) {
-  auto new_data =
-      new cudaq::complex_matrix::value_type[right.rows() * right.cols()];
+  cudaq::complex_matrix result(right.rows(), right.cols(), false,
+                               right.internal_order);
   for (std::size_t i = 0; i < right.rows(); i++)
     for (std::size_t j = 0; j < right.cols(); j++)
-      access(new_data, right.dimensions, i, j, right.internal_order) =
+      access(result.data, right.dimensions, i, j, right.internal_order) =
           scalar *
           access(right.data, right.dimensions, i, j, right.internal_order);
-  return {new_data, right.dimensions, right.internal_order};
+  return result;
 }
 
 cudaq::complex_matrix &

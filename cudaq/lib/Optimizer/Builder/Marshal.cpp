@@ -763,9 +763,11 @@ Value populateDynamicAddendum(Location loc, OpBuilder &builder, ModuleOp module,
     Type iterTy = iter.value();
     auto val = getStructMember<FromQPU>(loc, builder, host, iterTy, iterIdx);
     if (cudaq::cc::isDynamicType(iterTy)) {
+      // The slot is a size, or a struct for a nested struct.
       Value fieldInSlot = cudaq::cc::ComputePtrOp::create(
-          builder, loc, cudaq::cc::PointerType::get(builder.getI64Type()),
-          sizeSlot, ArrayRef<cudaq::cc::ComputePtrArg>{iterIdx});
+          builder, loc,
+          cudaq::cc::PointerType::get(hostStrTy.getMember(iterIdx)), sizeSlot,
+          ArrayRef<cudaq::cc::ComputePtrArg>{iterIdx});
       addendum = populateDynamicAddendum<FromQPU>(loc, builder, module, iterTy,
                                                   val, fieldInSlot, addendum,
                                                   addendumScratch);
@@ -843,6 +845,19 @@ void populateMessageBufferImpl(
     // pointer for convenience.
     if (isa<cudaq::cc::PointerType>(devArgTy))
       arg = cudaq::cc::CastOp::create(builder, loc, memberTy, arg);
+
+    // A struct passed in one register may be smaller than the register. Spill
+    // the register and store the struct.
+    if (isa<cudaq::cc::StructType>(devArgTy) &&
+        !isa<cudaq::cc::StructType, cudaq::cc::ArrayType>(arg.getType())) {
+      auto tmp =
+          cudaq::cc::AllocaOp::create(builder, loc, builder.getI64Type());
+      auto tmpArg = cudaq::cc::CastOp::create(
+          builder, loc, cudaq::cc::PointerType::get(arg.getType()), tmp);
+      cudaq::cc::StoreOp::create(builder, loc, arg, tmpArg);
+      auto tmpMem = cudaq::cc::CastOp::create(builder, loc, ptrTy, tmp);
+      arg = cudaq::cc::LoadOp::create(builder, loc, tmpMem);
+    }
 
     if (isa<cudaq::cc::StructType, cudaq::cc::ArrayType>(arg.getType()) &&
         (cudaq::cc::PointerType::get(arg.getType()) != slot.getType())) {

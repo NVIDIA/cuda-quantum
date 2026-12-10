@@ -9,7 +9,6 @@
 #include "CliffordTAngle.h"
 #include "PassDetails.h"
 #include "PhaseUtilities.h"
-#include "QuakeOperatorCreator.h"
 #include "cudaq/Optimizer/Builder/Factory.h"
 #include "cudaq/Optimizer/Dialect/Quake/QuakeOps.h"
 #include "cudaq/Optimizer/Dialect/Quake/QuakeTypes.h"

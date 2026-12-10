@@ -606,7 +606,10 @@ public:
         dynamicArgs.emplace_back(iter.value(), a);
       trailingData = t;
       if (auto strTy = dyn_cast<cudaq::cc::StructType>(iter.value())) {
+        // The struct is in memory if two registers are not free.
         if (cudaq::opt::factory::isX86_64(module) &&
+            !isa<cudaq::cc::PointerType>(
+                newDevFuncTy.getInput(iter.index() + offset)) &&
             cudaq::opt::factory::structUsesTwoArguments(strTy)) {
           auto i = iter.index() + offset;
           SmallVector<Type> inputs{newDevFuncTy.getInputs().begin(),

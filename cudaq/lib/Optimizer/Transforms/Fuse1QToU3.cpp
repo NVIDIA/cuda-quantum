@@ -327,31 +327,32 @@ static Value emitFusion(OpBuilder &builder, Location location, Value input,
 /// the chain is always fused.
 static void fuseBlock(Block &block, const CostModel &costModel,
                       ArrayRef<cudaq::detail::OperatorInfo> basis) {
-  auto chains = cudaq::opt::collectSingleQubitChains(block, isFusable);
-  for (cudaq::opt::SingleQubitChain &chain : llvm::reverse(chains)) {
-    auto gates = llvm::make_filter_range(chain.operations, [](Operation *op) {
-      return !isa<cudaq::quake::PhaseOp>(op);
-    });
-    // A lone `u3` is already fused. Only choose its form.
-    if (llvm::hasSingleElement(gates))
-      if (auto u3 = dyn_cast<cudaq::quake::U3Op>(*gates.begin())) {
-        recordPreferredForm(u3, costModel);
-        continue;
-      }
-    const bool force =
-        !basis.empty() && llvm::any_of(gates, [&](Operation *gate) {
-          return !isInBasis(gate, basis);
-        });
-    std::optional<Fused1QChain> fusion =
-        findFusion(chain.operations, costModel, force);
-    if (!fusion)
-      continue;
-    Operation *first = chain.operations.front();
-    OpBuilder builder(first);
-    Value output =
-        emitFusion(builder, first->getLoc(), chain.inputs.front(), *fusion);
-    cudaq::opt::replaceSingleQubitChain(std::move(chain), {output});
-  }
+  cudaq::opt::forEachSingleQubitChain(
+      block, isFusable, [&](cudaq::opt::SingleQubitChain &chain) {
+        auto gates =
+            llvm::make_filter_range(chain.operations, [](Operation *op) {
+              return !isa<cudaq::quake::PhaseOp>(op);
+            });
+        // A lone `u3` is already fused. Only choose its form.
+        if (llvm::hasSingleElement(gates))
+          if (auto u3 = dyn_cast<cudaq::quake::U3Op>(*gates.begin())) {
+            recordPreferredForm(u3, costModel);
+            return;
+          }
+        const bool force =
+            !basis.empty() && llvm::any_of(gates, [&](Operation *gate) {
+              return !isInBasis(gate, basis);
+            });
+        std::optional<Fused1QChain> fusion =
+            findFusion(chain.operations, costModel, force);
+        if (!fusion)
+          return;
+        Operation *first = chain.operations.front();
+        OpBuilder builder(first);
+        Value output =
+            emitFusion(builder, first->getLoc(), chain.inputs.front(), *fusion);
+        cudaq::opt::replaceSingleQubitChain(std::move(chain), {output});
+      });
 }
 
 namespace {
