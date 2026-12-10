@@ -39,6 +39,11 @@ and host API are available:
 
 ## Examples
 
+- [Serving RPCs over a transport bridge](examples/app_example/app_example.cpp):
+a standalone project that builds against an installed CUDA-Q Realtime package
+and wires a dispatcher to a transport, over `UDP` so that it needs no RDMA
+device and no GPU.
+
 - [Application-provided GPU grid dispatcher](docs/gpu_unified_grid_dispatch_example.md)
 
 ## Feedback
