@@ -11,10 +11,10 @@ from cudaq.mlir import ir
 
 # PhysToQuake emits calls to these Quake symbols. Their suffixes match the
 # Python binding names that CUDA-Q QEC registers in py_decoding.cpp after
-# loader.py loads the active target's C++ __qpu__ kernels. At compile time,
+# loader.py loads the active target's C++ `__qpu__` kernels. At compile time,
 # link_decoder_kernels binds each symbol to its registered implementation.
 # During a Quantinuum shot, for example, the get_corrections wrapper calls
-# cudaq::device_call(get_corrections_ui64, ...) and returns the correction bits.
+# `cudaq::device_call(get_corrections_ui64, ...)` and returns the correction bits.
 RESET = "cudaq_qec.reset_decoder"
 SUBMIT = "cudaq_qec.enqueue_syndromes"
 CORRECTIONS = "cudaq_qec.get_corrections"
@@ -72,7 +72,7 @@ def link_decoder_kernels(module):
                                                    library.operation)
             ir.SymbolTable.set_symbol_name(definition, name)
             # The imported function is a private callee of the physical kernel.
-            # updateModule replaces the declaration and merges its dependencies.
+            # `updateModule` replaces the declaration and merges its dependencies.
             if "cudaq-entrypoint" in definition.attributes:
                 del definition.attributes["cudaq-entrypoint"]
             definition.attributes["sym_visibility"] = ir.StringAttr.get(

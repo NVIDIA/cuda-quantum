@@ -39,7 +39,7 @@ def compile_memory(distance, rounds):
                                                 decoder=MEMORY_DECODER)
 
     # Give the QEC compiler implementations for prepare_zero, idle (one round),
-    # and measure_z. The QECArchitecture pairs these link roots with the code's
+    # and measure_z. The `QECArchitecture` pairs these link roots with the code's
     # default encoding. The logical program above determines their call order.
     gadgets = (recipe.prepare_zero, recipe.syndrome_extraction,
                recipe.measure_z_with_syndrome)
