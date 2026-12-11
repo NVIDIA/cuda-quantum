@@ -733,9 +733,16 @@ void cudaq::bindPyState(nanobind::module_ &mod, LinkedLibraryHolder &holder) {
       .def(
           "__getitem__",
           [normalizeIndex](state &s, int idx) {
-            return s[normalizeIndex(s, idx)];
+            auto index = static_cast<std::size_t>(normalizeIndex(s, idx));
+            if (state_helper::getSimulationState(&s)->isArrayLike())
+              return s({index});
+            return s[index];
           },
           R"#(Return the `index`-th element of the state vector.
+
+For array-backed qubit state vectors, indices follow the same order as
+`np.asarray(state)`. Use `state.amplitude(bitstring)` for a basis state
+specified in qubit order.
 
 .. code-block:: python
 
