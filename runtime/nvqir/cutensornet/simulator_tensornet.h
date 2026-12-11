@@ -211,13 +211,18 @@ public:
     cutensornetWorkspaceDescriptor_t workDesc = nullptr;
     // The cache workspace is kept for the lifetime of the sampler.
     void *cacheWorkspace = nullptr;
-    // Used instead of the cuTensorNet sampler if batch sizes are set.
+    // Samples the qubits in batches, instead of the cuTensorNet sampler.
     std::unique_ptr<MarginalSampler<ScalarType>> marginalSampler;
-    const auto &windowSizes = batch.qubitBatchSizes;
+    // If batch sizes are set, every trajectory is sampled in batches. By
+    // default, only the trajectories sharing a sampler, on larger circuits.
+    const bool batchAll = !batch.qubitBatchSizes.empty();
+    const bool batchShared =
+        batchAll || measuredBitIds.size() >= minQubitsForDefaultBatches;
+    const std::vector<std::size_t> defaultSizes{defaultQubitBatchSize};
+    const auto &windowSizes = batchAll ? batch.qubitBatchSizes : defaultSizes;
     const auto &lastWindowSize = batch.lastQubitBatchSize;
-    const bool useWindows = !windowSizes.empty();
     const std::size_t minShotsForOwn = getPtsbeMinShotsForOwnSampler(
-        useWindows ? minShotsForOwnWindowSampler : minShotsForOwnSampler);
+        batchShared ? minShotsForOwnWindowSampler : minShotsForOwnSampler);
     const auto releaseSampler = [&]() {
       marginalSampler.reset();
       if (cacheWorkspace)
@@ -252,7 +257,7 @@ public:
 
         if (!shareSampler) {
           cudaq::ExecutionResult result(
-              useWindows
+              batchAll
                   ? MarginalSampler<ScalarType>(*m_state, measuredBitIds,
                                                 windowSizes, lastWindowSize,
                                                 scratchPad, m_randomEngine)
@@ -286,7 +291,7 @@ public:
               isNoiseOp.size() == m_state->m_tensorOps.size();
           samplerState = TensorNetState<ScalarType>::createUpdatable(
               *m_state, validMask ? &isNoiseOp : nullptr);
-          if (useWindows) {
+          if (batchShared) {
             marginalSampler = std::make_unique<MarginalSampler<ScalarType>>(
                 *samplerState, measuredBitIds, windowSizes, lastWindowSize,
                 scratchPad, m_randomEngine);
@@ -332,6 +337,12 @@ private:
   /// Same for the window sampler. The identities of the shared sampler make
   /// each contraction slower.
   static constexpr std::size_t minShotsForOwnWindowSampler = 24;
+  /// Default batches of qubits for the trajectories sharing a sampler. This
+  /// many qubits per batch, on circuits measuring at least
+  /// `minQubitsForDefaultBatches` qubits. Smaller circuits are slower in
+  /// batches.
+  static constexpr std::size_t defaultQubitBatchSize = 12;
+  static constexpr std::size_t minQubitsForDefaultBatches = 24;
 
   static void fillSequentialData(cudaq::ExecutionResult &result,
                                  std::size_t shots) {

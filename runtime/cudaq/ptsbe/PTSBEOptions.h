@@ -50,7 +50,8 @@ struct PTSBEOptions {
   ShotAllocationStrategy shot_allocation{};
 
   /// Number of qubits sampled at a time (`tensornet` only). The last entry
-  /// repeats. When empty (default), the backend's own sampler is used.
+  /// repeats. When empty (default), the backend chooses: `tensornet` uses
+  /// batches of 12 for trajectories with few shots, from 24 measured qubits.
   std::vector<std::size_t> qubit_batch_sizes;
 
   /// Size of the last batch of qubits. Needs `qubit_batch_sizes`.

@@ -148,6 +148,30 @@ def test_tensornet_qubit_batches(noisy_kernel, gate_noise, batches):
     assert total_variation_distance(batched, reference) < 0.05
 
 
+def test_tensornet_default_qubit_batches(monkeypatch):
+    # From 24 qubits, the trajectories with few shots are sampled in batches
+    # by default.
+    @cudaq.kernel(disable_quantum_optimization=True)
+    def large():
+        q = cudaq.qvector(24)
+        h(q[0])
+        for i in range(22):
+            x.ctrl(q[i], q[i + 1])
+        ry(0.7, q[23])
+        mz(q)
+
+    noise = cudaq.NoiseModel()
+    noise.add_all_qubit_channel("h", cudaq.DepolarizationChannel(0.1))
+    noise.add_all_qubit_channel("ry", cudaq.DepolarizationChannel(0.1))
+    shots = 300
+    counts = run_ptsbe(large, noise, shots)
+    # Every trajectory with its own cuTensorNet sampler.
+    monkeypatch.setenv("CUDAQ_TENSORNET_PTSBE_OWN_SAMPLER_MIN_SHOTS", "1")
+    reference = run_ptsbe(large, noise, shots)
+    assert len(reference) == 4
+    assert total_variation_distance(counts, reference) < 0.1
+
+
 def test_tensornet_qubit_batches_async(noisy_kernel, gate_noise):
     shots = 20000
     reference = run_ptsbe(noisy_kernel, gate_noise, shots)
