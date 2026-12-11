@@ -126,7 +126,7 @@ def sample(kernel,
       qubit_batch_sizes (int, list of int or ``None``): Number of qubits
           sampled at a time on the ``tensornet`` target. In a list, the last
           entry repeats. With ``None``, only trajectories with few shots are
-          sampled in batches (of 12), from 24 measured qubits. With 0, none
+          sampled in batches (of 12), from 22 measured qubits. With 0, none
           are. Other targets ignore it.
       last_qubit_batch_size (int or ``None``): Size of the last batch of
           qubits. Needs ``qubit_batch_sizes``.

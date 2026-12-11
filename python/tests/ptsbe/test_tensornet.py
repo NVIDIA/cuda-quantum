@@ -149,15 +149,15 @@ def test_tensornet_qubit_batches(noisy_kernel, gate_noise, batches):
 
 
 def test_tensornet_default_qubit_batches(monkeypatch):
-    # From 24 qubits, the trajectories with few shots are sampled in batches
+    # From 22 qubits, the trajectories with few shots are sampled in batches
     # by default.
     @cudaq.kernel(disable_quantum_optimization=True)
     def large():
-        q = cudaq.qvector(24)
+        q = cudaq.qvector(22)
         h(q[0])
-        for i in range(22):
+        for i in range(20):
             x.ctrl(q[i], q[i + 1])
-        ry(0.7, q[23])
+        ry(0.7, q[21])
         mz(q)
 
     noise = cudaq.NoiseModel()
@@ -178,7 +178,7 @@ def test_tensornet_default_qubit_batches(monkeypatch):
 
 @pytest.mark.parametrize("sizes", [0, [0]])
 def test_tensornet_no_qubit_batches(noisy_kernel, gate_noise, sizes):
-    # Below 24 qubits, the default has no batches either.
+    # Below 22 qubits, the default has no batches either.
     reference = run_ptsbe(noisy_kernel, gate_noise, 2000)
     off = run_ptsbe(noisy_kernel, gate_noise, 2000, qubit_batch_sizes=sizes)
     assert off == reference

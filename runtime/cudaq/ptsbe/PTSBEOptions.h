@@ -51,7 +51,7 @@ struct PTSBEOptions {
 
   /// Number of qubits sampled at a time (`tensornet` only). The last entry
   /// repeats. When empty (default), the backend chooses: `tensornet` uses
-  /// batches of 12 for trajectories with few shots, from 24 measured qubits.
+  /// batches of 12 for trajectories with few shots, from 22 measured qubits.
   /// A single 0 turns the batches off.
   std::vector<std::size_t> qubit_batch_sizes;
 

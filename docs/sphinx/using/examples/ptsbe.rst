@@ -158,7 +158,7 @@ gets its own size and the last entry repeats. ``last_qubit_batch_size`` sets
 the size of the last batch. A batch can hold at most 30 qubits. Small batches
 suit trajectories with few shots. Other targets ignore these options.
 
-By default, when 24 or more qubits are measured, the trajectories with few
+By default, when 22 or more qubits are measured, the trajectories with few
 shots (fewer than 24) are sampled in batches of 12 qubits, and the others are
 not sampled in batches. Setting ``qubit_batch_sizes`` samples every trajectory
 in batches. Setting it to 0 samples none in batches.

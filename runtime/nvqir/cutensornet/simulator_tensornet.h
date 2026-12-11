@@ -345,7 +345,7 @@ private:
   /// `minQubitsForDefaultBatches` qubits. Smaller circuits are slower in
   /// batches.
   static constexpr std::size_t defaultQubitBatchSize = 12;
-  static constexpr std::size_t minQubitsForDefaultBatches = 24;
+  static constexpr std::size_t minQubitsForDefaultBatches = 22;
 
   static void fillSequentialData(cudaq::ExecutionResult &result,
                                  std::size_t shots) {
