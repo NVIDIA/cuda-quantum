@@ -13,7 +13,13 @@ CUDAQ_EDEM_0.1 {
     cudaq_edem_coalesce_dem_columns;
     cudaq_edem_compose_chain;
     cudaq_edem_construct;
+    cudaq_edem_contract;
     cudaq_edem_describe_wire;
+    cudaq_edem_diagram_boundary;
+    cudaq_edem_diagram_is_convex;
+    cudaq_edem_diagram_pack;
+    cudaq_edem_diagram_read;
+    cudaq_edem_diagram_validate;
     cudaq_edem_get_code;
     cudaq_edem_get_code_count;
     cudaq_edem_get_fault;
@@ -21,8 +27,10 @@ CUDAQ_EDEM_0.1 {
     cudaq_edem_get_shape;
     cudaq_edem_into_independent_faults_dem;
     cudaq_edem_is_dem;
+    cudaq_edem_open_inputs;
     cudaq_edem_project_dem;
     cudaq_edem_read;
+    cudaq_edem_registry_fingerprint;
     cudaq_edem_resolve_endpoint;
     cudaq_edem_schema;
     cudaq_edem_status_string;

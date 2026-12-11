@@ -20,13 +20,14 @@ endif()
 option(CUDAQ_GF2_BUILD_TESTS "Build GF2 component tests" ${CUDAQ_GF2_TESTS_DEFAULT})
 
 enable_language(CXX)
-add_library(cudaq-gf2 lib/gf2.cpp lib/map.cpp lib/memory.cpp)
+add_library(cudaq-gf2 lib/gf2.cpp lib/map.cpp lib/diagram.cpp lib/memory.cpp)
 add_library(cudaq::gf2 ALIAS cudaq-gf2)
 
 target_sources(cudaq-gf2 PUBLIC
   FILE_SET HEADERS
   BASE_DIRS include
   FILES include/cudaq/gf2/core.h include/cudaq/gf2/map.h
+    include/cudaq/gf2/diagram.h
     include/cudaq/gf2/format.h include/cudaq/gf2/memory.h
     include/cudaq/gf2/bump_allocator.h
 )

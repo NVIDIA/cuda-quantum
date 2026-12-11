@@ -55,6 +55,22 @@ project_DEM(const PackedEDEM &value, PackedEDEM &result,
   return status;
 }
 
+/// Replace input code bundles by fault ports with a prior, as
+/// cudaq_edem_open_inputs does. Failure preserves result.
+[[nodiscard]] CUDAQ_EDEM_COMPOSITION_CPP_LOCAL inline cudaq_edem_status
+open_inputs(const PackedEDEM &value, const cudaq_edem_opening *openings,
+            std::uint32_t count, PackedEDEM &result,
+            const cudaq_gf2_memory *memory = nullptr) noexcept {
+  cudaq_gf2_owned_buffer owner{};
+  cudaq_edem_view view{};
+  auto status = cudaq_edem_open_inputs(&value.view(), openings, count, memory,
+                                       &owner, &view);
+  if (status == CUDAQ_EDEM_OK)
+    status = PackedEDEM::adopt(owner, result, memory);
+  cudaq_gf2_owned_buffer_release(&owner);
+  return status;
+}
+
 } // namespace v0
 } // namespace cudaq::edem
 

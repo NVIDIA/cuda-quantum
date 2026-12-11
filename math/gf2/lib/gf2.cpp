@@ -10,6 +10,7 @@
 #include "cudaq/gf2/core.h"
 #pragma GCC visibility pop
 
+#include "csc_product.h"
 #include "csc_xor.h"
 #include <algorithm>
 #include <cstdint>
@@ -105,6 +106,69 @@ cudaq_gf2_csc_apply(const cudaq_gf2_csc_view *m, const std::uint8_t *input,
     output[i] = offset ? offset[i] : 0;
   cudaq_gf2_csc_xor_kernel(m->columns, m->column_offsets, m->row_indices, input,
                            output);
+  return CUDAQ_GF2_OK;
+}
+
+static bool operand(const cudaq_gf2_csc_view *m) {
+  return m && m->column_offsets && (!m->nonzeros || m->row_indices);
+}
+
+cudaq_gf2_status cudaq_gf2_csc_multiply_bound(const cudaq_gf2_csc_view *left,
+                                              const cudaq_gf2_csc_view *right,
+                                              std::uint64_t *nonzeros) {
+  if (!operand(left) || !operand(right) || !nonzeros ||
+      left->columns != right->rows)
+    return CUDAQ_GF2_INVALID_ARGUMENT;
+  std::uint64_t bound;
+  if (!cudaq_gf2_private::product_bound(*left, *right, bound))
+    return CUDAQ_GF2_INSUFFICIENT_CAPACITY;
+  *nonzeros = bound;
+  return CUDAQ_GF2_OK;
+}
+
+cudaq_gf2_status cudaq_gf2_csc_multiply(
+    const cudaq_gf2_csc_view *left, const cudaq_gf2_csc_view *right,
+    std::uint64_t *offsets, std::uint64_t offsets_capacity,
+    std::uint32_t *indices, std::uint64_t indices_capacity, void *scratch,
+    std::uint64_t scratch_bytes, cudaq_gf2_csc_view *result) {
+  std::uint64_t bound;
+  if (!result || !offsets)
+    return CUDAQ_GF2_INVALID_ARGUMENT;
+  auto status = cudaq_gf2_csc_multiply_bound(left, right, &bound);
+  if (status != CUDAQ_GF2_OK)
+    return status;
+  if ((bound && !indices) || (left->rows && !scratch))
+    return CUDAQ_GF2_INVALID_ARGUMENT;
+  if (offsets_capacity < std::uint64_t{right->columns} + 1 ||
+      indices_capacity < bound || scratch_bytes < left->rows)
+    return CUDAQ_GF2_INSUFFICIENT_CAPACITY;
+  auto *marks = static_cast<std::uint8_t *>(scratch);
+  if (left->rows)
+    memset(marks, 0, left->rows);
+  const std::uint64_t nonzeros =
+      cudaq_gf2_private::product(*left, *right, offsets, indices, marks);
+  *result = {left->rows, right->columns, nonzeros, offsets, indices};
+  return CUDAQ_GF2_OK;
+}
+
+cudaq_gf2_status
+cudaq_gf2_csc_add(const cudaq_gf2_csc_view *left,
+                  const cudaq_gf2_csc_view *right, std::uint64_t *offsets,
+                  std::uint64_t offsets_capacity, std::uint32_t *indices,
+                  std::uint64_t indices_capacity, cudaq_gf2_csc_view *result) {
+  if (!operand(left) || !operand(right) || !result || !offsets ||
+      left->rows != right->rows || left->columns != right->columns ||
+      left->nonzeros > UINT64_MAX - right->nonzeros)
+    return CUDAQ_GF2_INVALID_ARGUMENT;
+  const std::uint64_t bound = left->nonzeros + right->nonzeros;
+  if (bound && !indices)
+    return CUDAQ_GF2_INVALID_ARGUMENT;
+  if (offsets_capacity < std::uint64_t{left->columns} + 1 ||
+      indices_capacity < bound)
+    return CUDAQ_GF2_INSUFFICIENT_CAPACITY;
+  const std::uint64_t nonzeros =
+      cudaq_gf2_private::sum(*left, *right, offsets, indices);
+  *result = {left->rows, left->columns, nonzeros, offsets, indices};
   return CUDAQ_GF2_OK;
 }
 
