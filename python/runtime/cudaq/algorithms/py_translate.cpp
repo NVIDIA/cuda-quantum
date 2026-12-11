@@ -59,6 +59,10 @@ static std::string translate_impl(const std::string &shortName,
   return StringSwitch<std::function<std::string()>>(formatPair.first)
       .Cases({"qir", "qir-full", "qir-adaptive", "qir-base"},
              [&]() {
+               // The compiler expects the arguments of a launch, which end
+               // with the storage for the result. A kernel that returns a
+               // value is rejected as having the wrong arity without it.
+               cudaq::append_result_to_arguments(mod, fn, opaques);
                return cudaq::detail::lower_to_qir_llvm(shortName, mod, opaques,
                                                        format, options);
              })

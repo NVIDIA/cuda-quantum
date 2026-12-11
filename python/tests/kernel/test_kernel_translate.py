@@ -244,3 +244,71 @@ def test_translate_qir_return_typed_kernel_with_emulated_target():
         assert "ret i1 false" in qir
     finally:
         cudaq.reset_target()
+
+
+# A launch passes the arguments followed by storage for the result. Translation
+# also hands the arguments to the compiler, which checks their count against
+# the kernel's signature, so a kernel that both takes arguments and returns a
+# value used to be rejected with an arity error.
+@cudaq.kernel
+def kernel_args_return_bool(num_rounds: int, decoder_id: int) -> bool:
+    ancilla = cudaq.qvector(1)
+    for round_idx in range(num_rounds):
+        x(ancilla[0])
+        if decoder_id == 1:
+            h(ancilla[0])
+    return mz(ancilla[0])
+
+
+@cudaq.kernel
+def kernel_args_return_int(n: int) -> int:
+    q = cudaq.qubit()
+    for _ in range(n):
+        x(q)
+    return n
+
+
+@cudaq.kernel
+def kernel_args_return_float(angle: float) -> float:
+    q = cudaq.qubit()
+    rx(angle, q)
+    return angle
+
+
+@cudaq.kernel
+def kernel_args_return_list(n: int) -> list[bool]:
+    q = cudaq.qvector(n)
+    return mz(q)
+
+
+@pytest.mark.parametrize("fmt", ["qir", "qir-base", "qir-adaptive"])
+@pytest.mark.parametrize("kernel,args", [
+    (kernel_args_return_bool, (3, 0)),
+    (kernel_args_return_int, (3,)),
+    (kernel_args_return_float, (0.5,)),
+    (kernel_args_return_list, (2,)),
+])
+def test_translate_kernel_with_args_and_return_value(kernel, args, fmt):
+    qir = cudaq.translate(kernel, *args, format=fmt)
+    assert "define" in qir
+    assert "__quantum__" in qir
+
+
+def test_translate_specializes_args_of_kernel_returning_a_value():
+    """The argument values must still reach the translated program."""
+
+    def count_x(rounds):
+        qir = cudaq.translate(kernel_args_return_bool,
+                              rounds,
+                              0,
+                              format="qir-base")
+        return len(re.findall(r"__quantum__qis__x__body", qir))
+
+    assert count_x(2) == 2
+    assert count_x(5) == 5
+
+
+def test_translate_kernel_with_args_and_return_value_rejects_extra_arg():
+    # Appending the result buffer must not hide a wrong argument count.
+    with pytest.raises(RuntimeError, match="Invalid number of arguments"):
+        cudaq.translate(kernel_args_return_int, 3, 4, format="qir-base")

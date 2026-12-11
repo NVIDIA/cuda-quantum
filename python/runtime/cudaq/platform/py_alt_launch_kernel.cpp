@@ -1066,6 +1066,12 @@ appendResultToArgsVector(cudaq::OpaqueArguments &runtimeArgs, Type returnType,
   return runtimeArgs.getArgs();
 }
 
+void cudaq::append_result_to_arguments(ModuleOp mod, func::FuncOp kernelFunc,
+                                       OpaqueArguments &args) {
+  Type retTy = cudaq::runtime::getReturnType(kernelFunc);
+  appendResultToArgsVector(args, retTy, mod, kernelFunc.getName().str());
+}
+
 cudaq::KernelThunkResultType
 cudaq::clean_launch_module(const std::string &name, ModuleOp mod,
                            cudaq::OpaqueArguments &args,
