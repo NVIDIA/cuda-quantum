@@ -1,5 +1,5 @@
 // ========================================================================== //
-// Copyright (c) 2022 - 2026 NVIDIA Corporation & Affiliates.                 //
+// Copyright (c) 2026 NVIDIA Corporation & Affiliates.                        //
 // All rights reserved.                                                       //
 //                                                                            //
 // This source code and the accompanying materials are made available under   //
@@ -26,7 +26,7 @@ func.func @wire_ccr1(%c0: !quake.wire, %c1: !quake.wire, %t: !quake.wire)
 // CHECK-NEXT: quake.sink %[[UNCOMPUTE]]#2 : !quake.wire
 // CHECK-NEXT: return %[[UNCOMPUTE]]#0, %[[UNCOMPUTE]]#1, %[[APPLY]]#1 : !quake.wire, !quake.wire, !quake.wire
 
-// similar to above but with mixed wire-ref semantics 
+// similar to above but with mixed wire-ref semantics
 func.func @mixed_ccr1(%c0: !quake.ref, %c1: !quake.wire, %t: !quake.wire)
     -> (!quake.wire, !quake.wire) {
   %angle = arith.constant 1.0 : f64
