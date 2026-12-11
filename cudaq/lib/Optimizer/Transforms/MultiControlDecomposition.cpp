@@ -158,7 +158,7 @@ LogicalResult Decomposer::v_decomposition(cudaq::quake::OperatorInterface op) {
   SmallVector<Value> targets(originalTargets.begin(), originalTargets.end());
   bool operandsAreRefOnly = isAllReferences(op);
 
-  /*** Ancilla allocation ***/
+  // Ancilla allocation
   MutableArrayRef<Value> ancillas;
   SmallVector<Value> wireAncillas;
 
@@ -175,7 +175,7 @@ LogicalResult Decomposer::v_decomposition(cudaq::quake::OperatorInterface op) {
     ancillas = MutableArrayRef<Value>{wireAncillas.data(), wireAncillas.size()};
   }
 
-  /*** 1. Ancilla Preparation ***/
+  // 1. Ancilla preparation
   SmallVector<Value, 2> cs = {controls[0], controls[1]};
   Value targetAncilla = ancillas[0];
 
@@ -223,7 +223,7 @@ LogicalResult Decomposer::v_decomposition(cudaq::quake::OperatorInterface op) {
     setNthAncilla(aIdx);
   }
 
-  /*** 2. Compute output ***/
+  // 2. Compute output
   Operation *out;
   if (!isa<cudaq::quake::XOp, cudaq::quake::ZOp>(op)) {
     out = createOperator(loc, name, parameters, ancillas.back(), targets,
@@ -247,7 +247,7 @@ LogicalResult Decomposer::v_decomposition(cudaq::quake::OperatorInterface op) {
   if (op.isAdj())
     out->setAttr("is_adj", builder.getUnitAttr());
 
-  /*** 3. Ancilla Restoration ***/
+  // 3. Ancilla restoration
   // Replay the Toffolis in reverse to restore each ancilla to |0>
   for (std::size_t aIdx = ancillas.size() - 1; aIdx > 0; --aIdx) {
     setNthAncilla(aIdx);
