@@ -198,9 +198,10 @@ def sample_async(kernel,
       return_execution_data (bool): Include execution data in the result.
       include_sequential_data (bool): Populate per-shot sequential data.
       qubit_batch_sizes (int, list of int or ``None``): Number of qubits
-          sampled at a time on the ``tensornet`` target.
+          sampled at a time on the ``tensornet`` target. Same values as in
+          ``sample``: ``None`` for the default, 0 for no batches.
       last_qubit_batch_size (int or ``None``): Size of the last batch of
-          qubits.
+          qubits. Needs ``qubit_batch_sizes``.
 
     Returns:
       ``AsyncPTSBESampleResult``: A future whose ``.get()`` returns the
