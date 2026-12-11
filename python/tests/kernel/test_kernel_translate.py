@@ -252,12 +252,13 @@ def test_translate_qir_return_typed_kernel_with_emulated_target():
 # value used to be rejected with an arity error.
 @cudaq.kernel
 def kernel_args_return_bool(num_rounds: int, decoder_id: int) -> bool:
-    ancilla = cudaq.qvector(1)
+    # Gates on distinct qubits, so the optimizer cannot cancel them.
+    qubits = cudaq.qvector(num_rounds)
     for round_idx in range(num_rounds):
-        x(ancilla[0])
+        x(qubits[round_idx])
         if decoder_id == 1:
-            h(ancilla[0])
-    return mz(ancilla[0])
+            h(qubits[round_idx])
+    return mz(qubits[0])
 
 
 @cudaq.kernel
@@ -289,6 +290,9 @@ def kernel_args_return_list(n: int) -> list[bool]:
     (kernel_args_return_list, (2,)),
 ])
 def test_translate_kernel_with_args_and_return_value(kernel, args, fmt):
+    if kernel is kernel_args_return_list and fmt == "qir-base":
+        pytest.skip("the base profile cannot return an array, with or "
+                    "without arguments")
     qir = cudaq.translate(kernel, *args, format=fmt)
     assert "define" in qir
     assert "__quantum__" in qir
@@ -302,7 +306,7 @@ def test_translate_specializes_args_of_kernel_returning_a_value():
                               rounds,
                               0,
                               format="qir-base")
-        return len(re.findall(r"__quantum__qis__x__body", qir))
+        return len(re.findall(r"call void @__quantum__qis__x__body", qir))
 
     assert count_x(2) == 2
     assert count_x(5) == 5
