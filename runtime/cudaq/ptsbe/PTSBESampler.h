@@ -40,6 +40,12 @@ struct PTSBatch {
   /// false (default), only aggregated counts are produced.
   bool includeSequentialData = false;
 
+  /// @brief See `PTSBEOptions::qubit_batch_sizes`
+  std::vector<std::size_t> qubitBatchSizes;
+
+  /// @brief See `PTSBEOptions::last_qubit_batch_size`
+  std::optional<std::size_t> lastQubitBatchSize;
+
   /// @brief Calculate total shots across all trajectories
   std::size_t totalShots() const;
 };

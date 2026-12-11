@@ -233,7 +233,18 @@ void populateExecutionDataTrajectories(
 
 PTSBatch buildPTSBatchFromTrace(PTSBETrace &&trace, const PTSBEOptions &options,
                                 std::size_t shots) {
+  if (options.last_qubit_batch_size && options.qubit_batch_sizes.empty())
+    throw std::invalid_argument(
+        "`last_qubit_batch_size` needs `qubit_batch_sizes`.");
+  if (std::ranges::find(options.qubit_batch_sizes, 0u) !=
+          options.qubit_batch_sizes.end() ||
+      options.last_qubit_batch_size == 0u)
+    throw std::invalid_argument(
+        "Invalid qubit batch size, must be a positive integer.");
+
   PTSBatch batch;
+  batch.qubitBatchSizes = options.qubit_batch_sizes;
+  batch.lastQubitBatchSize = options.last_qubit_batch_size;
 
   batch.trace = std::move(trace);
   batch.measureQubits = extractMeasureQubits(batch.trace);

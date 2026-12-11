@@ -148,6 +148,40 @@ and gain the batching benefit:
 
       auto result = cudaq::ptsbe::sample(opts, bell);
 
+Sampling the Qubits in Batches
+~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+
+On the ``tensornet`` target, the measured qubits can be sampled a batch at a
+time. Shots that share the bits drawn so far share one contraction. Set the
+number of qubits per batch with ``qubit_batch_sizes``. With a list, each batch
+gets its own size and the last entry repeats. ``last_qubit_batch_size`` sets
+the size of the last batch. A batch can hold at most 30 qubits. Small batches
+suit trajectories with few shots. Other targets ignore these options.
+
+.. tab:: Python
+
+   .. code-block:: python
+
+      result = ptsbe.sample(
+          kernel,
+          shots_count=10_000,
+          noise_model=noise,
+          qubit_batch_sizes=10,
+          last_qubit_batch_size=20,
+      )
+
+.. tab:: C++
+
+   .. code-block:: cpp
+
+      cudaq::ptsbe::sample_options opts;
+      opts.shots = 10'000;
+      opts.noise = noise;
+      opts.ptsbe.qubit_batch_sizes = {10};
+      opts.ptsbe.last_qubit_batch_size = 20;
+
+      auto result = cudaq::ptsbe::sample(opts, kernel);
+
 Choosing a Trajectory Sampling Strategy
 ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
 

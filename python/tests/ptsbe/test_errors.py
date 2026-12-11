@@ -67,6 +67,47 @@ def test_ptsbe_sample_rejects_negative_max_trajectories(depol_noise,
         )
 
 
+@pytest.mark.parametrize("sizes", [0, -1, 2.5, "4", True, [], [4, 0]])
+def test_ptsbe_sample_rejects_invalid_qubit_batch_sizes(depol_noise,
+                                                        bell_kernel, sizes):
+    with pytest.raises(RuntimeError, match="qubit_batch_sizes"):
+        cudaq.ptsbe.sample(bell_kernel,
+                           noise_model=depol_noise,
+                           qubit_batch_sizes=sizes)
+    with pytest.raises(RuntimeError, match="qubit_batch_sizes"):
+        cudaq.ptsbe.sample_async(bell_kernel,
+                                 noise_model=depol_noise,
+                                 qubit_batch_sizes=sizes)
+
+
+@pytest.mark.parametrize("last", [0, -1, 2.5])
+def test_ptsbe_sample_rejects_invalid_last_qubit_batch_size(
+        depol_noise, bell_kernel, last):
+    with pytest.raises(RuntimeError, match="last_qubit_batch_size"):
+        cudaq.ptsbe.sample(bell_kernel,
+                           noise_model=depol_noise,
+                           qubit_batch_sizes=4,
+                           last_qubit_batch_size=last)
+
+
+def test_ptsbe_sample_last_qubit_batch_size_needs_sizes(depol_noise,
+                                                        bell_kernel):
+    with pytest.raises(RuntimeError, match="needs `qubit_batch_sizes`"):
+        cudaq.ptsbe.sample(bell_kernel,
+                           noise_model=depol_noise,
+                           last_qubit_batch_size=4)
+
+
+def test_ptsbe_sample_qubit_batches_ignored_by_other_targets(
+        depol_noise, bell_kernel):
+    result = cudaq.ptsbe.sample(bell_kernel,
+                                noise_model=depol_noise,
+                                shots_count=100,
+                                qubit_batch_sizes=[1, 2],
+                                last_qubit_batch_size=1)
+    assert sum(result.count(bits) for bits in result) == 100
+
+
 def test_ptsbe_sample_wrong_arity_single_argument_raises(
         depol_noise, bell_kernel):
     with pytest.raises(RuntimeError, match="Invalid number of arguments"):

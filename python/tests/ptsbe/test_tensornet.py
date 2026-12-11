@@ -115,37 +115,76 @@ def test_tensornet_matches_density_matrix(noisy_kernel, gate_noise):
     assert total_variation_distance(counts, reference) < 0.05
 
 
-@pytest.mark.parametrize("window", ["1", "3", "4", "30"])
-def test_tensornet_sampling_window(monkeypatch, noisy_kernel, gate_noise,
-                                   window):
-    # Sampling the qubits window by window gives the same distribution.
+@pytest.mark.parametrize("batches", [
+    {
+        "qubit_batch_sizes": 1
+    },
+    {
+        "qubit_batch_sizes": 3
+    },
+    {
+        "qubit_batch_sizes": [4]
+    },
+    {
+        "qubit_batch_sizes": 30
+    },
+    {
+        "qubit_batch_sizes": [1, 2]
+    },
+    {
+        "qubit_batch_sizes": 1,
+        "last_qubit_batch_size": 2
+    },
+    {
+        "qubit_batch_sizes": 2,
+        "last_qubit_batch_size": 30
+    },
+])
+def test_tensornet_qubit_batches(noisy_kernel, gate_noise, batches):
+    # Sampling the qubits batch by batch gives the same distribution.
     shots = 20000
     reference = run_ptsbe(noisy_kernel, gate_noise, shots)
-    monkeypatch.setenv("CUDAQ_TENSORNET_PTSBE_SAMPLING_WINDOW", window)
-    windowed = run_ptsbe(noisy_kernel, gate_noise, shots)
-    assert total_variation_distance(windowed, reference) < 0.05
+    batched = run_ptsbe(noisy_kernel, gate_noise, shots, **batches)
+    assert total_variation_distance(batched, reference) < 0.05
 
 
-@pytest.mark.parametrize("window", ["-1", "31", "abc"])
-def test_tensornet_sampling_window_invalid(monkeypatch, noisy_kernel,
-                                           gate_noise, window):
-    monkeypatch.setenv("CUDAQ_TENSORNET_PTSBE_SAMPLING_WINDOW", window)
-    with pytest.raises(RuntimeError,
-                       match="CUDAQ_TENSORNET_PTSBE_SAMPLING_WINDOW"):
-        run_ptsbe(noisy_kernel, gate_noise, 100)
+def test_tensornet_qubit_batches_async(noisy_kernel, gate_noise):
+    shots = 20000
+    reference = run_ptsbe(noisy_kernel, gate_noise, shots)
+    cudaq.set_random_seed(SEED)
+    result = cudaq.ptsbe.sample_async(noisy_kernel,
+                                      noise_model=gate_noise,
+                                      shots_count=shots,
+                                      max_trajectories=50,
+                                      qubit_batch_sizes=[1, 2],
+                                      last_qubit_batch_size=1).get()
+    batched = {bits: result.count(bits) for bits in result}
+    assert total_variation_distance(batched, reference) < 0.05
 
 
-@pytest.mark.parametrize("window", [None, "3"])
+def test_tensornet_qubit_batch_too_large(noisy_kernel, gate_noise):
+    with pytest.raises(RuntimeError, match="at most 30"):
+        run_ptsbe(noisy_kernel, gate_noise, 100, qubit_batch_sizes=31)
+    with pytest.raises(RuntimeError, match="at most 30"):
+        run_ptsbe(noisy_kernel,
+                  gate_noise,
+                  100,
+                  qubit_batch_sizes=1,
+                  last_qubit_batch_size=31)
+
+
+@pytest.mark.parametrize("batch_size", [None, 3])
 @pytest.mark.parametrize("min_shots", ["1", "1000000"])
 def test_tensornet_own_sampler_min_shots(monkeypatch, noisy_kernel, gate_noise,
-                                         window, min_shots):
+                                         batch_size, min_shots):
     # All trajectories with their own sampler, or all sharing one.
     shots = 20000
     reference = run_ptsbe(noisy_kernel, gate_noise, shots)
-    if window:
-        monkeypatch.setenv("CUDAQ_TENSORNET_PTSBE_SAMPLING_WINDOW", window)
     monkeypatch.setenv("CUDAQ_TENSORNET_PTSBE_OWN_SAMPLER_MIN_SHOTS", min_shots)
-    counts = run_ptsbe(noisy_kernel, gate_noise, shots)
+    counts = run_ptsbe(noisy_kernel,
+                       gate_noise,
+                       shots,
+                       qubit_batch_sizes=batch_size)
     assert total_variation_distance(counts, reference) < 0.05
 
 

@@ -68,16 +68,16 @@ public:
                   ScratchDeviceMem &scratchPad, std::mt19937 &randomEngine)
       : m_cutnHandle(state.getInternalContext()), m_randomEngine(randomEngine) {
     LOG_API_TIME();
+    const auto tooLarge = [](std::size_t size) { return size > maxWindowSize; };
+    if (std::ranges::any_of(windowSizes, tooLarge) ||
+        (lastWindowSize && tooLarge(*lastWindowSize)))
+      throw std::invalid_argument("Invalid qubit batch size, must be at most " +
+                                  std::to_string(maxWindowSize) + ".");
     const auto sizes = cudaq::ptsbe::detail::splitQubitBatches(
         measuredQubits.size(), windowSizes, lastWindowSize);
     if (sizes.empty())
       throw std::invalid_argument("No qubits to sample.");
-    const std::size_t largest = *std::ranges::max_element(sizes);
-    if (largest > maxWindowSize)
-      throw std::invalid_argument(
-          "Invalid sampling window size, must be at most " +
-          std::to_string(maxWindowSize) + ".");
-    m_probs_h.resize(1ull << largest);
+    m_probs_h.resize(1ull << *std::ranges::max_element(sizes));
     HANDLE_CUDA_ERROR(
         cudaMalloc(&m_probs_d, m_probs_h.size() * sizeof(DataType)));
     try {
