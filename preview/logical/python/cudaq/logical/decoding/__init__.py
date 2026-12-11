@@ -11,6 +11,8 @@ from pathlib import Path
 import json
 
 from .compose import Composition, program_diagram
+from .component_windows import (ComponentWindow, FaultComponent,
+                                component_window_data, emit_component_windows)
 from .program_dem import ProgramDem
 from .plan import (PROGRAM_GRID_SCHEMA, PROGRAM_SCHEMA, DecodingPlan,
                    MeasurementMaps, MechanismRef, Occurrence, Task)
@@ -105,6 +107,10 @@ __all__ = [
     "WINDOWS_SCHEMA",
     "ZONES",
     "Composition",
+    "ComponentWindow",
+    "FaultComponent",
+    "component_window_data",
+    "emit_component_windows",
     "DecodingPlan",
     "MeasurementMaps",
     "MechanismRef",

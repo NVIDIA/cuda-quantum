@@ -44,6 +44,13 @@ class MechanismRef:
     indicator: int
     group: int | None = None
 
+    def __post_init__(self):
+        coordinates = (self.occurrence, self.port, self.indicator)
+        if self.group is not None:
+            coordinates += (self.group,)
+        if any(type(i) is not int or i < 0 for i in coordinates):
+            raise ValueError("mechanism coordinates must be nonnegative integers")
+
 
 @dataclass(frozen=True, slots=True)
 class Task:

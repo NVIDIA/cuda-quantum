@@ -1108,3 +1108,148 @@ def test_the_registry_is_written_next_to_the_program(registry, tmp_path):
     assert program["measurement_count"] == 8 * (LAYERS - 1) + 17
     assert program["fault_count"] == sum(
         len(composition.columns(occurrence)) for occurrence in range(LAYERS))
+
+
+@pytest.fixture
+def split_column(surface_program):
+    plan = surface_program(4)[2]
+    composed = cql.decoding.Composition(plan)
+    faults = [(ref, rows, outputs, prior)
+              for node in range(len(plan.occurrences))
+              for ref, (_, rows, outputs, prior) in zip(
+                  plan.mechanisms(node), composed.columns(node), strict=True)
+              if rows or outputs]
+    # L0 occurs in both components and cancels in their joint effect.
+    fault, rows, _, prior = next(
+        col for col in faults if len(col[1]) >= 2 and not col[2])
+    parts = (cql.decoding.FaultComponent(rows[:1], (0,)),
+             cql.decoding.FaultComponent(rows[1:], (0,)))
+    left = cql.decoding.ComponentWindow(tuple(range(composed.detector_count)),
+                                        tuple((f, 0) for f, *_ in faults))
+    right = cql.decoding.ComponentWindow(rows[1:], ((fault, 1),))
+    return plan, (left, right), {fault: parts}, prior
+
+
+def test_split_column_handoff(split_column, tmp_path):
+    plan, windows, components, prior = split_column
+    path = cql.decoding.emit_component_windows(plan,
+                                               tmp_path,
+                                               windows=windows,
+                                               components=components,
+                                               decomposition="test-split")
+    data = json.loads(path.read_text())
+    assert data["schema"] == "cudaq.logical.window-registry/v2"
+    assert data["program"]["coordinate_space"] == "program_observables"
+    fault = next(iter(components))
+    node = fault.occurrence
+    identity = [node, list(plan.mechanisms(node)).index(fault)]
+    manifest = data["strategy"]["expected_components"]
+    assert [c for c in manifest if c[:2] == identity
+           ] == [identity + [0], identity + [1]]
+    for index, placed in enumerate(data["placed"]):
+        model = data["windows"][placed["window"]]["errors"]
+        event = placed["event_ids"].index(identity)
+        begin, end = model["offsets"][event:event + 2]
+        targets = model["targets"][begin:end]
+        assert model["probabilities"][event] == prior
+        # A component ordinal and ownership bit for every visible component.
+        first = event + model["targets"][:begin].count(0xffffffff)
+        size = targets.count(0xffffffff) + 1
+        assert placed["component_ordinals"][first:first +
+                                            size] == ([0, 1]
+                                                      if index == 0 else [1])
+        assert data["strategy"]["owned_components"][index][first:first +
+                                                           size] == ([1, 0] if
+                                                                     index == 0
+                                                                     else [1])
+        logical = [
+            placed["outputs"][t ^ 0x80000000]
+            for t in targets
+            if 0x80000000 <= t < 0xffffffff
+        ]
+        assert logical == [[0]]
+        if index == 0:
+            assert targets.index(0x80000000) < targets.index(0xffffffff)
+
+
+@pytest.mark.parametrize("error", ["duplicate", "missing", "projection", "xor"])
+def test_component_plan_checks_program_columns(split_column, error):
+    plan, (left, right), components, _ = split_column
+    fault, (a, b) = next(iter(components.items()))
+    if error == "duplicate":
+        right = dataclasses.replace(right, owns=(*right.owns, (fault, 0)))
+        match = "duplicate component owner"
+    elif error == "missing":
+        right = dataclasses.replace(right, owns=())
+        match = "missing owner"
+    elif error == "projection":
+        right = dataclasses.replace(right, detectors=())
+        match = "owner does not see"
+    else:
+        components = {fault: (a, dataclasses.replace(b, observables=()))}
+        match = "do not XOR"
+    with pytest.raises(ValueError, match=match):
+        cql.decoding.component_window_data(plan, (left, right),
+                                           components=components,
+                                           decomposition="test-split")
+
+
+def test_check_preserves_a_rare_column_prior(surface_program, monkeypatch):
+    registry = cql.decoding.WindowRegistry(surface_program(4)[2])
+    composed = registry.composition
+    fault, detectors, outputs, _ = next(
+        col for col in composed.columns(0) if col[1])
+    prior = 1e-20
+    monkeypatch.setattr(
+        composed, "columns", lambda node: [(fault, detectors, outputs, prior)]
+        if node == 0 else [])
+    registry.windows.append(
+        cql.decoding.Window(checks=((0,),) * len(detectors),
+                            priors=(prior,),
+                            logical=((0,),) * len(outputs),
+                            committed=1))
+    registry.placed.append(
+        cql.decoding.PlacedWindow(window=0,
+                                  detectors=detectors,
+                                  observables=tuple((o,) for o in outputs),
+                                  faults=((fault,),)))
+    registry.check(zero_residual=False)
+    tamper(registry, 0, priors=(0.0,))
+    with pytest.raises(ValueError, match="does not have the probability"):
+        registry.check(zero_residual=False)
+
+
+def test_identical_responses_keep_distinct_owners():
+    import cudaq_edem as edem
+    P = edem.PortKind
+    matrix = edem.SparseMatrix(1, 2, [(0, 0), (0, 1)])
+    model = edem.EDEM(faults=[edem.FaultDistribution.independent([.1, .2])],
+                      detectors=[1],
+                      observables=[1],
+                      blocks=[
+                          edem.MatrixBlock(edem.Endpoint(kind, 0),
+                                           edem.Endpoint(P.FAULT, 0), matrix)
+                          for kind in (P.DETECTOR, P.OBSERVABLE)
+                      ])
+    plan = cql.decoding.DecodingPlan(
+        (model,), (cql.decoding.Occurrence("read", 0, 0, 1,
+                                           ((0,),)),), ((0,),), 1, None, ())
+    left, right = plan.mechanisms(0)
+    windows = [
+        cql.decoding.ComponentWindow((0,), ((ref, 0),)) for ref in (left, right)
+    ]
+    data = cql.decoding.component_window_data(plan,
+                                              windows,
+                                              components={},
+                                              decomposition="singletons")
+    assert data["strategy"]["owned_components"] == [[1, 0], [0, 1]]
+    for placement in data["placed"]:
+        assert placement["event_ids"] == [(0, 0), (0, 1)]
+        errors = data["windows"][placement["window"]]["errors"]
+        assert errors["probabilities"] == [.1, .2]
+    with pytest.raises(ValueError, match="unknown mechanism or law group"):
+        cql.decoding.component_window_data(
+            plan,
+            windows,
+            components={dataclasses.replace(left, group=0): ()},
+            decomposition="singletons")

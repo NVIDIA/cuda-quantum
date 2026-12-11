@@ -785,6 +785,58 @@ missing is a placement made per shot, a check at each cut in place of the
 check against the whole program, and a delta handed over as the state of a
 code-bundle wire, which needs no detector numbering that both windows share.
 
+### Column arithmetic and component-owned windows
+
+Derived plans include optional `fault_sources` in `program.json`, indexed by
+model, fault port and indicator. The original source ID, insertions, record
+flips, probabilities and exclusive groups belong to the model definition.
+An occurrence instantiates its own draw. Imported EDEMs can use their native
+fault coordinates without this table.
+
+A `MechanismRef` identifies an occurrence, port and indicator. Its `group`
+field identifies the original exclusive law when exact factorization supplied
+the independent mechanism. In that case the reference traces the response
+to the law group; it cannot identify which physical alternative fired.
+Monolithic graph export writes `column-map.json` in occurrence/port/indicator
+order, with the final decoder column for each mechanism and null for a
+discarded mechanism. Open gadget factorization checks every fault response
+that can leave the gadget, including its virtual, syndrome and logical outputs.
+
+
+After exact factorization, a decoder mechanism is one Bernoulli draw with probability `p` and a
+binary column of detector and observable flips. Two operations on columns
+use different probability rules.
+
+* **Merge independent faults with the same projected effect.** An odd number
+  of occurrences gives that effect. For two independent priors the merged
+  prior is `p * (1 - q) + q * (1 - p)`. The v1 builder merges columns only
+  within the same commitment decision and projected effect.
+* **Decompose one fault.** All components occur on the same draw. Their
+  detector supports XOR to the parent detector support, and their observable
+  supports XOR to the parent observable support. A coordinate may occur in
+  two components and cancel. The grouped event carries the parent's one
+  prior. Treating its components as independent during decoding is a
+  separate decoder approximation.
+
+`emit_windows` uses whole-fault commitment (v1). For component ownership,
+`emit_component_windows(plan, directory, windows=..., components=...,
+decomposition="...")` writes the proposed v2 handoff in program-observable
+coordinates. Supply a mapping from a `MechanismRef` obtained from
+`plan.mechanisms(occurrence)` to an ordered tuple of
+`FaultComponent(detectors, observables)` in program coordinates. Every
+unlisted fault with a nonempty effect retains its original column as component
+zero. The caller supplies each `ComponentWindow(detectors, owns)`, with its
+ordered detector IDs and owned `(fault, component_ordinal)` pairs.
+
+For example, a parent that flips `D0 D1` may be decomposed into `D0 L0` and
+`D1 L0`. If different windows own the two components, each has one potential
+`L0` correction. The two cancel when both are selected. Each owner must see
+all detectors of its component. Other windows can use a component's visible
+detectors as evidence. Only its owner carries the observable effect.
+The producer checks ownership against the composed program and records
+occurrence, occurrence-local fault index and ordinal in the handoff. Window
+results combine by XOR with no residual-delta dependency.
+
 ### Contract checks during derivation
 
 `edem_from_gadget` checks the contract against the realization before deriving

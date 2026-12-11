@@ -379,6 +379,35 @@ def _either(first: float, second: float) -> float:
     return first * (1 - second) + second * (1 - first)
 
 
+def _program_data(plan, composition, **coordinates):
+    """Signed program coordinates and identity shared by both registry formats."""
+    constant = plan.constant_measurement
+    if constant is not None and constant != plan.measurement_count - 1:
+        raise ValueError("the constant measurement is not the last of "
+                         "the stream")
+    digest = hashlib.sha256(plan.program_text().encode()).hexdigest()
+
+    def parity(row):
+        row = set(row)
+        return [sorted(row - {constant}), constant in row]
+
+    return {
+        "measurement_count":
+            plan.measurement_count - (constant is not None),
+        "detector_count":
+            composition.detector_count,
+        **coordinates,
+        "detectors": [
+            parity(row)
+            for occurrence in plan.occurrences
+            for row in occurrence.detectors
+        ],
+        "observables": [parity(row) for row in plan.observables],
+        "digest":
+            f"sha256:{digest}",
+    }
+
+
 class WindowRegistry:
     """The windows of a program: defined once, placed many times.
 
@@ -954,12 +983,12 @@ class WindowRegistry:
                     # program, such as an unknown neighbor: its prior is
                     # taken as given.
                     continue
-                even = 1.0
+                odd = 0.0
                 for fault in faults:
-                    even *= 1 - 2 * effects[fault][2]
-                if not math.isclose(window.priors[column], (1 - even) / 2,
+                    odd = _either(odd, effects[fault][2])
+                if not math.isclose(window.priors[column], odd,
                                     rel_tol=1e-9,
-                                    abs_tol=1e-15):
+                                    abs_tol=0.0):
                     raise ValueError(
                         f"a column of window {index} does not have the "
                         "probability that its faults give in the program")
@@ -1109,16 +1138,6 @@ class WindowRegistry:
                 written[key] = len(kept)
                 kept.append(index)
             written[index] = written[key]
-        constant = plan.constant_measurement
-        if constant is not None and constant != plan.measurement_count - 1:
-            raise ValueError("the constant measurement is not the last of "
-                             "the stream")
-        digest = hashlib.sha256(plan.program_text().encode()).hexdigest()
-
-        def parity(row):
-            row = set(row)
-            return [sorted(row - {constant}), constant in row]
-
         return {
             "schema": WINDOWS_SCHEMA,
             "windows": [{
@@ -1139,24 +1158,9 @@ class WindowRegistry:
                     "measurements": placed.measurements
                 } if mapped else {}),
             } for placed in self.placed],
-            "program": {
-                "measurement_count":
-                    plan.measurement_count - (constant is not None),
-                "detector_count":
-                    composition.detector_count,
-                "observable_count":
-                    len(plan.observables),
-                "fault_count":
-                    composition.fault_count,
-                "detectors": [
-                    parity(row)
-                    for occurrence in plan.occurrences
-                    for row in occurrence.detectors
-                ],
-                "observables": [parity(row) for row in plan.observables],
-                "digest":
-                    f"sha256:{digest}",
-            },
+            "program": _program_data(plan, composition,
+                                     observable_count=len(plan.observables),
+                                     fault_count=composition.fault_count),
         }
 
     def write(self, directory) -> Path:
