@@ -184,7 +184,20 @@ initializeBuilder(MLIRContext *context,
   opBuilder->setInsertionPoint(terminator);
   return opBuilder;
 }
-void deleteBuilder(ImplicitLocOpBuilder *builder) { delete builder; }
+void deleteBuilder(ImplicitLocOpBuilder *builder) {
+  if (builder) {
+    if (auto *block = builder->getInsertionBlock()) {
+      if (auto *parentOp = block->getParentOp()) {
+        auto module = llvm::dyn_cast<ModuleOp>(parentOp);
+        if (!module)
+          module = parentOp->getParentOfType<ModuleOp>();
+        if (module)
+          module.erase();
+      }
+    }
+    delete builder;
+  }
+}
 
 bool isArgSequence(std::vector<QuakeValue> &args, std::size_t idx) {
   return args[idx].isSequence();
@@ -977,7 +990,8 @@ jitCode(ImplicitLocOpBuilder &builder, ExecutionEngine *jit,
 
   CUDAQ_INFO("kernel_builder running jitCode.");
 
-  auto module = currentModule.clone();
+  mlir::OwningOpRef<mlir::ModuleOp> ownedModule(currentModule.clone());
+  auto module = *ownedModule;
   auto ctx = module.getContext();
   SmallVector<mlir::NamedAttribute> names;
   names.emplace_back(mlir::StringAttr::get(ctx, kernelName),
@@ -1060,7 +1074,6 @@ jitCode(ImplicitLocOpBuilder &builder, ExecutionEngine *jit,
   assert(!!jitOrError);
 
   auto uniqueJit = std::move(jitOrError.get());
-  jit = uniqueJit.release();
 
   CUDAQ_INFO("- JIT Engine created successfully.");
 
@@ -1070,7 +1083,7 @@ jitCode(ImplicitLocOpBuilder &builder, ExecutionEngine *jit,
 
   // Need to first invoke the init_func()
   auto kernelInitFunc = properName + ".init_func";
-  auto initFuncPtr = jit->lookup(kernelInitFunc);
+  auto initFuncPtr = uniqueJit->lookup(kernelInitFunc);
   if (!initFuncPtr) {
     throw std::runtime_error(
         "cudaq::builder failed to get kernelReg function.");
@@ -1080,7 +1093,7 @@ jitCode(ImplicitLocOpBuilder &builder, ExecutionEngine *jit,
 
   // Need to first invoke the kernelRegFunc()
   auto kernelRegFunc = properName + ".kernelRegFunc";
-  auto regFuncPtr = jit->lookup(kernelRegFunc);
+  auto regFuncPtr = uniqueJit->lookup(kernelRegFunc);
   if (!regFuncPtr) {
     throw std::runtime_error(
         "cudaq::builder failed to get kernelReg function.");
@@ -1089,6 +1102,7 @@ jitCode(ImplicitLocOpBuilder &builder, ExecutionEngine *jit,
   kernelReg();
 
   // Map this JIT Engine to its unique hash integer.
+  jit = uniqueJit.release();
   jitHash.insert({jit, moduleHash});
   return std::make_tuple(true, jit);
 }
@@ -1155,7 +1169,8 @@ std::string to_quake(ImplicitLocOpBuilder &builder) {
   // the programmer is done building up the kernel even though they've asked
   // to look at the quake code. So we'll clone here, and add the return op
   // (we have to or the print out string will be invalid (verifier failed)).
-  auto clonedModule = module.clone();
+  mlir::OwningOpRef<mlir::ModuleOp> ownedClonedModule(module.clone());
+  auto clonedModule = *ownedClonedModule;
 
   func::FuncOp unwrappedParentFunc = llvm::cast<func::FuncOp>(parentFunc);
   llvm::StringRef symName = unwrappedParentFunc.getSymName();
