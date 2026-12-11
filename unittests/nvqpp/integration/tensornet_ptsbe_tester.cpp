@@ -112,4 +112,8 @@ CUDAQ_TEST(TensorNetPTSBETester, checkInvalidQubitBatches) {
   EXPECT_ANY_THROW(runPtsbe(100, nullptr, nullptr, {0}, 2));
   // The size of the last batch needs the other sizes.
   EXPECT_ANY_THROW(runPtsbe(100, nullptr, nullptr, {}, 2));
+  // Rejected by the `sample_async` call itself, not only by `get`.
+  cudaq::ptsbe::sample_options options;
+  options.ptsbe.qubit_batch_sizes = {2, 0};
+  EXPECT_ANY_THROW(cudaq::ptsbe::sample_async(options, noisyKernel));
 }
