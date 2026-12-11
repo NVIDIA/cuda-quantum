@@ -2940,6 +2940,8 @@ aria-hidden="true"}](../default_ops.html "Quantum Operations"){.btn
     point is built if, and only if, such a launch would build one. The
     MLIR the target's pipeline produced is available as
     [`CompiledModule.mlir_module`{.docutils .literal
+    .notranslate}]{.pre}. To serialize it directly as bytes, call
+    [`CompiledModule.get_mlir_bytecode()`{.docutils .literal
     .notranslate}]{.pre}. When [`target`{.docutils .literal
     .notranslate}]{.pre} is a bare [`CompileTarget`{.docutils .literal
     .notranslate}]{.pre}, runtime endpoint capabilities come from the

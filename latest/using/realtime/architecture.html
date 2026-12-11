@@ -1243,14 +1243,14 @@ and vendors need only integrate once with the core API to make their devices
 available to all applications.</p>
 <ul class="simple">
 <li><p><strong>Transport providers:</strong> Implement the bridge API in
-<a class="reference external" href="https://github.com/NVIDIA/cuda-quantum/blob/012a7866d2063f9b2d6c536656667f459709196a/realtime/include/cudaq/realtime/daemon/bridge/bridge_interface.h"><code class="docutils literal notranslate"><span class="pre">bridge_interface.h</span></code></a>
+<a class="reference external" href="https://github.com/NVIDIA/cuda-quantum/blob/4378e05e9c7c1996fb6e53e92f716a3b7d279729/realtime/include/cudaq/realtime/daemon/bridge/bridge_interface.h"><code class="docutils literal notranslate"><span class="pre">bridge_interface.h</span></code></a>
 and ship it as a plug-in library. The bridge API provides the
 transport-agnostic layer to applications. Existing applications, such as the CUDA-Q
 QEC decoding server, then run over it unchanged. See
-<a class="reference external" href="https://github.com/NVIDIA/cuda-quantum/blob/012a7866d2063f9b2d6c536656667f459709196a/realtime/docs/cudaq_realtime_network_interface.md">the network interface page</a> for the
+<a class="reference external" href="https://github.com/NVIDIA/cuda-quantum/blob/4378e05e9c7c1996fb6e53e92f716a3b7d279729/realtime/docs/cudaq_realtime_network_interface.md">the network interface page</a> for the
 walkthrough.</p></li>
 <li><p><strong>Application developers:</strong> Program against the Host API in
-<a class="reference external" href="https://github.com/NVIDIA/cuda-quantum/blob/012a7866d2063f9b2d6c536656667f459709196a/realtime/include/cudaq/realtime/daemon/dispatcher/cudaq_realtime.h"><code class="docutils literal notranslate"><span class="pre">cudaq_realtime.h</span></code></a>:
+<a class="reference external" href="https://github.com/NVIDIA/cuda-quantum/blob/4378e05e9c7c1996fb6e53e92f716a3b7d279729/realtime/include/cudaq/realtime/daemon/dispatcher/cudaq_realtime.h"><code class="docutils literal notranslate"><span class="pre">cudaq_realtime.h</span></code></a>:
 register a function table of handlers and run a dispatcher. Choosing the
 bridge library and wiring it to the dispatcher is the application’s job.</p></li>
 </ul>
@@ -1275,23 +1275,23 @@ additional contracts:</p>
 <tbody>
 <tr class="row-even"><td><p>Host API</p></td>
 <td><p>application and dispatcher</p></td>
-<td><p><a class="reference external" href="https://github.com/NVIDIA/cuda-quantum/blob/012a7866d2063f9b2d6c536656667f459709196a/realtime/include/cudaq/realtime/daemon/dispatcher/cudaq_realtime.h"><code class="docutils literal notranslate"><span class="pre">cudaq_realtime.h</span></code></a></p></td>
+<td><p><a class="reference external" href="https://github.com/NVIDIA/cuda-quantum/blob/4378e05e9c7c1996fb6e53e92f716a3b7d279729/realtime/include/cudaq/realtime/daemon/dispatcher/cudaq_realtime.h"><code class="docutils literal notranslate"><span class="pre">cudaq_realtime.h</span></code></a></p></td>
 <td><p><a class="reference internal" href="host.html"><span class="std std-doc">Host API</span></a></p></td>
 </tr>
 <tr class="row-odd"><td><p>Bridge API</p></td>
 <td><p>dispatcher and transport</p></td>
-<td><p><a class="reference external" href="https://github.com/NVIDIA/cuda-quantum/blob/012a7866d2063f9b2d6c536656667f459709196a/realtime/include/cudaq/realtime/daemon/bridge/bridge_interface.h"><code class="docutils literal notranslate"><span class="pre">bridge_interface.h</span></code></a></p></td>
-<td><p><a class="reference external" href="https://github.com/NVIDIA/cuda-quantum/blob/012a7866d2063f9b2d6c536656667f459709196a/realtime/docs/cudaq_realtime_network_interface.md#extending-cuda-q-realtime-with-a-custom-networking-interface">Network interface</a></p></td>
+<td><p><a class="reference external" href="https://github.com/NVIDIA/cuda-quantum/blob/4378e05e9c7c1996fb6e53e92f716a3b7d279729/realtime/include/cudaq/realtime/daemon/bridge/bridge_interface.h"><code class="docutils literal notranslate"><span class="pre">bridge_interface.h</span></code></a></p></td>
+<td><p><a class="reference external" href="https://github.com/NVIDIA/cuda-quantum/blob/4378e05e9c7c1996fb6e53e92f716a3b7d279729/realtime/docs/cudaq_realtime_network_interface.md#extending-cuda-q-realtime-with-a-custom-networking-interface">Network interface</a></p></td>
 </tr>
 <tr class="row-even"><td><p>RPC protocol</p></td>
 <td><p><code class="docutils literal notranslate"><span class="pre">QSC</span></code> and handler, through the ring slots</p></td>
-<td><p><a class="reference external" href="https://github.com/NVIDIA/cuda-quantum/blob/012a7866d2063f9b2d6c536656667f459709196a/realtime/include/cudaq/realtime/daemon/dispatcher/dispatch_kernel_launch.h"><code class="docutils literal notranslate"><span class="pre">dispatch_kernel_launch.h</span></code></a></p></td>
+<td><p><a class="reference external" href="https://github.com/NVIDIA/cuda-quantum/blob/4378e05e9c7c1996fb6e53e92f716a3b7d279729/realtime/include/cudaq/realtime/daemon/dispatcher/dispatch_kernel_launch.h"><code class="docutils literal notranslate"><span class="pre">dispatch_kernel_launch.h</span></code></a></p></td>
 <td><p><a class="reference internal" href="protocol.html"><span class="std std-doc">Message protocol</span></a></p></td>
 </tr>
 <tr class="row-odd"><td><p>Handler calling convention</p></td>
 <td><p>dispatcher and handler</p></td>
-<td><p><code class="docutils literal notranslate"><span class="pre">DeviceRPCFunction</span></code> in <a class="reference external" href="https://github.com/NVIDIA/cuda-quantum/blob/012a7866d2063f9b2d6c536656667f459709196a/realtime/include/cudaq/realtime/daemon/dispatcher/dispatch_kernel_launch.h"><code class="docutils literal notranslate"><span class="pre">dispatch_kernel_launch.h</span></code></a>, <code class="docutils literal notranslate"><span class="pre">cudaq_host_rpc_fn_t</span></code> in <a class="reference external" href="https://github.com/NVIDIA/cuda-quantum/blob/012a7866d2063f9b2d6c536656667f459709196a/realtime/include/cudaq/realtime/daemon/dispatcher/cudaq_realtime.h"><code class="docutils literal notranslate"><span class="pre">cudaq_realtime.h</span></code></a></p></td>
-<td><p><a class="reference internal" href="host.html#handlers-and-function-ids"><span class="std std-ref">Calling convention</span></a>, <a class="reference internal" href="host.html#host-dispatch-path-host-call"><span class="std std-ref">host handlers</span></a>, <a class="reference external" href="https://github.com/NVIDIA/cuda-quantum/blob/012a7866d2063f9b2d6c536656667f459709196a/realtime/docs/device_code_contract.md">device code</a></p></td>
+<td><p><code class="docutils literal notranslate"><span class="pre">DeviceRPCFunction</span></code> in <a class="reference external" href="https://github.com/NVIDIA/cuda-quantum/blob/4378e05e9c7c1996fb6e53e92f716a3b7d279729/realtime/include/cudaq/realtime/daemon/dispatcher/dispatch_kernel_launch.h"><code class="docutils literal notranslate"><span class="pre">dispatch_kernel_launch.h</span></code></a>, <code class="docutils literal notranslate"><span class="pre">cudaq_host_rpc_fn_t</span></code> in <a class="reference external" href="https://github.com/NVIDIA/cuda-quantum/blob/4378e05e9c7c1996fb6e53e92f716a3b7d279729/realtime/include/cudaq/realtime/daemon/dispatcher/cudaq_realtime.h"><code class="docutils literal notranslate"><span class="pre">cudaq_realtime.h</span></code></a></p></td>
+<td><p><a class="reference internal" href="host.html#handlers-and-function-ids"><span class="std std-ref">Calling convention</span></a>, <a class="reference internal" href="host.html#host-dispatch-path-host-call"><span class="std std-ref">host handlers</span></a>, <a class="reference external" href="https://github.com/NVIDIA/cuda-quantum/blob/4378e05e9c7c1996fb6e53e92f716a3b7d279729/realtime/docs/device_code_contract.md">device code</a></p></td>
 </tr>
 </tbody>
 </table>

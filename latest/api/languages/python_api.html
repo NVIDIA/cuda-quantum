@@ -1761,7 +1761,8 @@ returns the result as a <code class="docutils literal notranslate"><span class="
 of <code class="docutils literal notranslate"><span class="pre">target</span></code>, exactly as a launch (e.g. <a class="reference internal" href="#cudaq.sample" title="cudaq.sample"><code class="xref py py-func docutils literal notranslate"><span class="pre">cudaq.sample()</span></code></a>) would
 compile it. In particular, a JIT-compiled entry point is built if, and
 only if, such a launch would build one. The MLIR the target’s pipeline
-produced is available as <code class="docutils literal notranslate"><span class="pre">CompiledModule.mlir_module</span></code>.
+produced is available as <code class="docutils literal notranslate"><span class="pre">CompiledModule.mlir_module</span></code>. To serialize it
+directly as bytes, call <code class="docutils literal notranslate"><span class="pre">CompiledModule.get_mlir_bytecode()</span></code>.
 When <code class="docutils literal notranslate"><span class="pre">target</span></code> is a bare <code class="docutils literal notranslate"><span class="pre">CompileTarget</span></code>, runtime endpoint capabilities
 come from the currently installed target.</p>
 <p>Launch policies are not taken into account: the module is compiled with

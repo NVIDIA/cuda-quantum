@@ -2211,8 +2211,44 @@ following of environment variables:
     .notranslate}]{.pre}) or [`FALSE`{.code .docutils .literal
     .notranslate}]{.pre} ([`OFF`{.code .docutils .literal
     .notranslate}]{.pre}) to enable or disable contraction path reuse
-    when computing expectation values. Default is [`OFF`{.code .docutils
+    among the terms of the observable when computing expectation values.
+    On the [`tensornet`{.code .docutils .literal .notranslate}]{.pre}
+    backend, the path is reused among terms whose light cones span the
+    same qubits. Default is [`OFF`{.code .docutils .literal
+    .notranslate}]{.pre}.
+
+-   **\`CUDAQ_TENSORNET_OBSERVE_PLAN_CACHE_SIZE=X\`**: The
+    [`tensornet`{.code .docutils .literal .notranslate}]{.pre} backend
+    reuses the contraction path when [`observe`{.code .docutils .literal
+    .notranslate}]{.pre} is called again on a circuit of the same
+    structure (e.g., the same ansatz with different gate angles) with
+    the same observable. This variable sets the number of circuit and
+    observable pairs to keep; 0 disables the reuse. Default value is 4.
+    On first reuse, the path is searched once more without the
+    path-finding time limit. Not used for noisy simulation, MPI
+    execution, or with
+    [`CUDAQ_TENSORNET_OBSERVE_CONTRACT_PATH_REUSE`{.code .docutils
     .literal .notranslate}]{.pre}.
+
+-   **\`CUDAQ_TENSORNET_PTSBE_SAMPLING_WINDOW=X\`**: For PTSBE sampling
+    ([`cudaq.ptsbe.sample`{.code .docutils .literal
+    .notranslate}]{.pre}), the [`tensornet`{.code .docutils .literal
+    .notranslate}]{.pre} backend finds the contraction path once and
+    reuses it for the trajectories with few shots. By default, each
+    trajectory is sampled with the [`cuTensorNet`{.code .docutils
+    .literal .notranslate}]{.pre} sampler. When this variable is set to
+    a positive number, the qubits are sampled X at a time instead. A
+    small value suits trajectories with few shots; a large value needs
+    fewer contractions when a trajectory has many shots. Default is 0
+    ([`cuTensorNet`{.code .docutils .literal .notranslate}]{.pre}
+    sampler).
+
+-   **\`CUDAQ_TENSORNET_PTSBE_OWN_SAMPLER_MIN_SHOTS=X\`**: For PTSBE
+    sampling on the [`tensornet`{.code .docutils .literal
+    .notranslate}]{.pre} backend, a trajectory with X or more shots gets
+    its own sampler instead of the shared one. Default value is 16, or
+    24 when [`CUDAQ_TENSORNET_PTSBE_SAMPLING_WINDOW`{.code .docutils
+    .literal .notranslate}]{.pre} is set.
 
 -   **\`CUDAQ_TENSORNET_NUM_HYPER_SAMPLES=X\`**: Specify the number of
     hyper samples used in the tensor network contraction path finder.

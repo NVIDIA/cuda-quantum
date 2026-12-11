@@ -2074,14 +2074,14 @@ command line example would look like [`CUDAQ_MGPU_FUSE=4`{.docutils
 .notranslate}]{.pre}` `{.docutils .literal
 .notranslate}[`fp64,mgpu`{.docutils .literal .notranslate}]{.pre}
 
-![38410e2208d8482399e46303da1a81b4](../../_images/gate-fuse.png)
+![8f9f2244320f43b6b1e29333b04ce5b4](../../_images/gate-fuse.png)
 
 The importance of gate fusion is system dependent, but can have a large
 influence on the performance of the simulation. See the example below
 for a 24 qubit VQE experiment where changing the fusion level resulted
 in significant performance boosts.
 
-![5063036dd15e46bcaa3e2790c65b47be](../../_images/gatefusion.png)
+![6d72e30442c1469fbb869ae43308eca9](../../_images/gatefusion.png)
 :::
 :::
 :::
