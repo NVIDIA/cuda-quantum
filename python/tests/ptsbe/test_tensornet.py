@@ -170,6 +170,18 @@ def test_tensornet_default_qubit_batches(monkeypatch):
     reference = run_ptsbe(large, noise, shots)
     assert len(reference) == 4
     assert total_variation_distance(counts, reference) < 0.1
+    # No batches.
+    monkeypatch.delenv("CUDAQ_TENSORNET_PTSBE_OWN_SAMPLER_MIN_SHOTS")
+    off = run_ptsbe(large, noise, shots, qubit_batch_sizes=0)
+    assert total_variation_distance(off, reference) < 0.1
+
+
+@pytest.mark.parametrize("sizes", [0, [0]])
+def test_tensornet_no_qubit_batches(noisy_kernel, gate_noise, sizes):
+    # Below 24 qubits, the default has no batches either.
+    reference = run_ptsbe(noisy_kernel, gate_noise, 2000)
+    off = run_ptsbe(noisy_kernel, gate_noise, 2000, qubit_batch_sizes=sizes)
+    assert off == reference
 
 
 def test_tensornet_qubit_batches_async(noisy_kernel, gate_noise):

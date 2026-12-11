@@ -213,11 +213,14 @@ public:
     void *cacheWorkspace = nullptr;
     // Samples the qubits in batches, instead of the cuTensorNet sampler.
     std::unique_ptr<MarginalSampler<ScalarType>> marginalSampler;
-    // If batch sizes are set, every trajectory is sampled in batches. By
-    // default, only the trajectories sharing a sampler, on larger circuits.
-    const bool batchAll = !batch.qubitBatchSizes.empty();
+    // If batch sizes are set, every trajectory is sampled in batches (none
+    // if set to 0). By default, only the trajectories sharing a sampler, on
+    // larger circuits.
+    const bool isDefault = batch.qubitBatchSizes.empty();
+    const bool batchAll = !isDefault && batch.qubitBatchSizes.front() != 0;
     const bool batchShared =
-        batchAll || measuredBitIds.size() >= minQubitsForDefaultBatches;
+        batchAll ||
+        (isDefault && measuredBitIds.size() >= minQubitsForDefaultBatches);
     const std::vector<std::size_t> defaultSizes{defaultQubitBatchSize};
     const auto &windowSizes = batchAll ? batch.qubitBatchSizes : defaultSizes;
     const auto &lastWindowSize = batch.lastQubitBatchSize;

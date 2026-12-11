@@ -236,8 +236,14 @@ PTSBatch buildPTSBatchFromTrace(PTSBETrace &&trace, const PTSBEOptions &options,
   if (options.last_qubit_batch_size && options.qubit_batch_sizes.empty())
     throw std::invalid_argument(
         "`last_qubit_batch_size` needs `qubit_batch_sizes`.");
-  if (std::ranges::find(options.qubit_batch_sizes, 0u) !=
-          options.qubit_batch_sizes.end() ||
+  // A single 0 turns the batches off.
+  const bool noBatches = options.qubit_batch_sizes.size() == 1 &&
+                         options.qubit_batch_sizes.front() == 0;
+  if (noBatches && options.last_qubit_batch_size)
+    throw std::invalid_argument("`last_qubit_batch_size` cannot be set when "
+                                "`qubit_batch_sizes` is 0.");
+  if ((!noBatches && std::ranges::find(options.qubit_batch_sizes, 0u) !=
+                         options.qubit_batch_sizes.end()) ||
       options.last_qubit_batch_size == 0u)
     throw std::invalid_argument(
         "Invalid qubit batch size, must be a positive integer.");

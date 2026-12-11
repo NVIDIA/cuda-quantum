@@ -105,8 +105,11 @@ CUDAQ_TEST(TensorNetPTSBETester, checkQubitBatches) {
 }
 
 CUDAQ_TEST(TensorNetPTSBETester, checkInvalidQubitBatches) {
-  EXPECT_ANY_THROW(runPtsbe(100, nullptr, nullptr, {0}));
+  EXPECT_ANY_THROW(runPtsbe(100, nullptr, nullptr, {2, 0}));
   EXPECT_ANY_THROW(runPtsbe(100, nullptr, nullptr, {2}, 0));
+  // A single 0 turns the batches off, so there is no last batch.
+  EXPECT_NO_THROW(runPtsbe(100, nullptr, nullptr, {0}));
+  EXPECT_ANY_THROW(runPtsbe(100, nullptr, nullptr, {0}, 2));
   // The size of the last batch needs the other sizes.
   EXPECT_ANY_THROW(runPtsbe(100, nullptr, nullptr, {}, 2));
 }

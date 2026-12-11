@@ -28,11 +28,17 @@ def _validate_qubit_batches(qubit_batch_sizes, last_qubit_batch_size):
         sizes = list(qubit_batch_sizes)
     else:
         sizes = [qubit_batch_sizes]
-    if not all(_is_positive_int(size) for size in sizes):
+    # A single 0 turns the batches off.
+    no_batches = len(sizes) == 1 and sizes[0] == 0 and not isinstance(
+        sizes[0], bool)
+    if not no_batches and not all(_is_positive_int(size) for size in sizes):
         raise RuntimeError(
-            "Invalid `qubit_batch_sizes`. Must be a positive integer or a "
-            "list of positive integers.")
+            "Invalid `qubit_batch_sizes`. Must be a positive integer, a "
+            "list of positive integers, or 0.")
     if last_qubit_batch_size is not None:
+        if no_batches:
+            raise RuntimeError("`last_qubit_batch_size` cannot be set when "
+                               "`qubit_batch_sizes` is 0.")
         if not _is_positive_int(last_qubit_batch_size):
             raise RuntimeError(
                 "Invalid `last_qubit_batch_size`. Must be a positive integer.")
@@ -120,8 +126,8 @@ def sample(kernel,
       qubit_batch_sizes (int, list of int or ``None``): Number of qubits
           sampled at a time on the ``tensornet`` target. In a list, the last
           entry repeats. With ``None``, only trajectories with few shots are
-          sampled in batches (of 12), from 24 measured qubits. Other targets
-          ignore it.
+          sampled in batches (of 12), from 24 measured qubits. With 0, none
+          are. Other targets ignore it.
       last_qubit_batch_size (int or ``None``): Size of the last batch of
           qubits. Needs ``qubit_batch_sizes``.
 

@@ -161,7 +161,7 @@ suit trajectories with few shots. Other targets ignore these options.
 By default, when 24 or more qubits are measured, the trajectories with few
 shots (fewer than 24) are sampled in batches of 12 qubits, and the others are
 not sampled in batches. Setting ``qubit_batch_sizes`` samples every trajectory
-in batches.
+in batches. Setting it to 0 samples none in batches.
 
 .. tab:: Python
 
