@@ -138,6 +138,16 @@ void host_increment(const void* rx_slot, void* tx_slot, std::size_t slot_size) {
 constexpr std::uint32_t HOST_INCREMENT_FUNCTION_ID =
     cudaq::realtime::fnv1a_hash("host_increment");
 
+// The function id is FNV-1a over the name's bytes, as the cc.device_call
+// lowering computes it, whatever the signedness of char.
+TEST(FunctionIdHashTest, HashesNameBytesAsUnsigned) {
+  EXPECT_EQ(cudaq::realtime::fnv1a_hash("get_corrections"), 0x882D5BA1u);
+  // "décode" in UTF-8.
+  EXPECT_EQ(cudaq::realtime::fnv1a_hash("d\xC3\xA9"
+                                        "code"),
+            0x26F8C282u);
+}
+
 //==============================================================================
 // Test fixture: drives the ring loop (cudaq_host_ring_dispatch_loop) directly
 // over a HOST_CALL function table, for full control over slot sequencing and
