@@ -52,16 +52,13 @@ ENV CUDACXX=/usr/local/cuda/bin/nvcc
 ENV CUDAHOSTCXX="${GCC_TOOLCHAIN}/bin/g++"
 # [<ToolchainConfiguration]
 
-## [nvComp] 
-# For HSB
-RUN dnf -y install nvcomp pkgconfig
-
 ENV PATH="${PATH}:/usr/local/cuda/bin" 
 
 # [CMake]
-ARG CMAKE_VERSION=4.0.7
-RUN wget https://github.com/Kitware/CMake/releases/download/v${CMAKE_VERSION}/cmake-${CMAKE_VERSION}-linux-$(uname -m).sh -O cmake-install.sh && \
-    bash cmake-install.sh --skip-license --exclude-subdir --prefix=/usr/local
+# The version the dependency scripts pin (deps_common.sh); Ninja is built with it below.
+ADD realtime/scripts/deps_common.sh /cuda-quantum/realtime/scripts/deps_common.sh
+RUN . /cuda-quantum/realtime/scripts/deps_common.sh && \
+    cudaq_realtime_install_cmake
 
 # [Ninja]
 # Same Ninja version as CUDA-Q (scripts/prereqs_common.sh).
@@ -75,46 +72,28 @@ RUN NINJA_VERSION=$(sed -n 's/^NINJA_VERSION=//p' /cuda-quantum/scripts/prereqs_
     cd .. && rm -rf ninja.tar.gz "ninja-${NINJA_VERSION}" && \
     ninja --version
 
-# [Holoscan SDK]
-# Installed by the code the dev containers use, so the two cannot drift. Copied on its own
-# so that an edit elsewhere under realtime/ does not redo this, DOCA and the HSB build.
-ADD realtime/scripts/deps_common.sh /cuda-quantum/realtime/scripts/deps_common.sh
+# [Build Dependencies: DOCA, Holoscan SDK, HSB]
+# Installed by install_devdeps.sh, the script the dev containers and CI use, so the
+# installer cannot drift from them. Only the dependency scripts and patches are copied
+# first, so that an edit elsewhere under realtime/ does not redo this.
+ADD realtime/scripts/deps_common.sh realtime/scripts/install_devdeps.sh /cuda-quantum/realtime/scripts/
+ADD realtime/patches /cuda-quantum/realtime/patches
 
-# Empty ARG, never ENV: the script reads ${HOLOSCAN_SDK_VERSION:-...}, so blank keeps its
-# default while a --build-arg overrides it. An ENV would win over the build arg.
+# Empty ARGs, never ENV: the scripts read ${VAR:-...}, so blank keeps their defaults
+# while a --build-arg overrides them. An ENV would win over the build arg.
 ARG HOLOSCAN_SDK_VERSION=
-ENV HOLOSCAN_SDK_INSTALL_PREFIX=/opt/nvidia/holoscan
-
-RUN . /cuda-quantum/realtime/scripts/deps_common.sh && \
-    cudaq_realtime_install_holoscan
-
-# [DOCA]
-# Registered against the repository doca-host would otherwise deliver offline, by the same
-# code the dev containers use. epel and crb supply its dependencies. The userspace
-# profile, because doca-all pulls OFED kernel modules that DKMS cannot build in a
-# container, and this image only needs headers and libraries.
-# hwloc-libs goes in before the DOCA repository exists: from 3.4.0 DOCA's openmpi
-# needs libhwloc.so.15, which DOCA itself only ships inside hpcx, built for CUDA 13.
 ARG DOCA_VERSION=
-RUN dnf -y install epel-release hwloc-libs && \
-    crb enable && \
-    . /cuda-quantum/realtime/scripts/deps_common.sh && \
-    cudaq_realtime_add_doca_repo && \
-    dnf -y install doca-all-userspace doca-sdk-gpunetio doca-sdk-gpunetio-devel
+ARG CUDAQ_REALTIME_HSB_REPO=
+ARG CUDAQ_REALTIME_HSB_REF=
+ENV HOLOSCAN_SDK_INSTALL_PREFIX=/opt/nvidia/holoscan
+# HSB_ROOT stays an ENV: build_realtime.sh reads it below.
+ENV HSB_ROOT=/holoscan-sensor-bridge
+RUN bash /cuda-quantum/realtime/scripts/install_devdeps.sh
 
 ## [CUDAQ Realtime Source]
 ADD realtime /cuda-quantum/realtime
 # Needed by realtime/unittests; the standalone build has no top-level cmake dir.
 ADD cmake/modules/CUDAQGtestDiscovery.cmake /cuda-quantum/cmake/modules/CUDAQGtestDiscovery.cmake
-
-# [HSB]
-# Built by the code the dev containers use, which also derives the CUDA architectures
-# from the toolkit here. HSB_ROOT stays an ENV: build_realtime.sh reads it below.
-ENV HSB_ROOT=/holoscan-sensor-bridge
-ARG CUDAQ_REALTIME_HSB_REPO=
-ARG CUDAQ_REALTIME_HSB_REF=
-RUN . /cuda-quantum/realtime/scripts/deps_common.sh && \
-    cudaq_realtime_build_hsb
 
 # [CUDAQ Realtime]
 # Set install prefix to match where build_installer.sh expects it
