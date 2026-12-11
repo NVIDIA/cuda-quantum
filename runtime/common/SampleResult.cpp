@@ -337,7 +337,8 @@ sample_result::try_retrieve_result(const std::string &registerName) const {
       if (iter != sampleResults.end())
         return {true, iter->second};
     }
-    return {false, ExecutionResult()};
+    static const ExecutionResult empty;
+    return {false, empty};
   }
   return {true, iter->second};
 }
@@ -441,18 +442,12 @@ double sample_result::expectation(const std::string_view registerName) const {
   if (result.expectationValue.has_value())
     return result.expectationValue.value();
 
-  double aver = 0.0;
-  const auto &counts = result.counts;
-  for (auto &kv : counts) {
-    auto par = has_even_parity(kv.first);
-    auto p = probability(kv.first, registerName);
-    if (!par) {
-      p = -p;
-    }
-    aver += p;
+  double average = 0.0;
+  for (const auto &[bits, count] : result.counts) {
+    const auto probability = static_cast<double>(count) / totalShots;
+    average += has_even_parity(bits) ? probability : -probability;
   }
-
-  return aver;
+  return average;
 }
 
 std::vector<std::string> sample_result::register_names() const {

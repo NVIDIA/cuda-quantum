@@ -1,0 +1,53 @@
+# ============================================================================ #
+# Copyright (c) 2026 NVIDIA Corporation & Affiliates.                          #
+# All rights reserved.                                                         #
+#                                                                              #
+# This source code and the accompanying materials are made available under     #
+# the terms of the Apache License 2.0 which accompanies this distribution.     #
+# ============================================================================ #
+
+version: 2-alpha
+name: qdmi
+description: "CUDA-Q target for registered QDMI devices."
+config:
+  platform-qpu: qdmi
+  plugin-libraries: ["libcudaq-qdmi-qpu"]
+  gen-target-backend: true
+  preprocessor-defines: ["-D CUDAQ_QUANTUM_DEVICE"]
+
+compile-target:
+  stages:
+    - ir-output-profile:
+        name: quake-reference-semantics
+
+target-arguments:
+  - key: device
+    required: true
+    type: string
+    platform-arg: device
+    help-string: "QDMI device ID from the registry."
+  - key: program-format
+    required: false
+    type: string
+    platform-arg: program_format
+    help-string: "Program format: auto, qasm2, qasm3, iqm-json, qir-base-string, qir-base-module, qir-adaptive-string, or qir-adaptive-module."
+  - key: job-custom1
+    type: string
+    platform-arg: job_custom1
+    help-string: "Device-defined string for QDMI job custom parameter 1."
+  - key: job-custom2
+    type: string
+    platform-arg: job_custom2
+    help-string: "Device-defined string for QDMI job custom parameter 2."
+  - key: job-custom3
+    type: string
+    platform-arg: job_custom3
+    help-string: "Device-defined string for QDMI job custom parameter 3."
+  - key: job-custom4
+    type: string
+    platform-arg: job_custom4
+    help-string: "Device-defined string for QDMI job custom parameter 4."
+  - key: job-custom5
+    type: string
+    platform-arg: job_custom5
+    help-string: "Device-defined string for QDMI job custom parameter 5."

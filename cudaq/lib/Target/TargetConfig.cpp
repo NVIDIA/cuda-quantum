@@ -16,6 +16,19 @@ std::string configLocation(const std::filesystem::path &configPath) {
 }
 } // namespace
 
+const cudaq::config::TargetArgument *
+cudaq::config::TargetConfig::findArgument(std::string_view key) const {
+  const auto targetPrefix = "--" + Name + "-";
+  for (const auto &arg : TargetArguments) {
+    if (!key.ends_with(arg.KeyName))
+      continue;
+    const auto prefix = key.substr(0, key.size() - arg.KeyName.size());
+    if (prefix.empty() || prefix == targetPrefix || prefix == "--target-")
+      return &arg;
+  }
+  return nullptr;
+}
+
 std::string cudaq::config::TargetConfig::getCodeGenSpec(
     const std::map<std::string, std::string> &targetArgs) const {
   // Check whether we have a per-machine config
