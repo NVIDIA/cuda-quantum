@@ -18,12 +18,12 @@ cudaq = pytest.importorskip("cudaq")
 from cudaq.util import trace
 
 
-@cudaq.kernel
+@cudaq.kernel(output=list[bool])
 def bell():
     q = cudaq.qvector(2)
     h(q[0])
     x.ctrl(q[0], q[1])
-    mz(q)
+    cudaq.log_output(cudaq.to_bools(mz(q)))
 
 
 def test_file_backed_chrome_backend_interleaves_python_and_mlir_pass(tmp_path):
@@ -79,11 +79,11 @@ def test_builtin_python_phase_spans_wrap_kernel_lifecycle():
     cudaq.set_target("qpp-cpu")
 
     # Fresh kernel forces a JIT compile inside the traced region.
-    @cudaq.kernel
+    @cudaq.kernel(output=list[bool])
     def fresh():
         q = cudaq.qvector(1)
         h(q[0])
-        mz(q)
+        cudaq.log_output(cudaq.to_bools(mz(q)))
 
     backend = trace.ChromeBackend()
     trace.set_backend(backend)

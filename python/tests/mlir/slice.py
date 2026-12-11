@@ -28,7 +28,7 @@ def test_static_case():
 
     print(static_empty_slice)
 
-    result = cudaq.run(static_empty_slice, shots_count=10)
+    result = [static_empty_slice() for _ in range(10)]
     print(result)
 
 
@@ -47,7 +47,7 @@ def test_another_case():
 
     print(static_notempty_slice)
 
-    result = cudaq.run(static_notempty_slice, shots_count=10)
+    result = [static_notempty_slice() for _ in range(10)]
     print(result)
 
 
@@ -68,7 +68,7 @@ def test_dynamic_case():
 
     print(dynamic_empty_slice)
 
-    result = cudaq.run(dynamic_empty_slice, shots_count=10)
+    result = [dynamic_empty_slice() for _ in range(10)]
     print(result)
 
 
@@ -91,7 +91,7 @@ def test_another_dynamic_case():
 
     print(dynamic_notempty_slice)
 
-    result = cudaq.run(dynamic_notempty_slice, shots_count=10)
+    result = [dynamic_notempty_slice() for _ in range(10)]
     print(result)
 
 
@@ -101,9 +101,8 @@ if __name__ == "__main__":
     pytest.main([loc, "-rP"])
 
 # CHECK-LABEL:   func.func @__nvqpp__mlirgen__static_empty_slice..0x
-# CHECK:           %[[CONSTANT_0:.*]] = arith.constant 0 : i64
 # CHECK:           %[[CONSTANT_1:.*]] = arith.constant 1 : i64
-# CHECK:           %[[SCOPE_0:.*]] = cc.scope -> (i64) {
+# CHECK:           %[[CONSTANT_0:.*]] = arith.constant 0 : i64
 # CHECK:             %[[ALLOCA_0:.*]] = quake.alloca !quake.veq<5>
 # CHECK:             %[[POISON_0:.*]] = cc.undef !quake.veq<?>
 # CHECK:             %[[LOOP_0:.*]] = cc.loop while ((%[[VAL_0:.*]] = %[[CONSTANT_0]]) -> (i64)) {
@@ -112,9 +111,8 @@ if __name__ == "__main__":
 # CHECK:             } do {
 
 # CHECK-LABEL:   func.func @__nvqpp__mlirgen__static_notempty_slice..0x
-# CHECK:           %[[CONSTANT_0:.*]] = arith.constant 1 : i64
 # CHECK:           %[[CONSTANT_1:.*]] = arith.constant 0 : i64
-# CHECK:           %[[SCOPE_0:.*]] = cc.scope -> (i64) {
+# CHECK:           %[[CONSTANT_0:.*]] = arith.constant 1 : i64
 # CHECK:             %[[ALLOCA_0:.*]] = quake.alloca !quake.veq<5>
 # CHECK:             %[[LOOP_0:.*]] = cc.loop while ((%[[VAL_0:.*]] = %[[CONSTANT_1]]) -> (i64)) {
 # CHECK:               %[[CMPI_0:.*]] = arith.cmpi slt, %[[VAL_0]], %[[CONSTANT_0]] : i64
@@ -122,9 +120,8 @@ if __name__ == "__main__":
 # CHECK:             } do {
 
 # CHECK-LABEL:   func.func @__nvqpp__mlirgen__dynamic_empty_slice..0x
-# CHECK:           %[[CONSTANT_0:.*]] = arith.constant 0 : i64
 # CHECK:           %[[CONSTANT_1:.*]] = arith.constant 1 : i64
-# CHECK:           %[[SCOPE_0:.*]] = cc.scope -> (i64) {
+# CHECK:           %[[CONSTANT_0:.*]] = arith.constant 0 : i64
 # CHECK:             %[[ALLOCA_0:.*]] = quake.alloca !quake.veq<5>
 # CHECK:             %[[EXTRACT_REF_0:.*]] = quake.extract_ref %[[ALLOCA_0]][4] : (!quake.veq<5>) -> !quake.ref
 # CHECK:             %[[MZ_0:.*]] = quake.mz %[[EXTRACT_REF_0]] name "index" : (!quake.ref) -> !quake.measure
@@ -146,10 +143,9 @@ if __name__ == "__main__":
 # CHECK:             } do {
 
 # CHECK-LABEL:   func.func @__nvqpp__mlirgen__dynamic_notempty_slice..0x
-# CHECK:           %[[CONSTANT_0:.*]] = arith.constant 0 : i64
-# CHECK:           %[[CONSTANT_1:.*]] = arith.constant 1 : i64
 # CHECK:           %[[CONSTANT_2:.*]] = arith.constant 5 : i64
-# CHECK:           %[[SCOPE_0:.*]] = cc.scope -> (i64) {
+# CHECK:           %[[CONSTANT_1:.*]] = arith.constant 1 : i64
+# CHECK:           %[[CONSTANT_0:.*]] = arith.constant 0 : i64
 # CHECK:             %[[ALLOCA_0:.*]] = quake.alloca !quake.veq<5>
 # CHECK:             %[[LOOP_0:.*]] = cc.loop while ((%[[VAL_0:.*]] = %[[CONSTANT_0]]) -> (i64)) {
 # CHECK:               %[[CMPI_0:.*]] = arith.cmpi slt, %[[VAL_0]], %[[CONSTANT_2]] : i64

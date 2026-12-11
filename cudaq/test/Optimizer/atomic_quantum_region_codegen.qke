@@ -78,7 +78,7 @@ func.func @exposed_roundtrip() attributes {"cudaq-entrypoint", "cudaq-kernel"} {
 // fence. StackFramePrealloc runs before lowering and marks this scope, as it
 // cannot run more than once per function activation, so none is inserted and
 // the backing storage remains live through output.
-func.func @run_dynamic_result(%size: i64) attributes {"cudaq-entrypoint", "cudaq-kernel", quake.cudaq_run = [!cc.sequence<i64>]} {
+func.func @run_dynamic_result(%size: i64) attributes {"cudaq-entrypoint", "cudaq-kernel", "cudaq-output-type" = !cc.sequence<i64>} {
   %result = cc.scope -> (!cc.sequence<i64>) {
     %storage = cc.alloca i64[%size : i64]
     %sequence = cc.sequence_init %storage, %size : (!cc.ptr<!cc.array<i64 x ?>>, i64) -> !cc.sequence<i64>

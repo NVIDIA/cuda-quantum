@@ -37,10 +37,11 @@ struct sample_outer {
   }
 };
 
-struct run_outer {
-  int operator()(Outer o) __qpu__ {
-    return 100000 * o.x + 10000 * o.in.a + 1000 * o.in.v.size() +
-           100 * o.in.v[0] + 10 * o.in.v[2] + o.y;
+struct run_outer : cudaq::EntryPoint<int> {
+  void operator()(Outer o) __qpu__ {
+    int result = 100000 * o.x + 10000 * o.in.a + 1000 * o.in.v.size() +
+                 100 * o.in.v[0] + 10 * o.in.v[2] + o.y;
+    log_output(result);
   }
 };
 
@@ -49,7 +50,8 @@ int main() {
   cudaq::sample(sample_outer{}, o).dump();
   // CHECK: { 11:1000 }
 
-  printf("outer: %d\n", cudaq::run(1, run_outer{}, o)[0]);
+  printf("outer: %d\n",
+         cudaq::launch(cudaq::policy::run<int>{1}, run_outer{}, o)[0]);
   // CHECK: outer: 123356
 
   return 0;

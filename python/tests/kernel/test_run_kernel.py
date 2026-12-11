@@ -39,8 +39,8 @@ def run_and_clear_registries():
     cudaq.__clearKernelRegistries()
 
 
-@cudaq.kernel
-def simple(numQubits: int) -> int:
+@cudaq.kernel(output=int)
+def simple(numQubits: int):
     qubits = cudaq.qvector(numQubits)
     h(qubits.front())
     for i, qubit in enumerate(qubits.front(numQubits - 1)):
@@ -49,7 +49,9 @@ def simple(numQubits: int) -> int:
     for i in range(numQubits):
         if mz(qubits[i]):
             result += 1
-    return result
+    _cudaq_result = result
+    cudaq.log_output(_cudaq_result)
+    return
 
 
 def test_simple_run_ghz():
@@ -88,11 +90,13 @@ def test_simple_run_ghz_with_noise():
     cudaq.reset_target()
 
 
-@cudaq.kernel
-def flip_one() -> bool:
+@cudaq.kernel(output=bool)
+def flip_one():
     q = cudaq.qubit()
     x(q)
-    return mz(q)
+    _cudaq_result = bool(mz(q))
+    cudaq.log_output(_cudaq_result)
+    return
 
 
 def test_run_after_noisy_run_rejects_kernel():
@@ -106,7 +110,8 @@ def test_run_after_noisy_run_rejects_kernel():
 
         noise = cudaq.NoiseModel()
         noise.add_channel("x", [0], cudaq.BitFlipChannel(1.0))
-        with pytest.raises(RuntimeError, match="must return a value"):
+        with pytest.raises(RuntimeError,
+                           match="declares the type of its output"):
             cudaq.run(no_result, shots_count=1, noise_model=noise)
         # The failed call must not leave its noise model installed.
         assert cudaq.run(flip_one, shots_count=10) == [True] * 10
@@ -120,11 +125,13 @@ def test_run_after_noisy_run_fails_in_simulator():
     cudaq.set_target("stim")
     try:
 
-        @cudaq.kernel
-        def non_clifford() -> bool:
+        @cudaq.kernel(output=bool)
+        def non_clifford():
             q = cudaq.qubit()
             t(q)
-            return mz(q)
+            _cudaq_result = bool(mz(q))
+            cudaq.log_output(_cudaq_result)
+            return
 
         # Stim's noise sampling asserts on a channel probability of 1.
         noise = cudaq.NoiseModel()
@@ -139,19 +146,23 @@ def test_run_after_noisy_run_fails_in_simulator():
 
 def test_return_bool():
 
-    @cudaq.kernel
-    def simple_bool_no_args() -> bool:
-        return True
+    @cudaq.kernel(output=bool)
+    def simple_bool_no_args():
+        _cudaq_result = True
+        cudaq.log_output(_cudaq_result)
+        return
 
     results = cudaq.run(simple_bool_no_args, shots_count=2)
     assert len(results) == 2
     assert results[0] == True
     assert results[1] == True
 
-    @cudaq.kernel
-    def simple_bool(numQubits: int) -> bool:
+    @cudaq.kernel(output=bool)
+    def simple_bool(numQubits: int):
         qubits = cudaq.qvector(numQubits)
-        return True
+        _cudaq_result = True
+        cudaq.log_output(_cudaq_result)
+        return
 
     results = cudaq.run(simple_bool, 2, shots_count=2)
     assert len(results) == 2
@@ -161,19 +172,23 @@ def test_return_bool():
 
 def test_return_int():
 
-    @cudaq.kernel
-    def simple_int_no_args() -> int:
-        return -43
+    @cudaq.kernel(output=int)
+    def simple_int_no_args():
+        _cudaq_result = -43
+        cudaq.log_output(_cudaq_result)
+        return
 
     results = cudaq.run(simple_int_no_args, shots_count=2)
     assert len(results) == 2
     assert results[0] == -43
     assert results[1] == -43
 
-    @cudaq.kernel
-    def simple_int(numQubits: int) -> int:
+    @cudaq.kernel(output=int)
+    def simple_int(numQubits: int):
         qubits = cudaq.qvector(numQubits)
-        return numQubits + 1
+        _cudaq_result = numQubits + 1
+        cudaq.log_output(_cudaq_result)
+        return
 
     results = cudaq.run(simple_int, 2, shots_count=2)
     assert len(results) == 2
@@ -183,19 +198,23 @@ def test_return_int():
 
 def test_return_int8():
 
-    @cudaq.kernel
-    def simple_int8_no_args() -> np.int8:
-        return -43
+    @cudaq.kernel(output=np.int8)
+    def simple_int8_no_args():
+        _cudaq_result = -43
+        cudaq.log_output(_cudaq_result)
+        return
 
     results = cudaq.run(simple_int8_no_args, shots_count=2)
     assert len(results) == 2
     assert results[0] == -43
     assert results[1] == -43
 
-    @cudaq.kernel
-    def simple_int8(numQubits: int) -> np.int8:
+    @cudaq.kernel(output=np.int8)
+    def simple_int8(numQubits: int):
         qubits = cudaq.qvector(numQubits)
-        return numQubits + 1
+        _cudaq_result = numQubits + 1
+        cudaq.log_output(_cudaq_result)
+        return
 
     results = cudaq.run(simple_int8, 2, shots_count=2)
     assert len(results) == 2
@@ -205,19 +224,23 @@ def test_return_int8():
 
 def test_return_int16():
 
-    @cudaq.kernel
-    def simple_int16_no_args() -> np.int16:
-        return -43
+    @cudaq.kernel(output=np.int16)
+    def simple_int16_no_args():
+        _cudaq_result = -43
+        cudaq.log_output(_cudaq_result)
+        return
 
     results = cudaq.run(simple_int16_no_args, shots_count=2)
     assert len(results) == 2
     assert results[0] == -43
     assert results[1] == -43
 
-    @cudaq.kernel
-    def simple_int16(numQubits: int) -> np.int16:
+    @cudaq.kernel(output=np.int16)
+    def simple_int16(numQubits: int):
         qubits = cudaq.qvector(numQubits)
-        return numQubits + 1
+        _cudaq_result = numQubits + 1
+        cudaq.log_output(_cudaq_result)
+        return
 
     results = cudaq.run(simple_int16, 2, shots_count=2)
     assert len(results) == 2
@@ -227,19 +250,23 @@ def test_return_int16():
 
 def test_return_int32():
 
-    @cudaq.kernel
-    def simple_int32_no_args() -> np.int32:
-        return -43
+    @cudaq.kernel(output=np.int32)
+    def simple_int32_no_args():
+        _cudaq_result = -43
+        cudaq.log_output(_cudaq_result)
+        return
 
     results = cudaq.run(simple_int32_no_args, shots_count=2)
     assert len(results) == 2
     assert results[0] == -43
     assert results[1] == -43
 
-    @cudaq.kernel
-    def simple_int32(numQubits: int) -> np.int32:
+    @cudaq.kernel(output=np.int32)
+    def simple_int32(numQubits: int):
         qubits = cudaq.qvector(numQubits)
-        return numQubits + 1
+        _cudaq_result = numQubits + 1
+        cudaq.log_output(_cudaq_result)
+        return
 
     results = cudaq.run(simple_int32, 2, shots_count=2)
     assert len(results) == 2
@@ -249,19 +276,23 @@ def test_return_int32():
 
 def test_return_int64():
 
-    @cudaq.kernel
-    def simple_int64_no_args() -> np.int64:
-        return -43
+    @cudaq.kernel(output=np.int64)
+    def simple_int64_no_args():
+        _cudaq_result = -43
+        cudaq.log_output(_cudaq_result)
+        return
 
     results = cudaq.run(simple_int64_no_args, shots_count=2)
     assert len(results) == 2
     assert results[0] == -43
     assert results[1] == -43
 
-    @cudaq.kernel
-    def simple_int64(numQubits: int) -> np.int64:
+    @cudaq.kernel(output=np.int64)
+    def simple_int64(numQubits: int):
         qubits = cudaq.qvector(numQubits)
-        return numQubits + 1
+        _cudaq_result = numQubits + 1
+        cudaq.log_output(_cudaq_result)
+        return
 
     results = cudaq.run(simple_int64, 2, shots_count=2)
     assert len(results) == 2
@@ -271,18 +302,22 @@ def test_return_int64():
 
 def test_return_float():
 
-    @cudaq.kernel
-    def simple_float_no_args() -> float:
-        return -43.2
+    @cudaq.kernel(output=float)
+    def simple_float_no_args():
+        _cudaq_result = -43.2
+        cudaq.log_output(_cudaq_result)
+        return
 
     results = cudaq.run(simple_float_no_args, shots_count=2)
     assert len(results) == 2
     assert results[0] == -43.2
     assert results[1] == -43.2
 
-    @cudaq.kernel()
-    def simple_float(numQubits: int) -> float:
-        return numQubits + 1
+    @cudaq.kernel(output=float)
+    def simple_float(numQubits: int):
+        _cudaq_result = numQubits + 1
+        cudaq.log_output(_cudaq_result)
+        return
 
     results = cudaq.run(simple_float, 2, shots_count=2)
     assert len(results) == 2
@@ -292,9 +327,11 @@ def test_return_float():
 
 def test_return_float32():
 
-    @cudaq.kernel
-    def simple_float32_no_args() -> np.float32:
-        return -43.2
+    @cudaq.kernel(output=np.float32)
+    def simple_float32_no_args():
+        _cudaq_result = -43.2
+        cudaq.log_output(_cudaq_result)
+        return
 
     results = cudaq.run(simple_float32_no_args, shots_count=2)
     assert len(results) == 2
@@ -304,9 +341,11 @@ def test_return_float32():
         -43.2,
     )
 
-    @cudaq.kernel
-    def simple_float32(numQubits: int) -> np.float32:
-        return numQubits + 1
+    @cudaq.kernel(output=np.float32)
+    def simple_float32(numQubits: int):
+        _cudaq_result = numQubits + 1
+        cudaq.log_output(_cudaq_result)
+        return
 
     results = cudaq.run(simple_float32, 2, shots_count=2)
     assert len(results) == 2
@@ -316,18 +355,22 @@ def test_return_float32():
 
 def test_return_float64():
 
-    @cudaq.kernel
-    def simple_float64_no_args() -> np.float64:
-        return -43.2
+    @cudaq.kernel(output=np.float64)
+    def simple_float64_no_args():
+        _cudaq_result = -43.2
+        cudaq.log_output(_cudaq_result)
+        return
 
     results = cudaq.run(simple_float64_no_args, shots_count=2)
     assert len(results) == 2
     assert results[0] == -43.2
     assert results[1] == -43.2
 
-    @cudaq.kernel
-    def simple_float64(numQubits: int) -> np.float64:
-        return numQubits + 1
+    @cudaq.kernel(output=np.float64)
+    def simple_float64(numQubits: int):
+        _cudaq_result = numQubits + 1
+        cudaq.log_output(_cudaq_result)
+        return
 
     results = cudaq.run(simple_float64, 2, shots_count=2)
     assert len(results) == 2
@@ -341,10 +384,12 @@ def test_return_list_from_device_kernel():
     def kernel_that_returns_list() -> list[int]:
         return [1, 2, 3]
 
-    @cudaq.kernel
-    def entry_point_kernel() -> int:
+    @cudaq.kernel(output=int)
+    def entry_point_kernel():
         result = kernel_that_returns_list()
-        return len(result)
+        _cudaq_result = len(result)
+        cudaq.log_output(_cudaq_result)
+        return
 
     results = cudaq.run(entry_point_kernel, shots_count=2)
 
@@ -363,13 +408,15 @@ def test_return_list_from_device_kernel():
             incrementer(i)
         return result
 
-    @cudaq.kernel
-    def caller_kernel(arg: list[int]) -> int:
+    @cudaq.kernel(output=int)
+    def caller_kernel(arg: list[int]):
         values = kernel_with_list_arg(arg)
         result = 0
         for v in values:
             result += v
-        return result
+        _cudaq_result = result
+        cudaq.log_output(_cudaq_result)
+        return
 
     results = cudaq.run(caller_kernel, [4, 5, 6], shots_count=1)
     assert len(results) == 1
@@ -378,29 +425,35 @@ def test_return_list_from_device_kernel():
 
 def test_return_list_bool():
 
-    @cudaq.kernel
-    def simple_list_bool_no_args() -> list[bool]:
-        return [True, False, True]
+    @cudaq.kernel(output=list[bool])
+    def simple_list_bool_no_args():
+        _cudaq_result = [True, False, True]
+        cudaq.log_output(_cudaq_result)
+        return
 
     results = cudaq.run(simple_list_bool_no_args, shots_count=2)
     assert len(results) == 2
     assert results[0] == [True, False, True]
     assert results[1] == [True, False, True]
 
-    @cudaq.kernel
-    def simple_list_bool(n: int) -> list[bool]:
+    @cudaq.kernel(output=list[bool])
+    def simple_list_bool(n: int):
         qubits = cudaq.qvector(n)
-        return [True, False, True]
+        _cudaq_result = [True, False, True]
+        cudaq.log_output(_cudaq_result)
+        return
 
     results = cudaq.run(simple_list_bool, 2, shots_count=2)
     assert len(results) == 2
     assert results[0] == [True, False, True]
     assert results[1] == [True, False, True]
 
-    @cudaq.kernel
-    def simple_list_bool_args(n: int, t: list[bool]) -> list[bool]:
+    @cudaq.kernel(output=list[bool])
+    def simple_list_bool_args(n: int, t: list[bool]):
         qubits = cudaq.qvector(n)
-        return t.copy()
+        _cudaq_result = t.copy()
+        cudaq.log_output(_cudaq_result)
+        return
 
     results = cudaq.run(simple_list_bool_args,
                         2, [True, False, True],
@@ -409,10 +462,12 @@ def test_return_list_bool():
     assert results[0] == [True, False, True]
     assert results[1] == [True, False, True]
 
-    @cudaq.kernel
-    def simple_list_bool_args_no_broadcast(t: list[bool]) -> list[bool]:
+    @cudaq.kernel(output=list[bool])
+    def simple_list_bool_args_no_broadcast(t: list[bool]):
         qubits = cudaq.qvector(2)
-        return t.copy()
+        _cudaq_result = t.copy()
+        cudaq.log_output(_cudaq_result)
+        return
 
     results = cudaq.run(simple_list_bool_args_no_broadcast, [True, False, True],
                         shots_count=2)
@@ -423,19 +478,23 @@ def test_return_list_bool():
 
 def test_return_list_int():
 
-    @cudaq.kernel
-    def simple_list_int_no_args() -> list[int]:
-        return [-13, 5, 42]
+    @cudaq.kernel(output=list[int])
+    def simple_list_int_no_args():
+        _cudaq_result = [-13, 5, 42]
+        cudaq.log_output(_cudaq_result)
+        return
 
     results = cudaq.run(simple_list_int_no_args, shots_count=2)
     assert len(results) == 2
     assert results[0] == [-13, 5, 42]
     assert results[1] == [-13, 5, 42]
 
-    @cudaq.kernel
-    def simple_list_int(n: int, t: list[int]) -> list[int]:
+    @cudaq.kernel(output=list[int])
+    def simple_list_int(n: int, t: list[int]):
         qubits = cudaq.qvector(n)
-        return t.copy()
+        _cudaq_result = t.copy()
+        cudaq.log_output(_cudaq_result)
+        return
 
     results = cudaq.run(simple_list_int, 2, [-13, 5, 42], shots_count=2)
     assert len(results) == 2
@@ -445,19 +504,23 @@ def test_return_list_int():
 
 def test_return_list_int8():
 
-    @cudaq.kernel
-    def simple_list_int8_no_args() -> list[np.int8]:
-        return [-13, 5, 42]
+    @cudaq.kernel(output=list[np.int8])
+    def simple_list_int8_no_args():
+        _cudaq_result = [-13, 5, 42]
+        cudaq.log_output(_cudaq_result)
+        return
 
     results = cudaq.run(simple_list_int8_no_args, shots_count=2)
     assert len(results) == 2
     assert results[0] == [-13, 5, 42]
     assert results[1] == [-13, 5, 42]
 
-    @cudaq.kernel
-    def simple_list_int8(n: int, t: list[np.int8]) -> list[np.int8]:
+    @cudaq.kernel(output=list[np.int8])
+    def simple_list_int8(n: int, t: list[np.int8]):
         qubits = cudaq.qvector(n)
-        return t.copy()
+        _cudaq_result = t.copy()
+        cudaq.log_output(_cudaq_result)
+        return
 
     results = cudaq.run(simple_list_int8, 2, [-13, 5, 42], shots_count=2)
     assert len(results) == 2
@@ -467,19 +530,23 @@ def test_return_list_int8():
 
 def test_return_list_int16():
 
-    @cudaq.kernel
-    def simple_list_int16_no_args() -> list[np.int16]:
-        return [-13, 5, 42]
+    @cudaq.kernel(output=list[np.int16])
+    def simple_list_int16_no_args():
+        _cudaq_result = [-13, 5, 42]
+        cudaq.log_output(_cudaq_result)
+        return
 
     results = cudaq.run(simple_list_int16_no_args, shots_count=2)
     assert len(results) == 2
     assert results[0] == [-13, 5, 42]
     assert results[1] == [-13, 5, 42]
 
-    @cudaq.kernel
-    def simple_list_int16(n: int, t: list[np.int16]) -> list[np.int16]:
+    @cudaq.kernel(output=list[np.int16])
+    def simple_list_int16(n: int, t: list[np.int16]):
         qubits = cudaq.qvector(n)
-        return t.copy()
+        _cudaq_result = t.copy()
+        cudaq.log_output(_cudaq_result)
+        return
 
     results = cudaq.run(simple_list_int16, 2, [-13, 5, 42], shots_count=2)
     assert len(results) == 2
@@ -489,19 +556,23 @@ def test_return_list_int16():
 
 def test_return_list_int32():
 
-    @cudaq.kernel
-    def simple_list_int32_no_args() -> list[np.int32]:
-        return [-13, 5, 42]
+    @cudaq.kernel(output=list[np.int32])
+    def simple_list_int32_no_args():
+        _cudaq_result = [-13, 5, 42]
+        cudaq.log_output(_cudaq_result)
+        return
 
     results = cudaq.run(simple_list_int32_no_args, shots_count=2)
     assert len(results) == 2
     assert results[0] == [-13, 5, 42]
     assert results[1] == [-13, 5, 42]
 
-    @cudaq.kernel
-    def simple_list_int32(n: int, t: list[np.int32]) -> list[np.int32]:
+    @cudaq.kernel(output=list[np.int32])
+    def simple_list_int32(n: int, t: list[np.int32]):
         qubits = cudaq.qvector(n)
-        return t.copy()
+        _cudaq_result = t.copy()
+        cudaq.log_output(_cudaq_result)
+        return
 
     results = cudaq.run(simple_list_int32, 2, [-13, 5, 42], shots_count=2)
     assert len(results) == 2
@@ -511,19 +582,23 @@ def test_return_list_int32():
 
 def test_return_list_int64():
 
-    @cudaq.kernel
-    def simple_list_int64_no_args() -> list[np.int64]:
-        return [-13, 5, 42]
+    @cudaq.kernel(output=list[np.int64])
+    def simple_list_int64_no_args():
+        _cudaq_result = [-13, 5, 42]
+        cudaq.log_output(_cudaq_result)
+        return
 
     results = cudaq.run(simple_list_int64_no_args, shots_count=2)
     assert len(results) == 2
     assert results[0] == [-13, 5, 42]
     assert results[1] == [-13, 5, 42]
 
-    @cudaq.kernel
-    def simple_list_int64(n: int, t: list[np.int64]) -> list[np.int64]:
+    @cudaq.kernel(output=list[np.int64])
+    def simple_list_int64(n: int, t: list[np.int64]):
         qubits = cudaq.qvector(n)
-        return t.copy()
+        _cudaq_result = t.copy()
+        cudaq.log_output(_cudaq_result)
+        return
 
     results = cudaq.run(simple_list_int64, 2, [-13, 5, 42], shots_count=2)
     assert len(results) == 2
@@ -533,19 +608,23 @@ def test_return_list_int64():
 
 def test_return_list_float():
 
-    @cudaq.kernel
-    def simple_list_float_no_args() -> list[float]:
-        return [-13.2, 5., 42.99]
+    @cudaq.kernel(output=list[float])
+    def simple_list_float_no_args():
+        _cudaq_result = [-13.2, 5., 42.99]
+        cudaq.log_output(_cudaq_result)
+        return
 
     results = cudaq.run(simple_list_float_no_args, shots_count=2)
     assert len(results) == 2
     assert is_close_array(results[0], [-13.2, 5., 42.99])
     assert is_close_array(results[1], [-13.2, 5., 42.99])
 
-    @cudaq.kernel
-    def simple_list_float(n: int, t: list[float]) -> list[float]:
+    @cudaq.kernel(output=list[float])
+    def simple_list_float(n: int, t: list[float]):
         qubits = cudaq.qvector(n)
-        return t.copy()
+        _cudaq_result = t.copy()
+        cudaq.log_output(_cudaq_result)
+        return
 
     results = cudaq.run(simple_list_float,
                         2, [-13.2, 5.0, 42.99],
@@ -557,19 +636,23 @@ def test_return_list_float():
 
 def test_return_list_float32():
 
-    @cudaq.kernel
-    def simple_list_float32_no_args() -> list[np.float32]:
-        return [-13.2, 5., 42.99]
+    @cudaq.kernel(output=list[np.float32])
+    def simple_list_float32_no_args():
+        _cudaq_result = [-13.2, 5., 42.99]
+        cudaq.log_output(_cudaq_result)
+        return
 
     results = cudaq.run(simple_list_float32_no_args, shots_count=2)
     assert len(results) == 2
     assert is_close_array(results[0], [-13.2, 5., 42.99])
     assert is_close_array(results[1], [-13.2, 5., 42.99])
 
-    @cudaq.kernel
-    def simple_list_float32(n: int, t: list[np.float32]) -> list[np.float32]:
+    @cudaq.kernel(output=list[np.float32])
+    def simple_list_float32(n: int, t: list[np.float32]):
         qubits = cudaq.qvector(n)
-        return t.copy()
+        _cudaq_result = t.copy()
+        cudaq.log_output(_cudaq_result)
+        return
 
     results = cudaq.run(simple_list_float32,
                         2, [-13.2, 5.0, 42.99],
@@ -581,19 +664,23 @@ def test_return_list_float32():
 
 def test_return_list_float64():
 
-    @cudaq.kernel
-    def simple_list_float64_no_args() -> list[np.float64]:
-        return [-13.2, 5., 42.99]
+    @cudaq.kernel(output=list[np.float64])
+    def simple_list_float64_no_args():
+        _cudaq_result = [-13.2, 5., 42.99]
+        cudaq.log_output(_cudaq_result)
+        return
 
     results = cudaq.run(simple_list_float64_no_args, shots_count=2)
     assert len(results) == 2
     assert is_close_array(results[0], [-13.2, 5., 42.99])
     assert is_close_array(results[1], [-13.2, 5., 42.99])
 
-    @cudaq.kernel
-    def simple_list_float64(n: int, t: list[np.float64]) -> list[np.float64]:
+    @cudaq.kernel(output=list[np.float64])
+    def simple_list_float64(n: int, t: list[np.float64]):
         qubits = cudaq.qvector(n)
-        return t.copy()
+        _cudaq_result = t.copy()
+        cudaq.log_output(_cudaq_result)
+        return
 
     results = cudaq.run(simple_list_float64,
                         2, [-13.2, 5.0, 42.99],
@@ -606,22 +693,26 @@ def test_return_list_float64():
 def test_return_list_large_size():
     # Returns a large list (dynamic size) to stress test the code generation
 
-    @cudaq.kernel
-    def kernel_with_dynamic_int_array_input(n: int, t: list[int]) -> list[int]:
+    @cudaq.kernel(output=list[int])
+    def kernel_with_dynamic_int_array_input(n: int, t: list[int]):
         qubits = cudaq.qvector(n)
-        return t.copy()
+        _cudaq_result = t.copy()
+        cudaq.log_output(_cudaq_result)
+        return
 
-    @cudaq.kernel
-    def kernel_with_dynamic_float_array_input(n: int,
-                                              t: list[float]) -> list[float]:
+    @cudaq.kernel(output=list[float])
+    def kernel_with_dynamic_float_array_input(n: int, t: list[float]):
         qubits = cudaq.qvector(n)
-        return t.copy()
+        _cudaq_result = t.copy()
+        cudaq.log_output(_cudaq_result)
+        return
 
-    @cudaq.kernel
-    def kernel_with_dynamic_bool_array_input(n: int,
-                                             t: list[bool]) -> list[bool]:
+    @cudaq.kernel(output=list[bool])
+    def kernel_with_dynamic_bool_array_input(n: int, t: list[bool]):
         qubits = cudaq.qvector(n)
-        return t.copy()
+        _cudaq_result = t.copy()
+        cudaq.log_output(_cudaq_result)
+        return
 
     # Test with various sizes (validate dynamic output logging)
     for array_size in [10, 15, 100, 167, 1000]:
@@ -658,15 +749,17 @@ def test_return_list_large_size():
 
 def test_return_dynamics_measure_results():
 
-    @cudaq.kernel
-    def measure_all_qubits(numQubits: int) -> list[bool]:
+    @cudaq.kernel(output=list[bool])
+    def measure_all_qubits(numQubits: int):
         # Number of qubits is dynamic
         qubits = cudaq.qvector(numQubits)
         for i in range(numQubits):
             if i % 2 == 0:
                 x(qubits[i])
 
-        return mz(qubits)
+        _cudaq_result = cudaq.to_bools(mz(qubits))
+        cudaq.log_output(_cudaq_result)
+        return
 
     for numQubits in [1, 3, 5, 11, 20]:
         shots = 2
@@ -683,18 +776,22 @@ def test_return_dynamics_measure_results():
 
 def test_return_tuple_int_float():
 
-    @cudaq.kernel
-    def simple_tuple_int_float_no_args() -> tuple[int, float]:
-        return (-13, 42.3)
+    @cudaq.kernel(output=tuple[int, float])
+    def simple_tuple_int_float_no_args():
+        cudaq.log_output(-13)
+        cudaq.log_output(42.3)
+        return
 
     result = cudaq.run(simple_tuple_int_float_no_args, shots_count=1)
     assert len(result) == 1 and result[0] == (-13, 42.3)
 
-    @cudaq.kernel
-    def simple_tuple_int_float(n: int, t: tuple[int,
-                                                float]) -> tuple[int, float]:
+    @cudaq.kernel(output=tuple[int, float])
+    def simple_tuple_int_float(n: int, t: tuple[int, float]):
         qubits = cudaq.qvector(n)
-        return t
+        _cudaq_result = t
+        cudaq.log_output(_cudaq_result[0])
+        cudaq.log_output(_cudaq_result[1])
+        return
 
     result = cudaq.run(simple_tuple_int_float, 2, (-13, 42.3), shots_count=1)
     assert len(result) == 1 and result[0] == (-13, 42.3)
@@ -712,11 +809,13 @@ def test_return_tuple_int_float():
         cudaq.run(simple_tuple_int_float_assign, 2, (-13, 11.5))
     assert 'tuple value cannot be modified' in str(e.value)
 
-    @cudaq.kernel
-    def simple_tuple_int_float_conversion(
-            n: int, t: tuple[int, float]) -> tuple[bool, float]:
+    @cudaq.kernel(output=tuple[bool, float])
+    def simple_tuple_int_float_conversion(n: int, t: tuple[int, float]):
         qubits = cudaq.qvector(n)
-        return t
+        _cudaq_result = t
+        cudaq.log_output(_cudaq_result[0])
+        cudaq.log_output(_cudaq_result[1])
+        return
 
     result = cudaq.run(simple_tuple_int_float_conversion,
                        2, (-13, 42.3),
@@ -726,18 +825,22 @@ def test_return_tuple_int_float():
 
 def test_return_tuple_float_int():
 
-    @cudaq.kernel
-    def simple_tuple_float_int_no_args() -> tuple[float, int]:
-        return (42.3, 13)
+    @cudaq.kernel(output=tuple[float, int])
+    def simple_tuple_float_int_no_args():
+        cudaq.log_output(42.3)
+        cudaq.log_output(13)
+        return
 
     result = cudaq.run(simple_tuple_float_int_no_args, shots_count=1)
     assert len(result) == 1 and result[0] == (42.3, 13)
 
-    @cudaq.kernel
-    def simple_tuple_float_int(n: int, t: tuple[float,
-                                                int]) -> tuple[float, int]:
+    @cudaq.kernel(output=tuple[float, int])
+    def simple_tuple_float_int(n: int, t: tuple[float, int]):
         qubits = cudaq.qvector(n)
-        return t
+        _cudaq_result = t
+        cudaq.log_output(_cudaq_result[0])
+        cudaq.log_output(_cudaq_result[1])
+        return
 
     result = cudaq.run(simple_tuple_float_int, 2, (42.3, 13), shots_count=1)
     assert len(result) == 1 and result[0] == (42.3, 13)
@@ -745,17 +848,22 @@ def test_return_tuple_float_int():
 
 def test_return_tuple_bool_int():
 
-    @cudaq.kernel
-    def simple_tuple_bool_int_no_args() -> tuple[bool, int]:
-        return (True, 13)
+    @cudaq.kernel(output=tuple[bool, int])
+    def simple_tuple_bool_int_no_args():
+        cudaq.log_output(True)
+        cudaq.log_output(13)
+        return
 
     result = cudaq.run(simple_tuple_bool_int_no_args, shots_count=1)
     assert len(result) == 1 and result[0] == (True, 13)
 
-    @cudaq.kernel
-    def simple_tuple_bool_int(n: int, t: tuple[bool, int]) -> tuple[bool, int]:
+    @cudaq.kernel(output=tuple[bool, int])
+    def simple_tuple_bool_int(n: int, t: tuple[bool, int]):
         qubits = cudaq.qvector(n)
-        return t
+        _cudaq_result = t
+        cudaq.log_output(_cudaq_result[0])
+        cudaq.log_output(_cudaq_result[1])
+        return
 
     result = cudaq.run(simple_tuple_bool_int, 2, (True, 13), shots_count=1)
     assert len(result) == 1 and result[0] == (True, 13)
@@ -763,17 +871,22 @@ def test_return_tuple_bool_int():
 
 def test_return_tuple_int_bool():
 
-    @cudaq.kernel
-    def simple_tuple_int_bool_no_args() -> tuple[int, bool]:
-        return (-13, True)
+    @cudaq.kernel(output=tuple[int, bool])
+    def simple_tuple_int_bool_no_args():
+        cudaq.log_output(-13)
+        cudaq.log_output(True)
+        return
 
     result = cudaq.run(simple_tuple_int_bool_no_args, shots_count=1)
     assert len(result) == 1 and result[0] == (-13, True)
 
-    @cudaq.kernel
-    def simple_tuple_int_bool(n: int, t: tuple[int, bool]) -> tuple[int, bool]:
+    @cudaq.kernel(output=tuple[int, bool])
+    def simple_tuple_int_bool(n: int, t: tuple[int, bool]):
         qubits = cudaq.qvector(n)
-        return t
+        _cudaq_result = t
+        cudaq.log_output(_cudaq_result[0])
+        cudaq.log_output(_cudaq_result[1])
+        return
 
     result = cudaq.run(simple_tuple_int_bool, 2, (-13, True), shots_count=1)
     assert len(result) == 1 and result[0] == (-13, True)
@@ -781,25 +894,31 @@ def test_return_tuple_int_bool():
 
 def test_return_tuple_int32_bool():
 
-    @cudaq.kernel
-    def simple_tuple_int32_bool_no_args() -> tuple[np.int32, bool]:
-        return (-13, True)
+    @cudaq.kernel(output=tuple[np.int32, bool])
+    def simple_tuple_int32_bool_no_args():
+        cudaq.log_output(-13)
+        cudaq.log_output(True)
+        return
 
     result = cudaq.run(simple_tuple_int32_bool_no_args, shots_count=1)
     assert len(result) == 1 and result[0] == (-13, True)
 
-    @cudaq.kernel
-    def simple_tuple_int32_bool_no_args1() -> tuple[np.int32, bool]:
-        return (np.int32(-13), True)
+    @cudaq.kernel(output=tuple[np.int32, bool])
+    def simple_tuple_int32_bool_no_args1():
+        cudaq.log_output(np.int32(-13))
+        cudaq.log_output(True)
+        return
 
     result = cudaq.run(simple_tuple_int32_bool_no_args1, shots_count=1)
     assert len(result) == 1 and result[0] == (-13, True)
 
-    @cudaq.kernel
-    def simple_tuple_int32_bool(
-            n: int, t: tuple[np.int32, bool]) -> tuple[np.int32, bool]:
+    @cudaq.kernel(output=tuple[np.int32, bool])
+    def simple_tuple_int32_bool(n: int, t: tuple[np.int32, bool]):
         qubits = cudaq.qvector(n)
-        return t
+        _cudaq_result = t
+        cudaq.log_output(_cudaq_result[0])
+        cudaq.log_output(_cudaq_result[1])
+        return
 
     result = cudaq.run(simple_tuple_int32_bool, 2, (-13, True), shots_count=1)
     assert len(result) == 1 and result[0] == (-13, True)
@@ -807,18 +926,24 @@ def test_return_tuple_int32_bool():
 
 def test_return_tuple_bool_int_float():
 
-    @cudaq.kernel
-    def simple_tuple_bool_int_float_no_args() -> tuple[bool, int, float]:
-        return (True, 13, 42.3)
+    @cudaq.kernel(output=tuple[bool, int, float])
+    def simple_tuple_bool_int_float_no_args():
+        cudaq.log_output(True)
+        cudaq.log_output(13)
+        cudaq.log_output(42.3)
+        return
 
     result = cudaq.run(simple_tuple_bool_int_float_no_args, shots_count=1)
     assert len(result) == 1 and result[0] == (True, 13, 42.3)
 
-    @cudaq.kernel
-    def simple_tuple_bool_int_float(
-            n: int, t: tuple[bool, int, float]) -> tuple[bool, int, float]:
+    @cudaq.kernel(output=tuple[bool, int, float])
+    def simple_tuple_bool_int_float(n: int, t: tuple[bool, int, float]):
         qubits = cudaq.qvector(n)
-        return t
+        _cudaq_result = t
+        cudaq.log_output(_cudaq_result[0])
+        cudaq.log_output(_cudaq_result[1])
+        cudaq.log_output(_cudaq_result[2])
+        return
 
     result = cudaq.run(simple_tuple_bool_int_float,
                        2, (True, 13, 42.3),
@@ -833,9 +958,11 @@ def test_return_dataclass_int_bool():
         x: int
         y: bool
 
-    @cudaq.kernel
-    def simple_dataclass_int_bool_no_args() -> MyClass:
-        return MyClass(-16, True)
+    @cudaq.kernel(output=MyClass)
+    def simple_dataclass_int_bool_no_args():
+        cudaq.log_output(-16)
+        cudaq.log_output(True)
+        return
 
     results = cudaq.run(simple_dataclass_int_bool_no_args, shots_count=2)
     assert len(results) == 2
@@ -844,10 +971,13 @@ def test_return_dataclass_int_bool():
     assert results[0].x == -16
     assert results[0].y == True
 
-    @cudaq.kernel
-    def simple_return_dataclass_int_bool(n: int, t: MyClass) -> MyClass:
+    @cudaq.kernel(output=MyClass)
+    def simple_return_dataclass_int_bool(n: int, t: MyClass):
         qubits = cudaq.qvector(n)
-        return t
+        _cudaq_result = t
+        cudaq.log_output(_cudaq_result.x)
+        cudaq.log_output(_cudaq_result.y)
+        return
 
     results = cudaq.run(simple_return_dataclass_int_bool,
                         2,
@@ -868,12 +998,14 @@ def test_dataclass_arg_with_bool_list():
         f: list[bool]
         b: int
 
-    @cudaq.kernel
-    def read_flags(s: Flags) -> int:
+    @cudaq.kernel(output=int)
+    def read_flags(s: Flags):
         r = 1000 * s.a + 100 * s.b + 10 * len(s.f)
         if s.f[1]:
             r += 1
-        return r
+        _cudaq_result = r
+        cudaq.log_output(_cudaq_result)
+        return
 
     results = cudaq.run(read_flags,
                         Flags(3, [False, True, True], 7),
@@ -888,9 +1020,11 @@ def test_return_dataclass_bool_int():
         x: bool
         y: int
 
-    @cudaq.kernel
-    def simple_dataclass_bool_int_no_args() -> MyClass:
-        return MyClass(True, 17)
+    @cudaq.kernel(output=MyClass)
+    def simple_dataclass_bool_int_no_args():
+        cudaq.log_output(True)
+        cudaq.log_output(17)
+        return
 
     results = cudaq.run(simple_dataclass_bool_int_no_args, shots_count=2)
     assert len(results) == 2
@@ -899,10 +1033,13 @@ def test_return_dataclass_bool_int():
     assert results[0].x == True
     assert results[0].y == 17
 
-    @cudaq.kernel
-    def simple_return_dataclass_bool_int(n: int, t: MyClass) -> MyClass:
+    @cudaq.kernel(output=MyClass)
+    def simple_return_dataclass_bool_int(n: int, t: MyClass):
         qubits = cudaq.qvector(n)
-        return t
+        _cudaq_result = t
+        cudaq.log_output(_cudaq_result.x)
+        cudaq.log_output(_cudaq_result.y)
+        return
 
     results = cudaq.run(simple_return_dataclass_bool_int,
                         2,
@@ -922,9 +1059,11 @@ def test_return_dataclass_float_int():
         x: float
         y: int
 
-    @cudaq.kernel
-    def simple_dataclass_float_int_no_args() -> MyClass:
-        return MyClass(42.5, 17)
+    @cudaq.kernel(output=MyClass)
+    def simple_dataclass_float_int_no_args():
+        cudaq.log_output(42.5)
+        cudaq.log_output(17)
+        return
 
     results = cudaq.run(simple_dataclass_float_int_no_args, shots_count=2)
     assert len(results) == 2
@@ -933,10 +1072,13 @@ def test_return_dataclass_float_int():
     assert results[0].x == 42.5
     assert results[0].y == 17
 
-    @cudaq.kernel
-    def simple_dataclass_float_int(n: int, t: MyClass) -> MyClass:
+    @cudaq.kernel(output=MyClass)
+    def simple_dataclass_float_int(n: int, t: MyClass):
         qubits = cudaq.qvector(n)
-        return t
+        _cudaq_result = t
+        cudaq.log_output(_cudaq_result.x)
+        cudaq.log_output(_cudaq_result.y)
+        return
 
     results = cudaq.run(simple_dataclass_float_int,
                         2,
@@ -1020,12 +1162,14 @@ def test_run_errors():
             qubits = cudaq.qvector(numQubits)
 
         cudaq.run(simple_no_return, 2)
-    assert 'a runnable kernel must return a value.' in repr(e)
+    assert 'declares the type of its output' in repr(e)
 
-    @cudaq.kernel
-    def simple(numQubits: int) -> int:
+    @cudaq.kernel(output=int)
+    def simple(numQubits: int):
         qubits = cudaq.qvector(numQubits)
-        return 1
+        _cudaq_result = 1
+        cudaq.log_output(_cudaq_result)
+        return
 
     with pytest.raises(RuntimeError) as e:
         cudaq.run(simple, [2])
@@ -1070,23 +1214,29 @@ def test_modify_struct():
     # original object (there being no caller-visible object to compare
     # against here in the first place, since `cudaq.run` marshals the
     # argument in by value).
-    @cudaq.kernel
-    def simple_struc_noerr(t: MyClass) -> MyClass:
+    @cudaq.kernel(output=MyClass)
+    def simple_struc_noerr(t: MyClass):
         q = cudaq.qubit()
         t.x = 42
-        return t
+        _cudaq_result = t
+        cudaq.log_output(_cudaq_result.x)
+        cudaq.log_output(_cudaq_result.y)
+        return
 
     results = cudaq.run(simple_struc_noerr, MyClass(-13, True), shots_count=2)
     assert len(results) == 2
     assert results[0] == MyClass(42, True)
     assert results[1] == MyClass(42, True)
 
-    @cudaq.kernel
-    def simple_structA(arg: MyClass) -> MyClass:
+    @cudaq.kernel(output=MyClass)
+    def simple_structA(arg: MyClass):
         q = cudaq.qubit()
         t = arg.copy()
         t.x = 42
-        return t
+        _cudaq_result = t
+        cudaq.log_output(_cudaq_result.x)
+        cudaq.log_output(_cudaq_result.y)
+        return
 
     results = cudaq.run(simple_structA, MyClass(-13, True), shots_count=2)
     print(results)
@@ -1100,14 +1250,18 @@ def test_modify_struct():
         y: float
         z: int
 
-    @cudaq.kernel
-    def kernelB(arg: Foo) -> Foo:
+    @cudaq.kernel(output=Foo)
+    def kernelB(arg: Foo):
         q = cudaq.qubit()
         t = arg.copy()
         t.z = 100
         t.y = 3.14
         t.x = True
-        return t
+        _cudaq_result = t
+        cudaq.log_output(_cudaq_result.x)
+        cudaq.log_output(_cudaq_result.y)
+        cudaq.log_output(_cudaq_result.z)
+        return
 
     results = cudaq.run(kernelB, Foo(False, 6.28, 17), shots_count=2)
     print(results)
@@ -1123,12 +1277,15 @@ def test_create_and_modify_struct():
         x: int
         y: bool
 
-    @cudaq.kernel
-    def simple_strucC() -> MyClass:
+    @cudaq.kernel(output=MyClass)
+    def simple_strucC():
         q = cudaq.qubit()
         t = MyClass(-13, True)
         t.x = 42
-        return t
+        _cudaq_result = t
+        cudaq.log_output(_cudaq_result.x)
+        cudaq.log_output(_cudaq_result.y)
+        return
 
     results = cudaq.run(simple_strucC, shots_count=2)
     print(results)
@@ -1142,13 +1299,17 @@ def test_create_and_modify_struct():
         y: bool
         z: float
 
-    @cudaq.kernel
-    def kerneD(n: int) -> Bar:
+    @cudaq.kernel(output=Bar)
+    def kerneD(n: int):
         q = cudaq.qvector(n)
         t = Bar(False, False, 4.14)
         t.x = True
         t.y = True
-        return t
+        _cudaq_result = t
+        cudaq.log_output(_cudaq_result.x)
+        cudaq.log_output(_cudaq_result.y)
+        cudaq.log_output(_cudaq_result.z)
+        return
 
     results = cudaq.run(kerneD, 2, shots_count=1)
     print(results)
@@ -1158,24 +1319,20 @@ def test_create_and_modify_struct():
 
 @pytest.mark.skip_macos_arm64_jit
 def test_unsupported_return_type():
+    """An output is a scalar, a list of scalars, or a tuple or dataclass of
+    scalars. Another type is reported where the kernel declares it."""
 
-    with pytest.raises(RuntimeError) as e:
+    with pytest.raises(TypeError, match="unsupported output type"):
 
-        @cudaq.kernel
-        def kernel_with_no_args() -> complex:
-            return 1 + 2j
+        @cudaq.kernel(output=complex)
+        def kernel_with_no_args():
+            cudaq.log_output(1 + 2j)
 
-        cudaq.run(kernel_with_no_args, shots_count=2)
-    assert 'unsupported return type' in str(e.value)
+    with pytest.raises(TypeError, match="unsupported output type"):
 
-    with pytest.raises(RuntimeError) as e:
-
-        @cudaq.kernel
-        def kernel_with_args(real: float, imag: float) -> complex:
-            return complex(real, imag)
-
-        cudaq.run(kernel_with_args, 1.0, 2.0, shots_count=2)
-    assert 'unsupported return type' in str(e.value)
+        @cudaq.kernel(output=complex)
+        def kernel_with_args(real: float, imag: float):
+            cudaq.log_output(complex(real, imag))
 
 
 @pytest.mark.skip_arm64_jit
@@ -1189,7 +1346,17 @@ def test_run_and_sample_and_direct_call():
         res = mz(q[0]) + 2 * mz(q[1])
         return res
 
-    run_results = cudaq.run(bell_pair, shots_count=10)
+    # The return value is the kernel's own. A kernel that is run declares its
+    # output, and the return value is not it.
+    @cudaq.kernel(output=int)
+    def bell_pair_output():
+        q = cudaq.qvector(2)
+        h(q[0])
+        cx(q[0], q[1])
+        res = mz(q[0]) + 2 * mz(q[1])
+        cudaq.log_output(res)
+
+    run_results = cudaq.run(bell_pair_output, shots_count=10)
     assert len(run_results) == 10
 
     direct_call_result = bell_pair()
@@ -1289,9 +1456,11 @@ def test_dataclass_slots_success():
         x: int
         y: int
 
-    @cudaq.kernel
-    def kernel_with_slots_dataclass() -> SlotsClass:
-        return SlotsClass(3, 4)
+    @cudaq.kernel(output=SlotsClass)
+    def kernel_with_slots_dataclass():
+        cudaq.log_output(3)
+        cudaq.log_output(4)
+        return
 
     results = cudaq.run(kernel_with_slots_dataclass, shots_count=2)
     assert len(results) == 2
@@ -1307,9 +1476,11 @@ def test_dataclasses_dot_dataclass_slots_success():
         x: int
         y: int
 
-    @cudaq.kernel
-    def kernel_with_slots_dataclass() -> SlotsClass:
-        return SlotsClass(3, 4)
+    @cudaq.kernel(output=SlotsClass)
+    def kernel_with_slots_dataclass():
+        cudaq.log_output(3)
+        cudaq.log_output(4)
+        return
 
     results = cudaq.run(kernel_with_slots_dataclass, shots_count=2)
     assert len(results) == 2
@@ -1324,9 +1495,11 @@ def test_dataclass_slots_success():
         x: int
         y: int
 
-    @cudaq.kernel
-    def kernel_with_slots_dataclass() -> SlotsClass:
-        return SlotsClass(3, 4)
+    @cudaq.kernel(output=SlotsClass)
+    def kernel_with_slots_dataclass():
+        cudaq.log_output(3)
+        cudaq.log_output(4)
+        return
 
     results = cudaq.run(kernel_with_slots_dataclass, shots_count=2)
     assert len(results) == 2
@@ -1342,9 +1515,11 @@ def test_dataclasses_dot_dataclass_slots_success():
         x: int
         y: int
 
-    @cudaq.kernel
-    def kernel_with_slots_dataclass() -> SlotsClass:
-        return SlotsClass(3, 4)
+    @cudaq.kernel(output=SlotsClass)
+    def kernel_with_slots_dataclass():
+        cudaq.log_output(3)
+        cudaq.log_output(4)
+        return
 
     results = cudaq.run(kernel_with_slots_dataclass, shots_count=2)
     assert len(results) == 2
@@ -1397,11 +1572,13 @@ def test_dataclasses_dot_dataclass_user_defined_method_raises_error():
 
 def test_shots_count():
 
-    @cudaq.kernel
-    def kernel() -> bool:
+    @cudaq.kernel(output=bool)
+    def kernel():
         q = cudaq.qubit()
         h(q)
-        return mz(q)
+        _cudaq_result = bool(mz(q))
+        cudaq.log_output(_cudaq_result)
+        return
 
     results = cudaq.run(kernel)
     assert len(results) == 100  # default shots count
@@ -1440,11 +1617,15 @@ def test_return_from_if_loop_with_false_condition():
 def test_return_from_if_loop_with_false_condition_and_return_from_parent_scope(
 ):
 
-    @cudaq.kernel
-    def kernel(cond: bool) -> int:
+    @cudaq.kernel(output=int)
+    def kernel(cond: bool):
         if cond:
-            return 1
-        return 0
+            _cudaq_result = 1
+            cudaq.log_output(_cudaq_result)
+            return
+        _cudaq_result = 0
+        cudaq.log_output(_cudaq_result)
+        return
 
     results = cudaq.run(kernel, False, shots_count=1)
     assert len(results) == 1
@@ -1453,12 +1634,16 @@ def test_return_from_if_loop_with_false_condition_and_return_from_parent_scope(
 
 def test_return_from_if_and_else_loop_with_true_condition():
 
-    @cudaq.kernel
-    def kernel(cond: bool) -> int:
+    @cudaq.kernel(output=int)
+    def kernel(cond: bool):
         if cond:
-            return 1
+            _cudaq_result = 1
+            cudaq.log_output(_cudaq_result)
+            return
         else:
-            return -1
+            _cudaq_result = -1
+            cudaq.log_output(_cudaq_result)
+            return
 
     results = cudaq.run(kernel, True, shots_count=1)
     assert len(results) == 1
@@ -1467,12 +1652,16 @@ def test_return_from_if_and_else_loop_with_true_condition():
 
 def test_return_from_if_and_else_loop_with_false_condition():
 
-    @cudaq.kernel
-    def kernel(cond: bool) -> int:
+    @cudaq.kernel(output=int)
+    def kernel(cond: bool):
         if cond:
-            return 1
+            _cudaq_result = 1
+            cudaq.log_output(_cudaq_result)
+            return
         else:
-            return -1
+            _cudaq_result = -1
+            cudaq.log_output(_cudaq_result)
+            return
 
     results = cudaq.run(kernel, False, shots_count=1)
     assert len(results) == 1
@@ -1481,16 +1670,22 @@ def test_return_from_if_and_else_loop_with_false_condition():
 
 def test_return_from_if_and_else_loop_with_true_condition_in_for_loop():
 
-    @cudaq.kernel
-    def kernel(cond: bool) -> int:
+    @cudaq.kernel(output=int)
+    def kernel(cond: bool):
         if cond:
             for i in range(6):
                 if i == 0:
-                    return 1
+                    _cudaq_result = 1
+                    cudaq.log_output(_cudaq_result)
+                    return
                 else:
-                    return -1
+                    _cudaq_result = -1
+                    cudaq.log_output(_cudaq_result)
+                    return
         else:
-            return -1
+            _cudaq_result = -1
+            cudaq.log_output(_cudaq_result)
+            return
 
     results = cudaq.run(kernel, True, shots_count=1)
     assert len(results) == 1
@@ -1517,16 +1712,22 @@ def test_return_from_if_and_else_loop_having_for_with_no_return():
 
 def test_return_from_if_and_else_loop_with_for_loop_and_false_condition():
 
-    @cudaq.kernel
-    def kernel(cond: bool) -> int:
+    @cudaq.kernel(output=int)
+    def kernel(cond: bool):
         if cond:
             for i in range(6):
                 if i == 0:
-                    return 1
+                    _cudaq_result = 1
+                    cudaq.log_output(_cudaq_result)
+                    return
                 else:
-                    return -1
+                    _cudaq_result = -1
+                    cudaq.log_output(_cudaq_result)
+                    return
         else:
-            return -1
+            _cudaq_result = -1
+            cudaq.log_output(_cudaq_result)
+            return
 
     results = cudaq.run(kernel, False, shots_count=1)
     assert len(results) == 1
@@ -1535,18 +1736,24 @@ def test_return_from_if_and_else_loop_with_for_loop_and_false_condition():
 
 def test_return_from_if_and_else_loop_with_true_condition_in_while_loop():
 
-    @cudaq.kernel
-    def kernel(cond: bool) -> int:
+    @cudaq.kernel(output=int)
+    def kernel(cond: bool):
         if cond:
             i = 0
             while i < 6:
                 if i == 0:
-                    return 1
+                    _cudaq_result = 1
+                    cudaq.log_output(_cudaq_result)
+                    return
                 else:
-                    return -1
+                    _cudaq_result = -1
+                    cudaq.log_output(_cudaq_result)
+                    return
                 i = i + 1
         else:
-            return -1
+            _cudaq_result = -1
+            cudaq.log_output(_cudaq_result)
+            return
 
     results = cudaq.run(kernel, True, shots_count=1)
     assert len(results) == 1
@@ -1575,16 +1782,22 @@ def test_return_from_if_and_else_loop_having_while_with_no_return():
 
 def test_return_from_if_and_else_loop_with_for_loop_and_false_condition():
 
-    @cudaq.kernel
-    def kernel(cond: bool) -> int:
+    @cudaq.kernel(output=int)
+    def kernel(cond: bool):
         if cond:
             for i in range(6):
                 if i == 0:
-                    return 1
+                    _cudaq_result = 1
+                    cudaq.log_output(_cudaq_result)
+                    return
                 else:
-                    return -1
+                    _cudaq_result = -1
+                    cudaq.log_output(_cudaq_result)
+                    return
         else:
-            return -1
+            _cudaq_result = -1
+            cudaq.log_output(_cudaq_result)
+            return
 
     results = cudaq.run(kernel, False, shots_count=1)
     assert len(results) == 1
@@ -1593,13 +1806,17 @@ def test_return_from_if_and_else_loop_with_for_loop_and_false_condition():
 
 def test_return_from_for_loop_with_else_block():
 
-    @cudaq.kernel
-    def kernel() -> int:
+    @cudaq.kernel(output=int)
+    def kernel():
         for i in range(6):
             if i % 2 == 0:
-                return 1
+                _cudaq_result = 1
+                cudaq.log_output(_cudaq_result)
+                return
         else:
-            return -1
+            _cudaq_result = -1
+            cudaq.log_output(_cudaq_result)
+            return
 
     results = cudaq.run(kernel, shots_count=1)
     assert len(results) == 1
@@ -1608,13 +1825,17 @@ def test_return_from_for_loop_with_else_block():
 
 def test_return_from_else_block_after_a_for_loop():
 
-    @cudaq.kernel
-    def kernel() -> int:
+    @cudaq.kernel(output=int)
+    def kernel():
         for i in range(6):
             if i % 2 == 10:
-                return 1
+                _cudaq_result = 1
+                cudaq.log_output(_cudaq_result)
+                return
         else:
-            return -1
+            _cudaq_result = -1
+            cudaq.log_output(_cudaq_result)
+            return
 
     results = cudaq.run(kernel, shots_count=1)
     assert len(results) == 1
@@ -1623,15 +1844,19 @@ def test_return_from_else_block_after_a_for_loop():
 
 def test_return_from_while_loop_with_else_block():
 
-    @cudaq.kernel
-    def kernel() -> int:
+    @cudaq.kernel(output=int)
+    def kernel():
         i = 0
         while i < 6:
             if i % 2 == 0:
-                return 1
+                _cudaq_result = 1
+                cudaq.log_output(_cudaq_result)
+                return
             i = i + 1
         else:
-            return -1
+            _cudaq_result = -1
+            cudaq.log_output(_cudaq_result)
+            return
 
     results = cudaq.run(kernel, shots_count=1)
     assert len(results) == 1
@@ -1640,15 +1865,19 @@ def test_return_from_while_loop_with_else_block():
 
 def test_return_from_else_block_after_a_while_loop():
 
-    @cudaq.kernel
-    def kernel() -> int:
+    @cudaq.kernel(output=int)
+    def kernel():
         i = 0
         while i < 6:
             if i % 2 == 10:
-                return 1
+                _cudaq_result = 1
+                cudaq.log_output(_cudaq_result)
+                return
             i = i + 1
         else:
-            return -1
+            _cudaq_result = -1
+            cudaq.log_output(_cudaq_result)
+            return
 
     results = cudaq.run(kernel, shots_count=1)
     assert len(results) == 1
@@ -1657,12 +1886,16 @@ def test_return_from_else_block_after_a_while_loop():
 
 def test_return_from_outside_the_for_loop():
 
-    @cudaq.kernel
-    def kernel() -> int:
+    @cudaq.kernel(output=int)
+    def kernel():
         for i in range(6):
             if i % 2 == 10:
-                return 1
-        return 0
+                _cudaq_result = 1
+                cudaq.log_output(_cudaq_result)
+                return
+        _cudaq_result = 0
+        cudaq.log_output(_cudaq_result)
+        return
 
     results = cudaq.run(kernel, shots_count=1)
     assert len(results) == 1
@@ -1671,12 +1904,14 @@ def test_return_from_outside_the_for_loop():
 
 def test_return_with_true_condition_with_variable_defined_outside_the_loop():
 
-    @cudaq.kernel
-    def kernel(cond: bool) -> int:
+    @cudaq.kernel(output=int)
+    def kernel(cond: bool):
         result = 0
         if cond:
             result = 1
-        return result
+        _cudaq_result = result
+        cudaq.log_output(_cudaq_result)
+        return
 
     results = cudaq.run(kernel, True, shots_count=1)
     assert len(results) == 1
@@ -1685,12 +1920,14 @@ def test_return_with_true_condition_with_variable_defined_outside_the_loop():
 
 def test_return_with_false_condition_with_variable_defined_outside_the_loop():
 
-    @cudaq.kernel
-    def kernel(cond: bool) -> int:
+    @cudaq.kernel(output=int)
+    def kernel(cond: bool):
         result = 0
         if cond:
             result = 1
-        return result
+        _cudaq_result = result
+        cudaq.log_output(_cudaq_result)
+        return
 
     results = cudaq.run(kernel, False, shots_count=1)
     assert len(results) == 1
@@ -1699,12 +1936,14 @@ def test_return_with_false_condition_with_variable_defined_outside_the_loop():
 
 def test_while_loop_countdown_sge():
 
-    @cudaq.kernel
-    def kernel() -> int:
+    @cudaq.kernel(output=int)
+    def kernel():
         val = 3
         while val >= 0:
             val -= 1
-        return val
+        _cudaq_result = val
+        cudaq.log_output(_cudaq_result)
+        return
 
     results = cudaq.run(kernel, shots_count=1)
     assert len(results) == 1
@@ -1713,12 +1952,14 @@ def test_while_loop_countdown_sge():
 
 def test_while_loop_countup_sle():
 
-    @cudaq.kernel
-    def kernel() -> int:
+    @cudaq.kernel(output=int)
+    def kernel():
         val = 5
         while val <= 10:
             val += 1
-        return val
+        _cudaq_result = val
+        cudaq.log_output(_cudaq_result)
+        return
 
     results = cudaq.run(kernel, shots_count=1)
     assert len(results) == 1
@@ -1727,27 +1968,31 @@ def test_while_loop_countup_sle():
 
 def test_while_loop_sge_with_quantum_gates():
 
-    @cudaq.kernel
-    def kernel() -> int:
+    @cudaq.kernel(output=int)
+    def kernel():
         q = cudaq.qvector(3)
         val = 2
         while val >= 0:
             x(q[val])
             val -= 1
-        return mz(q[0])
+        _cudaq_result = int(mz(q[0]))
+        cudaq.log_output(_cudaq_result)
+        return
 
     results = cudaq.run(kernel, shots_count=1)
     assert len(results) == 1
     assert results[0] == 1
 
-    @cudaq.kernel
-    def kernel() -> bool:
+    @cudaq.kernel(output=bool)
+    def kernel():
         q = cudaq.qvector(3)
         val = 2
         while val >= 0:
             x(q[val])
             val -= 1
-        return mz(q[0])
+        _cudaq_result = bool(mz(q[0]))
+        cudaq.log_output(_cudaq_result)
+        return
 
     results = cudaq.run(kernel, shots_count=1)
     assert len(results) == 1
@@ -1756,27 +2001,31 @@ def test_while_loop_sge_with_quantum_gates():
 
 def test_while_loop_sgt_workaround_still_works():
 
-    @cudaq.kernel
-    def kernel() -> int:
+    @cudaq.kernel(output=int)
+    def kernel():
         q = cudaq.qvector(3)
         val = 2
         while val > -1:
             x(q[val])
             val -= 1
-        return mz(q[0])
+        _cudaq_result = int(mz(q[0]))
+        cudaq.log_output(_cudaq_result)
+        return
 
     results = cudaq.run(kernel, shots_count=1)
     assert len(results) == 1
     assert results[0] == 1
 
-    @cudaq.kernel
-    def kernel() -> bool:
+    @cudaq.kernel(output=bool)
+    def kernel():
         q = cudaq.qvector(3)
         val = 2
         while val > -1:
             x(q[val])
             val -= 1
-        return mz(q[0])
+        _cudaq_result = bool(mz(q[0]))
+        cudaq.log_output(_cudaq_result)
+        return
 
     results = cudaq.run(kernel, shots_count=1)
     assert len(results) == 1

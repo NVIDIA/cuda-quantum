@@ -13,15 +13,17 @@ import cudaq
 cudaq.set_target('quantinuum', machine='Helios-1SC', emulate=True)
 
 
-@cudaq.kernel
-def kernel(n_iter: int) -> bool:
+@cudaq.kernel(output=bool)
+def kernel(n_iter: int):
     q0 = cudaq.qubit()
     for i in range(n_iter):
         h(q0)
         q0Result = mz(q0)
         if q0Result:
             break
-    return mz(q0)
+    _cudaq_result = bool(mz(q0))
+    cudaq.log_output(_cudaq_result)
+    return
 
 
 nShots = 100

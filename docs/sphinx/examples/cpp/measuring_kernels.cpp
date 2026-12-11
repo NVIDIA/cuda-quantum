@@ -27,7 +27,7 @@ __qpu__ void kernel1() {
 // [End Sample2]
 
 // [Begin Run0]
-__qpu__ std::vector<bool> kernel2() {
+__qpu__ void kernel2(cudaq::EntryPoint<std::vector<bool>> &self) {
   cudaq::qvector q(2);
   h(q[0]);
   auto b0 = mz(q[0]);
@@ -37,11 +37,13 @@ __qpu__ std::vector<bool> kernel2() {
   if (b0) {
     h(q[1]);
   }
-  return cudaq::to_bools(mz(q));
+  self.log_output(cudaq::to_bools(mz(q)));
 }
 
 int main() {
-  auto results = cudaq::run(1000, kernel2);
+  auto results =
+      cudaq::launch(cudaq::policy::run<std::vector<bool>>{1000},
+                    cudaq::make_entry_point<std::vector<bool>>(kernel2));
   // Count occurrences of each bitstring
   std::map<std::string, std::size_t> bitstring_counts;
   for (const auto &result : results) {

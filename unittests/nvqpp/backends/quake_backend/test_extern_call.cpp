@@ -11,16 +11,19 @@
 #include <iostream>
 
 // A Ramsey sequence. The mock server checks for the call in wire form.
-__qpu__ bool ramsey_single(double wait_duration) {
+__qpu__ void ramsey_single(cudaq::EntryPoint<bool> &self,
+                           double wait_duration) {
   cudaq::qubit q;
   rx(M_PI_2, q);
   __qm__wait_function(wait_duration, q);
   rx(M_PI_2, q);
-  return mz(q);
+  self.log_output(static_cast<bool>(mz(q)));
 }
 
 int main() {
-  auto results = cudaq::run(100, ramsey_single, 1.0);
+  auto results =
+      cudaq::launch(cudaq::policy::run<bool>{100},
+                    cudaq::make_entry_point<bool>(ramsey_single), 1.0);
   if (results.size() != 100) {
     std::cerr << "ramsey_single returned " << results.size()
               << " results, expected 100\n";

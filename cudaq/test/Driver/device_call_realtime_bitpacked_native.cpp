@@ -30,26 +30,36 @@ extern "C" int nativeCountPackedBits(const std::vector<bool> &bits,
 extern "C" void nativeIsEven(std::vector<bool> &result,
                              const std::vector<int> &values);
 
-__qpu__ int nativeBitpackedKernel(std::vector<bool> bits, std::uint64_t bias) {
-  return cudaq::device_call(0, nativeCountPackedBits, bits, bias);
+__qpu__ void nativeBitpackedKernel(cudaq::EntryPoint<int> &self,
+                                   std::vector<bool> bits, std::uint64_t bias) {
+  self.log_output(cudaq::device_call(0, nativeCountPackedBits, bits, bias));
 }
 
-__qpu__ std::vector<bool> nativeIsEvenKernel(std::vector<int> values) {
+__qpu__ void nativeIsEvenKernel(cudaq::EntryPoint<std::vector<bool>> &self,
+                                std::vector<int> values) {
   std::vector<bool> result(values.size());
   cudaq::device_call(0, nativeIsEven, result, values);
-  return result;
+  self.log_output(result);
 }
 
 static bool runCase(const char *name, const std::vector<bool> &bits,
                     std::uint64_t bias, int expected) {
-  const int result = cudaq::run(1, nativeBitpackedKernel, bits, bias).front();
+  const int result =
+      cudaq::launch(cudaq::policy::run<int>{1},
+                    cudaq::make_entry_point<int>(nativeBitpackedKernel), bits,
+                    bias)
+          .front();
   std::printf("native bit-packed %s result = %d\n", name, result);
   return result == expected;
 }
 
 static bool runIsEvenCase(const std::vector<int> &values,
                           const std::vector<bool> &expected) {
-  const auto result = cudaq::run(1, nativeIsEvenKernel, values).front();
+  const auto result = cudaq::launch(cudaq::policy::run<std::vector<bool>>{1},
+                                    cudaq::make_entry_point<std::vector<bool>>(
+                                        nativeIsEvenKernel),
+                                    values)
+                          .front();
   std::printf("native bit-packed is-even output =");
   for (bool bit : result)
     std::printf(" %d", bit ? 1 : 0);

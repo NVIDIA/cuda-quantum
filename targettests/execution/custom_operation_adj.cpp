@@ -25,17 +25,21 @@ CUDAQ_REGISTER_OPERATION(custom_s, 1, 0,
 CUDAQ_REGISTER_OPERATION(custom_s_adj, 1, 0,
                          {1, 0, 0, std::complex<double>{0.0, -1.0}})
 
-__qpu__ void kernel() {
+__qpu__ void kernel(cudaq::EntryPoint<std::vector<bool>> &self) {
   cudaq::qubit q;
   h(q);
   custom_s<cudaq::adj>(q);
   custom_s_adj(q);
   h(q);
-  mz(q);
+  bool bits_0 = mz(q);
+  std::vector<bool> bits(1);
+  bits[0] = bits_0;
+  self.log_output(bits);
 }
 
 int main() {
-  auto counts = cudaq::sample(kernel);
+  auto counts =
+      cudaq::sample(cudaq::make_entry_point<std::vector<bool>>(kernel));
   for (auto &[bits, count] : counts) {
     printf("%s\n", bits.data());
   }

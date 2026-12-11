@@ -70,12 +70,13 @@ class QuakeArtifact:
 #     return mz(q)
 BOOL_RESULT = """
 module {
-  func.func @bool_result() -> i1 attributes {"cudaq-entrypoint", "cudaq-kernel"} {
+  func.func @bool_result() attributes {"cudaq-output-type" = i1, "cudaq-entrypoint", "cudaq-kernel"} {
     %0 = quake.alloca !quake.ref
     quake.x %0 : (!quake.ref) -> ()
     %measOut = quake.mz %0 : (!quake.ref) -> !quake.measure
     %1 = quake.discriminate %measOut : (!quake.measure) -> i1
-    return %1 : i1
+    quake.evince %1 : (i1) -> ()
+    return
   }
 }
 """
@@ -88,7 +89,7 @@ module {
 #     return a - 1
 I8_RESULT = """
 module {
-  func.func @i8_result(%arg0: i64) -> i8 attributes {"cudaq-entrypoint", "cudaq-kernel"} {
+  func.func @i8_result(%arg0: i64) attributes {"cudaq-output-type" = i8, "cudaq-entrypoint", "cudaq-kernel"} {
     %0 = cc.alloca i64
     cc.store %arg0, %0 : !cc.ptr<i64>
     %1 = quake.alloca !quake.ref
@@ -98,7 +99,8 @@ module {
     %c1_i64 = arith.constant 1 : i64
     %3 = arith.subi %2, %c1_i64 : i64
     %4 = cc.cast %3 : (i64) -> i8
-    return %4 : i8
+    quake.evince %4 : (i8) -> ()
+    return
   }
 }
 """
@@ -111,7 +113,7 @@ module {
 #     return a - 1
 I16_RESULT = """
 module {
-  func.func @i16_result(%arg0: i64) -> i16 attributes {"cudaq-entrypoint", "cudaq-kernel"} {
+  func.func @i16_result(%arg0: i64) attributes {"cudaq-output-type" = i16, "cudaq-entrypoint", "cudaq-kernel"} {
     %0 = cc.alloca i64
     cc.store %arg0, %0 : !cc.ptr<i64>
     %1 = quake.alloca !quake.ref
@@ -121,7 +123,8 @@ module {
     %c1_i64 = arith.constant 1 : i64
     %3 = arith.subi %2, %c1_i64 : i64
     %4 = cc.cast %3 : (i64) -> i16
-    return %4 : i16
+    quake.evince %4 : (i16) -> ()
+    return
   }
 }
 """
@@ -134,7 +137,7 @@ module {
 #     return a - 1
 I32_RESULT = """
 module {
-  func.func @i32_result(%arg0: i64) -> i32 attributes {"cudaq-entrypoint", "cudaq-kernel"} {
+  func.func @i32_result(%arg0: i64) attributes {"cudaq-output-type" = i32, "cudaq-entrypoint", "cudaq-kernel"} {
     %0 = cc.alloca i64
     cc.store %arg0, %0 : !cc.ptr<i64>
     %1 = quake.alloca !quake.ref
@@ -144,7 +147,8 @@ module {
     %c1_i64 = arith.constant 1 : i64
     %3 = arith.subi %2, %c1_i64 : i64
     %4 = cc.cast %3 : (i64) -> i32
-    return %4 : i32
+    quake.evince %4 : (i32) -> ()
+    return
   }
 }
 """
@@ -157,7 +161,7 @@ module {
 #     return a - 1
 I64_RESULT = """
 module {
-  func.func @i64_result(%arg0: i64) -> i64 attributes {"cudaq-entrypoint", "cudaq-kernel"} {
+  func.func @i64_result(%arg0: i64) attributes {"cudaq-output-type" = i64, "cudaq-entrypoint", "cudaq-kernel"} {
     %0 = cc.alloca i64
     cc.store %arg0, %0 : !cc.ptr<i64>
     %1 = quake.alloca !quake.ref
@@ -166,7 +170,8 @@ module {
     %2 = cc.load %0 : !cc.ptr<i64>
     %c1_i64 = arith.constant 1 : i64
     %3 = arith.subi %2, %c1_i64 : i64
-    return %3 : i64
+    quake.evince %3 : (i64) -> ()
+    return
   }
 }
 """
@@ -179,7 +184,7 @@ module {
 #     return theta - 0.5
 F32_RESULT = """
 module {
-  func.func @f32_result(%arg0: f64) -> f32 attributes {"cudaq-entrypoint", "cudaq-kernel"} {
+  func.func @f32_result(%arg0: f64) attributes {"cudaq-output-type" = f32, "cudaq-entrypoint", "cudaq-kernel"} {
     %0 = cc.alloca f64
     cc.store %arg0, %0 : !cc.ptr<f64>
     %1 = quake.alloca !quake.ref
@@ -189,7 +194,8 @@ module {
     %cst = arith.constant 5.000000e-01 : f64
     %3 = arith.subf %2, %cst : f64
     %4 = cc.cast %3 : (f64) -> f32
-    return %4 : f32
+    quake.evince %4 : (f32) -> ()
+    return
   }
 }
 """
@@ -202,7 +208,7 @@ module {
 #     return theta - 0.5
 F64_RESULT = """
 module {
-  func.func @f64_result(%arg0: f64) -> f64 attributes {"cudaq-entrypoint", "cudaq-kernel"} {
+  func.func @f64_result(%arg0: f64) attributes {"cudaq-output-type" = f64, "cudaq-entrypoint", "cudaq-kernel"} {
     %0 = cc.alloca f64
     cc.store %arg0, %0 : !cc.ptr<f64>
     %1 = quake.alloca !quake.ref
@@ -211,7 +217,8 @@ module {
     %2 = cc.load %0 : !cc.ptr<f64>
     %cst = arith.constant 5.000000e-01 : f64
     %3 = arith.subf %2, %cst : f64
-    return %3 : f64
+    quake.evince %3 : (f64) -> ()
+    return
   }
 }
 """
@@ -224,7 +231,7 @@ module {
 # Wire form.
 TUPLE_RESULT = """
 module {
-  func.func @tuple_result(%arg0: i64, %arg1: f64) -> !cc.struct<"tuple" {i1, i64, f64}> attributes {"cudaq-entrypoint", "cudaq-kernel"} {
+  func.func @tuple_result(%arg0: i64, %arg1: f64) attributes {"cudaq-output-type" = !cc.struct<"tuple" {i1, i64, f64}>, "cudaq-entrypoint", "cudaq-kernel"} {
     %0 = cc.alloca f64
     %1 = cc.alloca i64
     cc.store %arg0, %1 : !cc.ptr<i64>
@@ -240,7 +247,13 @@ module {
     %9 = cc.insert_value %8[1], %4 : (!cc.struct<"tuple" {i1, i64, f64}>, i64) -> !cc.struct<"tuple" {i1, i64, f64}>
     %10 = cc.insert_value %9[2], %5 : (!cc.struct<"tuple" {i1, i64, f64}>, f64) -> !cc.struct<"tuple" {i1, i64, f64}>
     quake.sink %wires : !quake.wire
-    return %10 : !cc.struct<"tuple" {i1, i64, f64}>
+    %m0 = cc.extract_value %10[0] : (!cc.struct<"tuple" {i1, i64, f64}>) -> i1
+    %m1 = cc.extract_value %10[1] : (!cc.struct<"tuple" {i1, i64, f64}>) -> i64
+    %m2 = cc.extract_value %10[2] : (!cc.struct<"tuple" {i1, i64, f64}>) -> f64
+    quake.evince %m0 : (i1) -> ()
+    quake.evince %m1 : (i64) -> ()
+    quake.evince %m2 : (f64) -> ()
+    return
   }
 }
 """
@@ -256,7 +269,7 @@ module {
 # Wire form.
 BOOL_LIST_RESULT = """
 module {
-  func.func @bool_list_result() -> !cc.sequence<i1> attributes {"cudaq-entrypoint", "cudaq-kernel"} {
+  func.func @bool_list_result() attributes {"cudaq-output-type" = !cc.sequence<i1>, "cudaq-entrypoint", "cudaq-kernel"} {
     %c1_i64 = arith.constant 1 : i64
     %c3_i64 = arith.constant 3 : i64
     %0 = quake.null_wire
@@ -285,7 +298,8 @@ module {
     quake.sink %wires : !quake.wire
     quake.sink %wires_3 : !quake.wire
     quake.sink %wires_1 : !quake.wire
-    return %16 : !cc.sequence<i1>
+    quake.evince %16 : (!cc.sequence<i1>) -> ()
+    return
   }
   func.func private @llvm.memcpy.p0.p0.i64(!cc.ptr<i8>, !cc.ptr<i8>, i64, i1)
   func.func private @malloc(i64) -> !cc.ptr<i8>
@@ -308,7 +322,7 @@ module {
 # Wire form.
 FLOAT_LIST_RESULT = """
 module {
-  func.func @float_list_result() -> !cc.sequence<f64> attributes {"cudaq-entrypoint", "cudaq-kernel"} {
+  func.func @float_list_result() attributes {"cudaq-output-type" = !cc.sequence<f64>, "cudaq-entrypoint", "cudaq-kernel"} {
     %c8_i64 = arith.constant 8 : i64
     %cst = arith.constant -2.500000e+00 : f64
     %c3_i64 = arith.constant 3 : i64
@@ -328,7 +342,8 @@ module {
     %7 = call @__nvqpp_vectorCopyCtor(%6, %c3_i64, %c8_i64) : (!cc.ptr<i8>, i64, i64) -> !cc.ptr<i8>
     %8 = cc.sequence_init %7, %c3_i64 : (!cc.ptr<i8>, i64) -> !cc.sequence<f64>
     quake.sink %wires : !quake.wire
-    return %8 : !cc.sequence<f64>
+    quake.evince %8 : (!cc.sequence<f64>) -> ()
+    return
   }
   func.func private @llvm.memcpy.p0.p0.i64(!cc.ptr<i8>, !cc.ptr<i8>, i64, i1)
   func.func private @malloc(i64) -> !cc.ptr<i8>
@@ -351,7 +366,7 @@ module {
 # Wire form.
 LIST_FROM_ARGUMENT = """
 module {
-  func.func @list_from_argument(%arg0: !cc.sequence<i64>) -> !cc.sequence<i64> attributes {"cudaq-entrypoint", "cudaq-kernel"} {
+  func.func @list_from_argument(%arg0: !cc.sequence<i64>) attributes {"cudaq-output-type" = !cc.sequence<i64>, "cudaq-entrypoint", "cudaq-kernel"} {
     %c8_i64 = arith.constant 8 : i64
     %c0_i64 = arith.constant 0 : i64
     %0 = cc.alloca !cc.sequence<i64>
@@ -369,7 +384,8 @@ module {
     %9 = call @__nvqpp_vectorCopyCtor(%8, %7, %c8_i64) : (!cc.ptr<i8>, i64, i64) -> !cc.ptr<i8>
     %10 = cc.sequence_init %9, %7 : (!cc.ptr<i8>, i64) -> !cc.sequence<i64>
     quake.sink %wires : !quake.wire
-    return %10 : !cc.sequence<i64>
+    quake.evince %10 : (!cc.sequence<i64>) -> ()
+    return
   }
   func.func private @llvm.memcpy.p0.p0.i64(!cc.ptr<i8>, !cc.ptr<i8>, i64, i1)
   func.func private @malloc(i64) -> !cc.ptr<i8>
@@ -438,7 +454,7 @@ module {
     %15 = cc.sequence_init %14, %c3_i64 : (!cc.ptr<i8>, i64) -> !cc.sequence<i64>
     return %15 : !cc.sequence<i64>
   }
-  func.func @list_from_helper() -> !cc.sequence<i64> attributes {"cudaq-entrypoint", "cudaq-kernel", no_this} {
+  func.func @list_from_helper() attributes {"cudaq-output-type" = !cc.sequence<i64>, "cudaq-entrypoint", "cudaq-kernel", no_this} {
     %c8_i64 = arith.constant 8 : i64
     %0 = quake.null_wire
     %1 = quake.x %0 : (!quake.wire) -> !quake.wire
@@ -461,7 +477,8 @@ module {
     %14 = call @__nvqpp_vectorCopyCtor(%12, %9, %c8_i64) : (!cc.ptr<i8>, i64, i64) -> !cc.ptr<i8>
     %15 = cc.sequence_init %14, %9 : (!cc.ptr<i8>, i64) -> !cc.sequence<i64>
     quake.sink %wires : !quake.wire
-    return %15 : !cc.sequence<i64>
+    quake.evince %15 : (!cc.sequence<i64>) -> ()
+    return
   }
   func.func private @llvm.memcpy.p0.p0.i64(!cc.ptr<i8>, !cc.ptr<i8>, i64, i1)
   func.func private @malloc(i64) -> !cc.ptr<i8>
@@ -492,7 +509,7 @@ module {
 # Wire form.
 BELL = """
 module {
-  func.func @bell() -> !cc.sequence<i1> attributes {"cudaq-entrypoint", "cudaq-kernel"} {
+  func.func @bell() attributes {"cudaq-output-type" = !cc.sequence<i1>, "cudaq-entrypoint", "cudaq-kernel"} {
     %c1_i64 = arith.constant 1 : i64
     %c2_i64 = arith.constant 2 : i64
     %0 = quake.null_wire
@@ -516,7 +533,8 @@ module {
     %14 = cc.sequence_init %13, %11 : (!cc.ptr<i8>, i64) -> !cc.sequence<i1>
     quake.sink %wires : !quake.wire
     quake.sink %wires_1 : !quake.wire
-    return %14 : !cc.sequence<i1>
+    quake.evince %14 : (!cc.sequence<i1>) -> ()
+    return
   }
   func.func private @llvm.memcpy.p0.p0.i64(!cc.ptr<i8>, !cc.ptr<i8>, i64, i1)
   func.func private @malloc(i64) -> !cc.ptr<i8>
@@ -540,7 +558,7 @@ module {
 # Wire form.
 SAVED_AFTER_RESET = """
 module {
-  func.func @saved_after_reset() -> i1 attributes {"cudaq-entrypoint", "cudaq-kernel"} {
+  func.func @saved_after_reset() attributes {"cudaq-output-type" = i1, "cudaq-entrypoint", "cudaq-kernel"} {
     %0 = cc.alloca !quake.measure
     %1 = quake.null_wire
     %2 = quake.x %1 : (!quake.wire) -> !quake.wire
@@ -550,7 +568,8 @@ module {
     %4 = cc.load %0 : !cc.ptr<!quake.measure>
     %5 = quake.discriminate %4 : (!quake.measure) -> i1
     quake.sink %3 : !quake.wire
-    return %5 : i1
+    quake.evince %5 : (i1) -> ()
+    return
   }
 }
 """
@@ -580,12 +599,13 @@ module {
 #     return mz(q)
 APPLY_AND_MEASURE = """
 module {
-  func.func @apply_and_measure(%arg0: !cc.callable<(!quake.ref) -> ()>) -> i1 attributes {"cudaq-entrypoint", "cudaq-kernel"} {
+  func.func @apply_and_measure(%arg0: !cc.callable<(!quake.ref) -> ()>) attributes {"cudaq-output-type" = i1, "cudaq-entrypoint", "cudaq-kernel"} {
     %0 = quake.alloca !quake.ref
     cc.call_callable %arg0, %0 : (!cc.callable<(!quake.ref) -> ()>, !quake.ref) -> () {symbol = "f"}
     %measOut = quake.mz %0 : (!quake.ref) -> !quake.measure
     %1 = quake.discriminate %measOut : (!quake.measure) -> i1
-    return %1 : i1
+    quake.evince %1 : (i1) -> ()
+    return
   }
 }
 """
@@ -593,22 +613,15 @@ module {
 # Hand-written, because no frontend emits these forms.
 TWO_ENTRY_POINTS = """
 module {
-  func.func @first() -> i1 attributes {"cudaq-entrypoint", "cudaq-kernel"} {
+  func.func @first() attributes {"cudaq-output-type" = i1, "cudaq-entrypoint", "cudaq-kernel"} {
     %true = arith.constant true
-    return %true : i1
+    quake.evince %true : (i1) -> ()
+    return
   }
-  func.func @second() -> i1 attributes {"cudaq-entrypoint", "cudaq-kernel"} {
+  func.func @second() attributes {"cudaq-output-type" = i1, "cudaq-entrypoint", "cudaq-kernel"} {
     %false = arith.constant false
-    return %false : i1
-  }
-}
-"""
-
-UNNAMED_STRUCT_RESULT = """
-module {
-  func.func @unnamed_struct() -> !cc.struct<{i1, i64}> attributes {"cudaq-entrypoint", "cudaq-kernel"} {
-    %0 = cc.undef !cc.struct<{i1, i64}>
-    return %0 : !cc.struct<{i1, i64}>
+    quake.evince %false : (i1) -> ()
+    return
   }
 }
 """
@@ -716,8 +729,6 @@ def test_to_quake_errors():
     pytest.param(FOREIGN_OPERATION,
                  "'foreign.op' at .*, which is not in a CUDA-Q dialect",
                  id="foreign-operation"),
-    pytest.param(
-        UNNAMED_STRUCT_RESULT, "a struct without a name", id="unnamed-struct"),
 ])
 def test_rejected_modules(quake, message):
     # `test_results` runs the same modules without these defects.
@@ -735,10 +746,9 @@ def test_run_checks_apply_as_for_any_kernel():
         cudaq.run(artifact, shots_count=-1)
     with pytest.raises(RuntimeError, match="Invalid `shots_count`"):
         cudaq.run(artifact, 1, shots_count=-1)
+    # A kernel that is run declares the type of its output.
     void = QuakeArtifact(VOID_ENTRY)
-    assert cudaq.run(void, shots_count=0) == []
-    with pytest.raises(RuntimeError,
-                       match="a runnable kernel must return a value"):
+    with pytest.raises(RuntimeError, match="declares the type of its output"):
         cudaq.run(void, shots_count=1)
     # Runs still succeed after the failed ones.
     assert cudaq.run(artifact, 1, shots_count=2) == [0, 0]

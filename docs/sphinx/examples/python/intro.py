@@ -3,7 +3,7 @@ import cudaq
 
 # We begin by defining the `Kernel` that we will construct our
 # program with.
-@cudaq.kernel
+@cudaq.kernel(output=list[bool])
 def kernel():
     '''
     This is our first CUDA-Q kernel.
@@ -23,7 +23,7 @@ def kernel():
 
     # Next, we add a measurement to the kernel so that we can sample
     # the measurement results on our simulator!
-    mz(qubit)
+    cudaq.log_output([bool(mz(qubit))])
 
 
 # Finally, we can execute this kernel on the state vector simulator

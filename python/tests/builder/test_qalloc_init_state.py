@@ -66,9 +66,10 @@ def test_kernel_complex_params_f64():
                  dtype=complex)
     state = cudaq.State.from_data(c)
 
-    @cudaq.kernel
+    @cudaq.kernel(output=list[bool])
     def kernel(vec: cudaq.State):
         q = cudaq.qvector(vec)
+        cudaq.log_output(cudaq.to_bools(mz(q)))
 
     counts = cudaq.sample(kernel, state)
     print(counts)
@@ -85,9 +86,10 @@ def test_kernel_complex128_params_f64():
                  dtype=np.complex128)
     state = cudaq.State.from_data(c)
 
-    @cudaq.kernel
+    @cudaq.kernel(output=list[bool])
     def kernel(vec: cudaq.State):
         q = cudaq.qvector(vec)
+        cudaq.log_output(cudaq.to_bools(mz(q)))
 
     counts = cudaq.sample(kernel, state)
     print(counts)
@@ -117,9 +119,10 @@ def test_kernel_complex64_params_f32():
                  dtype=np.complex64)
     state = cudaq.State.from_data(c)
 
-    @cudaq.kernel
+    @cudaq.kernel(output=list[bool])
     def kernel(vec: cudaq.State):
         q = cudaq.qvector(vec)
+        cudaq.log_output(cudaq.to_bools(mz(q)))
 
     counts = cudaq.sample(kernel, state)
     print(counts)
@@ -162,9 +165,10 @@ def test_kernel_complex_capture_f64():
                  dtype=complex)
     state = cudaq.State.from_data(c)
 
-    @cudaq.kernel
+    @cudaq.kernel(output=list[bool])
     def kernel():
         q = cudaq.qvector(state)
+        cudaq.log_output(cudaq.to_bools(mz(q)))
 
     counts = cudaq.sample(kernel)
     print(counts)
@@ -181,9 +185,10 @@ def test_kernel_complex128_capture_f64():
                  dtype=np.complex128)
     state = cudaq.State.from_data(c)
 
-    @cudaq.kernel
+    @cudaq.kernel(output=list[bool])
     def kernel():
         q = cudaq.qvector(state)
+        cudaq.log_output(cudaq.to_bools(mz(q)))
 
     counts = cudaq.sample(kernel)
     print(counts)
@@ -213,9 +218,10 @@ def test_kernel_complex64_capture_f32():
                  dtype=np.complex64)
     state = cudaq.State.from_data(c)
 
-    @cudaq.kernel
+    @cudaq.kernel(output=list[bool])
     def kernel():
         q = cudaq.qvector(state)
+        cudaq.log_output(cudaq.to_bools(mz(q)))
 
     counts = cudaq.sample(kernel)
     print(counts)

@@ -23,14 +23,14 @@ cudaq.set_target("anyon")
 
 
 # Create the kernel we'd like to execute on Anyon.
-@cudaq.kernel
+@cudaq.kernel(output=list[bool])
 def ghz():
     """Maximally entangled state between 5 qubits."""
     q = cudaq.qvector(5)
     h(q[0])
     for i in range(4):
         x.ctrl(q[i], q[i + 1])
-    return mz(q)
+    cudaq.log_output(cudaq.to_bools(mz(q)))
 
 
 # Execute on Anyon and print out the results.

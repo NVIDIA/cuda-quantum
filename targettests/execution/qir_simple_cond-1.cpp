@@ -15,8 +15,8 @@
 #include <iostream>
 #include <map>
 
-struct kernel {
-  std::vector<bool> operator()() __qpu__ {
+struct kernel : cudaq::EntryPoint<std::vector<bool>> {
+  void operator()() __qpu__ {
     std::vector<bool> results(2);
     cudaq::qubit q0;
     cudaq::qubit q1;
@@ -25,14 +25,15 @@ struct kernel {
     if (results[0])
       x(q1);
     results[1] = mz(q1); // Every q1 measurement will be the same as q0
-    return results;
+    log_output(results);
   }
 };
 
 int main() {
 
   int nShots = 100;
-  auto results = cudaq::run(/*shots=*/nShots, kernel{});
+  auto results = cudaq::launch(
+      cudaq::policy::run<std::vector<bool>>{/*shots=*/nShots}, kernel{});
 
   // Count occurrences of each bitstring
   std::map<std::string, std::size_t> bitstring_counts;

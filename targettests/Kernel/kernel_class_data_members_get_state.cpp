@@ -16,29 +16,31 @@
 // kernel. The state that is returned is then used as the argument of another
 // kernel, which is sampled.
 
-struct Prep {
+struct Prep : cudaq::EntryPoint<std::vector<bool>> {
   int target = 1;
   bool on = true;
   void operator()() __qpu__ {
     cudaq::qvector q(2);
     if (on)
       x(q[target]);
+    log_output(cudaq::to_bools(mz(q)));
   }
 };
 
-struct PrepTheta {
+struct PrepTheta : cudaq::EntryPoint<std::vector<bool>> {
   bool on = true;
   void operator()(double theta) __qpu__ {
     cudaq::qvector q(2);
     if (on)
       x(q[0]);
     rx(theta, q[1]);
+    log_output(cudaq::to_bools(mz(q)));
   }
 };
 
-__qpu__ void use(cudaq::state *s) {
+__qpu__ void use(cudaq::EntryPoint<std::vector<bool>> &self, cudaq::state *s) {
   cudaq::qvector q(s);
-  mz(q);
+  self.log_output(cudaq::to_bools(mz(q)));
 }
 
 static void report(const char *tag, cudaq::state &s,
@@ -67,8 +69,8 @@ int main() {
   report("theta", sd, {1, 1});
 
   // Feed the state of a kernel class with data members to another kernel.
-  cudaq::sample(use, &sd).dump();
-  cudaq::sample(use, &sb).dump();
+  cudaq::sample(cudaq::make_entry_point<std::vector<bool>>(use), &sd).dump();
+  cudaq::sample(cudaq::make_entry_point<std::vector<bool>>(use), &sb).dump();
   return 0;
 }
 

@@ -380,7 +380,8 @@ class PyASTBridge(ast.NodeVisitor):
                  kernelModuleName=None,
                  locationOffset=('', 0),
                  verbose=False,
-                 cudaqAliases=None):
+                 cudaqAliases=None,
+                 output=None):
         """The constructor. Initializes the `mlir.Value` stack, the
         `mlir.Context`, and the `mlir.Module` that we will be building upon.
         This class keeps track of a symbol table, which maps variable names to
@@ -405,6 +406,14 @@ class PyASTBridge(ast.NodeVisitor):
         self.ctx = getMLIRContext()
         self.loc = Location.unknown(context=self.ctx)
         self.module = Module.create(self.loc)
+        # The type of the record the kernel logs, declared with the `output`
+        # argument of `cudaq.kernel`. `None` if the kernel declares none.
+        self.outputType = (mlirTypeFromPyType(output, self.ctx)
+                           if output is not None else None)
+        # The number of calls of `log_output` made so far on the path being
+        # lowered. A struct output is constructed by the calls, one for each
+        # member in order, so this is the member the next call logs.
+        self.logPosition = 0
 
         self.locationOffset = locationOffset
         self.indent_level = 0
@@ -1743,6 +1752,71 @@ class PyASTBridge(ast.NodeVisitor):
             groupedVals = *frontVals, values, *backVals
         return groupedVals[0] if len(groupedVals) == 1 else groupedVals
 
+    def _lowerLogOutput(self, node):
+        """Lower `cudaq.log_output(value)` to a user-written `quake.evince`.
+
+        The output is orthogonal to measurement: only a classical value is
+        output, so measure with `mz` and log the resulting bit. The value is
+        converted to the output type the kernel declares. The order of the
+        calls is the order of the output.
+        """
+        if len(node.args) != 1 or node.keywords:
+            self.emitFatalError('`log_output` takes a single argument', node)
+        if self.outputType is None:
+            self.emitFatalError(
+                'a kernel that calls `log_output` declares the type of its '
+                'output: `@cudaq.kernel(output=...)`', node)
+        value = self.__groupValues(node.args, [1])
+        ty = value.type
+        if (quake.RefType.isinstance(ty) or quake.VeqType.isinstance(ty) or
+                quake.MeasureType.isinstance(ty) or
+            (cc.SequenceType.isinstance(ty) and
+             quake.MeasureType.isinstance(cc.SequenceType.getElementType(ty)))):
+            self.emitFatalError(
+                '`log_output` takes a classical value of the output type of '
+                'the kernel; measure with `mz` and log the resulting bit, as '
+                'in `log_output(bool(mz(q)))` or '
+                '`log_output(cudaq.to_bools(mz(qubits)))`', node)
+        # A vector has no size that its type knows, so it is logged whole, in
+        # one call. There is no telling where its last element is otherwise.
+        target = self.outputType
+        if cc.StructType.isinstance(self.outputType) and ty != target:
+            # A struct is constructed by the calls, one for each member, in the
+            # order of its members. This call logs the next member, and the
+            # value converts to its type as an argument of a call does.
+            members = cc.StructType.getTypes(self.outputType)
+            if not (IntegerType.isinstance(ty) or F64Type.isinstance(ty) or
+                    F32Type.isinstance(ty)):
+                self.emitFatalError(
+                    f'`log_output` takes one scalar for each member of the '
+                    f'output type {self.outputType} of the kernel, but got a '
+                    f'value of type {ty}', node)
+            if self.logPosition >= len(members):
+                self.emitFatalError(
+                    f'`log_output` is called more than {len(members)} times '
+                    f'for the output type {self.outputType} of the kernel, '
+                    f'which has {len(members)} members', node)
+            member = members[self.logPosition]
+            self.logPosition += 1
+            value = self.changeOperandToType(member, value, allowDemotion=True)
+            if value.type != member:
+                self.emitFatalError(
+                    f'`log_output` takes a value of type {member} for member '
+                    f'{self.logPosition - 1} of the output type '
+                    f'{self.outputType}, but got a value of type {ty}', node)
+            quake.EvinceOp([], [value])
+            return
+        self.logPosition += 1
+        # The conversion is the one of an argument of a call, which may narrow:
+        # a float is an int, and a number is a bool, as in C++.
+        value = self.changeOperandToType(target, value, allowDemotion=True)
+        if value.type != target:
+            self.emitFatalError(
+                f'`log_output` takes a value of type {target} for the output '
+                f'type {self.outputType} of the kernel, but got a value of '
+                f'type {ty}', node)
+        quake.EvinceOp([], [value])
+
     def _lowerQECOp(self, node):
         """Lower ``cudaq.detector(...)``, ``cudaq.logical_observable(...)``,
         and ``cudaq.detectors(prev, curr)`` to the matching ``qec.*`` MLIR op.
@@ -2025,6 +2099,13 @@ class PyASTBridge(ast.NodeVisitor):
             # classical only
             if not anyQuantumType:
                 f.attributes.__setitem__('cudaq-entrypoint', UnitAttr.get())
+            if self.outputType is not None:
+                if anyQuantumType:
+                    self.emitFatalError(
+                        "only an entry-point kernel has an output, and a "
+                        "kernel with quantum arguments is not one", node)
+                f.attributes.__setitem__('cudaq-output-type',
+                                         TypeAttr.get(self.outputType))
 
             # Create the entry block
             entry_block = f.add_entry_block()
@@ -3241,6 +3322,9 @@ class PyASTBridge(ast.NodeVisitor):
                     self.pushValue(handle)
                 return
 
+            if node.func.id == 'log_output':
+                return self._lowerLogOutput(node)
+
             if node.func.id == 'swap':
                 processQuakeCtor(node.func.id.title(),
                                  node.args,
@@ -3877,6 +3961,9 @@ class PyASTBridge(ast.NodeVisitor):
                         self.pushValue(
                             cc.UndefOp(quake.MeasureType.get()).result)
                         return
+
+                    if node.func.attr == "log_output":
+                        return self._lowerLogOutput(node)
 
                     if node.func.attr == "to_bools":
                         # `cudaq.to_bools` is the bulk counterpart to the
@@ -5591,6 +5678,10 @@ class PyASTBridge(ast.NodeVisitor):
         self.currentAssignVariableName = None
         condition = self.__arithmetic_to_bool(self.popValue())
 
+        # Each arm starts from the member the calls of `log_output` have reached
+        # before the branch, and the path that goes on after it is the one of an
+        # arm that does not return.
+        startPosition = self.logPosition
         ifOp = cc.IfOp([], condition, [])
         thenBlock = Block.create_at_start(ifOp.thenRegion, [])
         with InsertionPoint(thenBlock):
@@ -5599,8 +5690,12 @@ class PyASTBridge(ast.NodeVisitor):
             if not self.hasTerminator(thenBlock):
                 cc.ContinueOp([])
             self.popIfStmtBlockStack()
+        thenPosition = self.logPosition
+        thenReturns = isinstance(node.body[-1], ast.Return)
 
+        elsePosition, elseReturns = startPosition, False
         if len(node.orelse) > 0:
+            self.logPosition = startPosition
             elseBlock = Block.create_at_start(ifOp.elseRegion, [])
             with InsertionPoint(elseBlock):
                 self.pushIfStmtBlockStack()
@@ -5608,6 +5703,17 @@ class PyASTBridge(ast.NodeVisitor):
                 if not self.hasTerminator(elseBlock):
                     cc.ContinueOp([])
                 self.popIfStmtBlockStack()
+            elsePosition = self.logPosition
+            elseReturns = isinstance(node.orelse[-1], ast.Return)
+
+        if not thenReturns and not elseReturns:
+            self.logPosition = max(thenPosition, elsePosition)
+        elif not thenReturns:
+            self.logPosition = thenPosition
+        elif not elseReturns:
+            self.logPosition = elsePosition
+        else:
+            self.logPosition = startPosition
 
     def visit_Return(self, node):
 
@@ -6188,7 +6294,8 @@ def compile_to_mlir(uniqueId, astModule, signature: KernelSignature, defFrame,
                                  verbose=verbose,
                                  locationOffset=lineNumberOffset,
                                  kernelModuleName=kernelModuleName,
-                                 cudaqAliases=cudaqAliases)
+                                 cudaqAliases=cudaqAliases,
+                                 output=kwargs.get('output'))
         with trace.span("ast_bridge.validate_argument_annotations"):
             ValidateArgumentAnnotations(bridge).visit(astModule)
         with trace.span("ast_bridge.validate_return_statements"):

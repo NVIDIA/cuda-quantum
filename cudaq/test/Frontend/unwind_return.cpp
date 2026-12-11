@@ -23,21 +23,8 @@ __qpu__ int test_kernel(int count) {
     return 2;
 }
 
-int main() {
-  {
-    constexpr int numQubits = 4;
-    auto results = cudaq::run(100, test_kernel, numQubits);
-    if (results.size() != 100) {
-      printf("FAILED! Expected 100 shots. Got %lu\n", results.size());
-    } else {
-      for (auto result : results) {
-        std::cout << "Result: " << result << "\n";
-      }
-    }
-  }
-
-  return 0;
-}
+// The return value of a kernel is a functional result, whatever launches it.
+int main() { return 0; }
 
 // clang-format off
 // CHECK-LABEL:   func.func @__nvqpp__mlirgen__function_test_kernel._Z11test_kerneli(

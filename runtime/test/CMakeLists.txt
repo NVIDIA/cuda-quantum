@@ -41,6 +41,7 @@ endfunction()
 add_cudaq_hybrid_test(argument_conversion)
 add_cudaq_hybrid_test(compile_target)
 add_cudaq_hybrid_test(compile_target_conditional_feedback_crash)
+add_cudaq_hybrid_test(output_schema)
 add_cudaq_hybrid_test(resource_count_phase)
 add_cudaq_hybrid_test(resource_count_qubit_indices)
 add_cudaq_hybrid_test(resource_count_wireset)
@@ -113,6 +114,7 @@ if (CUDAQ_BUILD_TESTS AND NOT CUDAQ_DISABLE_CPP_FRONTEND)
     argument_conversion
     compile_target
     compile_target_conditional_feedback_crash
+    output_schema
     profile_providers
     profile_stages
     resource_count_phase

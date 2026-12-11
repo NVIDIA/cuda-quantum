@@ -71,15 +71,17 @@ def single_atomic_h_entry():
     single_atomic_h(q)
 
 
-@cudaq.kernel
-def measured_atomic_round_trip() -> int:
+@cudaq.kernel(output=int)
+def measured_atomic_round_trip():
     q = cudaq.qubit()
     atomic_h(q)
     cudaq.adjoint(atomic_h, q)
     result = 0
     if mz(q):
         result = 1
-    return result
+    _cudaq_result = result
+    cudaq.log_output(_cudaq_result)
+    return
 
 
 @pytest.fixture(autouse=True)
@@ -206,15 +208,21 @@ def test_atomic_quantum_region_builder_preserves_entangling_workload():
         workload.cx(q1, q2)
         return workload
 
-    def make_round_trip(workload):
-        round_trip = cudaq.make_kernel()
+    def make_round_trip(workload, sampled=False):
+        # A measurement would show in a drawing, so only the kernels that are
+        # sampled log their qubits.
+        round_trip = cudaq.make_kernel(output=list[bool] if sampled else None)
         qubits = round_trip.qalloc(3)
         round_trip.apply_call(workload, qubits[0], qubits[1], qubits[2])
         round_trip.adjoint(workload, qubits[0], qubits[1], qubits[2])
+        if sampled:
+            round_trip.log_output(round_trip.mz(qubits))
         return round_trip
 
     ordinary = make_round_trip(make_workload(False))
     atomic = make_round_trip(make_workload(True))
+    ordinary_sampled = make_round_trip(make_workload(False), sampled=True)
+    atomic_sampled = make_round_trip(make_workload(True), sampled=True)
 
     assert cudaq.draw(ordinary) == ""
     atomic_drawing = cudaq.draw(atomic)
@@ -229,10 +237,12 @@ def test_atomic_quantum_region_builder_preserves_entangling_workload():
 
     cudaq.set_target("density-matrix-cpu")
     shots = 8
-    ordinary_counts = cudaq.sample(ordinary,
+    ordinary_counts = cudaq.sample(ordinary_sampled,
                                    shots_count=shots,
                                    noise_model=noise)
-    atomic_counts = cudaq.sample(atomic, shots_count=shots, noise_model=noise)
+    atomic_counts = cudaq.sample(atomic_sampled,
+                                 shots_count=shots,
+                                 noise_model=noise)
     assert ordinary_counts.count("000") == shots
     assert atomic_counts.count("011") == shots
     cudaq.reset_target()
@@ -260,10 +270,10 @@ def test_atomic_quantum_region_decorator_rejects_local_operations():
 
 def test_atomic_quantum_region_decorator_rejects_entry_point():
 
-    @cudaq.kernel(atomic_quantum_region=True)
+    @cudaq.kernel(atomic_quantum_region=True, output=list[bool])
     def invalid_entry_point():
         q = cudaq.qubit()
-        mz(q)
+        cudaq.log_output([bool(mz(q))])
 
     with pytest.raises(RuntimeError) as e:
         cudaq.sample(invalid_entry_point)
@@ -305,11 +315,11 @@ def test_atomic_quantum_region_positive_controls():
     def unitary(q: cudaq.qubit):
         x(q)
 
-    @cudaq.kernel
+    @cudaq.kernel(output=list[bool])
     def caller():
         q = cudaq.qubit()
         unitary(q)
-        mz(q)
+        cudaq.log_output([bool(mz(q))])
 
     empty.compile()
     counts = cudaq.sample(caller, shots_count=1)

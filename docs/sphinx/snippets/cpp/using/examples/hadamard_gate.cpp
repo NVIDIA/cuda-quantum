@@ -10,18 +10,22 @@
 #include <cudaq.h>
 #include <iostream>
 
-__qpu__ void hadamard_gate() {
+__qpu__ void hadamard_gate(cudaq::EntryPoint<std::vector<bool>> &self) {
   // Allocate a qubit.
   cudaq::qubit q;
   // Apply a hadamard gate to the qubit.
   h(q);
   // Measure the qubit.
-  mz(q);
+  bool bits_0 = mz(q);
+  std::vector<bool> bits(1);
+  bits[0] = bits_0;
+  self.log_output(bits);
 }
 
 int main() {
   // Call the kernel to run the hadamard gate.
-  auto result = cudaq::sample(hadamard_gate);
+  auto result =
+      cudaq::sample(cudaq::make_entry_point<std::vector<bool>>(hadamard_gate));
 
   // Default number of shots
   int shots = 1000;

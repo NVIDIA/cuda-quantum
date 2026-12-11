@@ -95,6 +95,60 @@ private:
   std::vector<std::size_t> fieldOffsets;
 };
 
+/// One value in the ordered output of a kernel, as a launcher sees it.
+struct OutputSlot {
+  /// What the value is.
+  enum class Value : std::uint8_t { Bit, Integer, Float, Other };
+  /// Where the value comes from.
+  enum class Source : std::uint8_t {
+    /// The outcome of one measurement of one qubit.
+    Measurement,
+    /// A classical function of one or more measurements.
+    Computed,
+    /// Not the outcome of a measurement.
+    Other,
+  };
+
+  Value value = Value::Other;
+  /// The width in bits of an integer or floating-point value, and 1 for a bit.
+  std::uint32_t width = 0;
+  /// A vector of values of this kind. A record of bits, as `sample` needs, is a
+  /// vector of bits.
+  bool isVector = false;
+  Source source = Source::Other;
+  /// Every measurement behind the value could be deferred to the end of the
+  /// kernel: each is in straight-line code, its result flows only into output,
+  /// and its qubit is not used again. Only meaningful for a `Measurement` or a
+  /// `Computed` source.
+  bool terminal = false;
+};
+
+/// The output of an entry-point kernel: what it makes observable with
+/// `cudaq::log_output`, in the order of the calls. This is what a launcher
+/// adapts: a list of records per shot, a histogram, an expectation value. It is
+/// computed when the kernel is compiled, from the `quake.evince` operations.
+///
+/// The return value of a kernel is a functional result and is not part of this;
+/// see `ResultInfo`.
+struct OutputInfo {
+  /// Whether the kernel logs an output anywhere, counting the kernels it calls.
+  enum class Presence : std::uint8_t { Unknown, Yes, No };
+
+  Presence presence = Presence::Unknown;
+  /// The type of every record the kernel logs, as its `output_type` declares
+  /// it. A kernel logs one record for each execution. Absent when the kernel
+  /// declares no output type.
+  std::optional<OutputSlot> record;
+  /// The ordered output of the kernel itself.
+  std::vector<OutputSlot> slots;
+  /// The number and the order of the slots are known before the kernel runs.
+  bool isStatic = true;
+  /// Every logged value is among the slots. False when a value comes back
+  /// through a call, or when a kernel that is called logs an output of its own
+  /// and has not been inlined.
+  bool isComplete = true;
+};
+
 /// @brief A bundle of artifacts that store the various representations of a
 /// Quake kernel.
 ///
@@ -331,9 +385,13 @@ public:
     bool hasConditionalsOnMeasureResults = false;
     /// The quantum optimization level at which the kernel was compiled.
     OptimizationLevel optimizationLevel = defaultOptimizationLevel;
+    /// Whether the kernel was compiled to keep the qubits that no gate uses.
+    bool keepUnusedQubits = false;
     /// Whether every stage of the target normalized the kernel. It is false
     /// when no stage ran.
     bool everyStageNormalizedKernel = false;
+    /// The ordered output of the kernel.
+    OutputInfo outputs;
   };
 
   // The choice of constructors is intentionally limited to:

@@ -13,11 +13,12 @@ from cudaq.kernel_types import KernelTypeError
 
 def test_qview_zero_length():
 
-    @cudaq.kernel
+    @cudaq.kernel(output=list[bool])
     def kernel1(N: int):
         q = cudaq.qvector(N + N)
         qv = q[N:]
         x(qv[0:1])
+        cudaq.log_output(cudaq.to_bools(mz(q)))
 
     counts = cudaq.sample(kernel1, 2)
     print(counts)
@@ -26,11 +27,12 @@ def test_qview_zero_length():
 
 def test_qview_non_zero_length():
 
-    @cudaq.kernel
+    @cudaq.kernel(output=list[bool])
     def kernel1(N: int):
         q = cudaq.qvector(N + N)
         qv = q[N:]
         x(qv[0:2])
+        cudaq.log_output(cudaq.to_bools(mz(q)))
 
     counts = cudaq.sample(kernel1, 2)
     print(counts)

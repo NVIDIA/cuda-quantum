@@ -19,16 +19,18 @@ void build_operator() {
 // [End Spin]
 
 // [Begin Pauli]
-__qpu__ void kernel() {
+__qpu__ void kernel(cudaq::EntryPoint<std::vector<bool>> &self) {
   cudaq::qvector qvector(3);
   exp_pauli(0.432, qvector, "ZYX");
   exp_pauli(0.324, qvector, "ZXX");
+  self.log_output(cudaq::to_bools(mz(qvector)));
 }
 // [End Pauli]
 
 int main() {
   build_operator();
-  auto result = cudaq::sample(kernel);
+  auto result =
+      cudaq::sample(cudaq::make_entry_point<std::vector<bool>>(kernel));
   result.dump();
   return 0;
 }

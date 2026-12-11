@@ -21,16 +21,17 @@
 // Will be defined in a separate file
 __qpu__ int mytest(int x, std::vector<cudaq::measure_result> y);
 
-__qpu__ int mykernel() {
+__qpu__ void mykernel(cudaq::EntryPoint<int> &self) {
   cudaq::qvector q(2);
   h(q);
   auto mzq = mz(q);
   int res = cudaq::device_call(mytest, 1, mzq);
-  return res;
+  self.log_output(res);
 }
 
 int main() {
-  auto res = cudaq::run(1, mykernel);
+  auto res = cudaq::launch(cudaq::policy::run<int>{1},
+                           cudaq::make_entry_point<int>(mykernel));
   return 0;
 }
 

@@ -15,7 +15,7 @@ This breaking change creates a clearer API separation:
 
 - Use ``sample`` for **aggregate measurement statistics** (counts dictionaries).
 - Use ``run`` for **shot-by-shot execution** with measurement-dependent control
-  flow and individual return values.
+  flow and the individual output of each shot.
 
 
 Usage Guidelines
@@ -26,16 +26,18 @@ Usage Guidelines
 - You want aggregate measurement statistics (histograms).
 - Your kernel has no measurement-dependent control flow.
 - You only need final measurement distributions.
-- You are using the ``explicit_measurements`` option, which concatenates all
-  measurement results in execution order rather than re-measuring qubits at the
-  end of the kernel. See the :ref:`sample specification <cudaq-sample-spec>`
-  for details.
+- You want to choose exactly which measured bits are counted, and in which
+  order. A kernel that declares its output as bits (``cudaq::EntryPoint<
+  std::vector<bool>>`` in C++, ``@cudaq.kernel(output=list[bool])`` in Python)
+  logs them with ``log_output``, and ``sample`` counts exactly those bits, in the
+  order they are logged. See :ref:`Sampling a kernel that declares its output
+  <cudaq-sample-output-kernels>`.
 
 **Use** ``run`` **when:**
 
 - You need shot-by-shot measurement values.
 - Your kernel has conditionals based on measurement results.
-- You want to return computed values from the kernel.
+- You want to output computed values from the kernel.
 - You need to store or analyze individual shot data.
 
 
@@ -49,13 +51,14 @@ What Is Supported with ``sample``
 
 Kernels without measurement-dependent control flow continue to work exactly as
 before. This includes implicit measurements, explicit measurements without
-conditionals, partial qubit measurement, mid-circuit measurement for
-reset patterns, and the ``explicit_measurements`` option (which concatenates all
-measurement results in execution order rather than re-measuring at the end of
-the kernel). If your program depends on a stable output bit schema, measure the
-required qubits explicitly rather than relying on the default ``__global__``
-bit positions. See the :ref:`sample specification <cudaq-sample-spec>` for
-details.
+conditionals, partial qubit measurement, and mid-circuit measurement for
+reset patterns. The ``explicit_measurements`` option is deprecated: a kernel
+that declares its output replaces it, because the bits it logs are the sample, in
+the order it logs them, whether or not a qubit is measured again later. If your
+program depends on a stable output bit schema, declare the output and log the
+required bits rather than relying on the default ``__global__`` bit positions.
+See :ref:`Sampling a kernel that declares its output
+<cudaq-sample-output-kernels>` for details.
 
 .. tab:: Python
 
@@ -130,18 +133,19 @@ How to Migrate
 
 Migrating a kernel from ``sample`` to ``run`` requires three changes.
 
-Step 1: Add a return type to the kernel
+Step 1: Declare the output of the kernel
 ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
 
-``run`` requires kernels to return a non-void value. Instead of relying on
-implicit measurement at the end of the circuit, explicitly ``return`` the
-measurement results you need.
+``run`` requires a kernel that declares the type of its output. Instead of relying on
+implicit measurement at the end of the circuit, explicitly log the measurement
+results you need with ``log_output``. The output of a kernel is not its return value: a
+measurement is output only if the kernel logs it.
 
 .. tab:: Python
 
     .. code-block:: python
 
-        # Before (no return type, used with sample)
+        # Before (no output, used with sample)
         @cudaq.kernel
         def kernel():
             q = cudaq.qvector(2)
@@ -150,15 +154,15 @@ measurement results you need.
             if r:
                 x(q[1])
 
-        # After (returns a value, used with run)
-        @cudaq.kernel
-        def kernel() -> bool:
+        # After (declares its output, used with run)
+        @cudaq.kernel(output=bool)
+        def kernel():
             q = cudaq.qvector(2)
             h(q[0])
             r = mz(q[0])
             if r:
                 x(q[1])
-            return mz(q[1])
+            cudaq.log_output(bool(mz(q[1])))
 
 .. tab:: C++
 
@@ -172,14 +176,15 @@ measurement results you need.
             if (r) { x(q[1]); }
         };
 
-        // After (returns a value, used with run)
-        struct kernel {
-          auto operator()() __qpu__ {
+        // After (declares its output, used with run)
+        struct kernel : cudaq::EntryPoint<bool> {
+          void operator()() __qpu__ {
             cudaq::qvector q(2);
             h(q[0]);
             auto r = mz(q[0]);
             if (r) { x(q[1]); }
-            return mz(q[1]);
+            bool b = mz(q[1]);
+            log_output(b);
           }
         };
 
@@ -217,7 +222,7 @@ Step 3: Update result processing
 
 ``sample`` returns a ``sample_result`` (a counts dictionary mapping bit strings
 to frequencies). ``run`` returns a list (Python) or ``std::vector`` (C++) of
-individual return values -- one per shot. If you need a counts-dictionary view,
+the individual output of each shot -- one per shot. If you need a counts-dictionary view,
 you can reconstruct it from the individual results:
 
 .. tab:: Python
@@ -266,9 +271,9 @@ Example 2: Returning multiple measurement results
 ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
 
 A kernel that performs multiple mid-circuit measurements with conditional logic
-and returns all results as a list. When returning a ``std::vector<bool>`` in
-C++, pre-allocate the result vector and assign elements individually for
-broadest target compatibility.
+and logs all results as a list. A list is logged whole, in a single call. In
+C++, pre-allocate the ``std::vector<bool>`` and assign elements individually
+before logging it, for broadest target compatibility.
 
 .. tab:: Python
 
@@ -322,8 +327,8 @@ Additional Notes
   ``run_async``. See the :ref:`run specification <cudaq-run-spec>` for the
   asynchronous API.
 
-- ``run`` supports a variety of return types including scalars, vectors/lists,
-  and user-defined data structures. See the
+- ``run`` supports a variety of output types including scalars, vectors/lists,
+  and tuples and user-defined data structures of scalars. See the
   :ref:`run specification <cudaq-run-spec>` for the complete list of supported
   types and their requirements.
 

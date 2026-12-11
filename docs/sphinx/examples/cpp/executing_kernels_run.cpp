@@ -11,7 +11,7 @@
 #include <cudaq.h>
 
 // Define a quantum kernel that returns an integer
-__qpu__ int simple_ghz(int num_qubits) {
+__qpu__ void simple_ghz(cudaq::EntryPoint<int> &self, int num_qubits) {
   // Allocate qubits
   cudaq::qvector qubits(num_qubits);
   // Create GHZ state
@@ -26,12 +26,13 @@ __qpu__ int simple_ghz(int num_qubits) {
       result += 1;
     }
   }
-  return result;
+  self.log_output(result);
 }
 
 int main() {
   // Execute the kernel 20 times
-  auto results = cudaq::run(20, simple_ghz, 3);
+  auto results = cudaq::launch(cudaq::policy::run<int>{20},
+                               cudaq::make_entry_point<int>(simple_ghz), 3);
   // Print results
   printf("Executed %zu shots\n", results.size());
   printf("Results: [");

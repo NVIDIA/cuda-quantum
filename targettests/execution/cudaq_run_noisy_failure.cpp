@@ -16,20 +16,20 @@
 #include <cstdio>
 #include <cudaq.h>
 
-struct flip {
-  bool operator()() __qpu__ {
+struct flip : cudaq::EntryPoint<bool> {
+  void operator()() __qpu__ {
     cudaq::qubit q;
     x(q);
-    return mz(q);
+    log_output(static_cast<bool>(mz(q)));
   }
 };
 
 // Stim cannot simulate `t`, so this launch throws.
-struct non_clifford {
-  bool operator()() __qpu__ {
+struct non_clifford : cudaq::EntryPoint<bool> {
+  void operator()() __qpu__ {
     cudaq::qubit q;
     t(q);
-    return mz(q);
+    log_output(static_cast<bool>(mz(q)));
   }
 };
 
@@ -40,12 +40,13 @@ int main() {
   // A typed handler misses this in static C++ runtime builds, so check the
   // message that `CUDAQ_ERROR` logs before throwing instead.
   try {
-    cudaq::run(1, noise, non_clifford{});
+    cudaq::launch(cudaq::policy::run<bool>{1}.with_noise(noise),
+                  non_clifford{});
   } catch (...) {
     std::printf("caught\n");
   }
   std::size_t numTrue = 0;
-  for (bool result : cudaq::run(100, flip{}))
+  for (bool result : cudaq::launch(cudaq::policy::run<bool>{100}, flip{}))
     numTrue += result;
   std::printf("noiseless run: %zu of 100 true\n", numTrue);
   return 0;

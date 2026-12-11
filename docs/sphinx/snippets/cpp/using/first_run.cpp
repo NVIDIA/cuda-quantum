@@ -14,7 +14,7 @@
 #include <numeric>
 
 // Define a quantum kernel that returns an integer
-__qpu__ int ghz_kernel(int qubit_count) {
+__qpu__ void ghz_kernel(cudaq::EntryPoint<int> &self, int qubit_count) {
   // Allocate qubits
   cudaq::qvector qubits(qubit_count);
 
@@ -32,13 +32,15 @@ __qpu__ int ghz_kernel(int qubit_count) {
     }
   }
 
-  return result;
+  self.log_output(result);
 }
 
 int main() {
   // Execute the kernel multiple times and collect individual results
   int qubit_count = 3;
-  auto results = cudaq::run(10, ghz_kernel, qubit_count);
+  auto results =
+      cudaq::launch(cudaq::policy::run<int>{10},
+                    cudaq::make_entry_point<int>(ghz_kernel), qubit_count);
 
   std::cout << "Executed " << results.size() << " shots\n";
   std::cout << "Results: ";
@@ -76,11 +78,13 @@ int main() {
 
   //[Begin RunAsync]
   // Define a simple kernel for async execution
-  auto simple_kernel = [](float theta) __qpu__ -> bool {
-    cudaq::qubit q;
-    rx(theta, q);
-    return mz(q);
-  };
+  auto simple_kernel = cudaq::make_entry_point<bool>(
+      [](cudaq::EntryPoint<bool> &self, float theta) __qpu__ {
+        cudaq::qubit q;
+        rx(theta, q);
+        bool measured = mz(q);
+        self.log_output(measured);
+      });
 
   // Check if we have multiple QPUs available
   // Note: In C++ API, we would check this differently
@@ -92,8 +96,10 @@ int main() {
     // In a real application, this would involve proper target configuration
 
     // Run kernels asynchronously with different parameters
-    auto future1 = cudaq::run_async(0, 100, simple_kernel, 0.0);
-    auto future2 = cudaq::run_async(1, 100, simple_kernel, 3.14159);
+    auto future1 = cudaq::launch_async(cudaq::policy::run<bool>{100}.on_qpu(0),
+                                       simple_kernel, 0.0);
+    auto future2 = cudaq::launch_async(cudaq::policy::run<bool>{100}.on_qpu(1),
+                                       simple_kernel, 3.14159);
 
     // Get results when ready
     auto results1 = future1.get();
@@ -110,8 +116,10 @@ int main() {
               << "/100 times measured |1⟩\n";
   } else {
     // Schedule for execution on the same QPU
-    auto future1 = cudaq::run_async(0, 100, simple_kernel, 0.0);
-    auto future2 = cudaq::run_async(0, 100, simple_kernel, 3.14159);
+    auto future1 = cudaq::launch_async(cudaq::policy::run<bool>{100}.on_qpu(0),
+                                       simple_kernel, 0.0);
+    auto future2 = cudaq::launch_async(cudaq::policy::run<bool>{100}.on_qpu(0),
+                                       simple_kernel, 3.14159);
 
     // Get results when ready
     auto results1 = future1.get();

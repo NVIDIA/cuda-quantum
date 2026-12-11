@@ -109,7 +109,7 @@ bool hasLegalType(mlir::FunctionType funTy);
 
 mlir::MutableArrayRef<mlir::BlockArgument>
 dropAnyHiddenArguments(mlir::MutableArrayRef<mlir::BlockArgument> args,
-                       mlir::FunctionType funcTy, bool hasThisPointer);
+                       mlir::FunctionType funcTy, unsigned numObjectPtrs);
 
 std::pair<bool, mlir::func::FuncOp>
 lookupHostEntryPointFunc(mlir::StringRef mangledEntryPointName,

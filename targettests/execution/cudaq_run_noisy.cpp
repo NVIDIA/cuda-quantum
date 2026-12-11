@@ -12,7 +12,7 @@
 
 #include <cudaq.h>
 
-__qpu__ int test_kernel(int count) {
+__qpu__ void test_kernel(cudaq::EntryPoint<int> &self, int count) {
   unsigned result = 0;
   cudaq::qvector v(count);
   h(v[0]);
@@ -21,7 +21,7 @@ __qpu__ int test_kernel(int count) {
   for (int i = 0; i < count; i++)
     if (mz(v[i]))
       result += 1;
-  return result;
+  self.log_output(result);
 }
 
 int main() {
@@ -32,7 +32,9 @@ int main() {
   noise.add_all_qubit_channel<cudaq::types::x>(depol2, /*numControls=*/1);
   {
     constexpr int numQubits = 4;
-    auto results = cudaq::run(100, noise, test_kernel, numQubits);
+    auto results =
+        cudaq::launch(cudaq::policy::run<int>{100}.with_noise(noise),
+                      cudaq::make_entry_point<int>(test_kernel), numQubits);
     if (results.size() != 100) {
       printf("FAILED! Expected 100 shots. Got %lu\n", results.size());
     } else {
@@ -61,7 +63,9 @@ int main() {
   {
     constexpr int numQubits = 4;
     auto results =
-        cudaq::run_async(/*qpu_id=*/0, 100, noise, test_kernel, numQubits)
+        cudaq::launch_async(
+            cudaq::policy::run<int>{100}.on_qpu(/*qpu_id=*/0).with_noise(noise),
+            cudaq::make_entry_point<int>(test_kernel), numQubits)
             .get();
     if (results.size() != 100) {
       printf("FAILED! Expected 100 shots. Got %lu\n", results.size());

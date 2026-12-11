@@ -14,13 +14,13 @@ qpu_count = target.num_qpus()
 print("Number of QPUs:", qpu_count)
 
 
-@cudaq.kernel
+@cudaq.kernel(output=list[bool])
 def kernel(qubit_count: int):
     qvector = cudaq.qvector(qubit_count)
     # Place qubits in superposition state.
     h(qvector)
     # Measure.
-    mz(qvector)
+    cudaq.log_output(cudaq.to_bools(mz(qvector)))
 
 
 count_futures = []

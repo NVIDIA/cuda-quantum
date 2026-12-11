@@ -23,11 +23,11 @@ def rx_noise(qubits, params):
 noise.add_channel('rx', rx_noise)
 
 
-@cudaq.kernel
+@cudaq.kernel(output=list[bool])
 def kernel(angle: float):
     qubit = cudaq.qubit()
     rx(angle, qubit)
-    mz(qubit)
+    cudaq.log_output([bool(mz(qubit))])
 
 
 # Now we're ready to run the noisy simulation of our kernel.

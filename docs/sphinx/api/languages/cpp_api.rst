@@ -129,10 +129,12 @@ Common
 .. doxygenfunction:: cudaq::sample(std::size_t shots, QuantumKernel &&kernel, Args &&...args)
 .. doxygenfunction:: cudaq::sample(QuantumKernel &&kernel, Args&&... args)
 
-.. doxygenfunction:: cudaq::run(std::size_t shots, QuantumKernel &&kernel, ARGS &&...args)
-.. doxygenfunction:: cudaq::run(std::size_t shots, cudaq::noise_model &noise_model, QuantumKernel &&kernel, ARGS &&...args)
-.. doxygenfunction:: cudaq::run_async(std::size_t qpu_id, std::size_t shots, QuantumKernel &&kernel, ARGS &&...args)
-.. doxygenfunction:: cudaq::run_async(std::size_t qpu_id, std::size_t shots, cudaq::noise_model &noise_model, QuantumKernel &&kernel, ARGS &&...args)
+.. doxygenfunction:: cudaq::run(std::size_t shots, Kernel &&kernel, Args &&...args)
+.. doxygenfunction:: cudaq::run(std::size_t shots, noise_model &noise, Kernel &&kernel, Args &&...args)
+.. doxygenfunction:: cudaq::run_async(std::size_t qpu_id, std::size_t shots, Kernel &&kernel, Args &&...args)
+.. doxygenfunction:: cudaq::run_async(std::size_t qpu_id, std::size_t shots, noise_model &noise, Kernel &&kernel, Args &&...args)
+.. doxygenfunction:: cudaq::launch(const policy::run<Output> &policy, Kernel &&kernel, Args &&...args)
+.. doxygenfunction:: cudaq::launch_async(const policy::run<Output> &policy, Kernel &&kernel, Args &&...args)
 
 .. doxygenclass:: cudaq::measure_handle
 

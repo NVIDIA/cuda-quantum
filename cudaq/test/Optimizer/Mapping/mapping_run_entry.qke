@@ -15,7 +15,7 @@
 module {
   quake.wire_set @wires[2147483647]
 
-  func.func @bool_return.run() attributes {quake.cudaq_run = [i1]} {
+  func.func @bool_return.run() attributes {"cudaq-output-type" = i1} {
     %true = arith.constant true
     %0 = quake.borrow_wire @wires[0] : !quake.wire
     %1 = quake.x %0 : (!quake.wire) -> !quake.wire
@@ -25,11 +25,11 @@ module {
     return
   }
 
-  // CHECK-LABEL: func.func @bool_return.run() attributes {mapping_reorder_idx = [0], mapping_v2p = [0], quake.cudaq_run = [i1]}
+  // CHECK-LABEL: func.func @bool_return.run() attributes {"cudaq-output-type" = i1, mapping_reorder_idx = [0], mapping_v2p = [0]}
   // CHECK:         quake.borrow_wire @mapped_wireset[0] : !quake.wire
   // CHECK:         quake.evince {{.*}} : (i1) -> ()
 
-  func.func @int_return.run() attributes {quake.cudaq_run = [i32]} {
+  func.func @int_return.run() attributes {"cudaq-output-type" = i32} {
     %c5_i32 = arith.constant 5 : i32
     %0 = quake.borrow_wire @wires[0] : !quake.wire
     %1 = quake.x %0 : (!quake.wire) -> !quake.wire
@@ -39,11 +39,11 @@ module {
     return
   }
 
-  // CHECK-LABEL: func.func @int_return.run() attributes {mapping_reorder_idx = [0], mapping_v2p = [0], quake.cudaq_run = [i32]}
+  // CHECK-LABEL: func.func @int_return.run() attributes {"cudaq-output-type" = i32, mapping_reorder_idx = [0], mapping_v2p = [0]}
   // CHECK:         quake.borrow_wire @mapped_wireset[0] : !quake.wire
   // CHECK:         quake.evince {{.*}} : (i32) -> ()
 
-  func.func @float_return.run() attributes {quake.cudaq_run = [f32]} {
+  func.func @float_return.run() attributes {"cudaq-output-type" = f32} {
     %cst = arith.constant 1.500000e+00 : f32
     %0 = quake.borrow_wire @wires[0] : !quake.wire
     %1 = quake.h %0 : (!quake.wire) -> !quake.wire
@@ -53,11 +53,11 @@ module {
     return
   }
 
-  // CHECK-LABEL: func.func @float_return.run() attributes {mapping_reorder_idx = [0], mapping_v2p = [0], quake.cudaq_run = [f32]}
+  // CHECK-LABEL: func.func @float_return.run() attributes {"cudaq-output-type" = f32, mapping_reorder_idx = [0], mapping_v2p = [0]}
   // CHECK:         quake.borrow_wire @mapped_wireset[0] : !quake.wire
   // CHECK:         quake.evince {{.*}} : (f32) -> ()
 
-  func.func @scoped_return.run() attributes {quake.cudaq_run = [i1]} {
+  func.func @scoped_return.run() attributes {"cudaq-output-type" = i1} {
     %true = arith.constant true
     %0 = cc.scope -> (i1) {
       %1 = quake.borrow_wire @wires[0] : !quake.wire
@@ -70,14 +70,14 @@ module {
     return
   }
 
-  // CHECK-LABEL: func.func @scoped_return.run() attributes {mapping_reorder_idx = [0], mapping_v2p = [0], quake.cudaq_run = [i1]}
+  // CHECK-LABEL: func.func @scoped_return.run() attributes {"cudaq-output-type" = i1, mapping_reorder_idx = [0], mapping_v2p = [0]}
   // CHECK:         cc.scope
   // CHECK:           quake.borrow_wire @mapped_wireset[0] : !quake.wire
   // CHECK:         quake.evince {{.*}} : (i1) -> ()
 
   // A run entry keeps measurements in place, so structured measurement
   // feedback can be mapped without changing its semantics.
-  func.func @measurement_feedforward.run() attributes {quake.cudaq_run = [i1]} {
+  func.func @measurement_feedforward.run() attributes {"cudaq-output-type" = i1} {
     %0 = quake.borrow_wire @wires[0] : !quake.wire
     %1 = quake.borrow_wire @wires[1] : !quake.wire
     %meas, %wire = quake.mz %0 : (!quake.wire) -> (!quake.measure, !quake.wire)
@@ -95,7 +95,7 @@ module {
     return
   }
 
-  // CHECK-LABEL: func.func @measurement_feedforward.run() attributes {mapping_reorder_idx = [0], mapping_v2p = [0, 1], quake.cudaq_run = [i1]}
+  // CHECK-LABEL: func.func @measurement_feedforward.run() attributes {"cudaq-output-type" = i1, mapping_reorder_idx = [0], mapping_v2p = [0, 1]}
   // CHECK:         %[[Q0:.*]] = quake.borrow_wire @mapped_wireset[0] : !quake.wire
   // CHECK:         %[[Q1:.*]] = quake.borrow_wire @mapped_wireset[1] : !quake.wire
   // CHECK:         %[[MEAS:.*]], %[[WIRE:.*]] = quake.mz %[[Q0]] : (!quake.wire) -> (!quake.measure, !quake.wire)

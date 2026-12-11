@@ -21,14 +21,17 @@
 #include <cudaq.h>
 #include <iostream>
 
-__qpu__ void test() {
+__qpu__ void test(cudaq::EntryPoint<std::vector<bool>> &self) {
   cudaq::qvector q(2);
   cudaq::exp_pauli(1.0, q, "XX");
+  self.log_output(cudaq::to_bools(mz(q)));
 }
 
-__qpu__ void test_param(cudaq::pauli_word w) {
+__qpu__ void test_param(cudaq::EntryPoint<std::vector<bool>> &self,
+                        cudaq::pauli_word w) {
   cudaq::qvector q(2);
   cudaq::exp_pauli(1.0, q, w);
+  self.log_output(cudaq::to_bools(mz(q)));
 }
 
 void printCounts(cudaq::sample_result &result) {
@@ -44,10 +47,11 @@ void printCounts(cudaq::sample_result &result) {
 }
 
 int main() {
-  auto counts = cudaq::sample(test);
+  auto counts = cudaq::sample(cudaq::make_entry_point<std::vector<bool>>(test));
   printCounts(counts);
 
-  counts = cudaq::sample(test_param, cudaq::pauli_word{"XY"});
+  counts = cudaq::sample(cudaq::make_entry_point<std::vector<bool>>(test_param),
+                         cudaq::pauli_word{"XY"});
   printCounts(counts);
   return 0;
 }

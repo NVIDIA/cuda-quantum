@@ -19,14 +19,9 @@ struct bad {
   }
 };
 
-// expected-note@* {{}}
-// expected-note@* {{}}
-// expected-note@* {{}}
-// expected-note@* {{}}
-// expected-note@* {{}}
-// expected-note@* {{}}
-// expected-note@* {{}}
-// expected-note@* 2 {{requires 3 arguments, but 2 were provided}}
+// The candidates: the kernel overloads of `sample` (including those of a
+// kernel that declares its output) and the broadcast forms.
+// expected-note@* 18 {{}}
 
 int main() {
   // expected-error@+1{{no matching function for call to}}

@@ -31,12 +31,13 @@ def run_and_clear_registries():
 
 def test_list_bool():
 
-    @cudaq.kernel
+    @cudaq.kernel(output=list[bool])
     def kernel5(myList: list[bool]):
         q = cudaq.qvector(len(myList))
         for i, b in enumerate(myList):
             if b:
                 x(q[i])
+        cudaq.log_output(cudaq.to_bools(mz(q)))
 
     counts = cudaq.sample(kernel5, [True, False, True, False])
     assert len(counts) == 1
@@ -45,7 +46,7 @@ def test_list_bool():
 
 def test_numpy_bool():
 
-    @cudaq.kernel
+    @cudaq.kernel(output=list[bool])
     def kernel(flip: bool, myList: list[bool]):
         q = cudaq.qvector(len(myList) + 1)
         if flip:
@@ -53,6 +54,7 @@ def test_numpy_bool():
         for i, b in enumerate(myList):
             if b:
                 x(q[i + 1])
+        cudaq.log_output(cudaq.to_bools(mz(q)))
 
     counts = cudaq.sample(kernel, np.bool_(True),
                           np.array([1.0, -1.0, 2.0]) > 0)
@@ -62,11 +64,12 @@ def test_numpy_bool():
 
 def test_list_pauli():
 
-    @cudaq.kernel
+    @cudaq.kernel(output=list[bool])
     def kernel(n: int, words: list[cudaq.pauli_word], theta: float):
         qubits = cudaq.qvector(n)
         for term in words:
             exp_pauli(theta, qubits, term)
+        cudaq.log_output(cudaq.to_bools(mz(qubits)))
 
     words = [cudaq.pauli_word('YZXI'), cudaq.pauli_word('XZYI')]
     counts = cudaq.sample(kernel, 4, words, 0.5)
@@ -77,12 +80,13 @@ def test_list_pauli():
 
 def test_list_pauli_str():
 
-    @cudaq.kernel
+    @cudaq.kernel(output=list[bool])
     def kernel(n: int, words: list[cudaq.pauli_word], theta: float):
 
         qubits = cudaq.qvector(n)
         for term in words:
             exp_pauli(theta, qubits, term)
+        cudaq.log_output(cudaq.to_bools(mz(qubits)))
 
     words = ['YZXI', 'XZYI']
     counts = cudaq.sample(kernel, 4, words, 0.5)
@@ -98,22 +102,24 @@ def test_list_subclass():
     class MyList(list):
         pass
 
-    @cudaq.kernel
+    @cudaq.kernel(output=list[bool])
     def kernel8(myList: list[float]):
         q = cudaq.qvector(len(myList))
         for i in myList:
             j = int(i)
             x(q[j])
+        cudaq.log_output(cudaq.to_bools(mz(q)))
 
     counts = cudaq.sample(kernel8, MyList([0., 1., 2., 3.]))
     assert len(counts) == 1
     assert '1111' in counts
 
-    @cudaq.kernel
+    @cudaq.kernel(output=list[bool])
     def kernel9(n: int, words: list[cudaq.pauli_word], theta: float):
         qubits = cudaq.qvector(n)
         for term in words:
             exp_pauli(theta, qubits, term)
+        cudaq.log_output(cudaq.to_bools(mz(qubits)))
 
     counts = cudaq.sample(kernel9, 4, MyList(['YZXI', 'XZYI']), 0.5)
     assert len(counts) == 2
@@ -145,12 +151,13 @@ def test_nested_list_bool():
 
 def test_nested_list_int():
 
-    @cudaq.kernel
+    @cudaq.kernel(output=list[bool])
     def kernel6(n: int, myList: list[list[int]]):
         q = cudaq.qvector(n)
         for inner in myList:
             for i in inner:
                 x(q[i])
+        cudaq.log_output(cudaq.to_bools(mz(q)))
 
     counts = cudaq.sample(kernel6, 8, [[0, 1, 2, 3], [4, 5, 6, 7]])
     assert len(counts) == 1
@@ -159,13 +166,14 @@ def test_nested_list_int():
 
 def test_nested_list_float():
 
-    @cudaq.kernel
+    @cudaq.kernel(output=list[bool])
     def kernel7(n: int, myList: list[list[float]]):
         q = cudaq.qvector(n)
         for inner in myList:
             for i in inner:
                 j = int(i)
                 x(q[j])
+        cudaq.log_output(cudaq.to_bools(mz(q)))
 
     counts = cudaq.sample(kernel7, 8, [[0., 1., 2., 3.], [4., 5., 6., 7.]])
     assert len(counts) == 1
@@ -174,7 +182,7 @@ def test_nested_list_float():
 
 def test_nested_list_pauli():
 
-    @cudaq.kernel
+    @cudaq.kernel(output=list[bool])
     def kernel(qubit_num: int, words: list[list[cudaq.pauli_word]],
                theta: list[float]):
 
@@ -182,6 +190,7 @@ def test_nested_list_pauli():
         for i in range(len(words)):
             for term in words[i]:
                 exp_pauli(theta[i], qubits, term)
+        cudaq.log_output(cudaq.to_bools(mz(qubits)))
 
     words = [[cudaq.pauli_word('YZXI'),
               cudaq.pauli_word('XZYI')],
@@ -197,7 +206,7 @@ def test_nested_list_pauli():
 
 def test_nested_list_pauli_str():
 
-    @cudaq.kernel
+    @cudaq.kernel(output=list[bool])
     def kernel(qubit_num: int, words: list[list[cudaq.pauli_word]],
                theta: list[float]):
 
@@ -205,6 +214,7 @@ def test_nested_list_pauli_str():
         for i in range(len(words)):
             for term in words[i]:
                 exp_pauli(theta[i], qubits, term)
+        cudaq.log_output(cudaq.to_bools(mz(qubits)))
 
     words = [['YZXI', 'XZYI'], ['IYZX', 'IXZY']]
     counts = cudaq.sample(kernel, 4, words, [0.5, 0.5])
@@ -221,13 +231,14 @@ def test_nested_list_subclass():
     class MyList(list):
         pass
 
-    @cudaq.kernel
+    @cudaq.kernel(output=list[bool])
     def kernel10(n: int, myList: list[list[float]]):
         q = cudaq.qvector(n)
         for inner in myList:
             for i in inner:
                 j = int(i)
                 x(q[j])
+        cudaq.log_output(cudaq.to_bools(mz(q)))
 
     counts = cudaq.sample(kernel10, 8,
                           MyList([[0., 1., 2., 3.], [4., 5., 6., 7.]]))
@@ -250,21 +261,23 @@ def test_list_subclass_iteration_order():
         def __iter__(self):
             return reversed(self)
 
-    @cudaq.kernel
+    @cudaq.kernel(output=list[bool])
     def kernel11(myList: list[float]):
         q = cudaq.qubit()
         if myList[0] > 0.5:
             x(q)
+        cudaq.log_output([bool(mz(q))])
 
     counts = cudaq.sample(kernel11, ReverseList([0., 1.]))
     assert len(counts) == 1
     assert '1' in counts
 
-    @cudaq.kernel
+    @cudaq.kernel(output=list[bool])
     def kernel12(myList: list[list[float]]):
         q = cudaq.qubit()
         if myList[0][0] > 0.5:
             x(q)
+        cudaq.log_output([bool(mz(q))])
 
     counts = cudaq.sample(kernel12, [ReverseList([0., 1.])])
     assert len(counts) == 1
@@ -303,13 +316,14 @@ def test_nested_list3_bool():
 @skip_arm64_nested_list
 def test_nested_list3_int():
 
-    @cudaq.kernel
+    @cudaq.kernel(output=list[bool])
     def kernel6(n: int, myList: list[list[list[int]]]):
         q = cudaq.qvector(n)
         for inner in myList:
             for inner2 in inner:
                 for i in inner2:
                     x(q[i])
+        cudaq.log_output(cudaq.to_bools(mz(q)))
 
     counts = cudaq.sample(
         kernel6, 16,
@@ -360,13 +374,14 @@ def test_struct_list_int_negative():
     class Args:
         values: list[int]
 
-    @cudaq.kernel
+    @cudaq.kernel(output=list[bool])
     def kernel(args: Args):
         q = cudaq.qvector(2)
         if args.values[0] < 0:
             x(q[0])
         if args.values[1] > 5:
             x(q[1])
+        cudaq.log_output(cudaq.to_bools(mz(q)))
 
     counts = cudaq.sample(kernel, Args([-3, 10]))
     assert len(counts) == 1
@@ -383,13 +398,14 @@ def test_struct_list_bool():
     class Args:
         flags: list[bool]
 
-    @cudaq.kernel
+    @cudaq.kernel(output=list[bool])
     def kernel(args: Args):
         q = cudaq.qvector(2)
         if args.flags[0]:
             x(q[0])
         if args.flags[4]:
             x(q[1])
+        cudaq.log_output(cudaq.to_bools(mz(q)))
 
     counts = cudaq.sample(kernel, Args([True, False, False, False, True]))
     assert len(counts) == 1

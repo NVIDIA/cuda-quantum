@@ -54,14 +54,14 @@ print("Measured with probability " + str(probability), end='\n\n')
 
 
 #[Begin SampleAsync]
-@cudaq.kernel
+@cudaq.kernel(output=list[bool])
 def kernel2(qubit_count: int):
     # Allocate our qubits.
     qvector = cudaq.qvector(qubit_count)
     # Place all qubits in a uniform superposition.
     h(qvector)
     # Measure the qubits.
-    mz(qvector)
+    cudaq.log_output(cudaq.to_bools(mz(qvector)))
 
 
 num_gpus = cudaq.num_available_gpus()

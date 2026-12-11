@@ -45,7 +45,7 @@
 // CHECK-LABEL: quantum_machines:
 // CHECK-NEXT: jit options: prep.no-loop-unroll=true deploy.no-loop-unroll=true finalize.lower-device-calls=false
 // CHECK-NEXT: pre-deploy:
-// CHECK-NEXT:  func.func(add-measurements{use-evince=false})
+// CHECK-NEXT:  func.func(expand-measurements,add-measurements{use-evince=false})
 // CHECK-NEXT: post-deploy:
 // CHECK:       cc-loop-unroll{{.*}} unroll-only-aliasing-quantum-access-loops=true
 // CHECK:       add-wireset
@@ -60,20 +60,19 @@
 // CHECK-LABEL: quantum_machines emulated:
 // CHECK-NEXT: jit options: prep.no-loop-unroll=true deploy.no-loop-unroll=true{{$}}
 // CHECK-NEXT: pre-deploy:
-// CHECK-NEXT:  func.func(add-measurements{use-evince=false})
+// CHECK-NEXT:  func.func(expand-measurements,add-measurements{use-evince=false})
 
 // A simulator's YAML declares a `gate-count` stage. Prep keeps noise and QEC
 // operations and leaves the gates that hardware lacks to the simulator, deploy
 // does not run, and prep and finalize skip what the stage repeats. The stage
 // converts to wires at level 0, with `exp_pauli` left on references because the
-// stage has no basis, and the implicit output kept for `get_state`. From level
+// stage has no basis. From level
 // 1 it runs `quake-simplify` and `dqe`.
 // CHECK-LABEL: qpp-cpu level 0:
 // CHECK-NEXT: jit options: prep.erase-noise=false prep.erase-qec=false prep.lower-gates=false prep.normalize=false finalize.normalize=false
 // CHECK-NEXT: pre-deploy: default
 // CHECK-NEXT: post-deploy:
 // CHECK:       cc-loop-unroll{{.*}}maximum-iterations=50
-// CHECK-NOT:   erase-implicit-output
 // CHECK-NOT:   update-register-names
 // CHECK-NOT:   ExpPauliDecomposition
 // CHECK-NOT:   add-wireset

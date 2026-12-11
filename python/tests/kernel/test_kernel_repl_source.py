@@ -125,11 +125,12 @@ def test_normal_function_still_compiles():
     `inspect.getsource` can read) must compile without raising.
     """
 
-    @cudaq.kernel
+    @cudaq.kernel(output=list[bool])
     def bell_pair():
         q = cudaq.qvector(2)
         h(q[0])
         x.ctrl(q[0], q[1])
+        cudaq.log_output(cudaq.to_bools(mz(q)))
 
     result = cudaq.sample(bell_pair, shots_count=100)
     # The test passes if decoration and sampling succeed; specific counts

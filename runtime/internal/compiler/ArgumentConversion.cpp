@@ -258,17 +258,6 @@ static Value genConstant(OpBuilder &, cudaq::cc::CallableType, void *, ModuleOp,
     if (isa<BlockArgument>(traceToAllocation(dealloc.getReference())))
       dealloc.erase();
   });
-
-  // The caller is also responsible for making its own qubits observable. Drop
-  // the compiler-generated evince ops on the argument, which would otherwise
-  // be observation points in the middle of the caller's circuit.
-  initFunc.walk([&](cudaq::quake::EvinceOp evince) {
-    if (evince.getCompilerGenerated() &&
-        llvm::all_of(evince.getArgs(), [&](Value v) {
-          return isa<BlockArgument>(traceToAllocation(v));
-        }))
-      evince.erase();
-  });
 }
 
 /// Create callee.num_qubits_N that calculates the number of qubits to

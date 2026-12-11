@@ -9,16 +9,13 @@
 // RUN: cudaq-quake -verify %s
 // expected-no-diagnostics
 
-// The bridge accepts a vector of vectors as a kernel result. Whether the
-// result of a `cudaq::run` of such a kernel can be decoded is not known to the
-// bridge. That is reported when the kernel is run.
+// The bridge accepts a vector of vectors as a kernel result. Whether that can
+// be the output of a launch is not known to the bridge, and is reported when
+// the kernel is launched.
 
 #include <cudaq.h>
 #include <iostream>
 
 __qpu__ std::vector<std::vector<int>> vec_of_vec() { return {{1, 2}, {3, 4}}; }
 
-int main() {
-  auto const result1 = cudaq::run(10, vec_of_vec);
-  return 0;
-}
+int main() { return 0; }

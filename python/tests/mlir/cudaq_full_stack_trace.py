@@ -13,10 +13,12 @@ import cudaq
 cudaq.parse_args()
 
 
-@cudaq.kernel
-def simple(numQubits: int) -> int:
+@cudaq.kernel(output=int)
+def simple(numQubits: int):
     qubits = cudaq.qvector(numQubits)
-    return 1
+    _cudaq_result = 1
+    cudaq.log_output(_cudaq_result)
+    return
 
 
 cudaq.run(simple, [2])

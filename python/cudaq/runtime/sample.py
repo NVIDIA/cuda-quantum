@@ -8,10 +8,13 @@
 
 from cudaq.mlir._mlir_libs._quakeDialects import cudaq_runtime
 from cudaq.kernel.kernel_decorator import (mk_decorator, isa_kernel_decorator)
+from cudaq.kernel.kernel_builder import isa_dynamic_kernel
 from cudaq.kernel.utils import mlirTypeToPyType
 from cudaq.util import trace
 from .utils import (__isBroadcast, __createArgumentSet,
                     _kernel_has_conditionals_on_measure)
+from .run import _run_output, run_async
+from typing import get_args, get_origin
 
 # Maintain a dictionary of queued `async` sample kernels.This dictionary is used
 # to keep the `mlir::ModuleOp` alive so the interpreter doesn't garbage collect
@@ -111,6 +114,147 @@ def _detail_check_explicit_measurements(explicit_measurements):
             "on this target.")
 
 
+def _declares_bit_output(kernel):
+    """Whether the kernel declares its output, which `sample` then counts."""
+    output = getattr(kernel, "output", None)
+    if output is None:
+        return False
+    if get_origin(output) is not list or get_args(output) != (bool,):
+        raise RuntimeError(
+            "`cudaq.sample` counts bit strings: a kernel that declares an "
+            f"output declares `list[bool]`, and this one declares {output}. "
+            "Measure first, with `b = mz(q)`, and log the bits with "
+            "`cudaq.log_output`.")
+    return True
+
+
+def _count_bits(shots):
+    """The sample of the bits that each shot logged."""
+    counts = {}
+    for shot in shots:
+        bits = "".join("1" if b else "0" for b in shot)
+        counts[bits] = counts.get(bits, 0) + 1
+    return cudaq_runtime.SampleResult(counts)
+
+
+class AsyncBitSampleResult:
+    """A handle to a launch of a kernel that declares its output as bits.
+    `get` waits for the launch and returns the sample."""
+
+    def __init__(self, impl, counted=False, fallback=None):
+        # `counted`: `impl` gives the sample of a `sample` launch. Otherwise it
+        # gives the bits of each shot, to be counted. `fallback` starts the
+        # shots one by one, for a launch whose logged measurements could not be
+        # deferred to the end of the kernel.
+        self.impl = impl
+        self.counted = counted
+        self.fallback = fallback
+
+    def get(self):
+        if not self.counted:
+            return _count_bits(self.impl.get())
+        try:
+            return self.impl.get()
+        except RuntimeError as e:
+            if self.fallback is None or "cannot be deferred" not in str(e):
+                raise
+            return _count_bits(self.fallback().get())
+
+    def __str__(self):
+        # A launch of a remote target is persisted as the job it submitted, as
+        # for any other `sample_async`: read it again with `AsyncSampleResult`.
+        if not self.counted:
+            raise RuntimeError(
+                "Cannot persist a launch that runs each shot in this process.")
+        return str(self.impl)
+
+
+def _samples_state():
+    """Whether the target samples the final state of a kernel, as `sample`
+    always has. The kernel that logs its output is then launched in a `sample`
+    context, whose output channel discards what it logs: the simulator defers
+    the measurements, runs the kernel once, and samples. Otherwise the shots
+    are run one by one and the bits they log are counted."""
+    # A hardware target, or the emulator of one, runs the kernel as `sample`
+    # always has: it measures the qubits the compiler arranged for the kernel to
+    # log, in the order it logs them. A local simulator must be able to defer
+    # the measurements.
+    return (cudaq_runtime.isQuantumDevice() or
+            cudaq_runtime.supportsExplicitMeasurements())
+
+
+def _sample_state(kernel, args, shots_count, noise_model, optimization_level):
+    """Sample a kernel that declares its output in a `sample` context: the
+    simulator defers the measurements, runs the kernel once, and counts the
+    qubits the kernel logged, in the order it logged them. Return None if a
+    logged measurement cannot be deferred (a qubit used after it was measured,
+    a bit that is not a measurement), and the caller runs each shot."""
+    set_noise_for_call = noise_model is not None
+    previous_noise = cudaq_runtime.get_noise() if set_noise_for_call else None
+    if set_noise_for_call:
+        cudaq_runtime.set_noise(noise_model)
+    try:
+        kernel_name = kernel.name
+        ctx = cudaq_runtime.ExecutionContext("sample", shots_count)
+        ctx.kernelName = kernel_name
+        policy = cudaq_runtime.SamplePolicy(ctx, kernel_name, False)
+        counts = cudaq_runtime.SampleResult()
+        while counts.get_total_shots() < shots_count:
+            result = cudaq_runtime.launch_sample(
+                policy, ctx,
+                lambda: kernel(*args, optimization_level=optimization_level))
+            if not ctx.outputSampleable():
+                return None  # Run each shot.
+            if result.get_total_shots() == 0:
+                raise RuntimeError("the kernel produced no shots")
+            counts += result
+        return counts
+    finally:
+        if set_noise_for_call:
+            if previous_noise is not None:
+                cudaq_runtime.set_noise(previous_noise)
+            else:
+                cudaq_runtime.unset_noise()
+
+
+def _sample_output(kernel, args, shots_count, noise_model,
+                   explicit_measurements, optimization_level):
+    """Sample a kernel that declares its output as bits. The kernel measures
+    and logs the bits it wants counted; the sample counts the bit strings, with
+    the bits in the order of the `log_output` calls. There is no implicit
+    register and the compiler adds no measurement."""
+    if explicit_measurements:
+        raise RuntimeError(
+            "`explicit_measurements` does not apply to a kernel that declares "
+            "its output: the bits it logs are the sample, in the order it "
+            "logs them.")
+    if isa_kernel_decorator(kernel):
+        kernel.qkeModule  # Report an error in the kernel first.
+    arity = (kernel.argument_count
+             if isa_dynamic_kernel(kernel) else kernel.formal_arity())
+    if arity != len(args):
+        raise RuntimeError("Invalid number of arguments passed to sample. " +
+                           str(len(args)) + " given and " + str(arity) +
+                           " expected.")
+    if (not isinstance(shots_count, int)) or (shots_count < 0):
+        raise RuntimeError(
+            "Invalid `shots_count`. Must be a non-negative number.")
+
+    def one(a):
+        if _samples_state() and not _kernel_has_conditionals_on_measure(kernel):
+            counted = _sample_state(kernel, a, shots_count, noise_model,
+                                    optimization_level)
+            if counted is not None:
+                return counted
+        return _count_bits(
+            _run_output(kernel, a, shots_count, noise_model, 0,
+                        optimization_level))
+
+    if __isBroadcast(kernel, *args):
+        return [one(a) for a in __createArgumentSet(*args)]
+    return one(args)
+
+
 @trace.traced
 def sample(kernel,
            *args,
@@ -151,6 +295,10 @@ def sample(kernel,
           the measurement count results for the :class:`Kernel`, or a list of
           such results in the case of `sample` function broadcasting.
     """
+
+    if _declares_bit_output(kernel):
+        return _sample_output(kernel, args, shots_count, noise_model,
+                              explicit_measurements, optimization_level)
 
     _detail_check_conditionals_on_measure(kernel)
 
@@ -253,6 +401,49 @@ def sample_async(decorator,
       :class:`AsyncSampleResult`: A dictionary containing the measurement count
           results for the :class:`Kernel`.
     """
+    if _declares_bit_output(decorator):
+        if explicit_measurements:
+            raise RuntimeError(
+                "`explicit_measurements` does not apply to a kernel that "
+                "declares its output: the bits it logs are the sample, in the "
+                "order it logs them.")
+
+        def per_shot():
+            return run_async(decorator,
+                             *args,
+                             shots_count=shots_count,
+                             noise_model=noise_model,
+                             qpu_id=qpu_id,
+                             optimization_level=optimization_level)
+
+        target = cudaq_runtime.get_target()
+        if (_samples_state() and
+                not _kernel_has_conditionals_on_measure(decorator)):
+            if decorator.formal_arity() != len(args):
+                raise RuntimeError(
+                    "Invalid number of arguments passed to sample_async. " +
+                    str(len(args)) + " given and " +
+                    str(decorator.formal_arity()) + " expected.")
+            if (not isinstance(shots_count, int)) or (shots_count < 0):
+                raise RuntimeError(
+                    "Invalid `shots_count`. Must be a non-negative number.")
+            if qpu_id >= target.num_qpus():
+                raise ValueError(
+                    f"qpu_id ({qpu_id}) exceeds the number of available "
+                    f"QPUs ({target.num_qpus()}).")
+            # The simulator defers the measurements and samples once, as
+            # `sample` does; the shots are run one by one if it cannot.
+            processedArgs, module = decorator.prepare_call(
+                *args, optimization_level=optimization_level)
+            sample_results = cudaq_runtime.sample_async_impl(
+                decorator.uniqName, module, decorator.compiledModuleCache(),
+                shots_count, noise_model, False, qpu_id, *processedArgs)
+            return AsyncBitSampleResult(AsyncSampleResult(
+                sample_results, module),
+                                        counted=True,
+                                        fallback=per_shot)
+        return AsyncBitSampleResult(per_shot())
+
     kernel = decorator
     if not isa_kernel_decorator(decorator):
         decorator = mk_decorator(decorator)

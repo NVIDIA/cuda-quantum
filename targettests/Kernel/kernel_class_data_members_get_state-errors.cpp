@@ -30,15 +30,15 @@ struct Prep {
   }
 };
 
-__qpu__ void use(cudaq::state *s) {
+__qpu__ void use(cudaq::EntryPoint<std::vector<bool>> &self, cudaq::state *s) {
   cudaq::qvector q(s);
-  mz(q);
+  self.log_output(cudaq::to_bools(mz(q)));
 }
 
 int main() {
   try {
     auto s = cudaq::get_state(Prep{}, M_PI);
-    cudaq::sample(use, &s).dump();
+    cudaq::sample(cudaq::make_entry_point<std::vector<bool>>(use), &s).dump();
   } catch (const std::exception &e) {
     std::cerr << "error: " << e.what() << '\n';
     return 1;

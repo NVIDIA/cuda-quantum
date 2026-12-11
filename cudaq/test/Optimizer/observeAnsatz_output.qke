@@ -1,0 +1,48 @@
+// ========================================================================== //
+// Copyright (c) 2026 NVIDIA Corporation & Affiliates.                        //
+// All rights reserved.                                                       //
+//                                                                            //
+// This source code and the accompanying materials are made available under   //
+// the terms of the Apache License 2.0 which accompanies this distribution.   //
+// ========================================================================== //
+
+// A kernel that declares its output is observed on the qubits it logs: the
+// i-th position of the observable is the i-th logged measurement, whichever
+// qubit it measured. Here q2 is logged first and q0 second, so x(0)*z(1) is
+// x on q2 and z on q0.
+
+// RUN: cudaq-opt --canonicalize --cse --observe-ansatz="term-bsf=1,0,0,1" --canonicalize %s | FileCheck %s
+
+func.func @__nvqpp__mlirgen__logs_q2_then_q0() attributes {"cudaq-entrypoint", "cudaq-kernel", "cudaq-output-type" = !cc.sequence<i1>} {
+  %c2_i64 = arith.constant 2 : i64
+  %q = quake.alloca !quake.veq<3>
+  %q0 = quake.extract_ref %q[0] : (!quake.veq<3>) -> !quake.ref
+  %q1 = quake.extract_ref %q[1] : (!quake.veq<3>) -> !quake.ref
+  %q2 = quake.extract_ref %q[2] : (!quake.veq<3>) -> !quake.ref
+  quake.x %q0 : (!quake.ref) -> ()
+  quake.h %q1 : (!quake.ref) -> ()
+  %m2 = quake.mz %q2 : (!quake.ref) -> !quake.measure
+  %m0 = quake.mz %q0 : (!quake.ref) -> !quake.measure
+  %buf = cc.alloca !cc.array<i8 x 2>
+  %p0 = cc.cast %buf : (!cc.ptr<!cc.array<i8 x 2>>) -> !cc.ptr<i8>
+  %p1 = cc.compute_ptr %buf[1] : (!cc.ptr<!cc.array<i8 x 2>>) -> !cc.ptr<i8>
+  %b2 = quake.discriminate %m2 : (!quake.measure) -> i1
+  %b0 = quake.discriminate %m0 : (!quake.measure) -> i1
+  %e2 = cc.cast unsigned %b2 : (i1) -> i8
+  %e0 = cc.cast unsigned %b0 : (i1) -> i8
+  cc.store %e2, %p0 : !cc.ptr<i8>
+  cc.store %e0, %p1 : !cc.ptr<i8>
+  %arr = cc.cast %buf : (!cc.ptr<!cc.array<i8 x 2>>) -> !cc.ptr<!cc.array<i1 x ?>>
+  %seq = cc.sequence_init %arr, %c2_i64 : (!cc.ptr<!cc.array<i1 x ?>>, i64) -> !cc.sequence<i1>
+  quake.evince %seq : (!cc.sequence<i1>) -> ()
+  return
+}
+
+// CHECK-LABEL: func.func @__nvqpp__mlirgen__logs_q2_then_q0()
+// CHECK-NOT:     quake.evince
+// CHECK:         %[[Q0:.*]] = quake.extract_ref %{{.*}}[0]
+// CHECK:         %[[Q2:.*]] = quake.extract_ref %{{.*}}[2]
+// CHECK:         quake.h %[[Q2]]
+// CHECK:         quake.mz %[[Q2]]
+// CHECK:         quake.mz %[[Q0]]
+// CHECK-NOT:     quake.mz

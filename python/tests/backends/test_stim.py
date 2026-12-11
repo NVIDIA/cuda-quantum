@@ -67,11 +67,13 @@ def test_stim_sample():
 def test_stim_run_large_register_cleanup():
     """Release a large register and reuse the simulator on subsequent runs."""
 
-    @cudaq.kernel
-    def kernel(n: int) -> bool:
+    @cudaq.kernel(output=bool)
+    def kernel(n: int):
         qubits = cudaq.qvector(n)
         x(qubits)
-        return mz(qubits[n - 1])
+        _cudaq_result = bool(mz(qubits[n - 1]))
+        cudaq.log_output(_cudaq_result)
+        return
 
     for n in [10000, 10, 10000]:
         assert cudaq.run(kernel, n, shots_count=1) == [True]

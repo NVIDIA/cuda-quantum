@@ -55,9 +55,11 @@ bool isDynamicallySizedType(mlir::Type ty);
 /// entry-point classifier and the marshaling layer agree to ignore it.
 bool containsMeasureType(mlir::Type ty);
 
-/// Determine the number of hidden arguments, which is 0, 1, or 2.
-inline unsigned numberOfHiddenArgs(bool thisPtr, bool sret) {
-  return (thisPtr ? 1 : 0) + (sret ? 1 : 0);
+/// Determine the number of hidden arguments: the number of leading object
+/// pointers, which are the `this` pointer of a member kernel and the `self`
+/// argument of a kernel that has one, and the `sret` pointer.
+inline unsigned numberOfHiddenArgs(unsigned objectPtrs, bool sret) {
+  return objectPtrs + (sret ? 1 : 0);
 }
 
 // Checks if type is device_ptr.

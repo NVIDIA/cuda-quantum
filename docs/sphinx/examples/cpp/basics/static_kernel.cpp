@@ -9,7 +9,7 @@
 // Define a CUDA-Q kernel that is fully specified
 // at compile time via templates.
 template <std::size_t N>
-struct ghz {
+struct ghz : cudaq::EntryPoint<std::vector<bool>> {
   auto operator()() __qpu__ {
 
     // Compile-time sized array like std::array
@@ -18,7 +18,7 @@ struct ghz {
     for (int i = 0; i < N - 1; i++) {
       x<cudaq::ctrl>(q[i], q[i + 1]);
     }
-    mz(q);
+    log_output(cudaq::to_bools(mz(q)));
   }
 };
 

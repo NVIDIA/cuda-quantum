@@ -277,6 +277,40 @@ cudaq::detail::getTagNameOfFunctionDecl(const clang::FunctionDecl *func,
   return name;
 }
 
+/// Whether \p base is `cudaq::EntryPoint<Output>`: the base of a kernel that
+/// has an output. It is the one base class a kernel class may have.
+static bool isEntryPointBase(const clang::CXXBaseSpecifier &base) {
+  const auto *spec =
+      llvm::dyn_cast_or_null<clang::ClassTemplateSpecializationDecl>(
+          base.getType()->getAsCXXRecordDecl());
+  return spec && spec->getName() == "EntryPoint" &&
+         cudaq::isInNamespace(spec, "cudaq");
+}
+
+/// Is \p ty a `std::tuple`?
+static bool isStdTuple(clang::QualType ty) {
+  const auto *decl =
+      ty.getNonReferenceType().getUnqualifiedType()->getAsCXXRecordDecl();
+  return decl && decl->getIdentifier() && decl->getName() == "tuple" &&
+         decl->getDeclContext()->getRedeclContext()->isStdNamespace();
+}
+
+/// The type that the kernel class \p x declares as its `output_type`, found in
+/// the class itself or in one of its bases.
+static std::optional<clang::QualType>
+findOutputType(const clang::CXXRecordDecl *x) {
+  if (!x || !x->hasDefinition())
+    return std::nullopt;
+  for (const auto *decl : x->decls())
+    if (const auto *alias = llvm::dyn_cast<clang::TypedefNameDecl>(decl))
+      if (alias->getName() == "output_type")
+        return alias->getUnderlyingType();
+  for (const auto &base : x->bases())
+    if (auto type = findOutputType(base.getType()->getAsCXXRecordDecl()))
+      return type;
+  return std::nullopt;
+}
+
 namespace {
 // The finder's handlers of these classes are used for the classes that derive
 // from them.
@@ -395,10 +429,32 @@ public:
       cudaq::EmittedFunctionsCollection &funcsToEmit, clang::CallGraph &cgb,
       clang::ItaniumMangleContext *mangler, ModuleOp module,
       std::unordered_map<std::string, std::string> &customOperations,
-      std::vector<const clang::FunctionDecl *> &deferredChecks)
+      std::vector<const clang::FunctionDecl *> &deferredChecks,
+      std::vector<const clang::LambdaExpr *> &genericLambdas)
       : functionsToEmit(funcsToEmit), callGraphBuilder(cgb), mangler(mangler),
         module(module), customOperationNames(customOperations),
-        deferredParameterChecks(deferredChecks) {}
+        deferredParameterChecks(deferredChecks),
+        genericLambdaKernels(genericLambdas) {}
+
+  /// Register the specializations of the call operator of the generic lambda
+  /// \p x that exist now, as kernels. The bridge lowers the instantiations that
+  /// clang makes of a template, and not the template itself.
+  void registerGenericLambdaSpecializations(const clang::LambdaExpr *x) {
+    if (auto *callOperator = x->getDependentCallOperator())
+      for (auto *specialization : callOperator->specializations())
+        if (const auto *inst = specialization->getDefinition())
+          if (cudaq::ASTBridgeAction::ASTBridgeConsumer::isQuantum(inst))
+            processQpu(cudaq::detail::getTagNameOfFunctionDecl(inst, mangler),
+                       inst);
+  }
+
+  /// Register the specializations of every generic lambda that is a kernel.
+  /// This is for the end of the translation unit, when clang has made all of
+  /// its instantiations.
+  void registerAllGenericLambdaSpecializations() {
+    for (const auto *lambda : genericLambdaKernels)
+      registerGenericLambdaSpecializations(lambda);
+  }
 
   /// Add a kernel to the list of kernels to process.
   template <bool replace = true>
@@ -476,10 +532,16 @@ public:
       return;
 
     auto &de = mangler->getASTContext().getDiagnostics();
-    if (!x->bases().empty()) {
+    // The one base a kernel class may have is `cudaq::EntryPoint<Output>`,
+    // which gives the kernel an output type and `log_output`. It has no data
+    // and no virtual functions, so the kernel remains an ordinary functor.
+    if (llvm::any_of(x->bases(), [](const clang::CXXBaseSpecifier &base) {
+          return !isEntryPointBase(base);
+        })) {
       auto id = de.getCustomDiagID(
           clang::DiagnosticsEngine::Error,
-          "class inheritance is not allowed for CUDA-Q kernel");
+          "class inheritance is not allowed for CUDA-Q kernel, other than "
+          "from `cudaq::EntryPoint`");
       de.Report(x->getBeginLoc(), id);
     }
     unsigned quantumCount = 0;
@@ -565,11 +627,25 @@ public:
     if (!ignoreTemplate)
       if (const auto *cxxMethodDecl = x->getCallOperator())
         if (const auto *f = cxxMethodDecl->getAsFunction()->getDefinition()) {
-          if (cudaq::ASTBridgeAction::ASTBridgeConsumer::isQuantum(f))
-            processQpu(cudaq::detail::getTagNameOfFunctionDecl(f, mangler), f);
-          else if (!inKernel)
+          if (cudaq::ASTBridgeAction::ASTBridgeConsumer::isQuantum(f)) {
+            if (x->isGenericLambda()) {
+              // The call operator of a generic lambda is a function template.
+              // As for any function template, the bridge lowers the
+              // instantiations, whose types are resolved, and not the pattern.
+              // Some are instantiated already. A call in a template that clang
+              // instantiates later makes the others, so remember the lambda and
+              // register those at the end of the translation unit.
+              registerGenericLambdaSpecializations(x);
+              if (!llvm::is_contained(genericLambdaKernels, x))
+                genericLambdaKernels.push_back(x);
+            } else {
+              processQpu(cudaq::detail::getTagNameOfFunctionDecl(f, mangler),
+                         f);
+            }
+          } else if (!inKernel) {
             // A lambda that is not in a kernel is a function like any other.
             reportQuantumParameters(f, mangler);
+          }
         }
     // Rationale: a lambda expression that is in a kernel is a part of the
     // kernel, and may use quantum types.
@@ -698,6 +774,7 @@ private:
   ModuleOp module;
   std::unordered_map<std::string, std::string> &customOperationNames;
   std::vector<const clang::FunctionDecl *> &deferredParameterChecks;
+  std::vector<const clang::LambdaExpr *> &genericLambdaKernels;
   // A class that is being visited. Need to run semantics checks on it if and
   // only if it has a quantum kernel.
   const clang::CXXRecordDecl *checkedClass = nullptr;
@@ -717,7 +794,7 @@ namespace cudaq::detail {
 bool QuakeBridgeVisitor::generateFunctionDeclaration(
     StringRef funcName, const clang::FunctionDecl *x) {
   typeVisitor.allowUnknownRecordType = true;
-  auto kernelTy = convertType(x->getType());
+  auto kernelTy = convertType(deviceFunctionType(x));
   typeVisitor.allowUnknownRecordType = false;
   if (!kernelTy) {
     clearFailure();
@@ -739,6 +816,8 @@ bool QuakeBridgeVisitor::generateFunctionDeclaration(
   assert(fnPair.first && "expected FuncOp to be created");
   if (!isa<clang::CXXMethodDecl>(x) || x->isStatic())
     fnPair.first->setAttr("no_this", builder.getUnitAttr());
+  if (hasSelfParameter(x))
+    fnPair.first->setAttr(kernelSelfArgAttrName, builder.getUnitAttr());
   // Retain the attribute for custom operation generator functions
   if (cudaq::ASTBridgeAction::ASTBridgeConsumer::isCustomOpGenerator(x))
     fnPair.first->setAttr(cudaq::generatorAnnotation, builder.getUnitAttr());
@@ -810,8 +889,11 @@ void ASTBridgeAction::ASTBridgeConsumer::addFunctionDecl(
   build.setInsertionPointToEnd(module->getBody());
   bool addThisPtr =
       isa<clang::CXXMethodDecl>(funcDecl) && !funcDecl->isStatic();
+  // The `self` argument of a kernel is one more leading pointer on the host.
+  const bool hasSelf = detail::QuakeBridgeVisitor::hasSelfParameter(funcDecl);
+  const unsigned numObjectPtrs = (addThisPtr ? 1u : 0u) + (hasSelf ? 1u : 0u);
   FunctionType hostFuncTy =
-      opt::factory::toHostSideFuncType(funcTy, addThisPtr, *module);
+      opt::factory::toHostSideFuncType(funcTy, numObjectPtrs, *module);
   auto func = func::FuncOp::create(build, loc, funcName, hostFuncTy,
                                    ArrayRef<NamedAttribute>{});
   if (!addThisPtr)
@@ -852,7 +934,7 @@ void ASTBridgeAction::ASTBridgeConsumer::addFunctionDecl(
   // Walk the arguments and add byval attributes where needed.
   assert(visitor.isItaniumCXXABI() && "Microsoft ABI not implemented");
   auto hiddenSRet = opt::factory::hasHiddenSRet(funcTy);
-  auto delta = cc::numberOfHiddenArgs(addThisPtr, hiddenSRet);
+  auto delta = cc::numberOfHiddenArgs(numObjectPtrs, hiddenSRet);
   if (hiddenSRet) {
     // The first argument should be a pointer type if this function has a hidden
     // sret.
@@ -865,7 +947,8 @@ void ASTBridgeAction::ASTBridgeConsumer::addFunctionDecl(
   }
 
   // Pass over the parameters and add a byval attribute where required.
-  for (auto iter : llvm::enumerate(funcDecl->parameters())) {
+  for (auto iter : llvm::enumerate(
+           funcDecl->parameters().drop_front(hasSelf ? 1 : 0))) {
     auto *paramDecl = iter.value();
     // See clang::CodeGen::TargetInfo::getRecordArgABI()
     auto paramType = paramDecl->getType();
@@ -917,6 +1000,15 @@ void ASTBridgeAction::ASTBridgeConsumer::HandleTranslationUnit(
                            "C++ source has errors. nvq++ cannot proceed.");
     de.Report(id);
     std::exit(1);
+  }
+
+  // Clang has made all of its instantiations. Register the ones of a generic
+  // lambda that is a kernel, before the reachable functions are found.
+  {
+    QPUCodeFinder finder(functionsToEmit, callGraphBuilder, mangler,
+                         module.get(), customOperationNames,
+                         deferredParameterChecks, genericLambdaKernels);
+    finder.registerAllGenericLambdaSpecializations();
   }
 
   // If no errors, then proceed to lowering the kernels.
@@ -998,6 +1090,32 @@ void ASTBridgeAction::ASTBridgeConsumer::HandleTranslationUnit(
               fdPair.second))) {
         // Flag func as an entry point to a quantum kernel.
         func->setAttr(entryPointAttrName, unitAttr);
+        // Record the type of the output of a kernel that has one. The kernel
+        // logs one record of this type for each execution.
+        if (auto *md = dyn_cast<clang::CXXMethodDecl>(fdPair.second))
+          if (auto outputType = findOutputType(md->getParent())) {
+            if (auto type = visitor.convertType(*outputType)) {
+              mlir::Type declared = *type;
+              // The calls of `log_output` supply the members of a tuple in the
+              // order of its template arguments. When the host compiler lays a
+              // `std::tuple` out in reverse, the converted struct lists the
+              // members in memory order, so list them in the order of the
+              // calls again. A struct and a tuple are one type either way.
+              if (tuplesAreReversed && isStdTuple(*outputType))
+                if (auto structTy = dyn_cast<cudaq::cc::StructType>(declared)) {
+                  SmallVector<mlir::Type> members(structTy.getMembers());
+                  std::reverse(members.begin(), members.end());
+                  declared = cudaq::cc::StructType::get(ctx, members,
+                                                        /*bitSize=*/0,
+                                                        /*alignment=*/0);
+                }
+              func->setAttr(outputTypeAttrName, TypeAttr::get(declared));
+            } else
+              cudaq::detail::reportClangError(
+                  fdPair.second, mangler,
+                  "the output type of a kernel must be a type that CUDA-Q "
+                  "supports in a kernel");
+          }
         // Generate a declaration for the CPU C++ function.
         addFunctionDecl(fdPair.second, visitor, func.getFunctionType(),
                         entryName, func.empty());
@@ -1031,7 +1149,8 @@ void ASTBridgeAction::ASTBridgeConsumer::HandleTranslationUnit(
 bool ASTBridgeAction::ASTBridgeConsumer::HandleTopLevelDecl(
     clang::DeclGroupRef dg) {
   QPUCodeFinder finder(functionsToEmit, callGraphBuilder, mangler, module.get(),
-                       customOperationNames, deferredParameterChecks);
+                       customOperationNames, deferredParameterChecks,
+                       genericLambdaKernels);
   // Loop over all decls, saving the function decls that are quantum kernels.
   for (const auto *decl : dg)
     finder.traverse(const_cast<clang::Decl *>(decl));

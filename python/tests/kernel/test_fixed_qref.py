@@ -18,7 +18,7 @@ def count_extract_refs(kernel):
 
 def test_reuses_repeated_fixed_qrefs_by_vector_identity():
 
-    @cudaq.kernel
+    @cudaq.kernel(output=list[bool])
     def kernel():
         q = cudaq.qvector(2)
         alias = q
@@ -29,6 +29,7 @@ def test_reuses_repeated_fixed_qrefs_by_vector_identity():
         x(alias[0])
         x(other[0])
         x(other[0])
+        cudaq.log_output(cudaq.to_bools(mz(q)))
 
     assert count_extract_refs(kernel) == 2
     counts = cudaq.sample(kernel)
@@ -94,17 +95,19 @@ def test_fixed_qref_reuse_respects_loop_dominance():
 
 def test_dynamic_and_negative_qrefs_are_not_reused():
 
-    @cudaq.kernel
+    @cudaq.kernel(output=list[bool])
     def dynamic_index(index: int):
         q = cudaq.qvector(2)
         x(q[index])
         x(q[index])
+        cudaq.log_output(cudaq.to_bools(mz(q)))
 
-    @cudaq.kernel
+    @cudaq.kernel(output=list[bool])
     def negative_index():
         q = cudaq.qvector(2)
         x(q[-1])
         x(q[-1])
+        cudaq.log_output(cudaq.to_bools(mz(q)))
 
     assert count_extract_refs(dynamic_index) == 2
     assert count_extract_refs(negative_index) == 2

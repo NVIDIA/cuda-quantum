@@ -14,8 +14,8 @@
 #include <cudaq.h>
 #include <iostream>
 
-struct kernel_with_conditional {
-  std::vector<bool> operator()() __qpu__ {
+struct kernel_with_conditional : cudaq::EntryPoint<std::vector<bool>> {
+  void operator()() __qpu__ {
     std::vector<bool> var(8);
     cudaq::qubit q0, q1, q2, q3, q4, q5, q6, q7;
     var[0] = mz(q0);
@@ -29,12 +29,13 @@ struct kernel_with_conditional {
     x(q6);
     var[6] = mz(q6);
     var[7] = mz(q7);
-    return var;
+    log_output(var);
   }
 };
 
 int main() {
-  auto results = cudaq::run(2, kernel_with_conditional{});
+  auto results = cudaq::launch(cudaq::policy::run<std::vector<bool>>{2},
+                               kernel_with_conditional{});
   std::cout << "First result: " << results[0][0] << " " << results[0][1] << " "
             << results[0][2] << " " << results[0][3] << " " << results[0][4]
             << " " << results[0][5] << " " << results[0][6] << " "

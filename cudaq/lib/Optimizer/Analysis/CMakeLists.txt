@@ -8,6 +8,8 @@
 
 add_cudaq_library(OptAnalysis
   CommutationAnalysis.cpp
+  LoggedResults.cpp
+  OutputProvenanceAnalysis.cpp
   QubitIdentityAnalysis.cpp
   UnitaryOpGrouping.cpp
   WireBorrowAnalysis.cpp

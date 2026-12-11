@@ -897,9 +897,9 @@ bool cudaq::opt::marshal::hasLegalType(FunctionType funTy) {
 MutableArrayRef<BlockArgument>
 cudaq::opt::marshal::dropAnyHiddenArguments(MutableArrayRef<BlockArgument> args,
                                             FunctionType funcTy,
-                                            bool hasThisPointer) {
+                                            unsigned numObjectPtrs) {
   const bool hiddenSRet = opt::factory::hasHiddenSRet(funcTy);
-  const unsigned count = cc::numberOfHiddenArgs(hasThisPointer, hiddenSRet);
+  const unsigned count = cc::numberOfHiddenArgs(numObjectPtrs, hiddenSRet);
   if (count > 0 && args.size() >= count &&
       std::all_of(args.begin(), args.begin() + count,
                   [](auto i) { return isa<cc::PointerType>(i.getType()); }))

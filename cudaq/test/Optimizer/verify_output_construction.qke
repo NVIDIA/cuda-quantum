@@ -1,0 +1,207 @@
+// ========================================================================== //
+// Copyright (c) 2026 NVIDIA Corporation & Affiliates.                        //
+// All rights reserved.                                                       //
+//                                                                            //
+// This source code and the accompanying materials are made available under   //
+// the terms of the Apache License 2.0 which accompanies this distribution.   //
+// ========================================================================== //
+
+// RUN: cudaq-opt --split-input-file --verify-output-construction --verify-diagnostics %s
+
+// The calls of `log_output`, in aggregate, construct the output type.
+
+// A scalar takes one call.
+func.func @scalar() attributes {"cudaq-entrypoint", "cudaq-output-type" = i1} {
+  %true = arith.constant true
+  quake.evince %true : (i1) -> ()
+  return
+}
+
+// -----
+
+// The size of a vector is not in its type, so a vector is logged whole, in one
+// call.
+func.func @whole_vector(%arg0: !cc.sequence<i1>) attributes {"cudaq-entrypoint", "cudaq-output-type" = !cc.sequence<i1>} {
+  quake.evince %arg0 : (!cc.sequence<i1>) -> ()
+  return
+}
+
+// -----
+
+// There is no telling where the end of a vector is if its elements are logged
+// one at a time.
+// expected-error@+1 {{kernel 'one_at_a_time' logs 3 value(s) instead of 1, which cannot construct its output type !cc.sequence<i1>}}
+func.func @one_at_a_time() attributes {"cudaq-entrypoint", "cudaq-output-type" = !cc.sequence<i1>} {
+  %true = arith.constant true
+  quake.evince %true : (i1) -> ()
+  quake.evince %true : (i1) -> ()
+  quake.evince %true : (i1) -> ()
+  return
+}
+
+// -----
+
+// A kernel that declares no output type is not checked.
+func.func @undeclared() attributes {"cudaq-entrypoint"} {
+  %true = arith.constant true
+  quake.evince %true : (i1) -> ()
+  quake.evince %true : (i1) -> ()
+  return
+}
+
+// -----
+
+// expected-error@+1 {{kernel 'two' logs 2 value(s) instead of 1, which cannot construct its output type i1}}
+func.func @two() attributes {"cudaq-entrypoint", "cudaq-output-type" = i1} {
+  %true = arith.constant true
+  quake.evince %true : (i1) -> ()
+  quake.evince %true : (i1) -> ()
+  return
+}
+
+// -----
+
+// expected-error@+1 {{kernel 'wrong_element' logs a value of type !cc.sequence<i32> as value 0 where !cc.sequence<i1> is needed, which cannot construct its output type !cc.sequence<i1>}}
+func.func @wrong_element(%arg0: !cc.sequence<i32>) attributes {"cudaq-entrypoint", "cudaq-output-type" = !cc.sequence<i1>} {
+  quake.evince %arg0 : (!cc.sequence<i32>) -> ()
+  return
+}
+
+// -----
+
+// The members of a struct take the calls in order.
+// expected-error@+1 {{kernel 'swapped' logs a value of type i64 as value 0 where i1 is needed, which cannot construct its output type !cc.struct<{i1, i64}>}}
+func.func @swapped() attributes {"cudaq-entrypoint", "cudaq-output-type" = !cc.struct<{i1, i64}>} {
+  %true = arith.constant true
+  %c3 = arith.constant 3 : i64
+  quake.evince %c3 : (i64) -> ()
+  quake.evince %true : (i1) -> ()
+  return
+}
+
+// -----
+
+// The branch may or may not be taken, so the calls range from none to one. One
+// is in the range, and the launcher checks the shots that were run.
+func.func @conditional(%arg0: i1) attributes {"cudaq-entrypoint", "cudaq-output-type" = i1} {
+  %true = arith.constant true
+  cc.if(%arg0) {
+    quake.evince %true : (i1) -> ()
+  }
+  return
+}
+
+// -----
+
+// The count is per path. The arms of a branch that each log once log one value
+// on every path, and a scalar takes one.
+func.func @exclusive_branches(%arg0: i1) attributes {"cudaq-entrypoint", "cudaq-output-type" = i1} {
+  %true = arith.constant true
+  %false = arith.constant false
+  cf.cond_br %arg0, ^bb1, ^bb2
+^bb1:
+  quake.evince %true : (i1) -> ()
+  return
+^bb2:
+  quake.evince %false : (i1) -> ()
+  return
+}
+
+// -----
+
+// The same in the structured form.
+func.func @exclusive_structured(%arg0: i1) attributes {"cudaq-entrypoint", "cudaq-output-type" = i1} {
+  %true = arith.constant true
+  %false = arith.constant false
+  cc.if(%arg0) {
+    quake.evince %true : (i1) -> ()
+  } else {
+    quake.evince %false : (i1) -> ()
+  }
+  return
+}
+
+// -----
+
+// A return in a branch ends the path: the call after the branch is not made on
+// that path.
+func.func @early_return(%arg0: i1) attributes {"cudaq-entrypoint", "cudaq-output-type" = i1} {
+  %true = arith.constant true
+  %false = arith.constant false
+  cc.if(%arg0) {
+    quake.evince %true : (i1) -> ()
+    cc.unwind_return
+  }
+  quake.evince %false : (i1) -> ()
+  return
+}
+
+// -----
+
+// A call in a loop is made a number of times that is not known, so the pass
+// leaves it to the launcher.
+func.func @looped(%arg0: i1) attributes {"cudaq-entrypoint", "cudaq-output-type" = i1} {
+  %true = arith.constant true
+  cf.br ^bb1
+^bb1:
+  quake.evince %true : (i1) -> ()
+  cf.cond_br %arg0, ^bb1, ^bb2
+^bb2:
+  return
+}
+
+// -----
+
+// Another kernel may log, and this pass does not look in it.
+func.func private @helper()
+func.func @calls_another(%arg0: i1) attributes {"cudaq-entrypoint", "cudaq-output-type" = i1} {
+  call @helper() : () -> ()
+  return
+}
+
+// -----
+
+// Every path logs twice.
+// expected-error@+1 {{kernel 'twice_on_every_path' logs 2 value(s) instead of 1, which cannot construct its output type i1}}
+func.func @twice_on_every_path(%arg0: i1) attributes {"cudaq-entrypoint", "cudaq-output-type" = i1} {
+  %true = arith.constant true
+  cf.cond_br %arg0, ^bb1, ^bb2
+^bb1:
+  quake.evince %true : (i1) -> ()
+  quake.evince %true : (i1) -> ()
+  return
+^bb2:
+  quake.evince %true : (i1) -> ()
+  quake.evince %true : (i1) -> ()
+  return
+}
+
+// -----
+
+// No path logs it once: the shortest path logs two.
+// expected-error@+1 {{kernel 'at_least_two' logs at least 2 value(s) instead of 1, which cannot construct its output type i1}}
+func.func @at_least_two(%arg0: i1) attributes {"cudaq-entrypoint", "cudaq-output-type" = i1} {
+  %true = arith.constant true
+  cf.cond_br %arg0, ^bb1, ^bb2
+^bb1:
+  quake.evince %true : (i1) -> ()
+  quake.evince %true : (i1) -> ()
+  return
+^bb2:
+  quake.evince %true : (i1) -> ()
+  quake.evince %true : (i1) -> ()
+  quake.evince %true : (i1) -> ()
+  return
+}
+
+// -----
+
+// A struct of two members takes two calls, and no path logs more than one.
+// expected-error@+1 {{kernel 'at_most_one' logs at most 1 value(s) instead of 2, which cannot construct its output type !cc.struct<{i1, i1}>}}
+func.func @at_most_one(%arg0: i1) attributes {"cudaq-entrypoint", "cudaq-output-type" = !cc.struct<{i1, i1}>} {
+  %true = arith.constant true
+  cc.if(%arg0) {
+    quake.evince %true : (i1) -> ()
+  }
+  return
+}

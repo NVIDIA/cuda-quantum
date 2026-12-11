@@ -25,9 +25,6 @@ namespace cudaq_internal::compiler {
 
 using LayoutInfoType = std::pair<std::size_t, std::vector<std::size_t>>;
 
-LayoutInfoType getLayoutInfo(const std::string &name,
-                             void *opt_module = nullptr);
-
 /// @brief Compute struct size and field offsets using the module's data layout.
 LayoutInfoType getTargetLayout(mlir::ModuleOp mod,
                                cudaq::cc::StructType structTy);

@@ -896,8 +896,6 @@ nanobind::object readPyObject(Type ty, char *arg) {
 /// Convert bytes in buffer, \p data, which are the result of the kernel
 /// launched to python object.
 nanobind::object cudaq::convertResult(ModuleOp module, Type ty, char *data) {
-  auto isRunContext = module->hasAttr(runtime::enableCudaqRun);
-
   return TypeSwitch<Type, nanobind::object>(ty)
       .Case([&](IntegerType ty) -> nanobind::object {
         if (ty.getIntOrFloatBitWidth() == 1)
@@ -934,47 +932,12 @@ nanobind::object cudaq::convertResult(ModuleOp module, Type ty, char *data) {
       .Case([&](cudaq::cc::SequenceType ty) -> nanobind::object {
         auto eleTy = ty.getElementType();
         // Nested SequenceType elements have a different in-memory size than
-        // scalar types: span ({ptr,size_t} = 16 bytes) in direct-call context,
-        // std::vector ({ptr,ptr,ptr} = 24 bytes) in run context.
+        // scalar types: a span ({ptr,size_t} = 16 bytes).
         auto getEleByteSize = [&](Type eTy) -> std::size_t {
           if (isa<cudaq::cc::SequenceType>(eTy))
-            return isRunContext ? 3 * sizeof(void *)
-                                : sizeof(char *) + sizeof(std::size_t);
+            return sizeof(char *) + sizeof(std::size_t);
           return byteSize(eTy);
         };
-
-        if (isRunContext) {
-          // cudaq.run return.
-          auto eleByteSize = getEleByteSize(eleTy);
-
-          // Vector of booleans has a special layout.
-          // Read the vector and create a list of booleans.
-          // Note: in the `cudaq::run` context the `std::vector<bool>` is
-          // constructed in the host runtime by parsing the output log to
-          // `std::vector<bool>`.
-          if (eleTy.isInteger(1)) {
-            auto v = reinterpret_cast<std::vector<bool> *>(data);
-            nanobind::list list;
-            for (auto const bit : *v)
-              list.append(nanobind::bool_(bit));
-            return list;
-          }
-
-          // Vector is a triple of pointers: `{ begin, end, end }`.
-          // Read `begin` and `end` pointers from the buffer.
-          struct vec {
-            char *begin;
-            char *end;
-            char *end2;
-          };
-          auto v = reinterpret_cast<vec *>(data);
-
-          // Read vector elements.
-          nanobind::list list;
-          for (char *i = v->begin; i < v->end; i += eleByteSize)
-            list.append(convertResult(module, eleTy, i));
-          return list;
-        }
 
         // Direct call return.
         auto eleByteSize = getEleByteSize(eleTy);

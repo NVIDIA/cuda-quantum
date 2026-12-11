@@ -8,7 +8,7 @@
 
 // RUN: cudaq-opt --canonicalize --erase-vector-copy-ctor --canonicalize %s | FileCheck %s
 
-func.func @__nvqpp__mlirgen__function_repro._Z5reprov.run() attributes {"cudaq-entrypoint", "cudaq-kernel", no_this, quake.cudaq_run = [i32]} {
+func.func @__nvqpp__mlirgen__function_repro._Z5reprov.run() attributes {"cudaq-entrypoint", "cudaq-kernel", no_this, "cudaq-output-type" = i32} {
   %c7_i64 = arith.constant 7 : i64
   %c6_i64 = arith.constant 6 : i64
   %c5_i64 = arith.constant 5 : i64

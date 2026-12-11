@@ -7,8 +7,10 @@
  ******************************************************************************/
 
 #include "CodeGenOps.h"
+#include "cudaq/Optimizer/Analysis/LoggedResults.h"
 #include "PassDetails.h"
 #include "nlohmann/json.hpp"
+#include "cudaq/Frontend/nvqpp/AttributeNames.h"
 #include "cudaq/Optimizer/Builder/Factory.h"
 #include "cudaq/Optimizer/Builder/Intrinsics.h"
 #include "cudaq/Optimizer/Builder/Runtime.h"
@@ -1704,7 +1706,13 @@ struct MeasurementOpPattern : public OpConversionPattern<cudaq::quake::MzOp> {
         rewriter.setInsertionPoint(rewriter.getBlock()->getTerminator());
       }
       auto func = mz->getParentOfType<func::FuncOp>();
-      if (!func->hasAttr(cudaq::runtime::enableCudaqRun)) {
+      // A measurement is output only if the kernel logs it. A kernel that
+      // declares an output type makes its output explicit with `log_output`,
+      // so its measurements are not recorded here, unless the target can
+      // report nothing but measurement results: then the logged ones are
+      // recorded (see `planLoggedResults`).
+      if (!cudaq::opt::declaresOutput(func) ||
+          mz->hasAttr(cudaq::opt::LoggedResultAttrName)) {
         auto recOut = func::CallOp::create(rewriter, loc, TypeRange{},
                                            cudaq::opt::QIRRecordOutput,
                                            ArrayRef<Value>{res, cstringGlobal});
@@ -3101,6 +3109,7 @@ struct QuakeToQIRAPIPrepPass
       // If the API is one of the profile variants, we must perform allocation
       // and measurement analysis and stick attributes on the Ops as needed.
       OpBuilder builder(module);
+      bool planFailed = false;
       module.walk([&](func::FuncOp func) {
         std::size_t totalQubits = 0;
         std::size_t totalResults = 0;
@@ -3108,6 +3117,19 @@ struct QuakeToQIRAPIPrepPass
 
         // A map to keep track of wire set usage.
         DenseMap<StringRef, DenseSet<std::size_t>> borrowSets;
+
+        // A target that has no log to report an output through reports the
+        // results of the measurements a kernel logs: number them by the order
+        // of the log, and then the measurements that are not logged.
+        DenseMap<Operation *, std::size_t> logRank;
+        std::size_t unlogged = 0;
+        if (cudaq::opt::declaresOutput(func) &&
+            !StringRef(api).contains("output_log")) {
+          if (failed(cudaq::opt::planLoggedResults(func, logRank, builder))) {
+            planFailed = true;
+            return;
+          }
+        }
 
         // Recursive walk in func.
         func.walk([&](Operation *op) {
@@ -3164,8 +3186,13 @@ struct QuakeToQIRAPIPrepPass
               mz.emitOpError("must measure exactly one qubit.");
               return;
             }
-            mz->setAttr(cudaq::opt::ResultIndexAttrName,
-                        builder.getI64IntegerAttr(totalResults++));
+            auto ranked = logRank.find(mz);
+            mz->setAttr(
+                cudaq::opt::ResultIndexAttrName,
+                builder.getI64IntegerAttr(ranked != logRank.end()
+                                              ? ranked->second
+                                              : logRank.size() + unlogged++));
+            ++totalResults;
             guaranteeMzIsLabeled(mz, counter, builder);
           }
         });
@@ -3201,6 +3228,8 @@ struct QuakeToQIRAPIPrepPass
         if (!funcAttrs.empty())
           func->setAttr("passthrough", builder.getArrayAttr(funcAttrs));
       });
+      if (planFailed)
+        signalPassFailure();
     }
   }
 
@@ -3261,9 +3290,6 @@ void cudaq::opt::addConvertToQIRAPIPipeline(OpPassManager &pm, StringRef api,
                                             bool opaquePtr) {
   QuakeToQIRAPIPrepOptions prepApiOpt{.api = api.str(), .opaquePtr = opaquePtr};
   pm.addPass(cudaq::opt::createQuakeToQIRAPIPrep(prepApiOpt));
-  pm.addNestedPass<func::FuncOp>(
-      cudaq::opt::createEraseCompilerGeneratedEvince());
-  // Fuse SSI blocks after erasure of all fake quake.evince.
   pm.addNestedPass<func::FuncOp>(createCanonicalizerPass());
   pm.addPass(cudaq::opt::createLowerToCG());
   QuakeToQIRAPIOptions apiOpt{.api = api.str(), .opaquePtr = opaquePtr};

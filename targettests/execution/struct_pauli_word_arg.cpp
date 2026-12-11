@@ -30,52 +30,56 @@ struct Last {
 };
 
 // exp(i pi/2 P) flips the qubits where the word has an X.
-struct sample_middle {
+struct sample_middle : cudaq::EntryPoint<std::vector<bool>> {
   void operator()(Middle p) __qpu__ {
     cudaq::qvector q(3);
     exp_pauli(M_PI_2, q, p.w);
-    mz(q);
+    bool b0 = mz(q[0]);
+    bool b1 = mz(q[1]);
+    bool b2 = mz(q[2]);
+    std::vector<bool> bits = {b0, b1, b2};
+    log_output(bits);
   }
 };
 
-struct run_middle {
-  int operator()(Middle p) __qpu__ {
+struct run_middle : cudaq::EntryPoint<int> {
+  void operator()(Middle p) __qpu__ {
     cudaq::qvector q(3);
     exp_pauli(M_PI_2, q, p.w);
     int bits = 0;
     for (int i = 0; i < 3; i++)
       if (mz(q[i]))
         bits = bits + (1 << i);
-    return p.a * 100 + p.b * 10 + bits;
+    log_output(p.a * 100 + p.b * 10 + bits);
   }
 };
 
-struct run_first {
-  int operator()(First p) __qpu__ {
+struct run_first : cudaq::EntryPoint<int> {
+  void operator()(First p) __qpu__ {
     cudaq::qvector q(3);
     exp_pauli(M_PI_2, q, p.w);
     int bits = 0;
     for (int i = 0; i < 3; i++)
       if (mz(q[i]))
         bits = bits + (1 << i);
-    return p.b * 10 + bits;
+    log_output(p.b * 10 + bits);
   }
 };
 
-struct run_last {
-  int operator()(Last p) __qpu__ {
+struct run_last : cudaq::EntryPoint<int> {
+  void operator()(Last p) __qpu__ {
     cudaq::qvector q(3);
     exp_pauli(M_PI_2, q, p.w);
     int bits = 0;
     for (int i = 0; i < 3; i++)
       if (mz(q[i]))
         bits = bits + (1 << i);
-    return p.a * 10 + bits;
+    log_output(p.a * 10 + bits);
   }
 };
 
-struct run_vector {
-  int operator()(std::vector<Middle> ps) __qpu__ {
+struct run_vector : cudaq::EntryPoint<int> {
+  void operator()(std::vector<Middle> ps) __qpu__ {
     cudaq::qvector q(3);
     int sum = 0;
     for (std::size_t i = 0; i < ps.size(); i++) {
@@ -86,7 +90,7 @@ struct run_vector {
     for (int i = 0; i < 3; i++)
       if (mz(q[i]))
         bits = bits + (1 << i);
-    return sum + bits;
+    log_output(sum + bits);
   }
 };
 
@@ -99,17 +103,21 @@ int main() {
   auto counts = cudaq::sample(sample_middle{}, m);
   printf("sample: %s %zu\n", counts.most_probable().c_str(), counts.size());
 
-  printf("middle: %d\n", cudaq::run(1, run_middle{}, m)[0]);
+  printf("middle: %d\n",
+         cudaq::launch(cudaq::policy::run<int>{1}, run_middle{}, m)[0]);
 
   First f{cudaq::pauli_word{"IXI"}, 4};
-  printf("first: %d\n", cudaq::run(1, run_first{}, f)[0]);
+  printf("first: %d\n",
+         cudaq::launch(cudaq::policy::run<int>{1}, run_first{}, f)[0]);
 
   Last l{2, cudaq::pauli_word{"IIX"}};
-  printf("last: %d\n", cudaq::run(1, run_last{}, l)[0]);
+  printf("last: %d\n",
+         cudaq::launch(cudaq::policy::run<int>{1}, run_last{}, l)[0]);
 
   std::vector<Middle> v{{1, cudaq::pauli_word{"XII"}, 2},
                         {3, cudaq::pauli_word{"IIX"}, 4}};
-  printf("vector: %d\n", cudaq::run(1, run_vector{}, v)[0]);
+  printf("vector: %d\n",
+         cudaq::launch(cudaq::policy::run<int>{1}, run_vector{}, v)[0]);
   return 0;
 }
 

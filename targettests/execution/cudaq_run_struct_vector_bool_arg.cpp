@@ -22,18 +22,19 @@ struct F {
   int b;
 };
 
-struct read_flags {
-  int operator()(F s) __qpu__ {
+struct read_flags : cudaq::EntryPoint<int> {
+  void operator()(F s) __qpu__ {
     int r = 1000 * s.a + 100 * s.b + 10 * s.f.size();
     if (s.f[1])
       r += 1;
-    return r;
+    log_output(r);
   }
 };
 
 int main() {
   F flags{3, {false, true, true}, 7};
-  printf("flags: %d\n", cudaq::run(1, read_flags{}, flags)[0]);
+  printf("flags: %d\n",
+         cudaq::launch(cudaq::policy::run<int>{1}, read_flags{}, flags)[0]);
   return 0;
 }
 

@@ -15,7 +15,7 @@
 #include <cudaq.h>
 #include <iostream>
 
-__qpu__ int cccx_measure_cleanup() {
+__qpu__ void cccx_measure_cleanup(cudaq::EntryPoint<int> &self) {
   cudaq::qvector qubits(4);
   // Initialize
   x(qubits[0]);
@@ -43,11 +43,13 @@ __qpu__ int cccx_measure_cleanup() {
   if (result)
     z<cudaq::ctrl>(qubits[0], qubits[1]);
 
-  return cudaq::to_integer(cudaq::to_bools(mz(qubits)));
+  self.log_output(cudaq::to_integer(cudaq::to_bools(mz(qubits))));
 }
 
 int main() {
-  auto result = cudaq::run(2, cccx_measure_cleanup);
+  auto result =
+      cudaq::launch(cudaq::policy::run<int>{2},
+                    cudaq::make_entry_point<int>(cccx_measure_cleanup));
   for (auto res : result) {
     std::cout << res << '\n';
   }

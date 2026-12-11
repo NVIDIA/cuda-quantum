@@ -6,6 +6,7 @@
  * the terms of the Apache License 2.0 which accompanies this distribution.    *
  ******************************************************************************/
 
+#include "cudaq/Frontend/nvqpp/AttributeNames.h"
 #include "py_observe_async.h"
 #include "common/Environment.h"
 #include "cudaq.h"
@@ -47,8 +48,10 @@ isValidObserveKernel_impl(const std::string &kernelName, MlirModule kernelMod) {
   if (kernelFunc.getNumResults())
     return {false, "kernels passed to observe must have void return type."};
 
-  // Are measurements specified?
-  if (kernelFunc
+  // Are measurements specified? A kernel that declares its output makes the
+  // measurements of the qubits it logs, which are the qubits that are observed.
+  if (!kernelFunc->hasAttr(cudaq::outputTypeAttrName) &&
+      kernelFunc
           .walk([&](cudaq::quake::MeasurementInterface measure) {
             // FIXME!! This is incorrect. If the kernel has calls, they are
             // completely ignored.

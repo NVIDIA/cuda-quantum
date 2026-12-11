@@ -15,15 +15,19 @@
 #include <cudaq.h>
 #include <iostream>
 
-__qpu__ void foo() {
+__qpu__ void foo(cudaq::EntryPoint<std::vector<bool>> &self) {
   cudaq::qubit q0, q1;
   x(q0);
   x(q1);
-  mz(q0);
+  bool bits_0 = mz(q0);
+  std::vector<bool> bits(1);
+  bits[0] = bits_0;
+  self.log_output(bits);
 }
 
 int main() {
-  auto result = cudaq::sample(1000, foo);
+  auto result =
+      cudaq::sample(1000, cudaq::make_entry_point<std::vector<bool>>(foo));
   return 0;
 }
 
