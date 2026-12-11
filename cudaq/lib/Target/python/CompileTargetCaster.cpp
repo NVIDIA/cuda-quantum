@@ -9,6 +9,7 @@
 #include "CompileTargetCaster.h"
 #include "Reflection.h"
 #include <cctype>
+#include <memory>
 #include <nanobind/stl/optional.h>
 #include <nanobind/stl/string.h>
 #include <nanobind/stl/variant.h>
@@ -203,6 +204,59 @@ struct type_caster<cudaq::config::Codegen>
       return true;
     }
     return struct_caster::from_python(src, flags, cleanup);
+  }
+};
+
+/// Cast Python callable to custom std::function object
+template <>
+struct type_caster<cudaq::config::U3SynthesisFn> {
+  NB_TYPE_CASTER(cudaq::config::U3SynthesisFn,
+                 const_name("Callable[[float, float, float, float], "
+                            "Sequence[str]]"))
+
+  static void pyObjDeleter(PyObject *obj) {
+    if (!Py_IsInitialized())
+      return;
+    gil_scoped_acquire gil;
+    Py_DECREF(obj);
+  }
+
+  /// Wrap a Python callable `(theta, phi, lam, epsilon) -> [str]` into a
+  /// callable and ref-counted C++ type.
+  struct PyU3SynthesisCallable {
+    std::shared_ptr<PyObject> callable;
+
+    explicit PyU3SynthesisCallable(handle src)
+        : callable(src.inc_ref().ptr(), &pyObjDeleter) {}
+
+    /// Acquire the GIL and call the Python callable
+    cudaq::config::U3SynthesisFn::Result
+    operator()(double theta, double phi, double lambda, double epsilon) const {
+      gil_scoped_acquire gil;
+      try {
+        return {cast<std::vector<std::string>>(
+                    handle(callable.get())(theta, phi, lambda, epsilon)),
+                {}};
+      } catch (const std::exception &e) {
+        return {{}, e.what()};
+      }
+    }
+  };
+
+  bool from_python(handle src, uint8_t, cleanup_list *) noexcept {
+    if (!PyCallable_Check(src.ptr()))
+      return false;
+    value.fn = std::make_shared<const cudaq::config::U3SynthesisFn::Fn>(
+        PyU3SynthesisCallable(src));
+    return true;
+  }
+
+  static handle from_cpp(const cudaq::config::U3SynthesisFn &value, rv_policy,
+                         cleanup_list *) noexcept {
+    if (const auto *py =
+            value.fn ? value.fn->target<PyU3SynthesisCallable>() : nullptr)
+      return handle(py->callable.get()).inc_ref();
+    return none().release();
   }
 };
 
