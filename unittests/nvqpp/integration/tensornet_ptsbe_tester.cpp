@@ -10,6 +10,8 @@
 #include "cudaq/ptsbe/PTSBESample.h"
 #include <cmath>
 #include <cstdlib>
+#include <optional>
+#include <vector>
 
 // The tensornet backend samples all the PTSBE trajectories with one sampler.
 
@@ -26,8 +28,11 @@ auto noisyKernel = []() __qpu__ {
 };
 
 // Run PTSBE sampling with an environment variable set (if a name is given).
-cudaq::sample_result runPtsbe(std::size_t shots, const char *envName = nullptr,
-                              const char *envValue = nullptr) {
+cudaq::sample_result
+runPtsbe(std::size_t shots, const char *envName = nullptr,
+         const char *envValue = nullptr,
+         const std::vector<std::size_t> &qubitBatchSizes = {},
+         std::optional<std::size_t> lastQubitBatchSize = std::nullopt) {
   cudaq::noise_model noise;
   noise.add_all_qubit_channel("h", cudaq::depolarization_channel(0.1));
   noise.add_all_qubit_channel("ry", cudaq::depolarization_channel(0.1));
@@ -37,6 +42,8 @@ cudaq::sample_result runPtsbe(std::size_t shots, const char *envName = nullptr,
   options.shots = shots;
   options.noise = noise;
   options.ptsbe.max_trajectories = 50;
+  options.ptsbe.qubit_batch_sizes = qubitBatchSizes;
+  options.ptsbe.last_qubit_batch_size = lastQubitBatchSize;
 
   if (envName)
     setenv(envName, envValue, 1);
@@ -68,25 +75,45 @@ CUDAQ_TEST(TensorNetPTSBETester, checkSharedSamplerMatchesGeneric) {
   EXPECT_EQ(batch.to_map(), generic.to_map());
 }
 
-CUDAQ_TEST(TensorNetPTSBETester, checkSamplingWindow) {
-  // Sampling the qubits window by window gives the same distribution. The
+CUDAQ_TEST(TensorNetPTSBETester, checkQubitBatches) {
+  // Sampling the qubits batch by batch gives the same distribution. The
   // likely trajectories get their own sampler, the others share one.
   const std::size_t shots = 20000;
   const auto reference = runPtsbe(shots).to_map();
-  const auto windowed =
-      runPtsbe(shots, "CUDAQ_TENSORNET_PTSBE_SAMPLING_WINDOW", "3").to_map();
-  std::size_t total = 0;
-  double distance = 0.0;
-  for (const auto &[bits, count] : windowed) {
-    total += count;
-    const auto iter = reference.find(bits);
-    const double refCount = iter == reference.end() ? 0.0 : iter->second;
-    distance += std::abs(count - refCount);
-  }
-  for (const auto &[bits, count] : reference)
-    if (!windowed.contains(bits))
-      distance += count;
-  EXPECT_EQ(total, shots);
-  // Total variation distance
-  EXPECT_LT(0.5 * distance / shots, 0.05);
+  const auto checkBatches = [&](const std::vector<std::size_t> &sizes,
+                                std::optional<std::size_t> last) {
+    const auto batched =
+        runPtsbe(shots, nullptr, nullptr, sizes, last).to_map();
+    std::size_t total = 0;
+    double distance = 0.0;
+    for (const auto &[bits, count] : batched) {
+      total += count;
+      const auto iter = reference.find(bits);
+      const double refCount = iter == reference.end() ? 0.0 : iter->second;
+      distance += std::abs(count - refCount);
+    }
+    for (const auto &[bits, count] : reference)
+      if (!batched.contains(bits))
+        distance += count;
+    EXPECT_EQ(total, shots);
+    // Total variation distance
+    EXPECT_LT(0.5 * distance / shots, 0.05);
+  };
+  checkBatches({3}, std::nullopt);
+  checkBatches({1, 2}, std::nullopt);
+  checkBatches({1}, 2);
+}
+
+CUDAQ_TEST(TensorNetPTSBETester, checkInvalidQubitBatches) {
+  EXPECT_ANY_THROW(runPtsbe(100, nullptr, nullptr, {2, 0}));
+  EXPECT_ANY_THROW(runPtsbe(100, nullptr, nullptr, {2}, 0));
+  // A single 0 turns the batches off, so there is no last batch.
+  EXPECT_NO_THROW(runPtsbe(100, nullptr, nullptr, {0}));
+  EXPECT_ANY_THROW(runPtsbe(100, nullptr, nullptr, {0}, 2));
+  // The size of the last batch needs the other sizes.
+  EXPECT_ANY_THROW(runPtsbe(100, nullptr, nullptr, {}, 2));
+  // Rejected by the `sample_async` call itself, not only by `get`.
+  cudaq::ptsbe::sample_options options;
+  options.ptsbe.qubit_batch_sizes = {2, 0};
+  EXPECT_ANY_THROW(cudaq::ptsbe::sample_async(options, noisyKernel));
 }

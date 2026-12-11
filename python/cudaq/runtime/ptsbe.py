@@ -16,6 +16,38 @@ from .utils import __isBroadcast, __createArgumentSet
 from cudaq.mlir._mlir_libs._quakeDialects.cudaq_runtime.ptsbe import *
 
 
+def _is_positive_int(value):
+    return isinstance(value, int) and not isinstance(value, bool) and value > 0
+
+
+def _validate_qubit_batches(qubit_batch_sizes, last_qubit_batch_size):
+    """Return the batch sizes as a list (empty if not set)."""
+    if qubit_batch_sizes is None:
+        sizes = []
+    elif isinstance(qubit_batch_sizes, (list, tuple)) and qubit_batch_sizes:
+        sizes = list(qubit_batch_sizes)
+    else:
+        sizes = [qubit_batch_sizes]
+    # A single 0 turns the batches off.
+    no_batches = len(sizes) == 1 and sizes[0] == 0 and not isinstance(
+        sizes[0], bool)
+    if not no_batches and not all(_is_positive_int(size) for size in sizes):
+        raise RuntimeError(
+            "Invalid `qubit_batch_sizes`. Must be a positive integer, a "
+            "list of positive integers, or 0.")
+    if last_qubit_batch_size is not None:
+        if no_batches:
+            raise RuntimeError("`last_qubit_batch_size` cannot be set when "
+                               "`qubit_batch_sizes` is 0.")
+        if not _is_positive_int(last_qubit_batch_size):
+            raise RuntimeError(
+                "Invalid `last_qubit_batch_size`. Must be a positive integer.")
+        if not sizes:
+            raise RuntimeError(
+                "`last_qubit_batch_size` needs `qubit_batch_sizes`.")
+    return sizes
+
+
 def _validate_ptsbe_args(kernel, args, shots_count, noise_model,
                          max_trajectories):
     """Validate arguments common to `sample` and `sample_async`."""
@@ -57,7 +89,9 @@ def sample(kernel,
            sampling_strategy=None,
            shot_allocation=None,
            return_execution_data=False,
-           include_sequential_data=False):
+           include_sequential_data=False,
+           qubit_batch_sizes=None,
+           last_qubit_batch_size=None):
     """
     Sample using Pre-Trajectory Sampling with Batch Execution (`PTSBE`).
 
@@ -89,6 +123,13 @@ def sample(kernel,
           returned result. Defaults to ``False``.
       include_sequential_data (bool): Populate per-shot sequential bitstring
           data on the result. Defaults to ``False``.
+      qubit_batch_sizes (int, list of int or ``None``): Number of qubits
+          sampled at a time on the ``tensornet`` target. In a list, the last
+          entry repeats. With ``None``, only trajectories with few shots are
+          sampled in batches (of 12), from 22 measured qubits. With 0, none
+          are. Other targets ignore it.
+      last_qubit_batch_size (int or ``None``): Size of the last batch of
+          qubits. Needs ``qubit_batch_sizes``.
 
     Returns:
       ``SampleResult``: Measurement results. Returns a list of results
@@ -99,6 +140,8 @@ def sample(kernel,
     """
     decorator = _validate_ptsbe_args(kernel, args, shots_count, noise_model,
                                      max_trajectories)
+    qubit_batch_sizes = _validate_qubit_batches(qubit_batch_sizes,
+                                                last_qubit_batch_size)
 
     if noise_model is None:
         noise_model = cudaq_runtime.NoiseModel()
@@ -112,7 +155,8 @@ def sample(kernel,
             result = cudaq_runtime.ptsbe.sample_impl(
                 decorator.uniqName, module, cache, shots_count, noise_model,
                 max_trajectories, sampling_strategy, shot_allocation,
-                return_execution_data, include_sequential_data, *processedArgs)
+                return_execution_data, include_sequential_data,
+                qubit_batch_sizes, last_qubit_batch_size, *processedArgs)
             results.append(result)
         return results
 
@@ -121,7 +165,8 @@ def sample(kernel,
     return cudaq_runtime.ptsbe.sample_impl(
         decorator.uniqName, module, cache, shots_count, noise_model,
         max_trajectories, sampling_strategy, shot_allocation,
-        return_execution_data, include_sequential_data, *processedArgs)
+        return_execution_data, include_sequential_data, qubit_batch_sizes,
+        last_qubit_batch_size, *processedArgs)
 
 
 @trace.traced
@@ -133,7 +178,9 @@ def sample_async(kernel,
                  sampling_strategy=None,
                  shot_allocation=None,
                  return_execution_data=False,
-                 include_sequential_data=False):
+                 include_sequential_data=False,
+                 qubit_batch_sizes=None,
+                 last_qubit_batch_size=None):
     """
     Asynchronously sample using PTSBE. Returns a future whose result
     can be retrieved via ``.get()``.
@@ -150,6 +197,11 @@ def sample_async(kernel,
           allocating shots across trajectories.
       return_execution_data (bool): Include execution data in the result.
       include_sequential_data (bool): Populate per-shot sequential data.
+      qubit_batch_sizes (int, list of int or ``None``): Number of qubits
+          sampled at a time on the ``tensornet`` target. Same values as in
+          ``sample``: ``None`` for the default, 0 for no batches.
+      last_qubit_batch_size (int or ``None``): Size of the last batch of
+          qubits. Needs ``qubit_batch_sizes``.
 
     Returns:
       ``AsyncPTSBESampleResult``: A future whose ``.get()`` returns the
@@ -160,6 +212,8 @@ def sample_async(kernel,
     """
     decorator = _validate_ptsbe_args(kernel, args, shots_count, noise_model,
                                      max_trajectories)
+    qubit_batch_sizes = _validate_qubit_batches(qubit_batch_sizes,
+                                                last_qubit_batch_size)
 
     if noise_model is None:
         noise_model = cudaq_runtime.NoiseModel()
@@ -170,6 +224,6 @@ def sample_async(kernel,
         decorator.uniqName, module, decorator.compiledModuleCache(),
         shots_count, noise_model, max_trajectories, sampling_strategy,
         shot_allocation, return_execution_data, include_sequential_data,
-        *processedArgs)
+        qubit_batch_sizes, last_qubit_batch_size, *processedArgs)
 
     return AsyncSampleResult(impl, module)

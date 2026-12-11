@@ -13,6 +13,7 @@
 #include "cudaq/ptsbe/policy.h"
 #include "cudaq/runtime/logger/logger.h"
 #include "cudaq/simulators.h"
+#include <algorithm>
 #include <numeric>
 #include <optional>
 #include <span>
@@ -74,6 +75,29 @@ std::size_t PTSBatch::totalShots() const {
 } // namespace cudaq::ptsbe
 
 namespace cudaq::ptsbe::detail {
+
+std::vector<std::size_t>
+splitQubitBatches(std::size_t numQubits,
+                  const std::vector<std::size_t> &batchSizes,
+                  std::optional<std::size_t> lastBatchSize) {
+  if (batchSizes.empty() ||
+      std::ranges::find(batchSizes, 0u) != batchSizes.end() ||
+      lastBatchSize == 0u)
+    throw std::invalid_argument(
+        "Invalid qubit batch size, must be a positive integer.");
+  const std::size_t last =
+      lastBatchSize ? std::min(*lastBatchSize, numQubits) : 0;
+  std::vector<std::size_t> sizes;
+  for (std::size_t remaining = numQubits - last; remaining > 0;) {
+    const std::size_t size = std::min(
+        batchSizes[std::min(sizes.size(), batchSizes.size() - 1)], remaining);
+    sizes.push_back(size);
+    remaining -= size;
+  }
+  if (last > 0)
+    sizes.push_back(last);
+  return sizes;
+}
 
 template <typename ScalarType>
 GateTask<ScalarType> convertToSimulatorTask(const TraceInstruction &inst) {

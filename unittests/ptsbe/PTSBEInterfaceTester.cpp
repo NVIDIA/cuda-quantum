@@ -159,3 +159,32 @@ CUDAQ_TEST(PTSBEInterfaceTest, BatchSimulatorDispatchContract) {
   EXPECT_TRUE(mockBatchIsBatchSimulator);
   EXPECT_FALSE(mockPtsbeIsBatchSimulator);
 }
+
+/// Test: qubits are split into batches
+CUDAQ_TEST(PTSBEInterfaceTest, SplitQubitBatches) {
+  using Sizes = std::vector<std::size_t>;
+  using ptsbe::detail::splitQubitBatches;
+  // One size
+  EXPECT_EQ(splitQubitBatches(24, {12}), Sizes({12, 12}));
+  EXPECT_EQ(splitQubitBatches(25, {10}), Sizes({10, 10, 5}));
+  EXPECT_EQ(splitQubitBatches(4, {30}), Sizes({4}));
+  EXPECT_EQ(splitQubitBatches(0, {10}), Sizes{});
+  // The last entry repeats
+  EXPECT_EQ(splitQubitBatches(20, {2, 4, 6}), Sizes({2, 4, 6, 6, 2}));
+  EXPECT_EQ(splitQubitBatches(5, {2, 4, 6}), Sizes({2, 3}));
+  // Size of the last batch
+  EXPECT_EQ(splitQubitBatches(100, {24}, 28), Sizes({24, 24, 24, 28}));
+  EXPECT_EQ(splitQubitBatches(50, {10, 5}, 28), Sizes({10, 5, 5, 2, 28}));
+  EXPECT_EQ(splitQubitBatches(28, {10}, 28), Sizes({28}));
+  EXPECT_EQ(splitQubitBatches(4, {10}, 28), Sizes({4}));
+  EXPECT_EQ(splitQubitBatches(0, {10}, 28), Sizes{});
+}
+
+/// Test: invalid batch sizes are rejected
+CUDAQ_TEST(PTSBEInterfaceTest, SplitQubitBatchesInvalid) {
+  using ptsbe::detail::splitQubitBatches;
+  EXPECT_THROW(splitQubitBatches(10, {}), std::invalid_argument);
+  EXPECT_THROW(splitQubitBatches(10, {0}), std::invalid_argument);
+  EXPECT_THROW(splitQubitBatches(10, {4, 0}), std::invalid_argument);
+  EXPECT_THROW(splitQubitBatches(10, {4}, 0), std::invalid_argument);
+}
