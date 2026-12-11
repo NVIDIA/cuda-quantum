@@ -61,6 +61,11 @@ public:
   const std::vector<dense_pauli_string> &get_x() const { return x; }
   const std::vector<dense_pauli_string> &get_z() const { return z; }
 
+  /// Whether the images form a Clifford: each qubit's X and Z images
+  /// anti-commute, and every other pair of images commutes. Signs are not
+  /// checked.
+  bool check_legal() const;
+
 private:
   std::vector<dense_pauli_string> x;
   std::vector<dense_pauli_string> z;
@@ -140,6 +145,9 @@ struct wires {
   std::vector<wire_id> bit_inputs;
   std::vector<wire_id> bit_outputs;
 };
+
+/// The rank of rows, bit vectors of equal size, over GF(2).
+std::size_t gf2_rank(std::vector<std::vector<bool>> rows);
 
 } // namespace v0
 } // namespace cudaq::gadgets

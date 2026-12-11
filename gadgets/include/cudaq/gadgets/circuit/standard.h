@@ -12,7 +12,6 @@
 #include <cstddef>
 #include <optional>
 #include <stdexcept>
-#include <string>
 #include <string_view>
 #include <utility>
 #include <variant>
@@ -21,10 +20,7 @@
 namespace cudaq::gadgets {
 inline namespace v0 {
 
-using outcome_ref = std::string;
-
 /// Data a standard operation carries.
-// TODO: check_legal() that Clifford images form a valid Clifford.
 using payload = std::variant<param_value, dense_pauli_string, clifford_images,
                              conditional_pauli, diagonal_unitary, unitary>;
 
@@ -108,6 +104,17 @@ public:
       throw std::out_of_range("no qubit input " + std::to_string(k));
     return k < get_wires().qubit_outputs.size() ? std::optional(k)
                                                 : std::nullopt;
+  }
+  /// Whether the payload, if it has a check_legal(), passes it.
+  bool check_legal() const {
+    return !data || std::visit(
+                        [](auto &value) {
+                          if constexpr (requires { value.check_legal(); })
+                            return value.check_legal();
+                          else
+                            return true;
+                        },
+                        *data);
   }
 
 private:

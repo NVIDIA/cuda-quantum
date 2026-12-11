@@ -86,5 +86,47 @@ sparse_pauli_string::sparse_pauli_string(std::string_view text)
   }
 }
 
+std::vector<bool>
+sparse_pauli_string::to_symplectic(std::size_t num_qubits) const {
+  std::vector<bool> bits(2 * num_qubits);
+  for (auto &[op, qubit] : ops) {
+    if (qubit >= num_qubits)
+      throw std::out_of_range("Pauli acts on qubit " + std::to_string(qubit) +
+                              " of " + std::to_string(num_qubits));
+    if (op != pauli::Z)
+      bits[qubit] = !bits[qubit];
+    if (op != pauli::X)
+      bits[num_qubits + qubit] = !bits[num_qubits + qubit];
+  }
+  return bits;
+}
+
+std::vector<bool> dense_pauli_string::to_symplectic() const {
+  std::size_t n = size();
+  std::vector<bool> bits(2 * n);
+  for (std::size_t q = 0; q < n; ++q) {
+    bits[q] = ops[q] == pauli::X || ops[q] == pauli::Y;
+    bits[n + q] = ops[q] == pauli::Z || ops[q] == pauli::Y;
+  }
+  return bits;
+}
+
+bool commute(const std::vector<bool> &a, const std::vector<bool> &b) {
+  std::size_t n = a.size() / 2;
+  bool odd = false;
+  for (std::size_t q = 0; q < n; ++q)
+    odd ^= (a[q] && b[n + q]) != (a[n + q] && b[q]);
+  return !odd;
+}
+
+bool commute_except_pairs(const std::vector<std::vector<bool>> &rows,
+                          std::size_t num_pairs) {
+  for (std::size_t i = 0; i < rows.size(); ++i)
+    for (std::size_t j = i + 1; j < rows.size(); ++j)
+      if (commute(rows[i], rows[j]) == (i < num_pairs && j == i + num_pairs))
+        return false;
+  return true;
+}
+
 } // namespace v0
 } // namespace cudaq::gadgets

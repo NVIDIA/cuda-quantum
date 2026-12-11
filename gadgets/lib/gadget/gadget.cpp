@@ -7,7 +7,7 @@
  ******************************************************************************/
 
 #include "cudaq/gadgets/gadget/gadget.h"
-#include <algorithm>
+#include <set>
 #include <stdexcept>
 #include <unordered_set>
 #include <utility>
@@ -33,6 +33,14 @@ count_qubits(const std::vector<std::shared_ptr<subsystem_code>> &codes,
   return total;
 }
 
+/// Throws std::invalid_argument unless each code is set.
+static void
+check_codes(const std::vector<std::shared_ptr<subsystem_code>> &codes,
+            const std::string &what) {
+  for (std::size_t i = 0; i < codes.size(); ++i)
+    non_null(codes[i], what + " code " + std::to_string(i));
+}
+
 gadget::gadget(const std::string &name,
                const std::vector<std::shared_ptr<subsystem_code>> &in_codes,
                const std::vector<std::shared_ptr<subsystem_code>> &out_codes,
@@ -42,15 +50,8 @@ gadget::gadget(const std::string &name,
     : name(name), in_codes(in_codes), out_codes(out_codes),
       logical_action(logical_action), realization(realization),
       outcomes(outcome_map) {
-  auto check_codes =
-      [this](const std::vector<std::shared_ptr<subsystem_code>> &codes,
-             const char *side) {
-        for (std::size_t i = 0; i < codes.size(); ++i)
-          non_null(codes[i], "gadget '" + this->name + "': " + side + " code " +
-                                 std::to_string(i));
-      };
-  check_codes(this->in_codes, "input");
-  check_codes(this->out_codes, "output");
+  check_codes(this->in_codes, "gadget '" + this->name + "': input");
+  check_codes(this->out_codes, "gadget '" + this->name + "': output");
   auto check_matches = [this](std::size_t wires, std::size_t qubits,
                               const char *what) {
     if (wires != qubits)
@@ -68,30 +69,20 @@ gadget::gadget(const std::string &name,
   check_matches(logical_wires.qubit_outputs.size(),
                 count_qubits(this->out_codes, true), "logical action outputs");
 
-  // Each logical classical output is defined once, from the realization's
-  // measurement bits.
-  auto throw_invalid = [this](std::string message) {
-    throw std::invalid_argument("gadget '" + this->name + "': " + message);
-  };
-  std::unordered_set<wire_id> measured;
+  // One parity per logical classical output, from the gadget's outcomes.
+  std::string where = "gadget '" + this->name + "': ";
   for (auto &node : this->realization.get_nodes())
     measured.insert(node.get_wires().bit_outputs.begin(),
                     node.get_wires().bit_outputs.end());
-  std::unordered_set<wire_id> defined;
-  for (auto &[bit, parity] : outcomes) {
-    if (std::find(logical_wires.bit_outputs.begin(),
-                  logical_wires.bit_outputs.end(),
-                  bit) == logical_wires.bit_outputs.end())
-      throw_invalid("outcome '" + bit + "' is not a logical action output");
-    if (!defined.insert(bit).second)
-      throw_invalid("outcome '" + bit + "' is defined twice");
-    for (outcome_ref &ref : parity.refs)
-      if (!measured.contains(ref))
-        throw_invalid("outcome '" + bit + "' uses '" + ref +
-                      "', which the realization does not measure");
-  }
-  if (defined.size() != logical_wires.bit_outputs.size())
-    throw_invalid("not every logical action output is in the outcome map");
+  if (outcomes.size() != logical_wires.bit_outputs.size())
+    throw std::invalid_argument(
+        where + "the outcome map does not match the logical action outputs");
+  for (std::size_t i = 0; i < outcomes.size(); ++i)
+    if (!has_outcomes(outcomes[i]))
+      throw std::invalid_argument(
+          where + "outcome " + std::to_string(i) +
+          " repeats an outcome, or uses an unmeasured bit or a virtual outcome "
+          "with no generator");
 
   // Each input block continues as the output block its first surviving qubit
   // reaches; check_legal() checks the others agree.
@@ -104,7 +95,29 @@ gadget::gadget(const std::string &name,
         traced[in_blocks[q]] = out_blocks[*output];
 }
 
+bool gadget::has_outcomes(const extended_outcome_parity &parity) const {
+  std::unordered_set<wire_id> bits;
+  for (auto &outcome : parity.realization_outcomes)
+    if (!measured.contains(outcome) || !bits.insert(outcome).second)
+      return false;
+  std::set<virtual_outcome> generators;
+  for (auto &outcome : parity.virtual_outcomes) {
+    auto &[code, generator] = outcome;
+    if (code >= in_codes.size() ||
+        generator >= in_codes[code]->get_generators().size() ||
+        !generators.insert(outcome).second)
+      return false;
+  }
+  return true;
+}
+
 bool gadget::check_legal() const {
+  if (!logical_action.check_legal() || !realization.check_legal())
+    return false;
+  for (auto *codes : {&in_codes, &out_codes})
+    for (auto &code : *codes)
+      if (!code->check_legal())
+        return false;
   std::vector<std::size_t> in_blocks = blocks_of(in_codes);
   std::vector<std::size_t> out_blocks = blocks_of(out_codes);
   for (std::size_t q = 0; q < in_blocks.size(); ++q)
@@ -122,13 +135,42 @@ bool gadget::check_legal() const {
   return true;
 }
 
+gadget_circuit::gadget_circuit(const gadget_signature &signature,
+                               const wires &wires,
+                               std::vector<gadget_node> &&nodes)
+    : circuit(signature.to_signature(), wires, std::move(nodes)),
+      gadget_sig(signature) {
+  check_codes(gadget_sig.in_codes, "gadget circuit: input");
+  check_codes(gadget_sig.out_codes, "gadget circuit: output");
+}
+
+bool gadget_circuit::check_legal() const {
+  return circuit::check_legal() &&
+         qubit_labels_agree(
+             gadget_sig.in_codes,
+             [](auto &node) -> auto & {
+               return node.get_gadget().get_in_codes();
+             },
+             [](auto &node) -> auto & {
+               return node.get_gadget().get_out_codes();
+             },
+             gadget_sig.out_codes);
+}
+
 bool gadget_contract::check_legal() const {
-  if (!target)
+  if (!target || !target->check_legal())
     return false;
   std::size_t generators = 0;
   for (auto &code : target->get_out_codes())
     generators += code->get_generators().size();
-  return output_syndromes.size() == generators;
+  if (output_syndromes.size() != generators)
+    return false;
+  for (auto *exprs : {&detectors, &output_syndromes, &inactive_detectors,
+                      &heralding_detectors})
+    for (auto &expr : *exprs)
+      if (!target->has_outcomes(expr))
+        return false;
+  return true;
 }
 
 } // namespace v0

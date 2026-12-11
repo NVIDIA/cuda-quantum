@@ -37,6 +37,8 @@ public:
   std::optional<std::size_t> trace(std::size_t k) const {
     return outputs.at(k);
   }
+  /// Always true: the instruction's definition is checked when it is built.
+  bool check_legal() const { return true; }
 
 private:
   friend class instruction_circuit;

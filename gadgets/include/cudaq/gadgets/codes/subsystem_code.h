@@ -27,7 +27,8 @@ public:
   /// Throws std::invalid_argument unless:
   /// - independent indexes generators, without repeats;
   /// - every Pauli acts on qubits below num_qubits;
-  /// - r + k + k' = n, for r independent generators.
+  /// - the independent generators, logical qubits, and gauge qubits together
+  ///   number the physical qubits.
   subsystem_code(const std::string &name, std::size_t num_qubits,
                  const std::vector<sparse_pauli_string> &generators,
                  const std::vector<std::size_t> &independent,
@@ -57,10 +58,11 @@ public:
   /// One X/Z pair per gauge qubit; k' pairs.
   const std::vector<pauli_pair> &get_gauges() const { return gauges; }
 
-  /// TODO: Return false unless generators commute with each other and with the
-  /// logical and gauge pairs, each pair anti-commutes within itself and
-  /// commutes with the others, and the independent generators are independent.
-  bool check_legal() const { return true; }
+  /// Whether generators commute with each other and with the logical and gauge
+  /// pairs, each pair anti-commutes within itself and commutes with the
+  /// others, and the independent generators are independent. Signs are not
+  /// checked.
+  bool check_legal() const;
 
 private:
   /// Throws std::invalid_argument unless the code is consistent, as described

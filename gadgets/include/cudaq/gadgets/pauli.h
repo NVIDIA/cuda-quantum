@@ -42,6 +42,8 @@ public:
 
   /// Sign and ops, e.g. "-XIZ".
   std::string to_string() const;
+  /// The symplectic form, sign dropped: X bits, then Z bits.
+  std::vector<bool> to_symplectic() const;
 
 private:
   std::vector<pauli> ops;
@@ -59,9 +61,23 @@ struct sparse_pauli_string {
   /// qubit index, e.g. "-X0 Z5". Throws std::invalid_argument on bad input.
   explicit sparse_pauli_string(std::string_view text);
 
+  /// The symplectic form on num_qubits qubits, sign dropped: X bits, then Z
+  /// bits. Throws std::out_of_range if it acts on a qubit at or beyond
+  /// num_qubits.
+  std::vector<bool> to_symplectic(std::size_t num_qubits) const;
+
   bool negative;
   std::vector<std::pair<pauli, std::size_t>> ops;
 };
+
+/// Whether two Pauli strings in symplectic form, of equal size, commute.
+bool commute(const std::vector<bool> &a, const std::vector<bool> &b);
+
+/// Whether rows, Pauli strings in symplectic form, commute except in pairs:
+/// for i below num_pairs, rows i and i + num_pairs anti-commute, and every
+/// other two rows commute. Rows from 2 * num_pairs on are unpaired.
+bool commute_except_pairs(const std::vector<std::vector<bool>> &rows,
+                          std::size_t num_pairs);
 
 } // namespace v0
 } // namespace cudaq::gadgets

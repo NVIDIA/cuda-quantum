@@ -73,6 +73,35 @@ int main() {
     ++failures;
   }
 
+  // Content checks.
+  auto expect_legal = [](const char *name, bool legal,
+                         const subsystem_code &code) {
+    if (code.check_legal() != legal) {
+      std::printf("FAIL: %s\n", name);
+      ++failures;
+    }
+  };
+  expect_legal("repetition code", true, rep3);
+  expect_legal("gauge code", true, gauge);
+  // [[4,2,2]]: XXXX, ZZZZ; logicals X0X1/Z1Z3 and X0X2/Z2Z3.
+  expect_legal(
+      "[[4,2,2]]", true,
+      subsystem_code("422", 4, {S("X0 X1 X2 X3"), S("Z0 Z1 Z2 Z3")},
+                     {{S("X0 X1"), S("Z1 Z3")}, {S("X0 X2"), S("Z2 Z3")}}, {}));
+  expect_legal("generators anti-commute", false,
+               subsystem_code("bad", 2, {S("X0"), S("Z0")}, {}, {}));
+  expect_legal(
+      "generator anti-commutes with a logical", false,
+      subsystem_code("bad", 2, {S("Z0")}, {{S("X0 X1"), S("Z1")}}, {}));
+  expect_legal("pair commutes within itself", false,
+               subsystem_code("bad", 1, {}, {{S("X0"), S("X0")}}, {}));
+  expect_legal("pairs do not commute", false,
+               subsystem_code("bad", 2, {},
+                              {{S("X0"), S("Z0")}, {S("X1"), S("Z0 Z1")}}, {}));
+  expect_legal(
+      "independent generators are dependent", false,
+      subsystem_code("bad", 3, {S("Z0 Z1"), S("Z1 Z2"), S("Z0 Z2")}, {}, {}));
+
   expect_throw("independent index out of range",
                [] { subsystem_code("bad", 2, {S("Z0 Z1")}, {0, 1}, {}, {}); });
   expect_throw("independent index repeated", [] {

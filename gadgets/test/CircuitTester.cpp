@@ -209,6 +209,33 @@ int main() {
   expect_ok("unitary", [h] { return unitary({h, h, h, -h}).check_legal(); });
   expect_invalid("non-unitary",
                  [h] { return unitary({h, h, h, h}).check_legal(); });
+  expect_invalid("non-unitary node", [h] {
+    return semantic_circuit({{K::real}, {K::real}}, {{"a"}, {"b"}},
+                            Nodes{opcode_node(opcode::Unitary, {{"a"}, {"b"}},
+                                              unitary({h, h, h, h}))})
+        .check_legal();
+  });
+  using P = dense_pauli_string;
+  expect_ok("Hadamard images",
+            [] { return clifford_images({P("Z")}, {P("X")}).check_legal(); });
+  expect_ok("swap images", [] {
+    return clifford_images({P("IX"), P("XI")}, {P("IZ"), P("ZI")})
+        .check_legal();
+  });
+  expect_invalid("X and Z images commute", [] {
+    return clifford_images({P("X")}, {P("X")}).check_legal();
+  });
+  expect_invalid("images of different qubits anti-commute", [] {
+    return clifford_images({P("XI"), P("ZX")}, {P("ZI"), P("IZ")})
+        .check_legal();
+  });
+  expect_invalid("non-Clifford node", [] {
+    return semantic_circuit(
+               {{K::real}, {K::real}}, {{"a"}, {"b"}},
+               Nodes{opcode_node(opcode::Clifford, {{"a"}, {"b"}},
+                                 clifford_images({P("X")}, {P("X")}))})
+        .check_legal();
+  });
   expect_ok("diagonal unitary",
             [] { return diagonal_unitary({1, {0, 1}}).check_legal(); });
   expect_invalid("non-unitary diagonal",

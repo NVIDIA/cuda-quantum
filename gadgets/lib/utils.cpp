@@ -33,6 +33,15 @@ unitary::unitary(const std::vector<std::complex<double>> &matrix)
 // Both checks allow one rounding error per term summed.
 static constexpr double eps = std::numeric_limits<double>::epsilon();
 
+bool clifford_images::check_legal() const {
+  // X images, then Z images: image i pairs with image i + n.
+  std::vector<std::vector<bool>> images;
+  for (auto *side : {&x, &z})
+    for (auto &image : *side)
+      images.push_back(image.to_symplectic());
+  return commute_except_pairs(images, size());
+}
+
 bool diagonal_unitary::check_legal() const {
   for (auto &entry : diagonal)
     if (std::abs(std::norm(entry) - 1) > 2 * eps)
@@ -51,6 +60,25 @@ bool unitary::check_legal() const {
         return false;
     }
   return true;
+}
+
+std::size_t gf2_rank(std::vector<std::vector<bool>> rows) {
+  std::size_t rank = 0;
+  for (std::size_t column = 0; !rows.empty() && column < rows[0].size();
+       ++column) {
+    std::size_t pivot = rank;
+    while (pivot < rows.size() && !rows[pivot][column])
+      ++pivot;
+    if (pivot == rows.size())
+      continue;
+    std::swap(rows[rank], rows[pivot]);
+    for (std::size_t r = 0; r < rows.size(); ++r)
+      if (r != rank && rows[r][column])
+        for (std::size_t c = column; c < rows[r].size(); ++c)
+          rows[r][c] = rows[r][c] != rows[rank][c];
+    ++rank;
+  }
+  return rank;
 }
 
 } // namespace v0

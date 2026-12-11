@@ -112,27 +112,44 @@ int main() {
     return 1;
 
   // Two calls of the identity gadget, joined by a code block.
-  gadget_circuit program({{R}, {R}}, {{"b0"}, {"b2"}},
-                         {gadget_node(identity_gadget, {{"b0"}, {"b1"}}),
-                          gadget_node(identity_gadget, {{"b1"}, {"b2"}})});
+  auto chain = [&](const gadget_signature &signature) {
+    return gadget_circuit(signature, {{"b0"}, {"b2"}},
+                          {gadget_node(identity_gadget, {{"b0"}, {"b1"}}),
+                           gadget_node(identity_gadget, {{"b1"}, {"b2"}})});
+  };
+  gadget_circuit program = chain(identity_gadget->get_gadget_signature());
+  // Another rep3 instance is a different code: codes match by identity.
+  auto other = std::make_shared<subsystem_code>(*rep3);
   if (identity_gadget->trace(0) != 0 || program.trace(0) != 0 ||
       &program.get_nodes()[0].get_gadget() != identity_gadget.get() ||
+      !program.check_legal() || chain({{other}, {rep3}}).check_legal() ||
+      chain({{rep3}, {other}}).check_legal() ||
+      !throws([&] { chain({{nullptr}, {rep3}}); }) ||
       !throws([&] { gadget_node(identity_gadget, {{"b2", "b3"}, {"b4"}}); }))
     return 1;
 
   // One output syndrome per rep3 generator, including the redundant Z0Z2:
-  // the identity passes the input syndromes v0, v1, v2 through.
-  std::vector<parity_expr> output_syndromes = {{{"v0"}}, {{"v1"}}, {{"v2"}}};
+  // the identity passes input block 0's virtual outcomes through.
+  std::vector<extended_outcome_parity> output_syndromes = {
+      {{}, {{0, 0}}}, {{}, {{0, 1}}}, {{}, {{0, 2}}}};
+  // Detector: Z0Z1 Z1Z2 Z0Z2 = I, so the three virtual outcomes XOR to 0.
   gadget_contract contract{identity_gadget,
-                           {{{"m0"}, false}},
+                           {{{}, {{0, 0}, {0, 1}, {0, 2}}}},
                            output_syndromes,
                            {},
-                           {{{"m0"}, true}}};
+                           {{{}, {{0, 0}}}}};
   if (!contract.check_legal() || !identity_gadget->get_outcome_map().empty() ||
-      gadget_contract{identity_gadget, {}, {{{"v0"}}, {{"v1"}}}}
+      gadget_contract{identity_gadget, {}, {{{}, {{0, 0}}}, {{}, {{0, 1}}}}}
           .check_legal() ||
-      gadget_contract{no_gadget, {}, {}}.check_legal())
+      gadget_contract{no_gadget, {}, {}}.check_legal() ||
+      gadget_contract{identity_gadget, {{{"m0"}}}, output_syndromes}
+          .check_legal()) // The identity measures nothing.
     return 1;
+  // Virtual outcomes must name a generator of an input code.
+  for (virtual_outcome bad : {virtual_outcome{0, 3}, virtual_outcome{1, 0}})
+    if (gadget_contract{identity_gadget, {{{}, {bad}}}, output_syndromes}
+            .check_legal())
+      return 1;
   // X on q0 and a correlated ZZ, each independently in its own group.
   std::vector<elementary_fault> faults = {{{"q0", pauli::X}},
                                           {{"q3", pauli::Z}, {"q4", pauli::Z}}};
@@ -222,24 +239,27 @@ int main() {
   semantic_circuit logical_mz(
       {{R}, {}, 0, 1}, {{"l"}, {}, {}, {"o"}},
       Nodes{opcode_node(opcode::MeasureZ, {{"l"}, {}, {}, {"o"}})});
-  auto readout_gadget = std::make_shared<gadget>(
-      "measure", std::vector{rep3},
-      std::vector<std::shared_ptr<subsystem_code>>{}, logical_mz, readout,
-      outcome_map{{"o", {{"m0"}}}});
+  auto readout_gadget =
+      std::make_shared<gadget>("measure", std::vector{rep3},
+                               std::vector<std::shared_ptr<subsystem_code>>{},
+                               logical_mz, readout, outcome_map{{{"m0"}}});
   // Logical Z of rep3 is Z0, so the objective bit o is measurement m0.
   auto readout_map = [&](const outcome_map &map) {
     return gadget("measure", {rep3}, {}, readout_gadget->get_logical_action(),
                   readout_gadget->get_realization(), map);
   };
-  readout_map({{"o", {{"m1", "m2"}, true}}});
+  readout_map({{{"m1", "m2"}, {}, true}});
+  // Z0 = Z1 * Z0Z1, so o is also m1 plus generator 0's virtual outcome.
+  readout_map({{{"m1"}, {{0, 0}}}});
   if (readout_gadget->trace(0) ||
       readout_gadget->get_signature() !=
           signature{{qubit_kind::real}, {}, 0, 1} ||
-      !throws([&] { readout_map({{"o", {{"m7"}}}}); }) || // unmeasured
-      !throws([&] { readout_map({{"x", {{"m0"}}}}); }) || // not an output
-      !throws([&] { readout_map({}); }) ||                // undefined
-      !throws(
-          [&] { readout_map({{"o", {{"m0"}}}, {"o", {{"m1"}}}}); })) // twice
+      !throws([&] { readout_map({{{"m7"}}}); }) ||               // unmeasured
+      !throws([&] { readout_map({{{}, {{0, 3}}}}); }) ||         // no generator
+      !throws([&] { readout_map({{{"m0", "m0"}}}); }) ||         // repeated bit
+      !throws([&] { readout_map({{{}, {{0, 1}, {0, 1}}}}); }) || // repeated
+      !throws([&] { readout_map({}); }) ||                       // too few
+      !throws([&] { readout_map({{{"m0"}}, {{"m1"}}}); }))       // too many
     return 1;
   auto readout_noise = [](pauli pauli) {
     return physical_instruction_noise("M", {{{"m", pauli}}},
@@ -255,6 +275,72 @@ int main() {
       instruction_set_noise_model(measured, {readout_noise(pauli::Y)})
           .check_legal() ||
       !identity_gadget->check_legal() || !readout_gadget->check_legal())
+    return 1;
+  // A logical action with a non-unitary matrix.
+  double h = 1 / std::sqrt(2.0);
+  semantic_circuit non_unitary(
+      {{R}, {R}}, {{"l"}, {"m"}},
+      Nodes{
+          opcode_node(opcode::Unitary, {{"l"}, {"m"}}, unitary({h, h, h, h}))});
+  if (gadget("non-unitary", {rep3}, {rep3}, non_unitary, realization, {})
+          .check_legal())
+    return 1;
+  // Block tracing on two rep3 blocks in, a0 a1 a2 and b0 b1 b2, and two out,
+  // with measure (M) and prepare (P) to end and start qubits.
+  physical_instruction_definition prepare(
+      "P",
+      semantic_circuit({{}, {R}}, {{}, {"q"}},
+                       Nodes{opcode_node(opcode::PrepareZ, {{}, {"q"}})}),
+      {{}, {R}});
+  auto measure_prepare = std::make_shared<physical_instruction_set>(
+      "measure_prepare", std::vector{mz, prepare});
+  auto two_blocks = [&](const std::vector<wire_id> &outputs,
+                        const std::vector<instruction_call> &calls) {
+    return gadget("two_blocks", {rep3, rep3}, {rep3, rep3},
+                  semantic_circuit({{R, R}, {R, R}},
+                                   {{"l0", "l1"}, {"l0", "l1"}}, Nodes{}),
+                  instruction_circuit(
+                      measure_prepare,
+                      {{R, R, R, R, R, R}, {R, R, R, R, R, R}, 0, 0},
+                      {{"a0", "a1", "a2", "b0", "b1", "b2"}, outputs}, calls),
+                  outcome_map{});
+  };
+  auto measure_call = [](wire_id qubit) {
+    return instruction_call{"M", {{qubit}, {}, {}, {"m_" + qubit}}};
+  };
+  auto prepare_call = [](wire_id qubit) {
+    return instruction_call{"P", {{}, {qubit}}};
+  };
+  // Swapped blocks: a continues as output block 1, b as 0.
+  gadget swapped = two_blocks({"b0", "b1", "b2", "a0", "a1", "a2"}, {});
+  // Split: a2 reaches output block 1 while a0 and a1 reach block 0; b ends.
+  gadget split =
+      two_blocks({"a0", "a1", "p0", "a2", "p1", "p2"},
+                 {measure_call("b0"), measure_call("b1"), measure_call("b2"),
+                  prepare_call("p0"), prepare_call("p1"), prepare_call("p2")});
+  // Merged: a0, a1 and b0 all reach output block 0; block 1 is fresh.
+  gadget merged =
+      two_blocks({"a0", "a1", "b0", "p0", "p1", "p2"},
+                 {measure_call("a2"), measure_call("b1"), measure_call("b2"),
+                  prepare_call("p0"), prepare_call("p1"), prepare_call("p2")});
+  if (!swapped.check_legal() || swapped.trace(0) != 1 ||
+      swapped.trace(1) != 0 || split.check_legal() || merged.check_legal() ||
+      merged.trace(0) != 0 || merged.trace(1) != 0)
+    return 1;
+
+  // An illegal code: its "independent" generators are dependent.
+  auto dependent = std::make_shared<subsystem_code>(
+      "dependent", 3, std::vector{S("Z0 Z1"), S("Z1 Z2"), S("Z0 Z2")},
+      std::vector<pauli_pair>{}, std::vector<pauli_pair>{});
+  auto dependent_gadget = std::make_shared<gadget>(
+      "dependent", std::vector{dependent}, std::vector{dependent},
+      semantic_circuit({}, {}, Nodes{}),
+      instruction_circuit(native, {{R, R, R}, {R, R, R}},
+                          {{"q0", "q1", "q2"}, {"q0", "q1", "q2"}}, {}),
+      outcome_map{});
+  // A contract on an illegal gadget is illegal, though its own shape is fine.
+  if (dependent_gadget->check_legal() ||
+      gadget_contract{dependent_gadget, {}, output_syndromes}.check_legal())
     return 1;
   // Each native instruction's action is one semantic operation.
   auto action_opcode = [&](std::size_t i) {

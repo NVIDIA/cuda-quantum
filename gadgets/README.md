@@ -30,7 +30,7 @@ Everything builds into one library, `cudaq-gadgets`. Tests are in
 | `instruction_node`, `instruction_circuit`, `instruction_set`, `physical_instruction_set` | [circuit/instructions.h](include/cudaq/gadgets/circuit/instructions.h) |
 | `physical_instruction_definition` | [circuit/instructions.h](include/cudaq/gadgets/circuit/instructions.h); signature checks in [instructions.cpp](lib/circuit/instructions.cpp) |
 | `subsystem_code`, `pauli_pair` | [codes/subsystem_code.h](include/cudaq/gadgets/codes/subsystem_code.h) |
-| `parity_expr`, `outcome_map` | [gadget/gadget.h](include/cudaq/gadgets/gadget/gadget.h) |
+| `virtual_outcome`, `extended_outcome_parity`, `outcome_map` | [gadget/gadget.h](include/cudaq/gadgets/gadget/gadget.h) |
 | `gadget`, `gadget_contract`, `gadget_node`, `gadget_circuit` | [gadget/gadget.h](include/cudaq/gadgets/gadget/gadget.h); code size checks in [gadget.cpp](lib/gadget/gadget.cpp) |
 | `noise_model`, `instruction_set_noise_model`, `elementary_fault`, `discrete_distribution`, `probability_distribution`, `stochastic_pauli_noise`, `gadget_noise`, `physical_instruction_noise` | [noise/noise.h](include/cudaq/gadgets/noise/noise.h) |
 | `EDEM`, `verification_result`, `verification_report`, `verify`, `get_edem` | [analysis/analysis.h](include/cudaq/gadgets/analysis/analysis.h) |
@@ -42,17 +42,26 @@ Everything builds into one library, `cudaq-gadgets`. Tests are in
 - There are no subroutine or repeat nodes.
 - Circuits are immutable and carry a signature. A circuit takes its
   signature, boundary wires, and nodes at construction, and throws unless the
-  wiring is sound: each node reads outstanding qubits of the right kind and
-  defined bits, and defines only new wires; the outstanding qubits at the end
+  wiring is sound: each node reads live qubits (defined, not yet used) and
+  defined bits, and defines only new wires; the live qubits at the end
   are exactly the qubit outputs, with the signature's kinds; classical
-  outputs are defined bits. `check_legal()` checks qubit kinds.
+  outputs are defined bits. `check_legal()` checks each node's
+  content (payloads, called gadgets) and qubit kinds.
 - `trace(k)` gives the output that qubit input k reaches, or none if it
   ends.
 - A `semantic_circuit` holds semantic operations (`opcode`, with payloads). An
   `instruction_circuit` calls the instructions of a physical instruction set by
   name.
 - A `gadget_circuit` calls gadgets; its qubit wires are code blocks, one per
-  input or output code. Code matching between calls is not checked yet.
+  input or output code. `check_legal()` checks that each block carries the
+  code its consumer expects. Codes are shared objects, compared by pointer:
+  create each code once and pass the same `std::shared_ptr` everywhere.
+- Outcome maps and contracts use extended outcome parities
+  (`extended_outcome_parity`): the XOR of realization outcomes (measured bits,
+  by wire), input virtual outcomes (by input code index and generator index),
+  and a shift. An outcome map is one parity per logical classical output, in
+  order. Output virtual outcomes are not referred to; a contract's output
+  syndromes define them by position.
 - Noise is separate from gadgets and instruction sets. Stochastic Pauli noise
   is elementary faults (Paulis on wires, together) with a distribution of
   independent groups, each choosing at most one fault. It attaches to a gadget

@@ -6,6 +6,7 @@
 # the terms of the Apache License 2.0 which accompanies this distribution.     #
 # ============================================================================ #
 
+# TODO: Move to a test framework that works in a standalone build.
 add_executable(gadgets_core_test CoreTester.c)
 target_link_libraries(gadgets_core_test PRIVATE cudaq::gadgets)
 add_test(NAME gadgets_core COMMAND gadgets_core_test)

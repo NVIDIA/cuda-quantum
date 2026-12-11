@@ -37,24 +37,23 @@ subsystem_code::subsystem_code(
 }
 
 void subsystem_code::check() {
-  auto throw_invalid = [this](std::string message) {
-    throw std::invalid_argument("code '" + name + "': " + message);
-  };
+  std::string where = "code '" + name + "': ";
   std::vector<bool> seen(generators.size());
   for (std::size_t i : independent) {
     if (i >= generators.size())
-      throw_invalid("independent generator " + std::to_string(i) +
-                    " does not exist");
+      throw std::invalid_argument(where + "independent generator " +
+                                  std::to_string(i) + " does not exist");
     if (seen[i])
-      throw_invalid("independent generator " + std::to_string(i) +
-                    " is repeated");
+      throw std::invalid_argument(where + "independent generator " +
+                                  std::to_string(i) + " is repeated");
     seen[i] = true;
   }
   auto check_qubits = [&](const sparse_pauli_string &pauli) {
     for (auto &[op, qubit] : pauli.ops)
       if (qubit >= num_qubits)
-        throw_invalid("Pauli acts on qubit " + std::to_string(qubit) +
-                      " outside the code");
+        throw std::invalid_argument(where + "Pauli acts on qubit " +
+                                    std::to_string(qubit) +
+                                    " outside the code");
   };
   for (auto &generator : generators)
     check_qubits(generator);
@@ -66,7 +65,31 @@ void subsystem_code::check() {
   // Each independent generator, logical pair, and gauge pair accounts for one
   // qubit.
   if (independent.size() + logicals.size() + gauges.size() != num_qubits)
-    throw_invalid("r + k + k' must be n");
+    throw std::invalid_argument(
+        where + std::to_string(independent.size()) +
+        " independent generators, " + std::to_string(logicals.size()) +
+        " logical pairs, and " + std::to_string(gauges.size()) +
+        " gauge pairs do not add up to " + std::to_string(num_qubits) +
+        " qubits");
+}
+
+bool subsystem_code::check_legal() const {
+  // The X of each logical and gauge pair, then their Z, then the generators.
+  std::vector<std::vector<bool>> rows;
+  for (bool z_side : {false, true})
+    for (auto *side : {&logicals, &gauges})
+      for (auto &pair : *side)
+        rows.push_back(
+            (z_side ? pair.second : pair.first).to_symplectic(num_qubits));
+  std::size_t num_pairs = logicals.size() + gauges.size();
+  for (auto &generator : generators)
+    rows.push_back(generator.to_symplectic(num_qubits));
+  if (!commute_except_pairs(rows, num_pairs))
+    return false;
+  std::vector<std::vector<bool>> independent_rows;
+  for (std::size_t i : independent)
+    independent_rows.push_back(rows[2 * num_pairs + i]);
+  return gf2_rank(independent_rows) == independent.size();
 }
 
 } // namespace v0
