@@ -47,6 +47,13 @@ void registerTwoQubitGateCountOptimizationPipeline();
 /// basis allows any gate.
 bool canOptimizeTwoQubitGateCount(mlir::ArrayRef<std::string> basis);
 
+/// Whether `fuse-1q-to-u3` should run for a target with basis \p basis. Each
+/// fused sequence becomes a `u3`, so CUDA-Q has to be able to decompose `u3`s
+/// back into basis gates.
+///
+/// If `basis` is empty, it is assumed that any gate is allowed.
+bool canFuseToU3(mlir::ArrayRef<std::string> basis);
+
 /// Convert supported Quake IR to explicit linear values. This splits
 /// fixed-size allocations, expands vector controls, and threads reusable
 /// controls through their uses.
@@ -85,14 +92,18 @@ void registerJITPipelines();
 /// Default values are threshold = 1024, allow break = true, and allow closed
 /// interval = true. If loop unrolling is disabled (`disableLoopUnrolling` =
 /// true), the pipeline keeps cc.loop operations. The two selective unrolling
-/// options mirror the cc-loop-unroll options of the same name.
+/// options mirror the cc-loop-unroll options of the same name. Unless
+/// `uniqueRegisterNames` is false, the pipeline ends with
+/// `update-register-names`, which gives each measurement that shares a
+/// register name a unique name.
 void createClassicalOptimizationPipeline(
     mlir::OpPassManager &pm, std::optional<unsigned> threshold = std::nullopt,
     std::optional<bool> allowBreak = std::nullopt,
     std::optional<bool> allowClosedInterval = std::nullopt,
     std::optional<bool> disableLoopUnrolling = std::nullopt,
     std::optional<bool> unrollOnlyAliasingQuantumAccessLoops = std::nullopt,
-    std::optional<bool> unrollOnlyIndexUseLoops = std::nullopt);
+    std::optional<bool> unrollOnlyIndexUseLoops = std::nullopt,
+    std::optional<bool> uniqueRegisterNames = std::nullopt);
 
 std::unique_ptr<mlir::Pass> createExpandMeasurementsPass();
 void addLowerToCFG(mlir::OpPassManager &pm);

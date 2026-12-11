@@ -10,7 +10,6 @@
 #include "cudaq/Optimizer/Builder/Intrinsics.h"
 #include "cudaq/Optimizer/Builder/Runtime.h"
 #include "llvm/ADT/TypeSwitch.h"
-
 #include <cstdint>
 
 using namespace mlir;
@@ -862,10 +861,10 @@ void cudaq::opt::marshal::populateCallbackBuffer(
 
 bool cudaq::opt::marshal::hasLegalType(FunctionType funTy) {
   for (auto ty : funTy.getInputs())
-    if (cudaq::quake::isQuantumType(ty) || cc::containsMeasureHandle(ty))
+    if (cudaq::quake::isQuantumType(ty) || cc::containsMeasureType(ty))
       return false;
   for (auto ty : funTy.getResults())
-    if (cudaq::quake::isQuantumType(ty) || cc::containsMeasureHandle(ty))
+    if (cudaq::quake::isQuantumType(ty) || cc::containsMeasureType(ty))
       return false;
   return true;
 }

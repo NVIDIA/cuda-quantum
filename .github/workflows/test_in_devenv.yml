@@ -31,7 +31,7 @@ name: Run CI within the dev environment container
 jobs:
   build_and_test:
     name: Dev environment (Debug)
-    runs-on: ${{ (contains(inputs.platform, 'arm') && 'linux-arm64-cpu16') || 'linux-amd64-cpu16' }}
+    runs-on: ${{ (contains(inputs.platform, 'arm') && 'linux-arm64-cpu32') || 'linux-amd64-cpu16' }}
     permissions:
       contents: read
       packages: write
@@ -120,49 +120,65 @@ jobs:
             --build-arg run_tests=true \
             --target devbuild
 
+      # PyPI has no aarch64 wheel of stim, so the two Logical stages below would each
+      # compile it for ~8 min. Build the wheels once and keep them in the cache.
+      - name: Restore prebuilt Logical test wheels
+        id: test_wheels
+        if: contains(inputs.platform, 'arm')
+        uses: actions/cache/restore@v6
+        with:
+          path: /tmp/test-wheelhouse
+          key: test-wheels-${{ steps.platform_meta.outputs.platform_id }}${{ inputs.toolchain && format('-{0}', inputs.toolchain) }}-${{ hashFiles('preview/logical/requirements-test.txt', 'docker/build/devdeps.Dockerfile') }}
+
+      - name: Build Logical test wheels
+        if: contains(inputs.platform, 'arm') && steps.test_wheels.outputs.cache-hit != 'true'
+        run: |
+          docker buildx build --progress=plain --platform ${{ inputs.platform }} \
+            -f docker/build/cudaq.dev.Dockerfile . \
+            --build-arg base_image=${{ steps.build.outputs.base_image }} \
+            --target test-wheels-export \
+            --output type=local,dest=/tmp/test-wheelhouse
+
+      - name: Save prebuilt Logical test wheels
+        if: contains(inputs.platform, 'arm') && steps.test_wheels.outputs.cache-hit != 'true'
+        uses: actions/cache/save@v6
+        with:
+          path: /tmp/test-wheelhouse
+          key: ${{ steps.test_wheels.outputs.cache-primary-key }}
+
+      # The stages are independent of each other and each one leaves cores idle (the
+      # suites end in a few long tests), so run two chains at the same time:
+      # the main tests followed by the MPI check, and the two Logical stages.
+      # Each line of the log is prefixed with the name of its stage.
       - name: Test CUDA Quantum
         run: |
-          docker buildx build --progress=plain --platform ${{ inputs.platform }} \
-            -f docker/build/cudaq.dev.Dockerfile . \
-            --build-context ccache-data=/tmp/ccache-data \
-            --build-arg base_image=${{ steps.build.outputs.base_image }} \
-            --build-arg install="CMAKE_BUILD_TYPE=Debug" \
-            --build-arg mpi="${{ inputs.mpi }}" \
-            --build-arg run_tests=true \
-            --target test
+          common=(--progress=plain --platform ${{ inputs.platform }}
+            -f docker/build/cudaq.dev.Dockerfile .
+            --build-context ccache-data=/tmp/ccache-data
+            --build-arg base_image=${{ steps.build.outputs.base_image }}
+            --build-arg install="CMAKE_BUILD_TYPE=Debug"
+            --build-arg mpi="${{ inputs.mpi }}"
+            --build-arg run_tests=true)
+          stage() { # stage <name> <target> [extra buildx args]
+            local name=$1 target=$2
+            shift 2
+            docker buildx build "${common[@]}" "$@" --target "$target" 2>&1 | sed -u "s/^/[$name] /"
+            return "${PIPESTATUS[0]}"
+          }
+          # The Logical stages read the wheels built above; an empty folder if they were not.
+          mkdir -p /tmp/test-wheelhouse
+          wheels=(--build-context test-wheelhouse=/tmp/test-wheelhouse)
 
-      - name: Test cudaq.logical (out-of-tree, toolchain audit)
-        run: |
-          docker buildx build --progress=plain --platform ${{ inputs.platform }} \
-            -f docker/build/cudaq.dev.Dockerfile . \
-            --build-context ccache-data=/tmp/ccache-data \
-            --build-arg base_image=${{ steps.build.outputs.base_image }} \
-            --build-arg install="CMAKE_BUILD_TYPE=Debug" \
-            --build-arg mpi="${{ inputs.mpi }}" \
-            --build-arg run_tests=true \
-            --target test-logical
+          (stage test test && stage mpi test-mpi) & main=$!
+          (rc=0
+           stage logical-out test-logical "${wheels[@]}" || rc=1
+           stage logical-in test-logical-intree "${wheels[@]}" || rc=1
+           exit $rc) & logical=$!
 
-      - name: Test cudaq.logical (in-tree, CUDAQ_ENABLE_LOGICAL=ON)
-        run: |
-          docker buildx build --progress=plain --platform ${{ inputs.platform }} \
-            -f docker/build/cudaq.dev.Dockerfile . \
-            --build-context ccache-data=/tmp/ccache-data \
-            --build-arg base_image=${{ steps.build.outputs.base_image }} \
-            --build-arg install="CMAKE_BUILD_TYPE=Debug" \
-            --build-arg mpi="${{ inputs.mpi }}" \
-            --build-arg run_tests=true \
-            --target test-logical-intree
-
-      - name: Test CUDA Quantum MPI Plugin Activation
-        run: |
-          docker buildx build --progress=plain --platform ${{ inputs.platform }} \
-            -f docker/build/cudaq.dev.Dockerfile . \
-            --build-context ccache-data=/tmp/ccache-data \
-            --build-arg base_image=${{ steps.build.outputs.base_image }} \
-            --build-arg install="CMAKE_BUILD_TYPE=Debug" \
-            --build-arg mpi="${{ inputs.mpi }}" \
-            --build-arg run_tests=true \
-            --target test-mpi
+          status=0
+          wait $main || { echo "::error::The main tests or the MPI check failed."; status=1; }
+          wait $logical || { echo "::error::The cudaq.logical tests failed."; status=1; }
+          exit $status
 
       - name: Extract ccache from build
         # Write cache only on merge-queue/scheduled runs; PRs (event 'push' =
@@ -344,7 +360,8 @@ jobs:
             # Uncapped, 16 workers x 16 OMP threads on a cpu16 runner starve 
             # memory and surface as `std::bad_alloc`. See PR#4530.
             export OMP_NUM_THREADS="${OMP_NUM_THREADS:-1}"
-            pytest_workers="${PYTEST_WORKERS:-$(( ($(nproc) + 1) / 2 ))}"
+            # nproc reports OMP_NUM_THREADS when it is set, so unset it to count the cores.
+            pytest_workers="${PYTEST_WORKERS:-$(( ($(env -u OMP_NUM_THREADS -u OMP_THREAD_LIMIT nproc) + 1) / 2 ))}"
             python -m pytest -v --durations=0 -n "$pytest_workers" python/tests/ \
               --ignore python/tests/backends \
               --ignore python/tests/contrib
