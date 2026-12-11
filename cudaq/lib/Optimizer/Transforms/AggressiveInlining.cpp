@@ -177,7 +177,11 @@ public:
 /// call site, so only the attribute on its `func.func` identifies it.
 class AtomicQuantumRegionVerifier {
 public:
-  explicit AtomicQuantumRegionVerifier(ModuleOp module) : module(module) {}
+  AtomicQuantumRegionVerifier(ModuleOp module, bool warnUnknownCallees)
+      : module(module), warnUnknownCallees(warnUnknownCallees) {
+    if (auto hostToKernel = getConversionMap(module))
+      kernelOfHostSymbol = std::move(*hostToKernel);
+  }
 
   void verify() { verifyOperation(module, /*insideAtomicRegion=*/false); }
 
@@ -228,45 +232,67 @@ private:
     passFailed = true;
   }
 
-  /// Descend into a callee that the inliner left behind so a marked kernel
-  /// cannot hide a violation in an ordinary helper. `verifiedCallees` bounds
-  /// the traversal: a recursive or mutually recursive `no_inline` call chain
-  /// would not terminate otherwise. A callee with no body is not checked. It
-  /// may be defined in another translation unit, and the link step runs this
-  /// pass again on the merged module.
-  void verifyCallee(Operation *call, FlatSymbolRefAttr calleeAttr) {
-    if (!calleeAttr)
-      return;
-    auto callee =
-        SymbolTable::lookupNearestSymbolFrom<func::FuncOp>(call, calleeAttr);
-    if (!callee || callee.isDeclaration() ||
-        !verifiedCallees.insert(callee.getOperation()).second)
-      return;
-    verifyOperation(callee, /*insideAtomicRegion=*/true);
-  }
-
-  void verifyResidualCall(Operation *op) {
-    if (auto call = dyn_cast<func::CallOp>(op))
-      verifyCallee(op, call.getCalleeAttr());
-  }
-
-  /// A call through a value is opaque: the callee is not a symbol that can be
-  /// descended into, and this pass has no analysis to find out what the value
-  /// may be. By the time this runs, `ConvertToDirectCalls` and the inliner have
-  /// already resolved every call they are able to, so a call that is still
-  /// indirect is one whose callee is unknown. Such a callee may
-  /// measure or allocate qubits, so the region cannot be verified. This is a
-  /// warning for now and not an error, as it can reject programs that are
-  /// accepted today.
-  void verifyIndirectCall(Operation *op) {
-    if (!isa<func::CallIndirectOp, cudaq::cc::CallCallableOp,
-             cudaq::cc::CallIndirectCallableOp>(op))
-      return;
-    if (!shouldReport(op, reportedIndirectCallLocations))
+  /// Warn that a call inside an atomic quantum region has a callee that cannot
+  /// be examined. Such a callee may measure or allocate qubits, so the region
+  /// cannot be verified. This is silent unless asked for.
+  void warnUnknownCallee(Operation *op) {
+    if (!warnUnknownCallees || !shouldReport(op, reportedUnknownCallees))
       return;
     op->emitWarning(
         "cannot verify this call inside an atomic quantum region: the callee "
         "is not known, so it may measure or allocate qubits");
+  }
+
+  /// The function with a body that a call names, or null if the call names no
+  /// symbol, the symbol is not a function, or the function has no body. A
+  /// function with no body may be defined in another translation unit.
+  ///
+  /// A kernel called from C++ may be named by the symbol of its host function.
+  /// The module's mangled name map says which kernel that is, and
+  /// `ConvertToDirectCalls` rewrites such a call to name the kernel. This
+  /// resolves it the same way so the answer does not depend on whether that
+  /// pass has run.
+  func::FuncOp definedCallee(Operation *call, SymbolRefAttr calleeAttr) {
+    if (!calleeAttr)
+      return {};
+    auto kernel = kernelOfHostSymbol.find(calleeAttr.getRootReference());
+    if (kernel != kernelOfHostSymbol.end())
+      calleeAttr = FlatSymbolRefAttr::get(call->getContext(), kernel->second);
+    auto callee =
+        SymbolTable::lookupNearestSymbolFrom<func::FuncOp>(call, calleeAttr);
+    if (!callee || callee.isDeclaration())
+      return {};
+    return callee;
+  }
+
+  /// Descend into a callee so that a marked kernel cannot hide a violation in
+  /// an ordinary helper. `verifiedCallees` bounds the traversal: a recursive or
+  /// mutually recursive call chain would not terminate otherwise.
+  void verifyCallee(func::FuncOp callee) {
+    if (verifiedCallees.insert(callee.getOperation()).second)
+      verifyOperation(callee, /*insideAtomicRegion=*/true);
+  }
+
+  /// Follow a call-like operation when the function it calls is known and its
+  /// definition is in the module. Otherwise the callee cannot be examined: say
+  /// nothing, unless asked to warn. A `quake.apply` calls a kernel, possibly
+  /// with controls or as the adjoint, so what the kernel does is what the apply
+  /// does. `cc.device_call` is deliberately not a call in this sense: it names
+  /// a function that runs on a device, not quantum code in this module.
+  void verifyCall(Operation *op) {
+    SymbolRefAttr symbol;
+    if (auto call = dyn_cast<func::CallOp>(op))
+      symbol = call.getCalleeAttr();
+    else if (auto apply = dyn_cast<cudaq::quake::ApplyOp>(op))
+      symbol = apply.getCalleeAttr();
+    else if (!isa<func::CallIndirectOp, cudaq::cc::CallCallableOp,
+                  cudaq::cc::CallIndirectCallableOp>(op))
+      return;
+
+    if (auto callee = definedCallee(op, symbol))
+      verifyCallee(callee);
+    else
+      warnUnknownCallee(op);
   }
 
   /// Regions nest but never reopen, so `insideAtomicRegion` only ever gets set.
@@ -274,8 +300,7 @@ private:
     insideAtomicRegion |= startsAtomicRegion(op);
     if (insideAtomicRegion) {
       verifyForbiddenOperation(op);
-      verifyResidualCall(op);
-      verifyIndirectCall(op);
+      verifyCall(op);
     }
 
     for (Region &region : op->getRegions())
@@ -285,11 +310,14 @@ private:
   }
 
   ModuleOp module;
+  bool warnUnknownCallees;
+  /// Host function symbol to the kernel it stands for.
+  llvm::StringMap<StringRef> kernelOfHostSymbol;
   bool passFailed = false;
   llvm::DenseSet<Operation *> reportedOperations;
   llvm::DenseSet<Operation *> verifiedCallees;
   llvm::SmallDenseSet<Location> reportedAllocationLocations;
-  llvm::SmallDenseSet<Location> reportedIndirectCallLocations;
+  llvm::SmallDenseSet<Location> reportedUnknownCallees;
   llvm::SmallDenseSet<Location> reportedMeasurementLocations;
 };
 
@@ -300,7 +328,7 @@ public:
   using VerifyAtomicQuantumRegionsBase::VerifyAtomicQuantumRegionsBase;
 
   void runOnOperation() override {
-    AtomicQuantumRegionVerifier verifier(getOperation());
+    AtomicQuantumRegionVerifier verifier(getOperation(), warnUnknownCallees);
     verifier.verify();
     if (verifier.hasViolations())
       signalPassFailure();
@@ -315,17 +343,20 @@ static void defaultInlinerOptPipeline(OpPassManager &pm) {}
 /// 1) Lower unwind control flow before creating call-site scopes.
 /// 2) Convert calls between kernels to direct calls (on the QPU).
 /// 3) Aggressively inline all calls.
-/// 4) Reject measurements and qubit allocations in atomic quantum regions.
-/// 5) Detect if kernel inlining has failed and left behind calls to kernels.
+/// 4) Detect if kernel inlining has failed and left behind calls to kernels.
 /// Such a failure is most likely a sign that there is a cycle in the call
 /// graph. [This check is a bad idea: this should be deferred to final codegen
 /// when translating the final Quake IR.]
+///
+/// This bundle does not verify atomic quantum regions. That check is
+/// independent of inlining: it follows calls, so it holds whether or not the
+/// callee has been inlined. `VerifyAtomicQuantumRegions` is scheduled
+/// explicitly, once, where the whole module is first available.
 void cudaq::opt::addAggressiveInlining(OpPassManager &pm, bool fatalChecks) {
   llvm::StringMap<OpPassManager> opPipelines;
   pm.addNestedPass<func::FuncOp>(cudaq::opt::createUnwindLowering());
   pm.addPass(cudaq::opt::createConvertToDirectCalls());
   pm.addPass(createInlinerPass(opPipelines, defaultInlinerOptPipeline));
-  pm.addPass(cudaq::opt::createVerifyAtomicQuantumRegions());
   if (fatalChecks)
     pm.addNestedPass<func::FuncOp>(cudaq::opt::createCheckKernelCalls());
   // Cleanup after inlining. We want to remove any copies between buffers for
