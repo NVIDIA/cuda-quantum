@@ -10,6 +10,7 @@
 #include "cudaq/realtime/daemon/dispatcher/dispatch_kernel_launch.h"
 #include "cudaq/realtime/daemon/dispatcher/dispatch_kernel.cuh"
 #include "cudaq/realtime/daemon/dispatcher/dispatch_modes.h"
+#include <cuda/atomic>
 #include <cuda_runtime.h>
 #include <cuda_device_runtime_api.h>
 #include <cstdint>
@@ -67,6 +68,13 @@ __device__ inline const cudaq_function_entry_t* dispatch_lookup_entry(
   return nullptr;
 }
 
+using RingFlag = cuda::atomic_ref<std::uint64_t, cuda::thread_scope_system>;
+
+/// Ring providers expose naturally aligned flag words through volatile pointers.
+__device__ inline RingFlag ring_flag(volatile std::uint64_t& flag) {
+  return RingFlag(const_cast<std::uint64_t&>(flag));
+}
+
 /// @brief Work descriptor the leader thread (threadIdx.x == 0) hands to the
 /// rest of the block for one DEVICE_CALL request.  Written before the first
 /// barrier of a turn, read by every thread between the two barriers, written
@@ -120,29 +128,8 @@ __global__ void dispatch_kernel_device_call_only(
       // with func == nullptr once the shutdown flag is set.
       DeviceRPCFunction func = nullptr;
       while (!(*shutdown_flag)) {
-        // System fence before reading rx_flags so the GPU's L2 sees
-        // any pending CPU producer writes to the pinned-mapped ring.
-        //
-        // The `volatile` qualifier on rx_flags prevents COMPILER
-        // caching, but does NOT guarantee GPU-side cache invalidation
-        // for mapped pinned memory; without an explicit
-        // __threadfence_system() the GPU can keep observing a stale
-        // value of rx_flags[i] for many polling iterations, causing
-        // the dispatcher to deadlock on a producer-side request that
-        // is technically published but invisible to the GPU.
-        //
-        // Empirically observed under sustained load (cuda-qx
-        // 1000-shot surface_code-1 inproc_rpc, ~30k RPCs per run): a
-        // get_corrections RPC with `function_id=0x882d5ba1` and a
-        // valid device-pointer in rx_flags[1] sat unprocessed for the
-        // full 1-second producer timeout, while a host-side
-        // heartbeat probe showed the kernel iterating at ~150 kHz --
-        // i.e. the kernel was hot-looping but stuck reading
-        // rx_flags[1]==0 from its L2 cache.  Adding
-        // __threadfence_system() here drops the failure rate from
-        // ~7% to 0 across 100 consecutive runs.
-        __threadfence_system();
-        std::uint64_t rx_value = rx_flags[current_slot];
+        std::uint64_t rx_value =
+            ring_flag(rx_flags[current_slot]).load(cuda::memory_order_acquire);
         // Under shared_ring_mode, rx_value == 0 at our cursor does NOT
         // mean "no work" -- the peer dispatcher may have cleared this
         // slot.  Scan the ring for ANY non-zero rx_flag and jump our
@@ -151,7 +138,8 @@ __global__ void dispatch_kernel_device_call_only(
           std::size_t probe = (current_slot + 1) % num_slots;
           std::size_t scanned = 0;
           while (scanned < num_slots - 1) {
-            std::uint64_t v = rx_flags[probe];
+            std::uint64_t v =
+                ring_flag(rx_flags[probe]).load(cuda::memory_order_acquire);
             if (v != 0) {
               current_slot = probe;
               rx_value = v;
@@ -170,7 +158,7 @@ __global__ void dispatch_kernel_device_call_only(
         RPCHeader* header = static_cast<RPCHeader*>(rx_slot);
         if (header->magic != RPC_MAGIC_REQUEST) {
           // Bad magic -- always drop and advance.
-          rx_flags[current_slot] = 0;
+          ring_flag(rx_flags[current_slot]).store(0, cuda::memory_order_release);
           current_slot = (current_slot + 1) % num_slots;
           continue;
         }
@@ -192,7 +180,7 @@ __global__ void dispatch_kernel_device_call_only(
           current_slot = (current_slot + 1) % num_slots;
         } else {
           // Legacy: drop unknown / wrong-mode slot and advance.
-          rx_flags[current_slot] = 0;
+          ring_flag(rx_flags[current_slot]).store(0, cuda::memory_order_release);
           current_slot = (current_slot + 1) % num_slots;
         }
       }
@@ -223,13 +211,14 @@ __global__ void dispatch_kernel_device_call_only(
       response->request_id = work.request_id;
       response->ptp_timestamp = work.ptp_timestamp;
 
-      while (tx_flags[current_slot] != 0 && !(*shutdown_flag))
+      const auto tx_flag = ring_flag(tx_flags[current_slot]);
+      while (tx_flag.load(cuda::memory_order_acquire) != 0 && !(*shutdown_flag))
         ;
 
-      __threadfence();
-      tx_flags[current_slot] = reinterpret_cast<std::uint64_t>(work.tx_slot);
+      tx_flag.store(reinterpret_cast<std::uint64_t>(work.tx_slot),
+                    cuda::memory_order_release);
 
-      rx_flags[current_slot] = 0;
+      ring_flag(rx_flags[current_slot]).store(0, cuda::memory_order_release);
       local_packet_count++;
       current_slot = (current_slot + 1) % num_slots;
     }
@@ -286,20 +275,16 @@ __global__ void dispatch_kernel_with_graph(
       // after a trigger.
       DeviceRPCFunction func = nullptr;
       while (!relaunch && !(*shutdown_flag)) {
-        // System fence before reading rx_flags so the GPU's L2 sees any
-        // pending CPU producer writes to the pinned-mapped ring.  See the
-        // comment in dispatch_kernel_device_call_only for the empirically-
-        // observed failure mode this guards against (same hazard applies
-        // here -- this kernel polls rx_flags the same way).
-        __threadfence_system();
-        std::uint64_t rx_value = rx_flags[current_slot];
+        std::uint64_t rx_value =
+            ring_flag(rx_flags[current_slot]).load(cuda::memory_order_acquire);
         // Under shared_ring_mode, scan the ring for non-zero rx_flag if our
         // cursor sees 0 (the peer may have cleared the slot at our cursor).
         if (rx_value == 0 && g_dispatch_shared_ring_mode) {
           std::size_t probe = (current_slot + 1) % num_slots;
           std::size_t scanned = 0;
           while (scanned < num_slots - 1) {
-            std::uint64_t v = rx_flags[probe];
+            std::uint64_t v =
+                ring_flag(rx_flags[probe]).load(cuda::memory_order_acquire);
             if (v != 0) {
               current_slot = probe;
               rx_value = v;
@@ -316,7 +301,7 @@ __global__ void dispatch_kernel_with_graph(
         RPCHeader* header = static_cast<RPCHeader*>(rx_slot);
         if (header->magic != RPC_MAGIC_REQUEST) {
           // Bad magic -- always drop and advance.
-          rx_flags[current_slot] = 0;
+          ring_flag(rx_flags[current_slot]).store(0, cuda::memory_order_release);
           current_slot = (current_slot + 1) % num_slots;
           continue;
         }
@@ -351,7 +336,7 @@ __global__ void dispatch_kernel_with_graph(
           // The graph publishes tx_flags itself.
           cudaGraphLaunch(entry->handler.graph_exec,
                           cudaStreamGraphFireAndForget);
-          rx_flags[current_slot] = 0;
+          ring_flag(rx_flags[current_slot]).store(0, cuda::memory_order_release);
           local_packet_count++;
           current_slot = (current_slot + 1) % num_slots;
           continue;
@@ -363,7 +348,7 @@ __global__ void dispatch_kernel_with_graph(
           current_slot = (current_slot + 1) % num_slots;
         } else {
           // Legacy: drop unknown / unhandled slot and advance.
-          rx_flags[current_slot] = 0;
+          ring_flag(rx_flags[current_slot]).store(0, cuda::memory_order_release);
           current_slot = (current_slot + 1) % num_slots;
         }
       }
@@ -424,13 +409,14 @@ __global__ void dispatch_kernel_with_graph(
       response->request_id = work.request_id;
       response->ptp_timestamp = work.ptp_timestamp;
 
-      while (tx_flags[current_slot] != 0 && !(*shutdown_flag))
+      const auto tx_flag = ring_flag(tx_flags[current_slot]);
+      while (tx_flag.load(cuda::memory_order_acquire) != 0 && !(*shutdown_flag))
         ;
 
-      __threadfence();
-      tx_flags[current_slot] = reinterpret_cast<std::uint64_t>(work.tx_slot);
+      tx_flag.store(reinterpret_cast<std::uint64_t>(work.tx_slot),
+                    cuda::memory_order_release);
 
-      rx_flags[current_slot] = 0;
+      ring_flag(rx_flags[current_slot]).store(0, cuda::memory_order_release);
       local_packet_count++;
       current_slot = (current_slot + 1) % num_slots;
     }
