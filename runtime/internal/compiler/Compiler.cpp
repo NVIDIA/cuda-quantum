@@ -284,6 +284,11 @@ cudaq_internal::compiler::Compiler::prepareModule(const std::string &kernelName,
       pm.enableIRPrinting();
   }
 
+  // Check atomic quantum regions once, here. Callables are merged by now, and
+  // this runs on every route into the target pipeline, with or without
+  // arguments. It runs before the private symbols are erased so that the
+  // callees of a marked region are still there to be checked.
+  pm.addPass(cudaq::opt::createVerifyAtomicQuantumRegions());
   // The target pipeline starts without unused private symbols, so that no
   // stage spends time on declarations and kernels that the entry point does
   // not reach. Passes that need an intrinsic declare it again on demand.

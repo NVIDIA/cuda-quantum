@@ -6,7 +6,7 @@
 // the terms of the Apache License 2.0 which accompanies this distribution.   //
 // ========================================================================== //
 
-// RUN: cudaq-opt --apply-op-specialization --aggressive-inlining --split-input-file --verify-diagnostics %s
+// RUN: cudaq-opt --apply-op-specialization --verify-atomic-quantum-regions --split-input-file --verify-diagnostics %s
 
 func.func private @allocating_helper(%q: !quake.ref) {
   // expected-error@+1 {{qubit allocations are not supported inside an atomic quantum region; allocate in the caller and pass the qubits as arguments}}
