@@ -214,6 +214,7 @@ public:
     // Used instead of the cuTensorNet sampler if a window size is set.
     std::unique_ptr<MarginalSampler<ScalarType>> marginalSampler;
     const std::size_t windowSize = getPtsbeSamplingWindowSize();
+    const std::vector<std::size_t> windowSizes{windowSize};
     const std::size_t minShotsForOwn = getPtsbeMinShotsForOwnSampler(
         windowSize > 0 ? minShotsForOwnWindowSampler : minShotsForOwnSampler);
     const auto releaseSampler = [&]() {
@@ -252,8 +253,8 @@ public:
           cudaq::ExecutionResult result(
               windowSize > 0
                   ? MarginalSampler<ScalarType>(*m_state, measuredBitIds,
-                                                windowSize, scratchPad,
-                                                m_randomEngine)
+                                                windowSizes, std::nullopt,
+                                                scratchPad, m_randomEngine)
                         .sample(traj.num_shots)
                   : m_state->sample(measuredBitIds,
                                     static_cast<std::int32_t>(traj.num_shots),
@@ -286,8 +287,8 @@ public:
               *m_state, validMask ? &isNoiseOp : nullptr);
           if (windowSize > 0) {
             marginalSampler = std::make_unique<MarginalSampler<ScalarType>>(
-                *samplerState, measuredBitIds, windowSize, scratchPad,
-                m_randomEngine);
+                *samplerState, measuredBitIds, windowSizes, std::nullopt,
+                scratchPad, m_randomEngine);
           } else {
             std::tie(sampler, workDesc) =
                 samplerState->prepareSample(measuredBitIds);

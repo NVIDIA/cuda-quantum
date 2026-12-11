@@ -15,6 +15,7 @@
 #include "cudaq/ptsbe/policy.h"
 #include "cudaq/qis/execution_manager.h"
 #include <cstddef>
+#include <optional>
 #include <string>
 #include <vector>
 
@@ -46,6 +47,17 @@ struct PTSBatch {
 } // namespace cudaq::ptsbe
 
 namespace cudaq::ptsbe::detail {
+
+/// @brief Split `numQubits` qubits into batches.
+///
+/// The last entry of `batchSizes` repeats. If set, `lastBatchSize` is the
+/// size of the last batch.
+///
+/// @throws std::invalid_argument if `batchSizes` is empty or a size is 0
+std::vector<std::size_t>
+splitQubitBatches(std::size_t numQubits,
+                  const std::vector<std::size_t> &batchSizes,
+                  std::optional<std::size_t> lastBatchSize = std::nullopt);
 
 /// @brief Aggregate per-trajectory sample results into a single result
 cudaq::sample_result

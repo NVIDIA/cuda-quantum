@@ -8,7 +8,9 @@
 
 #pragma once
 #include "tensornet_state.h"
+#include "cudaq/ptsbe/PTSBESampler.h"
 #include <algorithm>
+#include <optional>
 #include <random>
 #include <string>
 #include <unordered_map>
@@ -56,27 +58,33 @@ class MarginalSampler {
   }
 
 public:
+  static constexpr std::size_t maxWindowSize = 30;
+
+  /// @brief The window sizes are given as in `splitQubitBatches`.
   MarginalSampler(TensorNetState<ScalarType> &state,
                   const std::vector<std::int32_t> &measuredQubits,
-                  std::size_t windowSize, ScratchDeviceMem &scratchPad,
-                  std::mt19937 &randomEngine)
+                  const std::vector<std::size_t> &windowSizes,
+                  std::optional<std::size_t> lastWindowSize,
+                  ScratchDeviceMem &scratchPad, std::mt19937 &randomEngine)
       : m_cutnHandle(state.getInternalContext()), m_randomEngine(randomEngine) {
     LOG_API_TIME();
-    if (windowSize == 0 || windowSize > 30)
-      throw std::invalid_argument("Invalid sampling window size.");
-    // A window never holds more than all the measured qubits.
-    windowSize = std::min(windowSize, measuredQubits.size());
-    if (windowSize == 0)
+    const auto sizes = cudaq::ptsbe::detail::splitQubitBatches(
+        measuredQubits.size(), windowSizes, lastWindowSize);
+    if (sizes.empty())
       throw std::invalid_argument("No qubits to sample.");
-    m_probs_h.resize(1ull << windowSize);
+    const std::size_t largest = *std::ranges::max_element(sizes);
+    if (largest > maxWindowSize)
+      throw std::invalid_argument(
+          "Invalid sampling window size, must be at most " +
+          std::to_string(maxWindowSize) + ".");
+    m_probs_h.resize(1ull << largest);
     HANDLE_CUDA_ERROR(
         cudaMalloc(&m_probs_d, m_probs_h.size() * sizeof(DataType)));
     try {
       std::vector<std::int32_t> projectedQubits;
-      for (std::size_t begin = 0; begin < measuredQubits.size();
-           begin += windowSize) {
-        const std::size_t end =
-            std::min(begin + windowSize, measuredQubits.size());
+      std::size_t begin = 0;
+      for (const std::size_t size : sizes) {
+        const std::size_t end = begin + size;
         auto &window = m_windows.emplace_back();
         window.qubits.assign(measuredQubits.begin() + begin,
                              measuredQubits.begin() + end);
@@ -111,6 +119,7 @@ public:
             CUTENSORNET_WORKSPACE_SCRATCH, scratchPad.d_scratch, worksize));
         projectedQubits.insert(projectedQubits.end(), window.qubits.begin(),
                                window.qubits.end());
+        begin = end;
       }
     } catch (...) {
       release();
