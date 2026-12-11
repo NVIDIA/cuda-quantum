@@ -110,3 +110,33 @@ def test_what_a_gadget_lets_through(surface_program):
                      if at == node]
         assert [fault for fault, *_ in composition.columns(node)
                ] == [c for c, at in enumerate(whole.occurrence) if at == node]
+
+
+@pytest.mark.parametrize("read_interface", [True, False])
+def test_factorization_checks_propagated_code_coordinates(read_interface):
+    P = edem.PortKind
+    code = edem.CodePresentation("boundary", 2, 1, 1)
+
+    def block(out, source, rows, columns, entries):
+        return edem.MatrixBlock(edem.Endpoint(out, 0), edem.Endpoint(source, 0),
+                                edem.SparseMatrix(rows, columns, entries))
+
+    law = edem.FaultDistribution(3, [
+        edem.FaultGroup(edem.GroupKind.EXCLUSIVE, [0, 1, 2], [.05] * 3)])
+    first = edem.EDEM(codes=[code], outputs=[0], detectors=[2], faults=[law],
+                      blocks=[block(P.DETECTOR, P.FAULT, 2, 3,
+                                    [(0, 0), (1, 1), (0, 2), (1, 2)]),
+                              block(P.LOGICAL, P.FAULT, 2, 3, [(0, 2)])])
+    last = edem.EDEM(codes=[code], inputs=[0], detectors=[1],
+                     blocks=[block(P.DETECTOR, P.LOGICAL, 1, 2, [(0, 0)])]
+                     if read_interface else [])
+    plan = cql.decoding.DecodingPlan(
+        (first, last), (cql.decoding.Occurrence("first", 0, 0, 2, ((0,), (1,))),
+                        cql.decoding.Occurrence("last", 1, 2, 1, ((2,),))),
+        (), 3, None, ())
+    if read_interface:
+        for build in (cql.decoding.ProgramDem.of, cql.decoding.ProgramDem.composed):
+            with pytest.raises(ValueError, match="unsupported fault distribution"):
+                build(plan)
+    else:
+        assert cql.decoding.ProgramDem.composed(plan) == cql.decoding.ProgramDem.of(plan)

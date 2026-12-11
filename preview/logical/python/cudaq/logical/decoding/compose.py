@@ -81,7 +81,7 @@ class _Gadget:
     ``logicals`` has, per output bundle, its number of logical coordinates.
     """
 
-    def __init__(self, gadget_edem: edem.EDEM):
+    def __init__(self, gadget_edem: edem.EDEM, *, program_faults=None):
         if any(gadget_edem.successes):
             raise ValueError("decoding windows do not support postselection")
         self.inputs, self.outputs = len(gadget_edem.inputs), len(
@@ -107,17 +107,31 @@ class _Gadget:
                     self.direct.setdefault(fault, []).append((kind, port, row))
                 else:
                     self.leaves.setdefault(fault, []).append((port, kind, row))
-        # The probabilities are the gadget's own: its faults, closed off.
-        alone = edem.Diagram()
-        alone.add(gadget_edem)
-        inputs, outputs = alone.boundary([0])
-        closed = edem.factorize_dem(
-            edem.project_DEM(
-                alone.contract([0],
-                               inputs=inputs[:len(inputs) - self.inputs],
-                               outputs=outputs[:len(outputs) - self.outputs])))
+        # A downstream gadget can read any outgoing code coordinate. Expose
+        # each fault response block to the native law checker, including
+        # virtual, syndrome and logical outputs. Dropping those rows can
+        # certify independence on a projection where it fails on the wire.
+        faults = gadget_edem.faults
+        if program_faults is not None:
+            faults = program_faults
+        elif any(group.kind == edem.GroupKind.EXCLUSIVE
+                 for fault in faults
+                 for group in fault.groups):
+            ports, widths, blocks = {}, [], []
+            for block in gadget_edem.blocks:
+                if block.input.kind != _FAULT:
+                    continue
+                key = (block.output.kind, block.output.index)
+                if key not in ports:
+                    ports[key] = len(widths)
+                    widths.append(block.matrix.shape[0])
+                blocks.append(
+                    edem.MatrixBlock(edem.Endpoint(_DETECTOR, ports[key]),
+                                     block.input, block.matrix))
+            response = edem.EDEM(faults=faults, detectors=widths, blocks=blocks)
+            faults = edem.factorize_dem(edem.project_DEM(response)).faults
         self.priors = []
-        for fault in closed.faults:
+        for fault in faults:
             priors = [0.0] * fault.size
             for group in fault.groups:
                 if group.kind != edem.GroupKind.INDEPENDENT:
@@ -152,9 +166,28 @@ class Composition:
     def __init__(self, plan: DecodingPlan, *, keep: int = 256):
         self.plan = plan
         gadgets = {}
+        closed_faults = None
+        port_offset = 0
         for occurrence in plan.occurrences:
+            model = plan.edems[occurrence.edem]
             if occurrence.edem not in gadgets:
-                gadgets[occurrence.edem] = _Gadget(plan.edems[occurrence.edem])
+                try:
+                    gadget = _Gadget(model)
+                except ValueError as exc:
+                    if "unsupported fault distribution" not in str(exc):
+                        raise
+                    # Some programs discard the very interface coordinates
+                    # that prevented local factorization. Qualify the closed
+                    # joint response before reusing its per-group rates.
+                    if closed_faults is None:
+                        closed = program_diagram(plan).contract()
+                        closed_faults = edem.factorize_dem(
+                            edem.project_DEM(closed)).faults
+                    ports = closed_faults[port_offset:port_offset +
+                                          len(model.faults)]
+                    gadget = _Gadget(model, program_faults=ports)
+                gadgets[occurrence.edem] = gadget
+            port_offset += len(model.faults)
         self._edems = [occurrence.edem for occurrence in plan.occurrences]
         self._of = [gadgets[index] for index in self._edems]
         self._source, self._target = {}, {}
