@@ -967,8 +967,7 @@ public:
                                      func::FuncOp runEntryKern,
                                      FunctionType kernTy) {
     assert(runEntryKern && "must have a run entry FuncOp");
-    auto *ctx = runEntryKern->getContext();
-    auto ua = UnitAttr::get(ctx);
+    auto ua = UnitAttr::get(runEntryKern->getContext());
     runEntryKern->setAttr("no_this", ua);
     if (!origEntryFunc)
       return;
