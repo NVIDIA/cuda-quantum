@@ -26,8 +26,8 @@ using namespace mlir;
 
 static Operation *createOperator(Location loc, StringRef name,
                                  ValueRange parameters,
-                                 llvm::MutableArrayRef<Value> controls,
-                                 llvm::MutableArrayRef<Value> targets,
+                                 MutableArrayRef<Value> controls,
+                                 MutableArrayRef<Value> targets,
                                  OpBuilder &builder) {
   StringAttr nameAttr = builder.getStringAttr(name);
   SmallVector<Value> operands(parameters);
@@ -185,8 +185,7 @@ LogicalResult Decomposer::v_decomposition(cudaq::quake::OperatorInterface op) {
     cudaq::quake::createAndThreadGate<cudaq::quake::XOp>(
         builder, loc,
         /*isAdj=*/{},
-        /*parameters=*/{}, llvm::MutableArrayRef<Value>(controls.data(), 2),
-        ancilla,
+        /*parameters=*/{}, MutableArrayRef<Value>(controls.data(), 2), ancilla,
         !negatedControls.empty() && (negatedControls[0] || negatedControls[1])
             ? builder.getDenseBoolArrayAttr(
                   {negatedControls[0], negatedControls[1]})
