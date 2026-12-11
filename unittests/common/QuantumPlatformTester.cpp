@@ -591,6 +591,7 @@ TEST(QuantumPlatformCustomEndpointTester,
   EXPECT_TRUE(platform.is_simulator());
   EXPECT_FALSE(platform.is_remote());
   EXPECT_FALSE(platform.is_emulated());
+  EXPECT_FALSE(platform.runs_all_shots());
   EXPECT_TRUE(platform.supports_explicit_measurements());
   EXPECT_EQ(platform.get_noise(), nullptr);
 }
@@ -603,11 +604,25 @@ TEST(QuantumPlatformCustomEndpointTester,
   endpoint.isSimulator = false;
   endpoint.isRemote = true;
   endpoint.isEmulated = true;
+  endpoint.runsAllShots = true;
   platform.setEndpoint(makePlatformCompileTarget(), std::move(endpoint));
 
   EXPECT_FALSE(platform.is_simulator());
   EXPECT_TRUE(platform.is_remote());
   EXPECT_TRUE(platform.is_emulated());
+  EXPECT_TRUE(platform.runs_all_shots());
+}
+
+// Batching `run` shots is independent of emulation, which changes compilation.
+TEST(QuantumPlatformCustomEndpointTester, runsAllShotsDoesNotImplyEmulation) {
+  TestPlatform platform;
+  RuntimeEndpoint endpoint{.impl = 0};
+  endpoint.runsAllShots = true;
+  platform.setEndpoint(makePlatformCompileTarget(), std::move(endpoint));
+
+  EXPECT_TRUE(platform.runs_all_shots());
+  EXPECT_FALSE(platform.is_emulated());
+  EXPECT_FALSE(platform.getCompileOptions(other_policies{}).emulate);
 }
 
 TEST(QuantumPlatformCustomEndpointTester, drawThrowsWhenEndpointSet) {

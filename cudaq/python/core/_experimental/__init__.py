@@ -69,17 +69,23 @@ class RuntimeEndpoint(Protocol):
     print(ep.is_remote)    # False
     print(ep.is_emulated)  # False
     print(ep.supports_jit) # True
+    print(ep.runs_all_shots) # False
     ```
 
     Set ``supports_jit = False`` if the endpoint consumes the
     ``CompiledModule``'s MLIR artifact itself. The runtime then skips local
     code generation, which is otherwise built and discarded.
+
+    Set ``runs_all_shots = True`` if the endpoint runs its own shot loop. A
+    single ``run`` call then receives every requested shot. Unlike
+    ``is_emulated``, this does not change how kernels are compiled.
     """
 
     is_simulator: bool = True
     is_remote: bool = False
     is_emulated: bool = False
     supports_jit: bool = True
+    runs_all_shots: bool = False
 
 
 @dataclass

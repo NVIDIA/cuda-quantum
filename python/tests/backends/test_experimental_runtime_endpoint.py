@@ -191,6 +191,24 @@ def test_run_returns_typed_shots(kernel, results, batched, jit):
 
 
 @pytest.mark.parametrize("kernel,results", [
+    (return_bit, [True, False, True]),
+    (return_bits, [[], [True], [False, True, False]]),
+])
+@pytest.mark.parametrize("jit", [True, False])
+def test_run_batches_shots_from_runs_all_shots(kernel, results, jit):
+
+    class RunsAllShotsEndpoint(BooleanRunEndpoint):
+        runs_all_shots = True
+
+    endpoint = RunsAllShotsEndpoint([results], jit=jit)
+    set_custom_target(endpoint)
+    # The capability batches the shots without declaring an emulator.
+    assert cudaq.get_target().is_emulated() is False
+    assert cudaq.run(kernel, shots_count=3) == results
+    assert endpoint.calls == [3]
+
+
+@pytest.mark.parametrize("kernel,results", [
     (return_bit, [True]),
     (return_bits, [[True, False]]),
 ])
@@ -610,6 +628,7 @@ def test_endpoint_inherits_runtime_endpoint_defaults():
     assert endpoint.is_simulator is True
     assert endpoint.is_remote is False
     assert endpoint.is_emulated is False
+    assert endpoint.runs_all_shots is False
 
     set_custom_target(endpoint)
     target = cudaq.get_target()

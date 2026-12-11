@@ -95,6 +95,15 @@ struct RuntimeEndpoint {
   /// launch invocation.
   std::any impl;
 
+  /// Whether a single `run` launch executes every requested shot. When false,
+  /// `run` launches the kernel once per shot, unless the endpoint is remote or
+  /// emulated. This only selects how `run` is dispatched; it does not change
+  /// how kernels are compiled.
+  ///
+  /// This field comes after `impl` so that existing positional initializers of
+  /// this aggregate stay valid.
+  bool runsAllShots = false;
+
   template <launch_policy Policy>
   typename Policy::result_type launchKernel(const Policy &policy,
                                             const CompiledModule &module,

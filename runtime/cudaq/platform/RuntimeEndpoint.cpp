@@ -26,6 +26,8 @@ cudaq::RuntimeEndpoint::fromQPU(std::unique_ptr<cudaq::QPU> qpu) {
   ep.isSimulator = qpu->isSimulator();
   ep.isRemote = qpu->isRemote();
   ep.isEmulated = qpu->isEmulated();
+  // Remote and emulated QPUs submit one job that carries every shot.
+  ep.runsAllShots = ep.isRemote || ep.isEmulated;
   ep.impl = std::shared_ptr<cudaq::QPU>(std::move(qpu));
   return ep;
 }

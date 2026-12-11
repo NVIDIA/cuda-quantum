@@ -149,6 +149,10 @@ public:
   /// @brief Return true if QPU is locally emulating a remote QPU
   bool is_emulated(std::size_t qpu_id = 0) const;
 
+  /// @brief Return true if a single `run` launch executes every requested
+  /// shot.
+  bool runs_all_shots(std::size_t qpu_id = 0) const;
+
   /// @brief Return true if the QPU consumes JIT-compiled artifacts.
   bool supports_jit(std::size_t qpu_id = 0) const;
 

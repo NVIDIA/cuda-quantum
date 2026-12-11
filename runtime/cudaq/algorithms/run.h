@@ -90,9 +90,10 @@ inline run_result launchRun(std::function<void()> kernel,
     result =
         detail::launch(asyncPolicy, qpu_id, ctx, platform, std::move(kernel))
             .get();
-  } else if (platform.is_emulated()) {
-    // In a remote simulator execution or hardware emulation environment, set
-    // the `run` context name and number of iterations (shots)
+  } else if (platform.is_emulated() || platform.runs_all_shots(qpu_id)) {
+    // In a remote simulator execution or hardware emulation environment, or
+    // for an endpoint that executes every shot in one launch, set the `run`
+    // context name and number of iterations (shots)
     cudaq::ExecutionContext ctx("run", shots, qpu_id);
     ctx.kernelName = kernel_name;
     ctx.noiseModel = policy.noiseModel;
