@@ -163,6 +163,9 @@ shots (fewer than 24) are sampled in batches of 12 qubits, and the others are
 not sampled in batches. Setting ``qubit_batch_sizes`` samples every trajectory
 in batches. Setting it to 0 samples none in batches.
 
+When MPI is initialized, the qubits are not sampled in batches and these
+options are ignored.
+
 .. tab:: Python
 
    .. code-block:: python
