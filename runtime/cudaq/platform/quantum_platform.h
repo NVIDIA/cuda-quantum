@@ -12,13 +12,16 @@
 #include "common/CompileOptions.h"
 #include "common/CompiledModule.h"
 #include "common/ExecutionContext.h"
+#include "common/InvocationContext.h"
 #include "common/KernelArgs.h"
 #include "common/NoiseModel.h"
 #include "common/ObserveResult.h"
 #include "common/RuntimeTarget.h"
 #include "common/SampleResult.h"
 #include "common/ThunkInterface.h"
+#include "cudaq/KernelLaunch.h"
 #include "cudaq/Target/CompileTarget.h"
+#include "cudaq/algorithms/policies.h"
 #include "cudaq/algorithms/policy_cpos.h"
 #include "cudaq/platform/RuntimeEndpoint.h"
 #include "cudaq/platform/qpu.h"
@@ -30,6 +33,7 @@
 #include <memory>
 #include <optional>
 #include <string>
+#include <type_traits>
 #include <vector>
 
 namespace cudaq {
@@ -69,26 +73,6 @@ public:
   /// @brief Return true if this platform exposes multiple QPUs and
   /// supports parallel distribution of quantum tasks.
   virtual bool supports_task_distribution() const { return false; }
-
-  /// Specify the execution context for the current thread.
-  // [remove at]: runtime refactor release
-  [[deprecated("set_exec_ctx is deprecated - please use with_execution_context "
-               "instead.")]] void
-  set_exec_ctx(ExecutionContext *ctx);
-
-  /// Return the current execution context
-  // [remove at]: runtime refactor release
-  [[deprecated("get_exec_ctx is deprecated - please use "
-               "cudaq::getExecutionContext() instead.")]] ExecutionContext *
-  get_exec_ctx() const {
-    return getExecutionContext();
-  }
-
-  /// Reset the execution context for the current thread.
-  // [remove at]: runtime refactor release
-  [[deprecated("reset_exec_ctx is deprecated - please use "
-               "with_execution_context instead.")]] void
-  reset_exec_ctx();
 
   /// @brief Execute the given function within the given execution context.
   template <typename Callable, typename... Args>
@@ -198,13 +182,30 @@ public:
   void enqueueAsyncTask(const std::size_t qpu_id, std::function<void()> &f);
 
   /// \cond
-  /// Launch \p module outside of a launch policy.
-  ///
-  /// If a `SourceModule` is passed, it is compiled against \p target and
-  /// \p options before being launched.
-  [[nodiscard]] KernelThunkResultType
-  compileAndLaunchKernel(const AnyModule &module, KernelArgs args,
-                         std::size_t qpu_id = 0);
+  /// Resolve the invocation context of a kernel launch under \p policy on QPU
+  /// \p qpuId: its compile target, compile options, launch options and
+  /// runtime endpoint.
+  template <typename Policy>
+  [[nodiscard]] InvocationContext
+  makeInvocationContext(Policy policy, std::uint64_t randomSeed,
+                        std::size_t qpuId) {
+    validateQpuId(qpuId);
+    auto compileOptions = getCompileOptions(policy, randomSeed, qpuId);
+    std::optional<AnyPolicy> optPolicy;
+    if constexpr (!std::is_same_v<Policy, other_policies>) {
+      optPolicy = std::move(policy);
+    }
+    return InvocationContext{
+        .target = compileTargets[qpuId],
+        .compileOptions = std::move(compileOptions),
+        .launchOptions = {.qpuId = qpuId, .policy = std::move(optPolicy)},
+        .endpoint = &runtimeEndpoints[qpuId]};
+  }
+
+  /// The invocation context of a kernel launch that no algorithm pushed one
+  /// for: no launch policy, on the QPU of the current execution context (or
+  /// QPU 0 without one).
+  [[nodiscard]] InvocationContext defaultInvocationContext();
 
   [[nodiscard]] cudaq::CompileTarget
   getCompileTarget(std::size_t qpu_id = 0) const;
@@ -328,34 +329,6 @@ public:
 
 } // namespace detail
 
-/// Entry point for the auto-generated kernel execution path. TODO: Needs to be
-/// tied to the quantum platform instance somehow. Note that the compiler cannot
-/// provide that information.
-// Client-server (legacy) interface.
-[[nodiscard]] KernelThunkResultType
-altLaunchKernel(const char *kernelName, KernelThunkType kernel, void *args,
-                std::uint64_t argsSize, std::uint64_t resultOffset);
-
-// Streamlined interface for launching kernels. Argument synthesis and JIT
-// compilation *must* happen on the local machine.
-[[nodiscard]] KernelThunkResultType
-streamlinedLaunchKernel(const char *kernelName,
-                        const std::vector<void *> &rawArgs);
-
-// Launch a kernel from an already compiled module. In some environments (e.g.,
-// Python), the ModuleOp of the source can be provided immediately to be
-// launched, unlike with statically compiled systems (C++).
-[[nodiscard]] KernelThunkResultType
-streamlinedLaunchModule(const CompiledModule &compiled,
-                        const std::vector<void *> &rawArgs);
-
-// Hybrid of the client-server and streamlined approaches. Letting JIT
-// compilation happen either early or late and can handle return values from
-// each kernel launch.
-[[nodiscard]] KernelThunkResultType
-hybridLaunchKernel(const char *kernelName, KernelThunkType kernel, void *args,
-                   std::uint64_t argsSize, std::uint64_t resultOffset,
-                   const std::vector<void *> &rawArgs);
 } // namespace cudaq
 
 #define CONCAT(a, b) CONCAT_INNER(a, b)

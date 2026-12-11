@@ -318,7 +318,8 @@ protected:
 
   cudaq::SpinMeasureResult measureSpinOp(const cudaq::spin_op &op) override {
     flushRequestedAllocations();
-    return simulator()->measureSpinOp(op);
+    auto sim = simulator();
+    return sim->measureSpinOp(op, sim->canHandleObserve());
   }
 
 public:
