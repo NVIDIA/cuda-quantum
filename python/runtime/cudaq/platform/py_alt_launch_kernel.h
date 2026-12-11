@@ -77,4 +77,13 @@ OpaqueArguments marshal_arguments_for_module_launch(
     mlir::ModuleOp mod, nanobind::args runtimeArgs,
     mlir::func::FuncOp kernelFunc, bool specializeArguments);
 
+/// Append the result buffer to \p args when \p kernelFunc returns a value, and
+/// do nothing when it returns nothing. A launch passes the arguments followed
+/// by a pointer to the storage for the result, and the compiler checks the
+/// argument count against that. Anything that hands arguments to the compiler
+/// without launching, such as translation, must add the buffer too.
+void append_result_to_arguments(mlir::ModuleOp mod,
+                                mlir::func::FuncOp kernelFunc,
+                                OpaqueArguments &args);
+
 } // namespace cudaq
