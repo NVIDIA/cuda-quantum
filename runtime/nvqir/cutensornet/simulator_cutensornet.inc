@@ -42,6 +42,7 @@ SimulatorTensorNetBase<ScalarType>::SimulatorTensorNetBase()
       if (size < 0)
         throw std::invalid_argument("must not be negative");
       m_observePlanCacheSize = size;
+      CUDAQ_INFO("[tensornet] Observe plan cache size set to {}.", size);
     } catch (...) {
       throw std::runtime_error(
           "Invalid CUDAQ_TENSORNET_OBSERVE_PLAN_CACHE_SIZE environment "
@@ -566,6 +567,8 @@ template <typename ScalarType>
 std::complex<ScalarType>
 SimulatorTensorNetBase<ScalarType>::observeWithPlanCache(
     const cudaq::spin_op &ham) {
+  // A size of 0 turns the cache off; `observe` does not call this then.
+  assert(m_observePlanCacheSize > 0);
   auto iter = std::find_if(
       m_observePlans.begin(), m_observePlans.end(), [&](const auto &entry) {
         return entry.state->hasSameStructure(*m_state) && entry.ham == ham;

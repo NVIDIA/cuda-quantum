@@ -214,6 +214,8 @@ public:
     // Used instead of the cuTensorNet sampler if a window size is set.
     std::unique_ptr<MarginalSampler<ScalarType>> marginalSampler;
     const std::size_t windowSize = getPtsbeSamplingWindowSize();
+    const std::size_t minShotsForOwn = getPtsbeMinShotsForOwnSampler(
+        windowSize > 0 ? minShotsForOwnWindowSampler : minShotsForOwnSampler);
     const auto releaseSampler = [&]() {
       marginalSampler.reset();
       if (cacheWorkspace)
@@ -237,9 +239,7 @@ public:
               cudaq::ExecutionResult{cudaq::CountsDictionary{}}});
           continue;
         }
-        const bool shareSampler =
-            traj.num_shots < (windowSize > 0 ? minShotsForOwnWindowSampler
-                                             : minShotsForOwnSampler);
+        const bool shareSampler = traj.num_shots < minShotsForOwn;
         // Identities give the shared trajectories the same structure.
         this->setToZeroState();
         const auto tasks = cudaq::ptsbe::mergeTasksWithTrajectory<ScalarType>(
@@ -323,8 +323,9 @@ public:
   }
 
 private:
-  /// From this many shots, a trajectory gets its own sampler. The shared
-  /// sampler's mutable tensors stop cuTensorNet from caching between shots.
+  /// From this many shots, a trajectory gets its own sampler by default. The
+  /// shared sampler's mutable tensors stop cuTensorNet from caching between
+  /// shots.
   static constexpr std::size_t minShotsForOwnSampler = 16;
   /// Same for the window sampler. The identities of the shared sampler make
   /// each contraction slower.
@@ -352,6 +353,24 @@ private:
       throw std::runtime_error(
           "Invalid CUDAQ_TENSORNET_PTSBE_SAMPLING_WINDOW environment "
           "variable, must be an integer between 0 and 30.");
+    }
+  }
+
+  /// Number of shots from which a PTSBE trajectory gets its own sampler.
+  static std::size_t getPtsbeMinShotsForOwnSampler(std::size_t defaultVal) {
+    const char *envVal =
+        std::getenv("CUDAQ_TENSORNET_PTSBE_OWN_SAMPLER_MIN_SHOTS");
+    if (!envVal)
+      return defaultVal;
+    try {
+      const long long minShots = std::stoll(envVal);
+      if (minShots < 1)
+        throw std::invalid_argument("must be positive");
+      return minShots;
+    } catch (...) {
+      throw std::runtime_error(
+          "Invalid CUDAQ_TENSORNET_PTSBE_OWN_SAMPLER_MIN_SHOTS environment "
+          "variable, must be a positive integer.");
     }
   }
 

@@ -8,8 +8,9 @@
 import pytest
 import cudaq
 
-pytestmark = pytest.mark.skipif(not cudaq.has_target("tensornet"),
-                                reason="tensornet target not available")
+pytestmark = pytest.mark.skipif(not cudaq.has_target("tensornet") or
+                                cudaq.num_available_gpus() == 0,
+                                reason="tensornet target or GPU not available")
 
 SEED = 13
 
@@ -131,6 +132,29 @@ def test_tensornet_sampling_window_invalid(monkeypatch, noisy_kernel,
     monkeypatch.setenv("CUDAQ_TENSORNET_PTSBE_SAMPLING_WINDOW", window)
     with pytest.raises(RuntimeError,
                        match="CUDAQ_TENSORNET_PTSBE_SAMPLING_WINDOW"):
+        run_ptsbe(noisy_kernel, gate_noise, 100)
+
+
+@pytest.mark.parametrize("window", [None, "3"])
+@pytest.mark.parametrize("min_shots", ["1", "1000000"])
+def test_tensornet_own_sampler_min_shots(monkeypatch, noisy_kernel, gate_noise,
+                                         window, min_shots):
+    # All trajectories with their own sampler, or all sharing one.
+    shots = 20000
+    reference = run_ptsbe(noisy_kernel, gate_noise, shots)
+    if window:
+        monkeypatch.setenv("CUDAQ_TENSORNET_PTSBE_SAMPLING_WINDOW", window)
+    monkeypatch.setenv("CUDAQ_TENSORNET_PTSBE_OWN_SAMPLER_MIN_SHOTS", min_shots)
+    counts = run_ptsbe(noisy_kernel, gate_noise, shots)
+    assert total_variation_distance(counts, reference) < 0.05
+
+
+@pytest.mark.parametrize("min_shots", ["0", "-1", "abc"])
+def test_tensornet_own_sampler_min_shots_invalid(monkeypatch, noisy_kernel,
+                                                 gate_noise, min_shots):
+    monkeypatch.setenv("CUDAQ_TENSORNET_PTSBE_OWN_SAMPLER_MIN_SHOTS", min_shots)
+    with pytest.raises(RuntimeError,
+                       match="CUDAQ_TENSORNET_PTSBE_OWN_SAMPLER_MIN_SHOTS"):
         run_ptsbe(noisy_kernel, gate_noise, 100)
 
 
