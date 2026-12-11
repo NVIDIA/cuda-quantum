@@ -15,6 +15,8 @@ from pathlib import Path
 
 import cudaq_edem as edem
 
+from ..analysis.edem import FaultSet
+
 PROGRAM_SCHEMA = "cudaq.logical.decoding-program/v1"
 # A program on several code blocks: each occurrence also names its blocks and
 # its layer.
@@ -27,6 +29,20 @@ Row = tuple[int, ...]
 # the virtual outcomes in it that arrive on the gadget's input bundles, as
 # ``(bundle, generator)``, and whether it is flipped by a constant.
 Parity = tuple[tuple[int, ...], tuple[tuple[int, int], ...], bool]
+
+
+@dataclass(frozen=True, slots=True)
+class MechanismRef:
+    """One independent decoder coordinate in a particular occurrence.
+
+    For a factorized exclusive law, group identifies the original law;
+    indicator indexes its response and does not identify the realized event.
+    For an originally independent indicator, group is None.
+    """
+    occurrence: int
+    port: int
+    indicator: int
+    group: int | None = None
 
 
 @dataclass(frozen=True, slots=True)
@@ -165,6 +181,9 @@ class DecodingPlan:
     constant_measurement: int | None
     tasks: tuple[Task, ...]
     maps: tuple[MeasurementMaps, ...] = ()
+    sources: tuple[tuple[FaultSet, ...], ...] = ()
+    # For a monolithic task: native input mechanism -> task column, or None.
+    column_map: tuple[int | None, ...] | None = None
 
     def __post_init__(self):
         rows = (*self.observables, *(row for occurrence in self.occurrences
@@ -187,6 +206,48 @@ class DecodingPlan:
         if self.maps and len(self.maps) != len(self.edems):
             raise ValueError("a plan has measurement maps for every EDEM or "
                              "for none")
+
+        if self.sources:
+            for model, tables in zip(self.edems, self.sources, strict=True):
+                for port, table in zip(model.faults, tables, strict=True):
+                    exclusive = {
+                        tuple(g.fault_ids)
+                        for g in port.groups
+                        if g.kind == edem.GroupKind.EXCLUSIVE
+                    }
+                    if (len(table.faults) != port.size or
+                            exclusive != set(table.exclusive_groups) or
+                            any(table.faults[i].probability != p
+                                for g in port.groups
+                                for i, p in zip(g.fault_ids, g.probabilities))):
+                        raise ValueError(
+                            "source table disagrees with EDEM fault law")
+        if self.column_map is not None:
+            size = sum(
+                sum(p.size
+                    for p in self.edems[o.edem].faults)
+                for o in self.occurrences)
+            if (len(self.tasks) != 1 or len(self.column_map) != size or
+                {i for i in self.column_map if i is not None} != set(
+                    range(len(self.tasks[0].priors)))):
+                raise ValueError(
+                    "coalescing map disagrees with the monolithic task")
+
+    def mechanisms(self, occurrence: int):
+        """Yield factorization coordinates in the order used by Composition."""
+        if type(occurrence) is not int or not 0 <= occurrence < len(
+                self.occurrences):
+            raise ValueError("unknown occurrence")
+        model = self.edems[self.occurrences[occurrence].edem]
+        for port, law in enumerate(model.faults):
+            groups = {
+                indicator: index for index, group in enumerate(law.groups)
+                if group.kind == edem.GroupKind.EXCLUSIVE
+                for indicator in group.fault_ids
+            }
+            for indicator in range(law.size):
+                yield MechanismRef(occurrence, port, indicator,
+                                   groups.get(indicator))
 
     def program(self) -> dict:
         """The program part as JSON data; EDEMs are named by file.
@@ -218,6 +279,9 @@ class DecodingPlan:
             "measurement_count": self.measurement_count,
             "constant_measurement": self.constant_measurement,
             **shape,
+            **({
+                "fault_sources": [[table.data() for table in model] for model in self.sources]
+            } if self.sources else {}),
             "models": [f"gadget-{i}.edemb" for i in range(len(self.edems))],
             "occurrences": [
                 occurrence_data(occurrence) for occurrence in self.occurrences

@@ -8,11 +8,12 @@
 """Decoding plans and decoder task graphs for gadget programs."""
 
 from pathlib import Path
+import json
 
 from .compose import Composition, program_diagram
 from .program_dem import ProgramDem
 from .plan import (PROGRAM_GRID_SCHEMA, PROGRAM_SCHEMA, DecodingPlan,
-                   MeasurementMaps, Occurrence, Task)
+                   MeasurementMaps, MechanismRef, Occurrence, Task)
 from .policies import monolithic, program_only
 from .qec import to_qec_config
 from .window_registry import (COMMIT_RULES, KINDS, WINDOWS_SCHEMA, ZONES, Part,
@@ -44,6 +45,14 @@ def emit_task_graph(contracts,
     config = to_qec_config(plan, decoder=decoder, decoder_args=decoder_args)
     plan.write_program(directory)
     (Path(directory) / "decoders.yaml").write_text(config)
+    (Path(directory) / "column-map.json").write_text(
+        json.dumps(
+            {
+                "schema": "cudaq.logical.coalesced-columns/v1",
+                "input_order": ["occurrence", "fault_port", "indicator"],
+                "column_map": plan.column_map,
+            },
+            indent=1) + "\n")
     return plan
 
 
@@ -98,6 +107,7 @@ __all__ = [
     "Composition",
     "DecodingPlan",
     "MeasurementMaps",
+    "MechanismRef",
     "Occurrence",
     "Part",
     "PlacedWindow",

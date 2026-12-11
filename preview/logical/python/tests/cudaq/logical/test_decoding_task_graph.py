@@ -172,10 +172,26 @@ def test_bundle_regenerates_the_decoder_problem(tmp_path):
     ]
     occurrences = program["occurrences"]
     assert [o["model"] for o in occurrences] == [0, 1, 1, 2]
-    reduced, _ = edem.coalesce_dem_columns(
+    reduced, mapping = edem.coalesce_dem_columns(
         edem.factorize_dem(
             edem.project_DEM(
                 edem.compose_chain([edems[o["model"]] for o in occurrences]))))
+    assert json.loads(
+        (tmp_path /
+         "column-map.json").read_text())["column_map"] == list(mapping)
+    assert plan.column_map == tuple(mapping)
+    first, second = (list(plan.mechanisms(i)) for i in (1, 2))
+    assert first and len(first) == len(second)
+    assert set(first).isdisjoint(second)
+    assert any(ref.group is not None for ref in first)
+    assert [r.indicator for r in first] == [r.indicator for r in second]
+    for model, tables in zip(plan.edems, program["fault_sources"]):
+        for port, table in zip(model.faults, tables, strict=True):
+            assert len(table["faults"]) == port.size
+            assert len({source["id"] for source in table["faults"]
+                       }) == port.size
+            assert all(
+                s["insertions"] or s["record_flips"] for s in table["faults"])
     task = cql.decoding.Task.from_dem(
         reduced, (tuple(row) for o in occurrences for row in o["detectors"]))
     assert (task,) == plan.tasks

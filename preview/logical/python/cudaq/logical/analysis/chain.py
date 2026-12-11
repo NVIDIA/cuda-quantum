@@ -46,11 +46,11 @@ def derive_edem_chain(
     with ``noise`` or ``depolarizations``. Probabilities remain part of each
     fault set; this helper does not introduce a separate distribution API.
     """
-    return compose_chain(
-        _derive_occurrences(profiles,
-                            noise=noise,
-                            depolarizations=depolarizations,
-                            fault_factory=fault_factory))
+    edems, _ = _derive_occurrences(profiles,
+                                   noise=noise,
+                                   depolarizations=depolarizations,
+                                   fault_factory=fault_factory)
+    return compose_chain(edems)
 
 
 def _derive_occurrences(profiles, *, noise, depolarizations, fault_factory):
@@ -80,7 +80,9 @@ def _derive_occurrences(profiles, *, noise, depolarizations, fault_factory):
         if key not in models:
             models[key] = _edem_from_build(build, faults=faults)
         occurrences.append(models[key])
-    return tuple(occurrences)
+    return tuple(occurrences), {
+        id(model): faults for (_, faults), model in models.items()
+    }
 
 
 __all__ = ["derive_edem_chain"]

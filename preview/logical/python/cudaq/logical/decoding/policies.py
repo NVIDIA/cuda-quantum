@@ -68,10 +68,10 @@ def monolithic(contracts,
     """
     contracts = tuple(contracts)
     chain = resolve_chain(contracts)
-    edems = _derive_occurrences(contracts,
-                                noise=noise,
-                                depolarizations=depolarizations,
-                                fault_factory=fault_factory)
+    edems, sources = _derive_occurrences(contracts,
+                                         noise=noise,
+                                         depolarizations=depolarizations,
+                                         fault_factory=fault_factory)
     if [index for index, _ in chain.observables
        ] != list(range(len(chain.observables))):
         raise ValueError("observable indices must be 0, 1, ... in order")
@@ -82,16 +82,19 @@ def monolithic(contracts,
                    resolved.measurement_offset, resolved.measurement_count,
                    tuple(map(chain.measurements, resolved.detectors)))
         for resolved, gadget_edem in zip(chain.occurrences, edems))
-    reduced, _ = edem.coalesce_dem_columns(
+    reduced, column_map = edem.coalesce_dem_columns(
         edem.factorize_dem(edem.project_DEM(edem.compose_chain(edems))))
     constant = chain.constant_index
     return DecodingPlan(
         edems=tuple(distinct.values()),
+        sources=tuple(
+            (sources[key],) if sources[key].faults else () for key in distinct),
         occurrences=occurrences,
         observables=tuple(
             chain.measurements(row) for _, row in chain.observables),
         measurement_count=chain.measurement_count + (constant is not None),
         constant_measurement=constant,
+        column_map=tuple(column_map),
         tasks=(Task.from_dem(reduced, (row for occurrence in occurrences
                                        for row in occurrence.detectors)),))
 
@@ -114,7 +117,7 @@ def program_only(calls,
     """
     calls = tuple(calls)
     program = resolve_program(calls)
-    edems = _derive_occurrences(
+    edems, sources = _derive_occurrences(
         [resolved.contract for resolved in program.occurrences],
         noise=noise,
         depolarizations=depolarizations,
@@ -130,6 +133,8 @@ def program_only(calls,
                              "measurement maps")
     return DecodingPlan(
         edems=tuple(distinct.values()),
+        sources=tuple(
+            (sources[key],) if sources[key].faults else () for key in distinct),
         occurrences=tuple(
             Occurrence(resolved.contract.gadget.name, position[id(gadget_edem)],
                        resolved.measurement_offset, resolved.measurement_count,
