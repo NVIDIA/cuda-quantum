@@ -82,7 +82,8 @@ public:
     auto define = [&](const wire_id &wire,
                       std::unordered_set<wire_id> &defined) {
       if (!seen.insert(wire).second)
-        throw std::invalid_argument("wire '" + wire + "' is defined twice");
+        throw std::invalid_argument("wire '" + to_string(wire) +
+                                    "' is defined twice");
       defined.insert(wire);
     };
     // Process input qubits
@@ -101,7 +102,7 @@ public:
         // Illegal qubit use: Either this qubit was already used, or undefined.
         if (!qubits.erase(qubit))
           throw std::invalid_argument(
-              "qubit '" + qubit +
+              "qubit '" + to_string(qubit) +
               "' is inaccessible - used twice or undefined");
         // If this qubit continues a circuit input, so does the output the
         // node traces it to (unless it is destroyed).
@@ -116,7 +117,8 @@ public:
       }
       for (auto &bit : node_wires.bit_inputs)
         if (!bits.contains(bit))
-          throw std::invalid_argument("bit '" + bit + "' is not defined");
+          throw std::invalid_argument("bit '" + to_string(bit) +
+                                      "' is not defined");
       // Add outputs for definitions
       for (auto &qubit : node_wires.qubit_outputs)
         define(qubit, qubits);
@@ -129,18 +131,19 @@ public:
       auto &qubit = boundary.qubit_outputs[k];
       if (!qubits.erase(qubit))
         throw std::invalid_argument(
-            "output qubit '" + qubit +
+            "output qubit '" + to_string(qubit) +
             "' is inaccessible - used twice or undefined");
       if (auto input = inputs.find(qubit); input != inputs.end())
         traced[input->second] = k;
     }
     if (!qubits.empty())
-      throw std::invalid_argument("qubit '" + *qubits.begin() +
+      throw std::invalid_argument("qubit '" + to_string(*qubits.begin()) +
                                   "' was created and not used");
     std::unordered_set<wire_id> outputs;
     for (auto &bit : boundary.bit_outputs)
       if (!bits.contains(bit) || !outputs.insert(bit).second)
-        throw std::invalid_argument("output bit '" + bit + "' is undefined");
+        throw std::invalid_argument("output bit '" + to_string(bit) +
+                                    "' is undefined");
   }
   circuit(const circuit &) = default;
   circuit(circuit &&) noexcept = default;

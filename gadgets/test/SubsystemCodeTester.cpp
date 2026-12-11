@@ -32,11 +32,11 @@ void expect_throw(const char *name, F f) {
 int main() {
   // Sparse Pauli strings parse from a sign and Pauli-index terms.
   S parsed("-X0  Z15");
-  if (!parsed.negative ||
-      parsed.ops !=
+  if (!parsed.is_negative() ||
+      parsed.get_ops() !=
           std::vector<std::pair<pauli, std::size_t>>{{pauli::X, 0},
                                                      {pauli::Z, 15}} ||
-      !S("").ops.empty() || S("+Y2").negative) {
+      !S("").get_ops().empty() || S("+Y2").is_negative()) {
     std::printf("FAIL: sparse Pauli parse\n");
     ++failures;
   }

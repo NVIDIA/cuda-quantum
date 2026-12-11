@@ -12,8 +12,7 @@
 #include <complex>
 #include <cstddef>
 #include <cstdint>
-#include <memory>
-#include <stdexcept>
+#include <functional>
 #include <string>
 #include <string_view>
 #include <utility>
@@ -48,16 +47,8 @@ public:
   /// Throws std::invalid_argument unless there are n images of each, all on
   /// n qubits.
   clifford_images(const std::vector<dense_pauli_string> &x,
-                  const std::vector<dense_pauli_string> &z)
-      : x(x), z(z) {
-    bool square = this->z.size() == size();
-    for (auto *side : {&this->x, &this->z})
-      for (auto &image : *side)
-        square = square && image.size() == size();
-    if (!square)
-      throw std::invalid_argument("Clifford images are not n x n");
-  }
-  std::size_t size() const { return x.size(); }
+                  const std::vector<dense_pauli_string> &z);
+  std::size_t get_num_qubits() const { return x.size(); }
   const std::vector<dense_pauli_string> &get_x() const { return x; }
   const std::vector<dense_pauli_string> &get_z() const { return z; }
 
@@ -84,7 +75,7 @@ class diagonal_unitary {
 public:
   /// Throws std::invalid_argument unless there are 2^n entries.
   explicit diagonal_unitary(const std::vector<std::complex<double>> &diagonal);
-  std::size_t size() const { return num_qubits; }
+  std::size_t get_num_qubits() const { return num_qubits; }
   const std::vector<std::complex<double>> &get_diagonal() const {
     return diagonal;
   }
@@ -101,7 +92,7 @@ class unitary {
 public:
   /// Throws std::invalid_argument unless there are 4^n entries.
   explicit unitary(const std::vector<std::complex<double>> &matrix);
-  std::size_t size() const { return num_qubits; }
+  std::size_t get_num_qubits() const { return num_qubits; }
   const std::vector<std::complex<double>> &get_matrix() const { return matrix; }
   /// Whether U^dagger U is the identity, to rounding.
   bool check_legal() const;
@@ -111,17 +102,22 @@ private:
   std::size_t num_qubits;
 };
 
-/// The pointer, unless it is null; then throws std::invalid_argument naming
-/// what.
-template <typename T>
-const std::shared_ptr<T> &non_null(const std::shared_ptr<T> &ptr,
-                                   const std::string &what) {
-  if (!ptr)
-    throw std::invalid_argument(what + " is null");
-  return ptr;
-}
+/// A wire's identity: an opaque number. get_unique_wire makes a new one.
+class wire_id {
+public:
+  explicit constexpr wire_id(std::uint64_t value) : value(value) {}
+  std::uint64_t get_value() const { return value; }
+  bool operator==(const wire_id &) const = default;
 
-using wire_id = std::string;
+private:
+  std::uint64_t value;
+};
+
+/// A wire never returned before. Safe to call from several threads.
+wire_id get_unique_wire();
+
+/// "w" and the wire's number, e.g. "w12", for messages.
+std::string to_string(wire_id wire);
 
 /// Qubit and classical input and output wires, of a node or a circuit.
 struct wires {
@@ -146,8 +142,12 @@ struct wires {
   std::vector<wire_id> bit_outputs;
 };
 
-/// The rank of rows, bit vectors of equal size, over GF(2).
-std::size_t gf2_rank(std::vector<std::vector<bool>> rows);
-
 } // namespace v0
 } // namespace cudaq::gadgets
+
+template <>
+struct std::hash<cudaq::gadgets::wire_id> {
+  std::size_t operator()(const cudaq::gadgets::wire_id &wire) const noexcept {
+    return std::hash<std::uint64_t>{}(wire.get_value());
+  }
+};

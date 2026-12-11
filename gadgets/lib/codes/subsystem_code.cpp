@@ -7,6 +7,7 @@
  ******************************************************************************/
 
 #include "cudaq/gadgets/codes/subsystem_code.h"
+#include "../internal.h"
 #include <stdexcept>
 #include <utility>
 
@@ -36,6 +37,16 @@ subsystem_code::subsystem_code(
   check();
 }
 
+/// Throws std::invalid_argument if pauli acts on a qubit at or beyond
+/// num_qubits; where prefixes the message.
+static void check_qubits(const sparse_pauli_string &pauli,
+                         std::size_t num_qubits, const std::string &where) {
+  for (auto &[op, qubit] : pauli.get_ops())
+    if (qubit >= num_qubits)
+      throw std::invalid_argument(where + "Pauli acts on qubit " +
+                                  std::to_string(qubit) + " outside the code");
+}
+
 void subsystem_code::check() {
   std::string where = "code '" + name + "': ";
   std::vector<bool> seen(generators.size());
@@ -48,19 +59,12 @@ void subsystem_code::check() {
                                   std::to_string(i) + " is repeated");
     seen[i] = true;
   }
-  auto check_qubits = [&](const sparse_pauli_string &pauli) {
-    for (auto &[op, qubit] : pauli.ops)
-      if (qubit >= num_qubits)
-        throw std::invalid_argument(where + "Pauli acts on qubit " +
-                                    std::to_string(qubit) +
-                                    " outside the code");
-  };
   for (auto &generator : generators)
-    check_qubits(generator);
+    check_qubits(generator, num_qubits, where);
   for (auto *pairs : {&logicals, &gauges})
     for (auto &[x, z] : *pairs) {
-      check_qubits(x);
-      check_qubits(z);
+      check_qubits(x, num_qubits, where);
+      check_qubits(z, num_qubits, where);
     }
   // Each independent generator, logical pair, and gauge pair accounts for one
   // qubit.

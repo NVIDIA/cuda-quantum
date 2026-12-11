@@ -58,7 +58,8 @@ class gadget {
 public:
   /// Throws std::invalid_argument unless every code is set, the realization's
   /// qubit inputs (outputs) number the input (output) codes' physical qubits,
-  /// the logical action's number their logical qubits, and outcome_map has one
+  /// the logical action's number their logical qubits, both take the same
+  /// number of classical inputs, and outcome_map has one
   /// parity per logical classical output, over the gadget's outcomes (see
   /// has_outcomes).
   gadget(const std::string &name,
@@ -121,9 +122,7 @@ class gadget_node : public node {
 public:
   /// Throws std::invalid_argument unless gadget is set and the wires fit its
   /// signature.
-  gadget_node(const std::shared_ptr<gadget> &gadget, const wires &wires)
-      : node(wires, non_null(gadget, "gadget")->get_signature()),
-        callee(gadget) {}
+  gadget_node(const std::shared_ptr<gadget> &gadget, const wires &wires);
   const gadget &get_gadget() const { return *callee; }
   /// Code block k continues as the gadget traces it.
   std::optional<std::size_t> trace(std::size_t k) const {

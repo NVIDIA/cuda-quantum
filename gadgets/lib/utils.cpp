@@ -7,6 +7,8 @@
  ******************************************************************************/
 
 #include "cudaq/gadgets/utils.h"
+#include "internal.h"
+#include <atomic>
 #include <limits>
 #include <stdexcept>
 
@@ -33,13 +35,24 @@ unitary::unitary(const std::vector<std::complex<double>> &matrix)
 // Both checks allow one rounding error per term summed.
 static constexpr double eps = std::numeric_limits<double>::epsilon();
 
+clifford_images::clifford_images(const std::vector<dense_pauli_string> &x,
+                                 const std::vector<dense_pauli_string> &z)
+    : x(x), z(z) {
+  bool square = this->z.size() == get_num_qubits();
+  for (auto *side : {&this->x, &this->z})
+    for (auto &image : *side)
+      square = square && image.size() == get_num_qubits();
+  if (!square)
+    throw std::invalid_argument("Clifford images are not n x n");
+}
+
 bool clifford_images::check_legal() const {
   // X images, then Z images: image i pairs with image i + n.
   std::vector<std::vector<bool>> images;
   for (auto *side : {&x, &z})
     for (auto &image : *side)
       images.push_back(image.to_symplectic());
-  return commute_except_pairs(images, size());
+  return commute_except_pairs(images, get_num_qubits());
 }
 
 bool diagonal_unitary::check_legal() const {
@@ -79,6 +92,15 @@ std::size_t gf2_rank(std::vector<std::vector<bool>> rows) {
     ++rank;
   }
   return rank;
+}
+
+wire_id get_unique_wire() {
+  static std::atomic<std::uint64_t> next{0};
+  return wire_id(next++);
+}
+
+std::string to_string(wire_id wire) {
+  return "w" + std::to_string(wire.get_value());
 }
 
 } // namespace v0

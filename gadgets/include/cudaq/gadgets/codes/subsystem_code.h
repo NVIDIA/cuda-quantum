@@ -16,7 +16,6 @@
 namespace cudaq::gadgets {
 inline namespace v0 {
 
-/// A type alias for a pair of SparsePauliStrings:
 /// Representatives of X and Z for one qubit.
 using pauli_pair = std::pair<sparse_pauli_string, sparse_pauli_string>;
 
@@ -41,7 +40,7 @@ public:
                  const std::vector<pauli_pair> &logicals,
                  const std::vector<pauli_pair> &gauges);
 
-  /// Unique name, to refer to the code unambiguously.
+  /// The code's name, for messages and debugging.
   const std::string &get_name() const { return name; }
   /// n, the number of physical qubits.
   std::size_t get_num_qubits() const { return num_qubits; }

@@ -7,6 +7,7 @@
  ******************************************************************************/
 
 #include "cudaq/gadgets/gadget/gadget.h"
+#include "../internal.h"
 #include <set>
 #include <stdexcept>
 #include <unordered_set>
@@ -41,6 +42,14 @@ check_codes(const std::vector<std::shared_ptr<subsystem_code>> &codes,
     non_null(codes[i], what + " code " + std::to_string(i));
 }
 
+/// Throws std::invalid_argument unless a wire count matches the codes' qubit
+/// count; what names the wires.
+static void check_matches(std::size_t wires, std::size_t qubits,
+                          const std::string &what) {
+  if (wires != qubits)
+    throw std::invalid_argument(what + " do not match the codes");
+}
+
 gadget::gadget(const std::string &name,
                const std::vector<std::shared_ptr<subsystem_code>> &in_codes,
                const std::vector<std::shared_ptr<subsystem_code>> &out_codes,
@@ -50,27 +59,28 @@ gadget::gadget(const std::string &name,
     : name(name), in_codes(in_codes), out_codes(out_codes),
       logical_action(logical_action), realization(realization),
       outcomes(outcome_map) {
-  check_codes(this->in_codes, "gadget '" + this->name + "': input");
-  check_codes(this->out_codes, "gadget '" + this->name + "': output");
-  auto check_matches = [this](std::size_t wires, std::size_t qubits,
-                              const char *what) {
-    if (wires != qubits)
-      throw std::invalid_argument("gadget '" + this->name + "': " + what +
-                                  " do not match the codes");
-  };
+  std::string where = "gadget '" + this->name + "': ";
+  check_codes(this->in_codes, where + "input");
+  check_codes(this->out_codes, where + "output");
   auto &physical_wires = this->realization.get_wires();
   auto &logical_wires = this->logical_action.get_wires();
   check_matches(physical_wires.qubit_inputs.size(),
-                count_qubits(this->in_codes, false), "realization inputs");
+                count_qubits(this->in_codes, false),
+                where + "realization inputs");
   check_matches(physical_wires.qubit_outputs.size(),
-                count_qubits(this->out_codes, false), "realization outputs");
+                count_qubits(this->out_codes, false),
+                where + "realization outputs");
   check_matches(logical_wires.qubit_inputs.size(),
-                count_qubits(this->in_codes, true), "logical action inputs");
+                count_qubits(this->in_codes, true),
+                where + "logical action inputs");
   check_matches(logical_wires.qubit_outputs.size(),
-                count_qubits(this->out_codes, true), "logical action outputs");
+                count_qubits(this->out_codes, true),
+                where + "logical action outputs");
+  if (physical_wires.bit_inputs.size() != logical_wires.bit_inputs.size())
+    throw std::invalid_argument(
+        where + "realization and logical action classical inputs differ");
 
   // One parity per logical classical output, from the gadget's outcomes.
-  std::string where = "gadget '" + this->name + "': ";
   for (auto &node : this->realization.get_nodes())
     measured.insert(node.get_wires().bit_outputs.begin(),
                     node.get_wires().bit_outputs.end());
@@ -142,6 +152,11 @@ gadget_circuit::gadget_circuit(const gadget_signature &signature,
       gadget_sig(signature) {
   check_codes(gadget_sig.in_codes, "gadget circuit: input");
   check_codes(gadget_sig.out_codes, "gadget circuit: output");
+}
+
+gadget_node::gadget_node(const std::shared_ptr<gadget> &gadget,
+                         const wires &wires)
+    : node(wires, non_null(gadget, "gadget")->get_signature()), callee(gadget) {
 }
 
 bool gadget_circuit::check_legal() const {

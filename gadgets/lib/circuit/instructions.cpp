@@ -7,6 +7,7 @@
  ******************************************************************************/
 
 #include "cudaq/gadgets/circuit/instructions.h"
+#include "../internal.h"
 
 namespace cudaq::gadgets {
 inline namespace v0 {

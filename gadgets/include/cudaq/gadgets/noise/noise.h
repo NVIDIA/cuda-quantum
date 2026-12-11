@@ -10,6 +10,7 @@
 
 #include "cudaq/gadgets/circuit/instructions.h"
 #include "cudaq/gadgets/gadget/gadget.h"
+#include <memory>
 #include <unordered_map>
 
 namespace cudaq::gadgets {
@@ -73,20 +74,13 @@ public:
                          const probability_distribution &distribution);
   virtual ~stochastic_pauli_noise() = default;
 
+  // The getters return copies, so a reference bound to the result of a
+  // getter on a temporary (such as a noise model's result) does not dangle.
+
   /// The elementary faults; fault i is outcome i of the distribution.
-  const std::vector<elementary_fault> &get_faults() const & { return faults; }
+  std::vector<elementary_fault> get_faults() const { return faults; }
   /// Which faults occur, and with what probability.
-  const probability_distribution &get_distribution() const & {
-    return distribution;
-  }
-
-  // On a temporary, such as noise()'s result, these return by value (moved
-  // out), so a reference bound to the result does not dangle.
-
-  std::vector<elementary_fault> get_faults() && { return std::move(faults); }
-  probability_distribution get_distribution() && {
-    return std::move(distribution);
-  }
+  probability_distribution get_distribution() const { return distribution; }
 
   /// Whether the distribution is valid.
   virtual bool check_legal() const { return distribution.check_legal(); }
@@ -114,8 +108,8 @@ private:
   std::shared_ptr<gadget> target;
 };
 
-/// Stochastic Pauli noise on the wires of a physical instruction's action,
-/// applied at each call to it.
+/// Stochastic Pauli noise on the ports (boundary wires) of a physical
+/// instruction's action, applied at each call to it.
 class physical_instruction_noise : public stochastic_pauli_noise {
 public:
   physical_instruction_noise(const std::string &target,

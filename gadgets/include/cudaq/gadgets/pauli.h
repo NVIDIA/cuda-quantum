@@ -52,22 +52,30 @@ private:
 
 /// (-1)^negative times the product of the listed Paulis (X, Y, or Z), each on
 /// its qubit index; other qubits are I.
-struct sparse_pauli_string {
+class sparse_pauli_string {
+public:
   sparse_pauli_string(
       const std::vector<std::pair<pauli, std::size_t>> &ops = {},
       bool negative = false)
-      : negative(negative), ops(ops) {}
+      : ops(ops), negative(negative) {}
   /// Parses a sign (default "+") and space-separated terms of a Pauli and its
   /// qubit index, e.g. "-X0 Z5". Throws std::invalid_argument on bad input.
   explicit sparse_pauli_string(std::string_view text);
+
+  /// The Paulis and the qubits they act on.
+  const std::vector<std::pair<pauli, std::size_t>> &get_ops() const {
+    return ops;
+  }
+  bool is_negative() const { return negative; }
 
   /// The symplectic form on num_qubits qubits, sign dropped: X bits, then Z
   /// bits. Throws std::out_of_range if it acts on a qubit at or beyond
   /// num_qubits.
   std::vector<bool> to_symplectic(std::size_t num_qubits) const;
 
-  bool negative;
+private:
   std::vector<std::pair<pauli, std::size_t>> ops;
+  bool negative;
 };
 
 /// Whether two Pauli strings in symplectic form, of equal size, commute.

@@ -7,8 +7,8 @@
  ******************************************************************************/
 
 #include "cudaq/gadgets/noise/noise.h"
+#include "../internal.h"
 #include <limits>
-#include <optional>
 #include <unordered_map>
 #include <unordered_set>
 
@@ -74,11 +74,11 @@ collect_realization_wires(const instruction_circuit &realization,
   std::vector<const wires *> all = {&realization.get_wires()};
   for (auto &node : realization.get_nodes())
     all.push_back(&node.get_wires());
-  std::unordered_set<wire_id> wires;
+  std::unordered_set<wire_id> collected;
   for (auto *node_wires : all)
     for (std::vector<wire_id> wires::*list : lists)
-      wires.insert((node_wires->*list).begin(), (node_wires->*list).end());
-  return wires;
+      collected.insert((node_wires->*list).begin(), (node_wires->*list).end());
+  return collected;
 }
 
 gadget_noise::gadget_noise(const std::shared_ptr<gadget> &target,
@@ -86,14 +86,14 @@ gadget_noise::gadget_noise(const std::shared_ptr<gadget> &target,
                            const probability_distribution &distribution)
     : stochastic_pauli_noise(faults, distribution),
       target(non_null(target, "noise target")) {
-  std::unordered_set<wire_id> wires =
+  std::unordered_set<wire_id> realization_wires =
       collect_realization_wires(this->target->get_realization(),
                                 {&wires::qubit_inputs, &wires::qubit_outputs,
                                  &wires::bit_inputs, &wires::bit_outputs});
   for (auto &fault : get_faults())
     for (auto &[wire, pauli] : fault)
-      if (!wires.contains(wire))
-        throw std::invalid_argument("fault on wire '" + wire +
+      if (!realization_wires.contains(wire))
+        throw std::invalid_argument("fault on wire '" + to_string(wire) +
                                     "' outside the realization");
 }
 
@@ -134,7 +134,7 @@ instruction_set_noise_model::instruction_set_noise_model(
         auto it = ports.find(wire);
         if (it == ports.end())
           throw std::invalid_argument("noise for '" + name + "' on wire '" +
-                                      wire + "' that is not a port");
+                                      to_string(wire) + "' that is not a port");
         placed.emplace_back(it->second, pauli);
       }
     }

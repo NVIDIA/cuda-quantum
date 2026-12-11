@@ -173,7 +173,7 @@ signature get_signature(opcode opcode, const std::optional<payload> &payload) {
   std::size_t n = 0, bit_inputs = 0, bit_outputs = 0;
   switch (opcode) {
   case opcode::Clifford:
-    n = std::get<clifford_images>(*payload).size();
+    n = std::get<clifford_images>(*payload).get_num_qubits();
     break;
   case opcode::PauliMeasurement:
     n = std::get<dense_pauli_string>(*payload).size();
@@ -186,10 +186,10 @@ signature get_signature(opcode opcode, const std::optional<payload> &payload) {
     break;
   }
   case opcode::DiagonalUnitary:
-    n = std::get<diagonal_unitary>(*payload).size();
+    n = std::get<diagonal_unitary>(*payload).get_num_qubits();
     break;
   case opcode::Unitary:
-    n = std::get<unitary>(*payload).size();
+    n = std::get<unitary>(*payload).get_num_qubits();
     break;
   default:
     assert(false && "fixed-width opcodes return above");

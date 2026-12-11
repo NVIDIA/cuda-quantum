@@ -24,7 +24,7 @@ Everything builds into one library, `cudaq-gadgets`. Tests are in
 | Structure | Definition |
 | --- | --- |
 | `pauli`, `dense_pauli_string`, `sparse_pauli_string` | [pauli.h](include/cudaq/gadgets/pauli.h) |
-| `qubit_kind`, `signature`, `wires`, `clifford_images`, `conditional_pauli`, `diagonal_unitary`, `unitary` | [utils.h](include/cudaq/gadgets/utils.h) |
+| `qubit_kind`, `signature`, `wire_id`, `get_unique_wire`, `wires`, `clifford_images`, `conditional_pauli`, `diagonal_unitary`, `unitary` | [utils.h](include/cudaq/gadgets/utils.h) |
 | `opcode`, `payload`, `get_signature`, `to_string`, `find_opcode`, `opcode_node`, `semantic_circuit` | [circuit/standard.h](include/cudaq/gadgets/circuit/standard.h); table in [standard.cpp](lib/circuit/standard.cpp) |
 | `node`, `circuit` | [circuit/circuit.h](include/cudaq/gadgets/circuit/circuit.h) |
 | `instruction_node`, `instruction_circuit`, `instruction_set`, `physical_instruction_set` | [circuit/instructions.h](include/cudaq/gadgets/circuit/instructions.h) |
@@ -38,15 +38,16 @@ Everything builds into one library, `cudaq-gadgets`. Tests are in
 ## Differences from the spec
 
 - Wires are single-assignment: each wire ID is defined once and names one
-  segment.
+  segment. Wire IDs are opaque numbers from `get_unique_wire()`, compared
+  only for equality.
 - There are no subroutine or repeat nodes.
 - Circuits are immutable and carry a signature. A circuit takes its
   signature, boundary wires, and nodes at construction, and throws unless the
   wiring is sound: each node reads live qubits (defined, not yet used) and
   defined bits, and defines only new wires; the live qubits at the end
-  are exactly the qubit outputs, with the signature's kinds; classical
-  outputs are defined bits. `check_legal()` checks each node's
-  content (payloads, called gadgets) and qubit kinds.
+  are exactly the qubit outputs; classical outputs are defined bits.
+  `check_legal()` checks each node's content (payloads, called gadgets) and
+  qubit kinds, including the signature's kinds at the outputs.
 - `trace(k)` gives the output that qubit input k reaches, or none if it
   ends.
 - A `semantic_circuit` holds semantic operations (`opcode`, with payloads). An
@@ -88,8 +89,8 @@ so callers decide whether to refuse or throw; `verify()` returns a
 ## To do
 
 `verify()` is a stub, as are the spec's other algorithms
-(EDEM generation, composition). `TODO` comments in the headers mark what each
-structure still needs.
+(EDEM generation, composition). Instruction definitions do not yet answer
+port-flag queries (prepared, reset, discarded, inactive).
 
 ## Build and test
 
