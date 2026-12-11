@@ -14,16 +14,6 @@
 # scripts/deps_common.sh (cudaq_realtime_build_daqiri); pass its prefix as
 # DAQIRI_INSTALL_DIR.
 
-set(DAQIRI_INSTALL_DIR "$ENV{DAQIRI_INSTALL_DIR}" CACHE PATH
-    "daqiri install prefix, from cudaq_realtime_build_daqiri (scripts/deps_common.sh)")
-find_package(daqiri CONFIG HINTS "${DAQIRI_INSTALL_DIR}")
-if(NOT daqiri_FOUND)
-  message(FATAL_ERROR
-    "CUDAQ_REALTIME_ENABLE_DAQIRI needs a daqiri install: run "
-    "scripts/install_devdeps.sh (or cudaq_realtime_build_daqiri from "
-    "scripts/deps_common.sh) and pass -DDAQIRI_INSTALL_DIR=<its prefix>.")
-endif()
-
 # The daqiri commit the install was built from, as the provider reports it
 # (e.g. 865f1c9, or 865f1c9+patches).
 get_filename_component(_daqiri_prefix "${daqiri_DIR}/../../.." ABSOLUTE)
@@ -48,21 +38,9 @@ target_include_directories(cudaq-realtime-bridge-daqiri
 target_compile_definitions(cudaq-realtime-bridge-daqiri
   PRIVATE DAQIRI_BRIDGE_DAQIRI_SHA="${_daqiri_sha}")
 
-# daqiri's static libraries (daqiri plus one per engine) reference each other
-# in both directions (the engines call back into daqiri, e.g.
-# resolve_ipv4_neighbor), so link them as a RESCAN group
-# (--start-group/--end-group).  The provider stays one self-contained .so.
-set(_daqiri_link_targets daqiri::daqiri)
-foreach(_engine IN ITEMS ibverbs rdma socket)
-  if(TARGET daqiri::${_engine})
-    list(APPEND _daqiri_link_targets daqiri::${_engine})
-  endif()
-endforeach()
-list(JOIN _daqiri_link_targets "," _daqiri_link_group)
-
 target_link_libraries(cudaq-realtime-bridge-daqiri
   PRIVATE
-    "$<LINK_GROUP:RESCAN,${_daqiri_link_group}>"
+    cudaq-realtime-daqiri-deps
     Threads::Threads
     CUDA::cudart
     CUDA::cuda_driver

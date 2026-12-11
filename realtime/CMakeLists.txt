@@ -76,7 +76,7 @@ option(CUDAQ_REALTIME_ENABLE_HSB_TOOLS
        "Build the CPU and GPU RoCE providers and the HSB bridge/emulator/playback tools (requires the holoscan-sensor-bridge libraries). When OFF, no RoCE is built."
        OFF)
 option(CUDAQ_REALTIME_ENABLE_DAQIRI
-       "Build the daqiri bridge provider against a daqiri install (DAQIRI_INSTALL_DIR, built by scripts/install_devdeps.sh)."
+       "Build the daqiri bridge provider and fpga_proxy against a daqiri install (DAQIRI_INSTALL_DIR, built by scripts/install_devdeps.sh)."
        OFF)
 option(CUDAQ_REALTIME_ENABLE_SANITIZERS
        "Enable Address Sanitizer (ASan) and Undefined Behavior Sanitizer (UBSan)."
@@ -158,6 +158,31 @@ endif()
 
 find_package(Threads REQUIRED)
 
+if(CUDAQ_REALTIME_ENABLE_DAQIRI)
+  set(DAQIRI_INSTALL_DIR "$ENV{DAQIRI_INSTALL_DIR}" CACHE PATH
+      "daqiri install prefix, from cudaq_realtime_build_daqiri (scripts/deps_common.sh)")
+  find_package(daqiri CONFIG HINTS "${DAQIRI_INSTALL_DIR}")
+  if(NOT daqiri_FOUND)
+    message(FATAL_ERROR
+      "CUDAQ_REALTIME_ENABLE_DAQIRI needs a daqiri install: run "
+      "scripts/install_devdeps.sh (or cudaq_realtime_build_daqiri from "
+      "scripts/deps_common.sh) and pass -DDAQIRI_INSTALL_DIR=<its prefix>.")
+  endif()
+
+  # daqiri and its static engine libraries reference each other.
+  set(_daqiri_link_targets daqiri::daqiri)
+  foreach(_engine IN ITEMS ibverbs rdma socket)
+    if(TARGET daqiri::${_engine})
+      list(APPEND _daqiri_link_targets daqiri::${_engine})
+    endif()
+  endforeach()
+  list(JOIN _daqiri_link_targets "," _daqiri_link_group)
+  add_library(cudaq-realtime-daqiri-deps INTERFACE)
+  target_link_libraries(cudaq-realtime-daqiri-deps
+    INTERFACE "$<LINK_GROUP:RESCAN,${_daqiri_link_group}>"
+  )
+endif()
+
 # With HSB tools on, the CPU and GPU RoCE providers are both required, and
 # both come from the one HSB build named here; a missing dependency is a
 # configure error, not a silently dropped provider.
@@ -183,6 +208,10 @@ if(CUDAQ_REALTIME_STANDALONE_BUILD)
 endif()
 
 add_subdirectory(lib)
+
+if(CUDAQ_REALTIME_ENABLE_DAQIRI)
+  add_subdirectory(tools/fpga_proxy)
+endif()
 
 # cudaq_realtime_add_dispatch_kernel, for applications that bring their own
 # dispatch kernel; installed with the package config, and used by the tests.
