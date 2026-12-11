@@ -18,6 +18,11 @@
 namespace cudaq::gadgets {
 inline namespace v0 {
 
+/// Floating-point tolerance per term summed, for unitarity and probability
+/// checks.
+// TODO: Make the tolerance configurable.
+inline constexpr double tolerance = 1e-12;
+
 /// The pointer, unless it is null; then throws std::invalid_argument naming
 /// what.
 template <typename T>

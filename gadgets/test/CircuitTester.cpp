@@ -280,6 +280,9 @@ int main() {
   expect_throw("duplicate instruction", [&] {
     physical_instruction_set("native", {cz_definition, cz_definition});
   });
+  // A shared set can't be replaced in place, e.g. "pulse" by another "pulse".
+  static_assert(!std::is_copy_assignable_v<physical_instruction_set> &&
+                !std::is_move_assignable_v<physical_instruction_set>);
   auto physical = [&](std::vector<instruction_call> calls) {
     return instruction_circuit(native, two, {{"a"_w, "b"_w}, {"c"_w, "d"_w}},
                                calls);

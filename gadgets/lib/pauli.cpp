@@ -65,6 +65,15 @@ dense_pauli_string::dense_pauli_string(std::string_view text)
     ops.push_back(pauli_from_char(c));
 }
 
+sparse_pauli_string::sparse_pauli_string(
+    const std::vector<std::pair<pauli, std::size_t>> &ops, bool negative)
+    : ops(ops), negative(negative) {
+  for (auto &[op, qubit] : ops)
+    if (op == pauli::I)
+      throw std::invalid_argument("sparse Pauli on qubit " +
+                                  std::to_string(qubit) + " is I");
+}
+
 sparse_pauli_string::sparse_pauli_string(std::string_view text)
     : negative(take_sign(text)) {
   while (true) {
@@ -93,9 +102,9 @@ sparse_pauli_string::to_symplectic(std::size_t num_qubits) const {
     if (qubit >= num_qubits)
       throw std::out_of_range("Pauli acts on qubit " + std::to_string(qubit) +
                               " of " + std::to_string(num_qubits));
-    if (op != pauli::Z)
+    if (op == pauli::X || op == pauli::Y)
       bits[qubit] = !bits[qubit];
-    if (op != pauli::X)
+    if (op == pauli::Z || op == pauli::Y)
       bits[num_qubits + qubit] = !bits[num_qubits + qubit];
   }
   return bits;

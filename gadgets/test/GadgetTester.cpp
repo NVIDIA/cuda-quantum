@@ -13,8 +13,13 @@
 #include <cmath>
 #include <memory>
 #include <stdexcept>
+#include <type_traits>
 
 using namespace cudaq::gadgets;
+
+// A shared gadget can't be replaced in place.
+static_assert(!std::is_copy_assignable_v<gadget> &&
+              !std::is_move_assignable_v<gadget>);
 
 int main() {
   auto throws = [](auto make) {

@@ -9,9 +9,14 @@
 #include "cudaq/gadgets/codes/subsystem_code.h"
 #include <cstdio>
 #include <stdexcept>
+#include <type_traits>
 
 using namespace cudaq::gadgets;
 using S = sparse_pauli_string;
+
+// A shared code can't be replaced in place.
+static_assert(!std::is_copy_assignable_v<subsystem_code> &&
+              !std::is_move_assignable_v<subsystem_code>);
 
 namespace {
 int failures = 0;

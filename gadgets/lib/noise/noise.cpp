@@ -8,7 +8,6 @@
 
 #include "cudaq/gadgets/noise/noise.h"
 #include "../internal.h"
-#include <limits>
 #include <unordered_map>
 #include <unordered_set>
 
@@ -33,9 +32,7 @@ bool discrete_distribution::check_legal() const {
       return false;
     total += probability;
   }
-  // Allow one rounding error per addition.
-  return total <=
-         1 + probabilities.size() * std::numeric_limits<double>::epsilon();
+  return total <= 1 + probabilities.size() * tolerance;
 }
 
 probability_distribution::probability_distribution(

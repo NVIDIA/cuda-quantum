@@ -39,6 +39,8 @@ public:
                  const std::vector<sparse_pauli_string> &generators,
                  const std::vector<pauli_pair> &logicals,
                  const std::vector<pauli_pair> &gauges);
+  subsystem_code(const subsystem_code &) = default;
+  subsystem_code &operator=(const subsystem_code &) = delete;
 
   /// The code's name, for messages and debugging.
   const std::string &get_name() const { return name; }

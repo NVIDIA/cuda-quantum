@@ -9,7 +9,6 @@
 #include "cudaq/gadgets/utils.h"
 #include "internal.h"
 #include <atomic>
-#include <limits>
 #include <stdexcept>
 
 namespace cudaq::gadgets {
@@ -31,9 +30,6 @@ diagonal_unitary::diagonal_unitary(
 
 unitary::unitary(const std::vector<std::complex<double>> &matrix)
     : matrix(matrix), num_qubits(count_qubits(this->matrix.size(), 2)) {}
-
-// Both checks allow one rounding error per term summed.
-static constexpr double eps = std::numeric_limits<double>::epsilon();
 
 clifford_images::clifford_images(const std::vector<dense_pauli_string> &x,
                                  const std::vector<dense_pauli_string> &z)
@@ -57,7 +53,7 @@ bool clifford_images::check_legal() const {
 
 bool diagonal_unitary::check_legal() const {
   for (auto &entry : diagonal)
-    if (std::abs(std::norm(entry) - 1) > 2 * eps)
+    if (std::abs(std::norm(entry) - 1) > diagonal.size() * tolerance)
       return false;
   return true;
 }
@@ -69,7 +65,7 @@ bool unitary::check_legal() const {
       std::complex<double> sum = 0;
       for (std::size_t k = 0; k < dim; ++k)
         sum += std::conj(matrix[k * dim + i]) * matrix[k * dim + j];
-      if (std::abs(sum - (i == j ? 1.0 : 0.0)) > dim * eps)
+      if (std::abs(sum - (i == j ? 1.0 : 0.0)) > dim * tolerance)
         return false;
     }
   return true;

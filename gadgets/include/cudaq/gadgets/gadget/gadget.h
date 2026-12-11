@@ -68,6 +68,8 @@ public:
          const semantic_circuit &logical_action,
          const instruction_circuit &realization,
          const outcome_map &outcome_map);
+  gadget(const gadget &) = default;
+  gadget &operator=(const gadget &) = delete;
 
   const std::string &get_name() const { return name; }
   const std::vector<std::shared_ptr<subsystem_code>> &get_in_codes() const {

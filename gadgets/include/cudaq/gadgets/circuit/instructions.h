@@ -21,7 +21,6 @@
 namespace cudaq::gadgets {
 inline namespace v0 {
 
-// Instruction sets, codes, and gadgets are immutable and shared.
 template <typename Instruction>
 class instruction_set;
 class physical_instruction_definition;
@@ -105,7 +104,7 @@ private:
 };
 
 /// Named instructions; names are unique and are how instructions are referred
-/// to. Immutable, since circuits and noise models share it.
+/// to. Immutable.
 template <typename Instruction>
 class instruction_set {
 public:
@@ -118,6 +117,8 @@ public:
         throw std::invalid_argument("instruction set already has '" +
                                     instruction.get_name() + "'");
   }
+  instruction_set(const instruction_set &) = default;
+  instruction_set &operator=(const instruction_set &) = delete;
 
   const std::string &get_name() const { return name; }
   const std::vector<Instruction> &get_instructions() const {

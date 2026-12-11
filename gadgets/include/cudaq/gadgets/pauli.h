@@ -54,10 +54,10 @@ private:
 /// its qubit index; other qubits are I.
 class sparse_pauli_string {
 public:
+  /// Throws std::invalid_argument if any Pauli is I.
   sparse_pauli_string(
       const std::vector<std::pair<pauli, std::size_t>> &ops = {},
-      bool negative = false)
-      : ops(ops), negative(negative) {}
+      bool negative = false);
   /// Parses a sign (default "+") and space-separated terms of a Pauli and its
   /// qubit index, e.g. "-X0 Z5". Throws std::invalid_argument on bad input.
   explicit sparse_pauli_string(std::string_view text);

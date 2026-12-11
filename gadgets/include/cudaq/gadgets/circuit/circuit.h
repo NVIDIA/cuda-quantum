@@ -140,10 +140,14 @@ public:
       throw std::invalid_argument("qubit '" + to_string(*qubits.begin()) +
                                   "' was created and not used");
     std::unordered_set<wire_id> outputs;
-    for (auto &bit : boundary.bit_outputs)
-      if (!bits.contains(bit) || !outputs.insert(bit).second)
+    for (auto &bit : boundary.bit_outputs) {
+      if (!bits.contains(bit))
         throw std::invalid_argument("output bit '" + to_string(bit) +
                                     "' is undefined");
+      if (!outputs.insert(bit).second)
+        throw std::invalid_argument("output bit '" + to_string(bit) +
+                                    "' is listed twice");
+    }
   }
   circuit(const circuit &) = default;
   circuit(circuit &&) noexcept = default;
