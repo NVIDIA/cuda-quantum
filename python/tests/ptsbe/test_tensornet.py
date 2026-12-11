@@ -148,31 +148,42 @@ def test_tensornet_qubit_batches(noisy_kernel, gate_noise, batches):
     assert total_variation_distance(batched, reference) < 0.05
 
 
-def test_tensornet_default_qubit_batches(monkeypatch):
+@pytest.mark.parametrize("num_qubits,batched", [(21, False), (22, True)])
+def test_tensornet_default_qubit_batches(monkeypatch, num_qubits, batched):
     # From 22 qubits, the trajectories with few shots are sampled in batches
     # by default.
     @cudaq.kernel(disable_quantum_optimization=True)
-    def large():
-        q = cudaq.qvector(22)
+    def large(n: int):
+        q = cudaq.qvector(n)
         h(q[0])
-        for i in range(20):
+        for i in range(n - 2):
             x.ctrl(q[i], q[i + 1])
-        ry(0.7, q[21])
+        ry(0.7, q[n - 1])
         mz(q)
 
     noise = cudaq.NoiseModel()
     noise.add_all_qubit_channel("h", cudaq.DepolarizationChannel(0.1))
     noise.add_all_qubit_channel("ry", cudaq.DepolarizationChannel(0.1))
-    shots = 300
-    counts = run_ptsbe(large, noise, shots)
+
+    def run(**kwargs):
+        cudaq.set_random_seed(SEED)
+        result = cudaq.ptsbe.sample(large,
+                                    num_qubits,
+                                    noise_model=noise,
+                                    shots_count=300,
+                                    max_trajectories=50,
+                                    **kwargs)
+        return {bits: result.count(bits) for bits in result}
+
+    counts = run()
+    off = run(qubit_batch_sizes=0)
+    # With the same seed, the counts differ only if the sampler does.
+    assert (counts != off) == batched
     # Every trajectory with its own cuTensorNet sampler.
     monkeypatch.setenv("CUDAQ_TENSORNET_PTSBE_OWN_SAMPLER_MIN_SHOTS", "1")
-    reference = run_ptsbe(large, noise, shots)
+    reference = run()
     assert len(reference) == 4
     assert total_variation_distance(counts, reference) < 0.1
-    # No batches.
-    monkeypatch.delenv("CUDAQ_TENSORNET_PTSBE_OWN_SAMPLER_MIN_SHOTS")
-    off = run_ptsbe(large, noise, shots, qubit_batch_sizes=0)
     assert total_variation_distance(off, reference) < 0.1
 
 
