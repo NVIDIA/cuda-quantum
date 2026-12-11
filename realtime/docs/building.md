@@ -203,3 +203,52 @@ See the [validation architecture](validation_workflow.md) for plugin integration
 Validation applications, playback providers and runners live in
 `realtime/validation/`; their unit tests live in `realtime/unittests/validation/`.
 Local validation tools are built under `realtime/build/validation/`.
+
+## Enable the daqiri Bridge Provider
+
+[daqiri](https://github.com/NVIDIA/daqiri) is a kernel-bypass network library
+for NVIDIA NICs. `CUDAQ_REALTIME_ENABLE_DAQIRI=ON` (default `OFF`) builds the
+daqiri bridge provider, `libcudaq-realtime-bridge-daqiri.so`, against a daqiri
+install. `scripts/install_devdeps.sh` builds that install alongside the HSB
+dependency: it fetches the daqiri commit pinned in `scripts/deps_common.sh`
+(`CUDAQ_REALTIME_DAQIRI_REF`) and installs
+daqiri's ibverbs engines as static libraries into `/tmp/daqiri/install`
+(`DAQIRI_INSTALL_DIR`). The provider links them in and needs no daqiri at run
+time. Building needs `libibverbs-dev`, `librdmacm-dev` and `libnuma-dev`;
+serving needs rdma-core and an NVIDIA ConnectX NIC. `scripts/build_realtime.sh`
+enables the provider when it finds the install; with CMake directly:
+
+```bash
+bash realtime/scripts/install_devdeps.sh
+# or daqiri alone:
+#   bash -c '. realtime/scripts/deps_common.sh && cudaq_realtime_build_daqiri'
+cmake -S realtime -B realtime/build -G Ninja -DCMAKE_BUILD_TYPE=Release \
+  -DCUDAQ_REALTIME_ENABLE_DAQIRI=ON -DDAQIRI_INSTALL_DIR=/tmp/daqiri/install
+cmake --build realtime/build
+```
+
+The provider serves one wire, chosen with `--protocol`:
+
+| `--protocol` | Wire | Request / response | Peer |
+| --- | --- | --- | --- |
+| `udp` (default) | UDP over `IPv4`, daqiri raw engine | one datagram per slot stride, each way | any UDP peer |
+
+It behaves like the `udp` provider on the wire: requests fill the ring in
+arrival order and each response goes back to its request's source. A NIC flow
+rule takes only datagrams for `--local-ip`/`--port` from the kernel; ARP and
+all other traffic stay with it. It serves the ring and `--unified` shapes of
+the host dispatcher and offers the GPU data plane. The provider's source
+comment lists every argument.
+
+Serving `rpc_increment` with the test server, for a UDP peer that sends
+cudaq-realtime RPC requests to 192.168.0.2:4096:
+
+```bash
+B=realtime/build
+$B/unittests/test_server/cudaq-realtime-test-server \
+  --transport=$B/lib/libcudaq-realtime-bridge-daqiri.so --dispatch=unified -- \
+  --protocol=udp --local-ip=192.168.0.2 --port=4096 --unified
+```
+
+It was tested in loopback on DGX Spark (GB10) with host dispatchers and with
+GPU dispatchers (`--path=device`, `ring` and `unified`).

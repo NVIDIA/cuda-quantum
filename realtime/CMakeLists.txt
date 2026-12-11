@@ -75,6 +75,9 @@ option(CUDAQ_REALTIME_BUILD_EXAMPLES
 option(CUDAQ_REALTIME_ENABLE_HSB_TOOLS
        "Build the CPU and GPU RoCE providers and the HSB bridge/emulator/playback tools (requires the holoscan-sensor-bridge libraries). When OFF, no RoCE is built."
        OFF)
+option(CUDAQ_REALTIME_ENABLE_DAQIRI
+       "Build the daqiri bridge provider against a daqiri install (DAQIRI_INSTALL_DIR, built by scripts/install_devdeps.sh)."
+       OFF)
 option(CUDAQ_REALTIME_ENABLE_SANITIZERS
        "Enable Address Sanitizer (ASan) and Undefined Behavior Sanitizer (UBSan)."
        OFF)

@@ -8,10 +8,11 @@
 # the terms of the Apache License 2.0 which accompanies this distribution.     #
 # ============================================================================ #
 
-# This script installs the DOCA/HSB dependencies needed to build CUDA-Q realtime,
-# with apt (Ubuntu: the dev containers and CI) or dnf (the RHEL family: the
-# installer's AlmaLinux image, realtime/docker/assets.Dockerfile). The CUDA
-# toolkit and a C++ compiler must already be installed.
+# This script installs the DOCA/HSB and daqiri dependencies needed to build
+# CUDA-Q realtime, with apt (Ubuntu: the dev containers and CI) or dnf (the
+# RHEL family: the installer's AlmaLinux image,
+# realtime/docker/assets.Dockerfile). The CUDA toolkit and a C++ compiler must
+# already be installed.
 #
 # From DOCA, apt installs only the GPUNetIO dev package, not doca-all, which
 # pulls in kernel modules: that keeps it usable in plain CUDA images and in
@@ -32,6 +33,16 @@
 #   CUDAQ_REALTIME_HSB_PATCH_DIR
 #                      Patches applied to the HSB clone.
 #                      Default: realtime/patches/hsb. Empty: none.
+#   CUDAQ_REALTIME_BUILD_DAQIRI
+#                      Build daqiri for the daqiri bridge provider. Default: 1.
+#   DAQIRI_ROOT        Where to fetch and build daqiri. Default: /tmp/daqiri
+#   DAQIRI_INSTALL_DIR Where to install daqiri. Default: $DAQIRI_ROOT/install
+#   CUDAQ_REALTIME_DAQIRI_REPO, CUDAQ_REALTIME_DAQIRI_REF
+#                      daqiri repository and commit to build.
+#                      Default: the pins in deps_common.sh.
+#   CUDAQ_REALTIME_DAQIRI_PATCH_DIR
+#                      Patches applied to the daqiri checkout.
+#                      Default: realtime/patches/daqiri. Empty: none.
 
 set -e
 
@@ -108,3 +119,15 @@ cudaq_realtime_verify_sdks
 # [Holoscan Sensor Bridge]
 export CUDAQ_REALTIME_HSB_STRIP_OPERATORS=1
 cudaq_realtime_build_hsb
+
+# [daqiri]
+# Static ibverbs engines for the daqiri bridge provider, built against rdma-core
+# (libibverbs, librdmacm, libmlx5) and libnuma.
+if [ "${CUDAQ_REALTIME_BUILD_DAQIRI:-1}" = 1 ]; then
+  if [ "$package_manager" = apt ]; then
+    install_packages libibverbs-dev librdmacm-dev libnuma-dev
+  else
+    install_packages rdma-core-devel numactl-devel
+  fi
+  cudaq_realtime_build_daqiri
+fi
