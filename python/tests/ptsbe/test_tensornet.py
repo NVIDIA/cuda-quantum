@@ -374,6 +374,31 @@ def test_tensornet_last_qubit_batch_threshold_zero(option):
         assert list(trajectory.measurement_probabilities) == ["0" * 10]
 
 
+def test_tensornet_last_qubit_batch_threshold_drops_all(gate_noise):
+
+    @cudaq.kernel
+    def uniform():
+        q = cudaq.qvector(2)
+        h(q)
+        mz(q)
+
+    # Both values of the last qubit have probability 0.5, below the threshold,
+    # so nothing is returned.
+    result = cudaq.ptsbe.sample(uniform,
+                                noise_model=gate_noise,
+                                shots_count=100,
+                                proportional=False,
+                                qubit_batch_sizes=1,
+                                last_qubit_batch_threshold=0.6,
+                                return_execution_data=True)
+    assert len(result) == 0
+    for trajectory in result.ptsbe_execution_data.trajectories:
+        assert not trajectory.measurement_counts
+        assert not trajectory.measurement_probabilities
+    with pytest.raises(RuntimeError, match="No results"):
+        result.most_probable()
+
+
 def test_tensornet_non_proportional_async(noisy_kernel, gate_noise):
     result = cudaq.ptsbe.sample_async(noisy_kernel,
                                       noise_model=gate_noise,
