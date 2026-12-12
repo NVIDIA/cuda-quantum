@@ -140,6 +140,24 @@ def test_ptsbe_sample_shots_per_qubit_batch_needs_non_proportional(
                            shots_per_qubit_batch=2)
 
 
+@pytest.mark.parametrize("threshold", [-0.1, 1, 1.5, "0.1", True, [0.1]])
+def test_ptsbe_sample_rejects_invalid_last_qubit_batch_threshold(
+        depol_noise, bell_kernel, threshold):
+    with pytest.raises(RuntimeError, match="last_qubit_batch_threshold"):
+        cudaq.ptsbe.sample(bell_kernel,
+                           noise_model=depol_noise,
+                           proportional=False,
+                           last_qubit_batch_threshold=threshold)
+
+
+def test_ptsbe_sample_last_qubit_batch_threshold_needs_non_proportional(
+        depol_noise, bell_kernel):
+    with pytest.raises(RuntimeError, match="needs `proportional=False`"):
+        cudaq.ptsbe.sample(bell_kernel,
+                           noise_model=depol_noise,
+                           last_qubit_batch_threshold=0.1)
+
+
 def test_ptsbe_sample_non_proportional_needs_batches(depol_noise, bell_kernel):
     with pytest.raises(RuntimeError, match="needs batches"):
         cudaq.ptsbe.sample(bell_kernel,

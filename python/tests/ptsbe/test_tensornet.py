@@ -265,7 +265,8 @@ def test_tensornet_non_proportional_shots_per_qubit_batch(
     assert any(count > 3 for count in counts)
 
 
-def test_tensornet_non_proportional_probabilities():
+@pytest.fixture
+def ghz_and_ry_trajectories():
     # Seven qubits in a GHZ state and one rotated qubit: four outcomes, with
     # known probabilities for every trajectory.
     @cudaq.kernel(disable_quantum_optimization=True)
@@ -280,7 +281,6 @@ def test_tensornet_non_proportional_probabilities():
     noise = cudaq.NoiseModel()
     noise.add_all_qubit_channel("h", cudaq.DepolarizationChannel(0.1))
     noise.add_all_qubit_channel("ry", cudaq.DepolarizationChannel(0.1))
-    expected = [0.5 * np.cos(0.35)**2, 0.5 * np.sin(0.35)**2]
 
     def trajectories(**kwargs):
         cudaq.set_random_seed(SEED)
@@ -289,22 +289,53 @@ def test_tensornet_non_proportional_probabilities():
                                     shots_count=300,
                                     max_trajectories=50,
                                     return_execution_data=True,
-                                    qubit_batch_sizes=3,
                                     **kwargs)
         return result.ptsbe_execution_data.trajectories
 
+    return trajectories
+
+
+# Probabilities of the outcomes of `ghz_and_ry`.
+GHZ_AND_RY_PROBABILITIES = [0.5 * np.cos(0.35)**2, 0.5 * np.sin(0.35)**2]
+
+
+def test_tensornet_non_proportional_probabilities(ghz_and_ry_trajectories):
     seen = set()
-    for trajectory in trajectories(proportional=False,
-                                   shots_per_qubit_batch=10):
+    for trajectory in ghz_and_ry_trajectories(proportional=False,
+                                              qubit_batch_sizes=3,
+                                              shots_per_qubit_batch=10):
         probabilities = trajectory.measurement_probabilities
         assert set(probabilities) == set(trajectory.measurement_counts)
         for probability in probabilities.values():
-            assert min(abs(probability - p) for p in expected) < 1e-6
+            assert min(
+                abs(probability - p) for p in GHZ_AND_RY_PROBABILITIES) < 1e-6
         seen.update(probabilities)
     assert len(seen) == 4
     # Not filled for proportional sampling.
-    for trajectory in trajectories():
+    for trajectory in ghz_and_ry_trajectories(qubit_batch_sizes=3):
         assert not trajectory.measurement_probabilities
+
+
+def test_tensornet_last_qubit_batch_threshold(ghz_and_ry_trajectories):
+    # One batch: all four outcomes, once each.
+    for trajectory in ghz_and_ry_trajectories(proportional=False,
+                                              qubit_batch_sizes=8,
+                                              last_qubit_batch_threshold=1e-9):
+        probabilities = trajectory.measurement_probabilities
+        assert sorted(probabilities.values()) == pytest.approx(sorted(
+            2 * GHZ_AND_RY_PROBABILITIES),
+                                                               abs=1e-6)
+        assert set(trajectory.measurement_counts.values()) == {1}
+    # The last batch holds the rotated qubit, whose less likely value has a
+    # probability of about 0.12 within the batch.
+    for trajectory in ghz_and_ry_trajectories(proportional=False,
+                                              qubit_batch_sizes=3,
+                                              shots_per_qubit_batch=10,
+                                              last_qubit_batch_threshold=0.2):
+        probabilities = trajectory.measurement_probabilities
+        assert len(probabilities) == 2
+        assert list(probabilities.values()) == pytest.approx(
+            2 * [GHZ_AND_RY_PROBABILITIES[0]], abs=1e-6)
 
 
 def test_tensornet_non_proportional_async(noisy_kernel, gate_noise):

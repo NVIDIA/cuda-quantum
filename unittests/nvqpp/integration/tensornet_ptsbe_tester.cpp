@@ -172,6 +172,31 @@ CUDAQ_TEST(TensorNetPTSBETester, checkNonProportional) {
 #endif
 }
 
+#ifndef CUDAQ_BACKEND_TENSORNET_MPS
+CUDAQ_TEST(TensorNetPTSBETester, checkLastQubitBatchThreshold) {
+  auto options = makeOptions(200);
+  options.ptsbe.proportional = false;
+  options.ptsbe.return_execution_data = true;
+  options.ptsbe.last_qubit_batch_threshold = 1e-6;
+  // One batch: every outcome, once, and the probabilities add up to 1.
+  options.ptsbe.qubit_batch_sizes = {4};
+  cudaq::set_random_seed(13);
+  const auto result = cudaq::ptsbe::sample(options, noisyKernel);
+  const auto &trajectories = result.execution_data().trajectories;
+  EXPECT_GT(trajectories.size(), 1u);
+  for (const auto &trajectory : trajectories) {
+    double sum = 0.0;
+    for (const auto &[bits, probability] :
+         trajectory.measurement_probabilities) {
+      EXPECT_EQ(trajectory.measurement_counts.at(bits), 1u);
+      EXPECT_GT(probability, 1e-6);
+      sum += probability;
+    }
+    EXPECT_NEAR(sum, 1.0, 1e-4);
+  }
+}
+#endif
+
 CUDAQ_TEST(TensorNetPTSBETester, checkInvalidNonProportional) {
   auto options = makeOptions(100);
   // Needs `proportional = false`.
@@ -183,5 +208,14 @@ CUDAQ_TEST(TensorNetPTSBETester, checkInvalidNonProportional) {
   // Needs batches.
   options.ptsbe.shots_per_qubit_batch = std::nullopt;
   options.ptsbe.qubit_batch_sizes = {0};
+  EXPECT_ANY_THROW(cudaq::ptsbe::sample(options, noisyKernel));
+  // The threshold is in [0, 1) and needs `proportional = false`.
+  options = makeOptions(100);
+  options.ptsbe.last_qubit_batch_threshold = 0.1;
+  EXPECT_ANY_THROW(cudaq::ptsbe::sample(options, noisyKernel));
+  options.ptsbe.proportional = false;
+  options.ptsbe.last_qubit_batch_threshold = 1.0;
+  EXPECT_ANY_THROW(cudaq::ptsbe::sample(options, noisyKernel));
+  options.ptsbe.last_qubit_batch_threshold = -0.1;
   EXPECT_ANY_THROW(cudaq::ptsbe::sample(options, noisyKernel));
 }

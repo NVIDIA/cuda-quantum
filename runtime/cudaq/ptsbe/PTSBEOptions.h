@@ -64,6 +64,10 @@ struct PTSBEOptions {
 
   /// Draws per batch of qubits when `proportional` is false. Default 1.
   std::optional<std::size_t> shots_per_qubit_batch = std::nullopt;
+
+  /// When set, the last batch gives every outcome whose probability within
+  /// the batch is above it, instead of draws. Needs `proportional` false.
+  std::optional<double> last_qubit_batch_threshold = std::nullopt;
 };
 
 } // namespace cudaq::ptsbe

@@ -319,8 +319,9 @@ public:
             storeProbabilities ? &(*batch.outcomeProbabilities)[results.size()]
                                : nullptr;
         cudaq::ExecutionResult result(
-            marginalSampler ? marginalSampler->sample(draws, batch.proportional,
-                                                      probabilities)
+            marginalSampler ? marginalSampler->sample(
+                                  draws, batch.proportional, probabilities,
+                                  batch.lastQubitBatchThreshold)
                             : samplerState->executeSample(
                                   sampler, workDesc, measuredBitIds,
                                   static_cast<std::int32_t>(traj.num_shots),

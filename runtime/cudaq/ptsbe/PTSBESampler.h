@@ -53,6 +53,9 @@ struct PTSBatch {
   /// @brief See `PTSBEOptions::shots_per_qubit_batch`
   std::size_t shotsPerQubitBatch = 1;
 
+  /// @brief See `PTSBEOptions::last_qubit_batch_threshold`
+  std::optional<double> lastQubitBatchThreshold;
+
   /// @brief If set and not `proportional`, the simulator stores the
   /// probability of each outcome here, one map for each trajectory.
   std::vector<std::unordered_map<std::string, double>> *outcomeProbabilities =

@@ -135,10 +135,12 @@ public:
   /// @brief Draw `shots` samples of the measured qubits (in the order given at
   /// construction). If not `proportional`, every distinct prefix gets `shots`
   /// draws in each window. If given, `probabilities` gets the probability of
-  /// each bit string drawn.
+  /// each bit string drawn. With `lastThreshold`, the last window gives every
+  /// outcome whose probability within the window is above it.
   std::unordered_map<std::string, std::size_t>
   sample(std::size_t shots, bool proportional = true,
-         std::unordered_map<std::string, double> *probabilities = nullptr) {
+         std::unordered_map<std::string, double> *probabilities = nullptr,
+         std::optional<double> lastThreshold = std::nullopt) {
     // Bit strings drawn so far, with their number of shots.
     std::unordered_map<std::string, std::size_t> prefixes{
         {"", proportional ? shots : 1}};
@@ -146,6 +148,7 @@ public:
     std::vector<std::int64_t> projectedValues;
     std::vector<double> weights;
     for (auto &window : m_windows) {
+      const bool allOutcomes = lastThreshold && &window == &m_windows.back();
       const std::size_t numOutcomes = 1ull << window.qubits.size();
       std::unordered_map<std::string, std::size_t> extended;
       std::unordered_map<std::string, double> extendedProbs;
@@ -164,29 +167,39 @@ public:
         HANDLE_CUDA_ERROR(cudaMemcpy(m_probs_h.data(), m_probs_d,
                                      numOutcomes * sizeof(DataType),
                                      cudaMemcpyDeviceToHost));
-        weights.resize(numOutcomes);
+        const auto weight = [&](std::size_t i) {
+          return std::max(0.0, static_cast<double>(m_probs_h[i].real()));
+        };
         double total = 0.0;
-        for (std::size_t i = 0; i < numOutcomes; ++i) {
-          weights[i] = std::max(0.0, static_cast<double>(m_probs_h[i].real()));
-          total += weights[i];
-        }
+        for (std::size_t i = 0; i < numOutcomes; ++i)
+          total += weight(i);
         if (total <= 0.0)
           throw std::runtime_error(
               "Zero probability encountered while sampling.");
-        std::discrete_distribution<std::size_t> distribution(weights.begin(),
-                                                             weights.end());
         std::string bits = prefix + std::string(window.qubits.size(), '0');
-        const std::size_t draws = proportional ? count : shots;
-        for (std::size_t shot = 0; shot < draws; ++shot) {
-          const std::size_t outcome = distribution(m_randomEngine);
+        const auto addOutcome = [&](std::size_t outcome) {
           // The first qubit of the window is the least-significant bit.
           for (std::size_t i = 0; i < window.qubits.size(); ++i)
             bits[prefix.size() + i] = ((outcome >> i) & 1) ? '1' : '0';
           extended[bits] += 1;
           if (probabilities)
             extendedProbs[bits] =
-                prefixProbs.at(prefix) * weights[outcome] / total;
+                prefixProbs.at(prefix) * weight(outcome) / total;
+        };
+        if (allOutcomes) {
+          for (std::size_t i = 0; i < numOutcomes; ++i)
+            if (weight(i) / total > *lastThreshold)
+              addOutcome(i);
+          continue;
         }
+        weights.resize(numOutcomes);
+        for (std::size_t i = 0; i < numOutcomes; ++i)
+          weights[i] = weight(i);
+        std::discrete_distribution<std::size_t> distribution(weights.begin(),
+                                                             weights.end());
+        const std::size_t draws = proportional ? count : shots;
+        for (std::size_t shot = 0; shot < draws; ++shot)
+          addOutcome(distribution(m_randomEngine));
       }
       prefixes = std::move(extended);
       prefixProbs = std::move(extendedProbs);

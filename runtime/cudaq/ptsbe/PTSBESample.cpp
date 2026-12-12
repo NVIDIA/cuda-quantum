@@ -263,6 +263,14 @@ void validatePTSBEOptions(const PTSBEOptions &options) {
   if (options.shots_per_qubit_batch == 0u)
     throw std::invalid_argument(
         "Invalid `shots_per_qubit_batch`, must be a positive integer.");
+  if (options.proportional && options.last_qubit_batch_threshold)
+    throw std::invalid_argument(
+        "`last_qubit_batch_threshold` needs `proportional` set to false.");
+  if (options.last_qubit_batch_threshold &&
+      !(*options.last_qubit_batch_threshold >= 0.0 &&
+        *options.last_qubit_batch_threshold < 1.0))
+    throw std::invalid_argument(
+        "Invalid `last_qubit_batch_threshold`, must be in [0, 1).");
   if (!options.proportional && noBatches)
     throw std::invalid_argument("Non-proportional sampling needs batches of "
                                 "qubits, `qubit_batch_sizes` cannot be 0.");
@@ -275,6 +283,7 @@ PTSBatch buildPTSBatchFromTrace(PTSBETrace &&trace, const PTSBEOptions &options,
   batch.lastQubitBatchSize = options.last_qubit_batch_size;
   batch.proportional = options.proportional;
   batch.shotsPerQubitBatch = options.shots_per_qubit_batch.value_or(1);
+  batch.lastQubitBatchThreshold = options.last_qubit_batch_threshold;
 
   batch.trace = std::move(trace);
   batch.measureQubits = extractMeasureQubits(batch.trace);

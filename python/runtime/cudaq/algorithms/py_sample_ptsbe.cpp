@@ -50,6 +50,7 @@ static ptsbe::sample_result pySamplePTSBE(
     std::vector<std::size_t> qubit_batch_sizes,
     std::optional<std::size_t> last_qubit_batch_size, bool proportional,
     std::optional<std::size_t> shots_per_qubit_batch,
+    std::optional<double> last_qubit_batch_threshold,
     nanobind::args runtimeArgs) {
   if (shots_count == 0)
     return ptsbe::sample_result();
@@ -62,6 +63,7 @@ static ptsbe::sample_result pySamplePTSBE(
   ptsbe_options.last_qubit_batch_size = last_qubit_batch_size;
   ptsbe_options.proportional = proportional;
   ptsbe_options.shots_per_qubit_batch = shots_per_qubit_batch;
+  ptsbe_options.last_qubit_batch_threshold = last_qubit_batch_threshold;
 
   if (sampling_strategy)
     ptsbe_options.strategy = *sampling_strategy;
@@ -129,6 +131,7 @@ static AsyncPTSBESampleResultImpl pySampleAsyncPTSBE(
     std::vector<std::size_t> qubit_batch_sizes,
     std::optional<std::size_t> last_qubit_batch_size, bool proportional,
     std::optional<std::size_t> shots_per_qubit_batch,
+    std::optional<double> last_qubit_batch_threshold,
     nanobind::args runtimeArgs) {
 
   ptsbe::PTSBEOptions ptsbe_options;
@@ -139,6 +142,7 @@ static AsyncPTSBESampleResultImpl pySampleAsyncPTSBE(
   ptsbe_options.last_qubit_batch_size = last_qubit_batch_size;
   ptsbe_options.proportional = proportional;
   ptsbe_options.shots_per_qubit_batch = shots_per_qubit_batch;
+  ptsbe_options.last_qubit_batch_threshold = last_qubit_batch_threshold;
 
   if (sampling_strategy)
     ptsbe_options.strategy = *sampling_strategy;
@@ -436,6 +440,7 @@ void cudaq::bindSamplePTSBE(nanobind::module_ &mod) {
             nanobind::arg("last_qubit_batch_size").none(),
             nanobind::arg("proportional"),
             nanobind::arg("shots_per_qubit_batch").none(),
+            nanobind::arg("last_qubit_batch_threshold").none(),
             nanobind::arg("arguments"),
             R"pbdoc(
 Run PTSBE sampling on the provided kernel.
@@ -454,6 +459,7 @@ Args:
   last_qubit_batch_size: Size of the last batch of qubits, or None.
   proportional: Whether the counts follow the statistics of the circuit.
   shots_per_qubit_batch: Draws per batch of qubits if not proportional, or None.
+  last_qubit_batch_threshold: Threshold for all outcomes of the last batch, or None.
   *arguments: The kernel arguments.
 
 Returns:
@@ -461,19 +467,21 @@ Returns:
 )pbdoc");
 
   // PTSBE async sample implementation
-  ptsbe.def(
-      "sample_async_impl", pySampleAsyncPTSBE, nanobind::arg("kernel_name"),
-      nanobind::arg("module"), nanobind::arg("cache"),
-      nanobind::arg("shots_count"), nanobind::arg("noise_model"),
-      nanobind::arg("max_trajectories").none(),
-      nanobind::arg("sampling_strategy").none(),
-      nanobind::arg("shot_allocation").none(),
-      nanobind::arg("return_execution_data"),
-      nanobind::arg("include_sequential_data"),
-      nanobind::arg("qubit_batch_sizes"),
-      nanobind::arg("last_qubit_batch_size").none(),
-      nanobind::arg("proportional"),
-      nanobind::arg("shots_per_qubit_batch").none(), nanobind::arg("arguments"),
-      "Run PTSBE sampling asynchronously. Returns an "
-      "AsyncSampleResultImpl.");
+  ptsbe.def("sample_async_impl", pySampleAsyncPTSBE,
+            nanobind::arg("kernel_name"), nanobind::arg("module"),
+            nanobind::arg("cache"), nanobind::arg("shots_count"),
+            nanobind::arg("noise_model"),
+            nanobind::arg("max_trajectories").none(),
+            nanobind::arg("sampling_strategy").none(),
+            nanobind::arg("shot_allocation").none(),
+            nanobind::arg("return_execution_data"),
+            nanobind::arg("include_sequential_data"),
+            nanobind::arg("qubit_batch_sizes"),
+            nanobind::arg("last_qubit_batch_size").none(),
+            nanobind::arg("proportional"),
+            nanobind::arg("shots_per_qubit_batch").none(),
+            nanobind::arg("last_qubit_batch_threshold").none(),
+            nanobind::arg("arguments"),
+            "Run PTSBE sampling asynchronously. Returns an "
+            "AsyncSampleResultImpl.");
 }
