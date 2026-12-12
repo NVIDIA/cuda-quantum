@@ -474,6 +474,20 @@ def test_tensornet_sequential_data(depol_noise, bell_kernel):
     assert all(len(bits) == 2 for bits in sequential)
 
 
+def test_tensornet_sequential_data_non_proportional(depol_noise, bell_kernel):
+    # As many entries as counts, not as shots.
+    result = cudaq.ptsbe.sample(bell_kernel,
+                                noise_model=depol_noise,
+                                shots_count=1000,
+                                include_sequential_data=True,
+                                proportional=False)
+    sequential = result.get_sequential_data()
+    total = sum(result.count(bits) for bits in result)
+    assert 0 < total < 1000
+    assert len(sequential) == total
+    assert all(sequential.count(bits) == result.count(bits) for bits in result)
+
+
 def test_tensornet_mid_circuit_measurement_rejected(depol_noise, mcm_kernel):
     with pytest.raises(RuntimeError):
         cudaq.ptsbe.sample(mcm_kernel, noise_model=depol_noise, shots_count=10)

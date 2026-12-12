@@ -277,7 +277,7 @@ public:
                                     static_cast<std::int32_t>(traj.num_shots),
                                     requireCacheWorkspace()));
           if (batch.includeSequentialData)
-            fillSequentialData(result, traj.num_shots);
+            fillSequentialData(result);
           results.push_back(cudaq::sample_result{std::move(result)});
           continue;
         }
@@ -327,7 +327,7 @@ public:
                                   static_cast<std::int32_t>(traj.num_shots),
                                   /*enableCacheWorkspace*/ false));
         if (batch.includeSequentialData)
-          fillSequentialData(result, traj.num_shots);
+          fillSequentialData(result);
         results.push_back(cudaq::sample_result{std::move(result)});
       }
     } catch (...) {
@@ -363,9 +363,12 @@ private:
   static constexpr std::size_t defaultQubitBatchSize = 12;
   static constexpr std::size_t minQubitsForDefaultBatches = 22;
 
-  static void fillSequentialData(cudaq::ExecutionResult &result,
-                                 std::size_t shots) {
-    result.sequentialData.reserve(shots);
+  static void fillSequentialData(cudaq::ExecutionResult &result) {
+    // Not the number of shots: non-proportional counts do not add up to it.
+    std::size_t total = 0;
+    for (const auto &[bits, count] : result.counts)
+      total += count;
+    result.sequentialData.reserve(total);
     for (const auto &[bits, count] : result.counts)
       result.sequentialData.insert(result.sequentialData.end(), count, bits);
   }
