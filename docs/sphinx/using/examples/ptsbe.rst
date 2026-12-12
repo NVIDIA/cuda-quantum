@@ -190,6 +190,61 @@ options are ignored.
 
       auto result = cudaq::ptsbe::sample(opts, kernel);
 
+Non-Proportional Sampling
+~~~~~~~~~~~~~~~~~~~~~~~~~
+
+By default, the counts follow the statistics of the noisy circuit. To collect
+as many outcomes as possible instead, for example as training data, set
+``proportional=False`` on the ``tensornet`` target. Every trajectory with
+shots is then sampled in batches of qubits. The counts no longer follow the
+statistics, and their total is not the number of shots.
+
+- ``shots_per_qubit_batch`` (default 1) is the number of draws in each batch,
+  for each distinct outcome of the batches before it.
+- ``last_qubit_batch_threshold`` makes the last batch give every outcome whose
+  probability within the batch is above the threshold, once each, instead of
+  draws.
+
+With ``return_execution_data=True``, each trajectory lists the probability of
+its outcomes in ``measurement_probabilities``. This is the probability given
+the trajectory.
+
+Other targets, and ``tensornet`` when MPI is initialized, raise an error.
+
+.. tab:: Python
+
+   .. code-block:: python
+
+      result = ptsbe.sample(
+          kernel,
+          noise_model=noise,
+          proportional=False,
+          qubit_batch_sizes=10,
+          last_qubit_batch_size=20,
+          last_qubit_batch_threshold=1e-6,
+          return_execution_data=True,
+      )
+      for trajectory in result.ptsbe_execution_data.trajectories:
+          for bits, p in trajectory.measurement_probabilities.items():
+              print(bits, p)
+
+.. tab:: C++
+
+   .. code-block:: cpp
+
+      cudaq::ptsbe::sample_options opts;
+      opts.noise = noise;
+      opts.ptsbe.proportional = false;
+      opts.ptsbe.qubit_batch_sizes = {10};
+      opts.ptsbe.last_qubit_batch_size = 20;
+      opts.ptsbe.last_qubit_batch_threshold = 1e-6;
+      opts.ptsbe.return_execution_data = true;
+
+      auto result = cudaq::ptsbe::sample(opts, kernel);
+      for (const auto &trajectory : result.execution_data().trajectories)
+        for (const auto &[bits, p] : trajectory.measurement_probabilities)
+          printf("%s %g\n", bits.c_str(), p);
+
 Choosing a Trajectory Sampling Strategy
 ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
 
