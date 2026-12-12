@@ -472,6 +472,7 @@ RuntimeEndpoint cudaq::makeRuntimeEndpoint(nanobind::object obj) {
   endpoint.isRemote = getAttrOrDefault(obj, "is_remote", false);
   endpoint.isEmulated = getAttrOrDefault(obj, "is_emulated", false);
   endpoint.supportsJit = getAttrOrDefault(obj, "supports_jit", true);
+  endpoint.runsAllShots = getAttrOrDefault(obj, "runs_all_shots", false);
   endpoint.impl = makeEndpointHandle(std::move(obj));
   return endpoint;
 }
