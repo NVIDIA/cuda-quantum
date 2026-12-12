@@ -7,12 +7,14 @@
  ******************************************************************************/
 
 // clang-format off
-// RUN: nvq++ %s -o %t && %t | FileCheck %s
+// RUN: nvq++ %s -o %t && %t > %t.out && FileCheck %s < %t.out
 // clang-format on
 
 #include <cudaq.h>
 #include <cudaq/algorithm.h>
 #include <iostream>
+
+#include "record_launch_checks.h"
 
 __qpu__ int run_kernel(int count) {
   unsigned result = 0;
@@ -53,6 +55,8 @@ int main() {
   auto result = cudaq::observe(1000, observe_kernel, spin_operator);
   std::cout << "<kernel | spin_operator | kernel> = " << result.expectation()
             << "\n";
+
+  testRecordLaunch();
   return 0;
 }
 

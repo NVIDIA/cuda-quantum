@@ -8,10 +8,14 @@
 
 // clang-format off
 // RUN: if %quantinuum_avail; then nvq++ --target quantinuum --emulate %s -o %t && %t 2>&1 | FileCheck %s -check-prefix=FAIL; fi
-// RUN: if %quantinuum_avail; then nvq++ --target quantinuum --quantinuum-machine Helios-1SC --emulate %s -o %t && %t | FileCheck %s; fi
+// RUN: if %quantinuum_avail; then nvq++ --target quantinuum --quantinuum-machine Helios-1SC --emulate -DTEST_RECORD_REJECTION %s -o %t && %t > %t.out && FileCheck %s < %t.out; fi
 // clang-format on
 
 #include <cudaq.h>
+
+#ifdef TEST_RECORD_REJECTION
+#include "record_rejection_checks.h"
+#endif
 
 __qpu__ int test_kernel(int count) {
   unsigned result = 0;
@@ -32,6 +36,9 @@ __qpu__ std::vector<bool> mz_test(int count) {
 }
 
 int main() {
+#ifdef TEST_RECORD_REJECTION
+  testRunRejectsRecord();
+#endif
   size_t shots = 20;
   int c = 0;
   {
