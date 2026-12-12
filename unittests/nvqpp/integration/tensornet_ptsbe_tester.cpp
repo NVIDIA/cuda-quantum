@@ -153,6 +153,14 @@ CUDAQ_TEST(TensorNetPTSBETester, checkNonProportional) {
       EXPECT_LE(count, maxCount);
       EXPECT_EQ(count % minCount, 0u);
       total += count;
+      // One probability for each outcome.
+      const auto &probabilities = trajectory.measurement_probabilities;
+      EXPECT_EQ(probabilities.size(), trajectory.measurement_counts.size());
+      for (const auto &[bits, probability] : probabilities) {
+        EXPECT_TRUE(trajectory.measurement_counts.contains(bits));
+        EXPECT_GT(probability, 0.0);
+        EXPECT_LT(probability, 1.0 + 1e-6);
+      }
     }
     EXPECT_EQ(result.get_total_shots(), total);
   };

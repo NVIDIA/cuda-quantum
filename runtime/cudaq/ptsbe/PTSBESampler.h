@@ -17,6 +17,7 @@
 #include <cstddef>
 #include <optional>
 #include <string>
+#include <unordered_map>
 #include <vector>
 
 namespace cudaq::ptsbe {
@@ -51,6 +52,11 @@ struct PTSBatch {
 
   /// @brief See `PTSBEOptions::shots_per_qubit_batch`
   std::size_t shotsPerQubitBatch = 1;
+
+  /// @brief If set and not `proportional`, the simulator stores the
+  /// probability of each outcome here, one map for each trajectory.
+  std::vector<std::unordered_map<std::string, double>> *outcomeProbabilities =
+      nullptr;
 
   /// @brief Calculate total shots across all trajectories
   std::size_t totalShots() const;

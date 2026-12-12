@@ -245,6 +245,10 @@ public:
 
     std::vector<cudaq::sample_result> results;
     results.reserve(batch.trajectories.size());
+    const bool storeProbabilities =
+        !batch.proportional && batch.outcomeProbabilities;
+    if (storeProbabilities)
+      batch.outcomeProbabilities->assign(batch.trajectories.size(), {});
     try {
       for (const auto &traj : batch.trajectories) {
         if (traj.num_shots == 0) {
@@ -309,11 +313,14 @@ public:
           }
         }
 
+        const std::size_t draws =
+            batch.proportional ? traj.num_shots : batch.shotsPerQubitBatch;
+        auto *probabilities =
+            storeProbabilities ? &(*batch.outcomeProbabilities)[results.size()]
+                               : nullptr;
         cudaq::ExecutionResult result(
-            marginalSampler ? marginalSampler->sample(
-                                  batch.proportional ? traj.num_shots
-                                                     : batch.shotsPerQubitBatch,
-                                  batch.proportional)
+            marginalSampler ? marginalSampler->sample(draws, batch.proportional,
+                                                      probabilities)
                             : samplerState->executeSample(
                                   sampler, workDesc, measuredBitIds,
                                   static_cast<std::int32_t>(traj.num_shots),

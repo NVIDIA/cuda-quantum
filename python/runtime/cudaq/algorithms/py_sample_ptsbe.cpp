@@ -328,6 +328,13 @@ void cudaq::bindSamplePTSBE(nanobind::module_ &mod) {
       .def_prop_ro(
           "measurement_counts",
           [](const KrausTrajectory &self) { return self.measurement_counts; })
+      .def_prop_ro(
+          "measurement_probabilities",
+          [](const KrausTrajectory &self) {
+            return self.measurement_probabilities;
+          },
+          "Probability of each outcome, given this trajectory. Only filled "
+          "for non-proportional sampling.")
       .def("__repr__", [](const KrausTrajectory &self) {
         return "KrausTrajectory(id=" + std::to_string(self.trajectory_id) +
                ", p=" + std::to_string(self.probability) +

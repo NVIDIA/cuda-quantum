@@ -217,7 +217,8 @@ PTSBETrace buildPTSBETrace(const cudaq::Trace &trace,
 void populateExecutionDataTrajectories(
     PTSBEExecutionData &executionData,
     std::vector<cudaq::KrausTrajectory> trajectories,
-    std::vector<cudaq::sample_result> perTrajectoryResults) {
+    std::vector<cudaq::sample_result> perTrajectoryResults,
+    std::vector<std::unordered_map<std::string, double>> probabilities) {
   // Populate measurement_counts from parallel-indexed perTrajectoryResults,
   // keeping only trajectories that received at least one shot. Zero-shot
   // trajectories were discovered by MC sampling but never simulated.
@@ -227,6 +228,8 @@ void populateExecutionDataTrajectories(
       continue;
     if (perTrajectoryResults[i].get_total_shots() > 0)
       trajectories[i].measurement_counts = perTrajectoryResults[i].to_map();
+    if (i < probabilities.size())
+      trajectories[i].measurement_probabilities = std::move(probabilities[i]);
     executionData.trajectories.push_back(std::move(trajectories[i]));
   }
 }

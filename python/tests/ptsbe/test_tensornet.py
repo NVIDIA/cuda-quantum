@@ -5,6 +5,7 @@
 # This source code and the accompanying materials are made available under     #
 # the terms of the Apache License 2.0 which accompanies this distribution.     #
 # ============================================================================ #
+import numpy as np
 import pytest
 import cudaq
 
@@ -262,6 +263,48 @@ def test_tensornet_non_proportional_shots_per_qubit_batch(
                                      shots_per_qubit_batch=3)
     assert all(count in (3, 6, 9) for count in counts)
     assert any(count > 3 for count in counts)
+
+
+def test_tensornet_non_proportional_probabilities():
+    # Seven qubits in a GHZ state and one rotated qubit: four outcomes, with
+    # known probabilities for every trajectory.
+    @cudaq.kernel(disable_quantum_optimization=True)
+    def ghz_and_ry():
+        q = cudaq.qvector(8)
+        h(q[0])
+        for i in range(6):
+            x.ctrl(q[i], q[i + 1])
+        ry(0.7, q[7])
+        mz(q)
+
+    noise = cudaq.NoiseModel()
+    noise.add_all_qubit_channel("h", cudaq.DepolarizationChannel(0.1))
+    noise.add_all_qubit_channel("ry", cudaq.DepolarizationChannel(0.1))
+    expected = [0.5 * np.cos(0.35)**2, 0.5 * np.sin(0.35)**2]
+
+    def trajectories(**kwargs):
+        cudaq.set_random_seed(SEED)
+        result = cudaq.ptsbe.sample(ghz_and_ry,
+                                    noise_model=noise,
+                                    shots_count=300,
+                                    max_trajectories=50,
+                                    return_execution_data=True,
+                                    qubit_batch_sizes=3,
+                                    **kwargs)
+        return result.ptsbe_execution_data.trajectories
+
+    seen = set()
+    for trajectory in trajectories(proportional=False,
+                                   shots_per_qubit_batch=10):
+        probabilities = trajectory.measurement_probabilities
+        assert set(probabilities) == set(trajectory.measurement_counts)
+        for probability in probabilities.values():
+            assert min(abs(probability - p) for p in expected) < 1e-6
+        seen.update(probabilities)
+    assert len(seen) == 4
+    # Not filled for proportional sampling.
+    for trajectory in trajectories():
+        assert not trajectory.measurement_probabilities
 
 
 def test_tensornet_non_proportional_async(noisy_kernel, gate_noise):

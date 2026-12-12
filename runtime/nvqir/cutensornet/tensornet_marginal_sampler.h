@@ -134,17 +134,21 @@ public:
 
   /// @brief Draw `shots` samples of the measured qubits (in the order given at
   /// construction). If not `proportional`, every distinct prefix gets `shots`
-  /// draws in each window.
+  /// draws in each window. If given, `probabilities` gets the probability of
+  /// each bit string drawn.
   std::unordered_map<std::string, std::size_t>
-  sample(std::size_t shots, bool proportional = true) {
+  sample(std::size_t shots, bool proportional = true,
+         std::unordered_map<std::string, double> *probabilities = nullptr) {
     // Bit strings drawn so far, with their number of shots.
     std::unordered_map<std::string, std::size_t> prefixes{
         {"", proportional ? shots : 1}};
+    std::unordered_map<std::string, double> prefixProbs{{"", 1.0}};
     std::vector<std::int64_t> projectedValues;
     std::vector<double> weights;
     for (auto &window : m_windows) {
       const std::size_t numOutcomes = 1ull << window.qubits.size();
       std::unordered_map<std::string, std::size_t> extended;
+      std::unordered_map<std::string, double> extendedProbs;
       for (const auto &[prefix, count] : prefixes) {
         projectedValues.assign(prefix.size(), 0);
         for (std::size_t i = 0; i < prefix.size(); ++i)
@@ -179,10 +183,16 @@ public:
           for (std::size_t i = 0; i < window.qubits.size(); ++i)
             bits[prefix.size() + i] = ((outcome >> i) & 1) ? '1' : '0';
           extended[bits] += 1;
+          if (probabilities)
+            extendedProbs[bits] =
+                prefixProbs.at(prefix) * weights[outcome] / total;
         }
       }
       prefixes = std::move(extended);
+      prefixProbs = std::move(extendedProbs);
     }
+    if (probabilities)
+      *probabilities = std::move(prefixProbs);
     return prefixes;
   }
 };
