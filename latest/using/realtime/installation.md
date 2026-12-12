@@ -889,94 +889,64 @@ latest
         .internal}
     -   [Examples](../dynamics.html#examples){.reference .internal}
 -   [Realtime](../realtime.html){.reference .internal}
+    -   [Architecture](architecture.html){.reference .internal}
+        -   [Vocabulary](architecture.html#vocabulary){.reference
+            .internal}
+        -   [RPC over RDMA](architecture.html#rpc-over-rdma){.reference
+            .internal}
+        -   [Two data
+            paths](architecture.html#two-data-paths){.reference
+            .internal}
+            -   [From the CPU path to the
+                GPU](architecture.html#from-the-cpu-path-to-the-gpu){.reference
+                .internal}
+        -   [The two Realtime layers and their
+            roles](architecture.html#the-two-realtime-layers-and-their-roles){.reference
+            .internal}
+            -   [RPC protocol and handler
+                convention](architecture.html#rpc-protocol-and-handler-convention){.reference
+                .internal}
+        -   [Worker modes](architecture.html#worker-modes){.reference
+            .internal}
+            -   [When to use
+                which](architecture.html#when-to-use-which){.reference
+                .internal}
+            -   [Three-worker
+                model](architecture.html#three-worker-model){.reference
+                .internal}
+            -   [Unified
+                worker](architecture.html#unified-worker){.reference
+                .internal}
     -   [Installation](#){.current .reference .internal}
         -   [Prerequisites](#prerequisites){.reference .internal}
         -   [HSB FPGA IP core and RFSoC
             bit-file](#hsb-fpga-ip-core-and-rfsoc-bit-file){.reference
             .internal}
         -   [Setup](#setup){.reference .internal}
+        -   [Building an
+            Application](#building-an-application){.reference .internal}
         -   [Latency Measurement](#latency-measurement){.reference
             .internal}
     -   [Host API](host.html){.reference .internal}
-        -   [What is the
-            GpuRoceTransceiver?](host.html#what-is-the-gpurocetransceiver){.reference
-            .internal}
-        -   [Transport
-            Mechanisms](host.html#transport-mechanisms){.reference
-            .internal}
-            -   [Supported Transport
-                Options](host.html#supported-transport-options){.reference
-                .internal}
-        -   [The 3-Kernel Architecture (GpuRoceTransceiver Example)
-            {#three-kernel-architecture}](host.html#the-3-kernel-architecture-gpurocetransceiver-example-three-kernel-architecture){.reference
-            .internal}
-            -   [Data Flow
-                Summary](host.html#data-flow-summary){.reference
-                .internal}
-            -   [Why 3 Kernels?](host.html#why-3-kernels){.reference
-                .internal}
-        -   [Unified Dispatch
-            Mode](host.html#unified-dispatch-mode){.reference .internal}
-            -   [Architecture](host.html#architecture){.reference
-                .internal}
-            -   [Transport-Agnostic
-                Design](host.html#transport-agnostic-design){.reference
-                .internal}
-            -   [When to Use Which
-                Mode](host.html#when-to-use-which-mode){.reference
-                .internal}
-            -   [Host API
-                Extensions](host.html#host-api-extensions){.reference
-                .internal}
-            -   [Wiring Example (Unified Mode with
-                GpuRoceTransceiver)](host.html#wiring-example-unified-mode-with-gpurocetransceiver){.reference
-                .internal}
-        -   [What This API Does (In One
-            Paragraph)](host.html#what-this-api-does-in-one-paragraph){.reference
-            .internal}
-        -   [Scope](host.html#scope){.reference .internal}
-        -   [Terms and
-            Components](host.html#terms-and-components){.reference
-            .internal}
-        -   [Schema Data
-            Structures](host.html#schema-data-structures){.reference
-            .internal}
-            -   [Type
-                Descriptors](host.html#type-descriptors){.reference
-                .internal}
-            -   [Handler Schema](host.html#handler-schema){.reference
-                .internal}
-        -   [RPC Messaging
-            Protocol](host.html#rpc-messaging-protocol){.reference
-            .internal}
         -   [Host API Overview](host.html#host-api-overview){.reference
             .internal}
         -   [Manager and Dispatcher
             Topology](host.html#manager-and-dispatcher-topology){.reference
             .internal}
-        -   [Host API
-            Functions](host.html#host-api-functions){.reference
+        -   [Wiring bridge and
+            dispatcher](host.html#wiring-bridge-and-dispatcher){.reference
             .internal}
-            -   [Occupancy Query and Eager Module
-                Loading](host.html#occupancy-query-and-eager-module-loading){.reference
+        -   [Handlers and Function
+            IDs](host.html#handlers-and-function-ids){.reference
+            .internal}
+            -   [Handler registration
+                example](host.html#handler-registration-example){.reference
                 .internal}
-            -   [Graph-Based Dispatch
-                Functions](host.html#graph-based-dispatch-functions){.reference
+            -   [Multi-Argument Handler registration
+                example](host.html#multi-argument-handler-registration-example){.reference
                 .internal}
-            -   [Kernel Launch Helper
-                Functions](host.html#kernel-launch-helper-functions){.reference
-                .internal}
-        -   [Memory Layout and Ring Buffer
-            Wiring](host.html#memory-layout-and-ring-buffer-wiring){.reference
-            .internal}
-        -   [Step-by-Step: Wiring the Host API
-            (Minimal)](host.html#step-by-step-wiring-the-host-api-minimal){.reference
-            .internal}
-        -   [Device Handler and Function
-            ID](host.html#device-handler-and-function-id){.reference
-            .internal}
-            -   [Multi-Argument Handler
-                Example](host.html#multi-argument-handler-example){.reference
+            -   [Handler calling
+                convention](host.html#handler-calling-convention){.reference
                 .internal}
         -   [CUDA Graph Dispatch
             Mode](host.html#cuda-graph-dispatch-mode){.reference
@@ -998,23 +968,20 @@ latest
             -   [Graph vs Device Call
                 Dispatch](host.html#graph-vs-device-call-dispatch){.reference
                 .internal}
-        -   [Building and Sending an RPC
-            Message](host.html#building-and-sending-an-rpc-message){.reference
+        -   [Host Dispatch Path
+            (HOST_CALL)](host.html#host-dispatch-path-host-call){.reference
             .internal}
-        -   [Reading the
-            Response](host.html#reading-the-response){.reference
-            .internal}
-        -   [Schema-Driven Argument
-            Parsing](host.html#schema-driven-argument-parsing){.reference
-            .internal}
-        -   [GpuRoceTransceiver 3-Kernel Workflow
-            (Primary)](host.html#gpurocetransceiver-3-kernel-workflow-primary){.reference
-            .internal}
-        -   [NIC-Free Testing (No GpuRoceTransceiver / No
-            ConnectX-7)](host.html#nic-free-testing-no-gpurocetransceiver-no-connectx-7){.reference
-            .internal}
-        -   [Troubleshooting](host.html#troubleshooting){.reference
-            .internal}
+            -   [When to Use the Host
+                Path](host.html#when-to-use-the-host-path){.reference
+                .internal}
+            -   [Host Path
+                Architecture](host.html#host-path-architecture){.reference
+                .internal}
+            -   [TX Flag States](host.html#tx-flag-states){.reference
+                .internal}
+            -   [Ring Buffer Slot
+                Helpers](host.html#ring-buffer-slot-helpers){.reference
+                .internal}
     -   [Messaging Protocol](protocol.html){.reference .internal}
         -   [Scope](protocol.html#scope){.reference .internal}
         -   [RPC Header /
@@ -1055,6 +1022,9 @@ latest
             -   [Multi-Bit Measurement
                 Encoding](protocol.html#multi-bit-measurement-encoding){.reference
                 .internal}
+            -   [Building and Sending an RPC
+                Message](protocol.html#building-and-sending-an-rpc-message){.reference
+                .internal}
         -   [Response
             Encoding](protocol.html#response-encoding){.reference
             .internal}
@@ -1066,27 +1036,12 @@ latest
                 .internal}
             -   [Status Codes](protocol.html#status-codes){.reference
                 .internal}
-        -   [QEC-Specific Usage
-            Example](protocol.html#qec-specific-usage-example){.reference
-            .internal}
-            -   [QEC
-                Terminology](protocol.html#qec-terminology){.reference
+            -   [Reading the
+                Response](protocol.html#reading-the-response){.reference
                 .internal}
-            -   [QEC Decoder
-                Handler](protocol.html#qec-decoder-handler){.reference
-                .internal}
-            -   [Decoding
-                Rounds](protocol.html#decoding-rounds){.reference
-                .internal}
-    -   [CPU RoCE Transport](cpu_transport.html){.reference .internal}
-        -   [C ABI](cpu_transport.html#c-abi){.reference .internal}
-        -   [Two-phase bring-up ([`setup`{.docutils .literal
-            .notranslate}]{.pre} / [`connect`{.docutils .literal
-            .notranslate}]{.pre})](cpu_transport.html#two-phase-bring-up-setup-connect){.reference
+        -   [QEC-Specific
+            Usage](protocol.html#qec-specific-usage){.reference
             .internal}
-        -   [TX modes](cpu_transport.html#tx-modes){.reference
-            .internal}
-        -   [Testing](cpu_transport.html#testing){.reference .internal}
     -   [Device Call Channels](device_call.html){.reference .internal}
         -   [The [`device_call`{.docutils .literal .notranslate}]{.pre}
             model](device_call.html#the-device-call-model){.reference
@@ -1223,6 +1178,11 @@ latest
     -   [Downstream CMake
         Integration](../integration/cmake_app.html){.reference
         .internal}
+        -   [Linking objects compiled with [`nvq++`{.code .docutils
+            .literal .notranslate}]{.pre}` `{.code .docutils .literal
+            .notranslate}[`-c`{.code .docutils .literal
+            .notranslate}]{.pre}](../integration/cmake_app.html#linking-objects-compiled-with-nvq-c){.reference
+            .internal}
     -   [Combining CUDA with
         CUDA-Q](../integration/cuda_gpu.html){.reference .internal}
     -   [Integrating with Third-Party
@@ -2033,8 +1993,9 @@ latest
 
 ::: {.rst-breadcrumbs-buttons role="navigation" aria-label="Sequential page navigation"}
 [[]{.fa .fa-arrow-circle-left aria-hidden="true"}
-Previous](../realtime.html "CUDA-Q Realtime"){.btn .btn-neutral
-.float-left accesskey="p"} [Next []{.fa .fa-arrow-circle-right
+Previous](architecture.html "CUDA-Q Realtime Architecture"){.btn
+.btn-neutral .float-left accesskey="p"} [Next []{.fa
+.fa-arrow-circle-right
 aria-hidden="true"}](host.html "CUDA-Q Realtime Host API"){.btn
 .btn-neutral .float-right accesskey="n"}
 :::
@@ -2084,27 +2045,113 @@ Using Holoscan Sensor Bridge
 ::: {.tab-content .docutils}
 -   CUDA Runtime with version 12.6+ or 13.x
 
--   For GPU RoCE: [DOCA 3.4.0
-    installation](https://developer.nvidia.com/doca-downloads){.reference
-    .external} with [`gpunetio`{.code .docutils .literal
-    .notranslate}]{.pre} support.
+    GPU dispatch also loads [`nvJitLink`{.docutils .literal
+    .notranslate}]{.pre}. A CUDA toolkit installation includes it. Where
+    only the CUDA runtime is installed, add it from the CUDA repository,
+    for example:
 
-::: {.admonition .note}
-Note
+    ::: {.highlight-bash .notranslate}
+    ::: highlight
+        sudo apt-get install -y libnvjitlink-13-0   # Ubuntu, CUDA 13.0
+        sudo apt-get install -y libnvjitlink-12-6   # Ubuntu, CUDA 12.6
+        sudo dnf install -y libnvjitlink-13-0       # RHEL, CUDA 13.0
+        sudo dnf install -y libnvjitlink-12-6       # RHEL, CUDA 12.6
+    :::
+    :::
 
-Please make sure [`doca-sdk-gpunetio`{.code .docutils .literal
-.notranslate}]{.pre} is installed along with [`doca-all`{.code .docutils
-.literal .notranslate}]{.pre}. CPU RoCE uses [`libibverbs`{.docutils
-.literal .notranslate}]{.pre} instead of DOCA. HSB playback requires the
-CUDA driver library ([`libcuda.so.1`{.docutils .literal
-.notranslate}]{.pre}) with either bridge.
+-   For RoCE: the [`doca-sdk-gpunetio`{.docutils .literal
+    .notranslate}]{.pre} package from DOCA 3.4.0, installed as shown
+    below.
+
+The RoCE bridges need one package from the [[`DOCA`{.docutils .literal
+.notranslate}]{.pre}](https://developer.nvidia.com/doca-downloads){.reference
+.external} repository, [`doca-sdk-gpunetio`{.docutils .literal
+.notranslate}]{.pre}. It provides [`GPUNetIO`{.docutils .literal
+.notranslate}]{.pre} for GPU RoCE and pulls in [`libibverbs`{.docutils
+.literal .notranslate}]{.pre} for CPU RoCE. Its version must match the
+[`DOCA`{.docutils .literal .notranslate}]{.pre} version CUDA-Q Realtime
+was built with, 3.4.0.
+
+If the [`DOCA`{.docutils .literal .notranslate}]{.pre} 3.4.0 repository
+is already set up on the machine, for example by a [`DOCA`{.docutils
+.literal .notranslate}]{.pre}-Host installation for its NIC, install the
+package directly with [`apt-get`{.docutils .literal
+.notranslate}]{.pre}` `{.docutils .literal
+.notranslate}[`install`{.docutils .literal
+.notranslate}]{.pre}` `{.docutils .literal
+.notranslate}[`doca-sdk-gpunetio`{.docutils .literal
+.notranslate}]{.pre} or [`dnf`{.docutils .literal
+.notranslate}]{.pre}` `{.docutils .literal
+.notranslate}[`install`{.docutils .literal
+.notranslate}]{.pre}` `{.docutils .literal
+.notranslate}[`doca-sdk-gpunetio`{.docutils .literal
+.notranslate}]{.pre}. Otherwise, use the commands below for your
+distribution.
+
+On Ubuntu (needs [`curl`{.docutils .literal .notranslate}]{.pre}):
+
+::: {.highlight-bash .notranslate}
+::: highlight
+    DOCA_VERSION=3.4.0
+    DOCA_REPO=https://linux.mellanox.com/public/repo/doca
+    DISTRO=ubuntu$(. /etc/os-release && echo "$VERSION_ID")
+    ARCH=$(uname -m | sed 's/aarch64/arm64-sbsa/')
+    sudo mkdir -p /etc/apt/keyrings
+    curl -fsSL "$DOCA_REPO/public_keys/nvidia-doca-rpm-gpg-public-key.asc" |
+      sudo tee /etc/apt/keyrings/doca.asc > /dev/null
+    echo "deb [signed-by=/etc/apt/keyrings/doca.asc] $DOCA_REPO/$DOCA_VERSION/$DISTRO/$ARCH/ ./" |
+      sudo tee /etc/apt/sources.list.d/doca.list
+    sudo apt-get update
+    sudo apt-get install -y doca-sdk-gpunetio
 :::
+:::
+
+On RHEL and compatible distributions:
+
+::: {.highlight-bash .notranslate}
+::: highlight
+    DOCA_VERSION=3.4.0
+    DOCA_REPO=https://linux.mellanox.com/public/repo/doca
+    DISTRO=rhel$(. /etc/os-release && echo "${VERSION_ID%%.*}")
+    ARCH=$(uname -m | sed 's/aarch64/arm64-sbsa/')
+    sudo tee /etc/yum.repos.d/doca.repo > /dev/null << EOF
+    [doca]
+    name=NVIDIA DOCA $DOCA_VERSION
+    baseurl=$DOCA_REPO/$DOCA_VERSION/$DISTRO/$ARCH/
+    enabled=1
+    gpgcheck=1
+    gpgkey=$DOCA_REPO/public_keys/nvidia-doca-rpm-gpg-public-key.asc
+    EOF
+    sudo dnf install -y doca-sdk-gpunetio
+:::
+:::
+
+The GPU RoCE bridge and the [`HSB`{.docutils .literal
+.notranslate}]{.pre} playback tools also load the CUDA driver library,
+[`libcuda.so.1`{.docutils .literal .notranslate}]{.pre}, which the
+NVIDIA driver installs. In a container, it is available when the
+container is started with [`--gpus`{.docutils .literal
+.notranslate}]{.pre}.
 :::
 
 Using Custom Networking Layer
 
 ::: {.tab-content .docutils}
 -   CUDA Runtime with version 12.6+ or 13.x
+
+    GPU dispatch also loads [`nvJitLink`{.docutils .literal
+    .notranslate}]{.pre}. A CUDA toolkit installation includes it. Where
+    only the CUDA runtime is installed, add it from the CUDA repository,
+    for example:
+
+    ::: {.highlight-bash .notranslate}
+    ::: highlight
+        sudo apt-get install -y libnvjitlink-13-0   # Ubuntu, CUDA 13.0
+        sudo apt-get install -y libnvjitlink-12-6   # Ubuntu, CUDA 12.6
+        sudo dnf install -y libnvjitlink-13-0       # RHEL, CUDA 13.0
+        sudo dnf install -y libnvjitlink-12-6       # RHEL, CUDA 12.6
+    :::
+    :::
 :::
 :::
 :::
@@ -2212,6 +2259,50 @@ CUDA-Q Realtime via the Network Provider Interface can be found
 .external}.
 :::
 :::
+:::
+
+::: {#building-an-application .section}
+## Building an Application[¶](#building-an-application "Permalink to this heading"){.headerlink}
+
+Applications build against the installed CMake package:
+
+::: {.highlight-cmake .notranslate}
+::: highlight
+    find_package(cudaq-realtime CONFIG REQUIRED
+      HINTS "${CUDAQ_REALTIME_DIR}" /opt/nvidia/cudaq/realtime)
+    target_link_libraries(my_app PRIVATE
+      cudaq::cudaq-realtime cudaq::cudaq-realtime-dispatch)
+:::
+:::
+
+The default installation location is found without further setup; for an
+installation elsewhere, configure the application with
+[`-DCUDAQ_REALTIME_DIR=<path`{.docutils .literal
+.notranslate}]{.pre}` `{.docutils .literal
+.notranslate}[`given`{.docutils .literal
+.notranslate}]{.pre}` `{.docutils .literal .notranslate}[`to`{.docutils
+.literal .notranslate}]{.pre}` `{.docutils .literal
+.notranslate}[`--installpath>`{.docutils .literal .notranslate}]{.pre}.
+The [GPU dispatch
+example](https://github.com/NVIDIA/cuda-quantum/tree/main/realtime/examples/gpu_dispatch){.reference
+.external} is a complete project.
+
+Building an application needs the CUDA toolkit, but none of the RoCE
+dependencies. The networking providers are plugins, loaded only when the
+application selects one, and the libraries a provider needs are required
+only then. If one of them is missing, the provider fails to load, and
+[`cudaq_bridge_create`{.docutils .literal .notranslate}]{.pre} reports
+which library could not be found.
+
+  Library                                                                                                                                             Needs
+  --------------------------------------------------------------------------------------------------------------------------------------------------- -----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------
+  [`libcudaq-realtime.so`{.docutils .literal .notranslate}]{.pre}, the [`UDP`{.docutils .literal .notranslate}]{.pre} bridge and playback providers   Only the C library
+  [`libcudaq-realtime-bridge-cpu-roce.so`{.docutils .literal .notranslate}]{.pre}                                                                     [`libibverbs.so.1`{.docutils .literal .notranslate}]{.pre}, from [`rdma-core`{.docutils .literal .notranslate}]{.pre} or DOCA
+  [`libcudaq-realtime-bridge-gpu-roce.so`{.docutils .literal .notranslate}]{.pre}                                                                     DOCA ([`libdoca_verbs`{.docutils .literal .notranslate}]{.pre}, [`libdoca_gpunetio`{.docutils .literal .notranslate}]{.pre} and [`libdoca_common`{.docutils .literal .notranslate}]{.pre}), [`libibverbs.so.1`{.docutils .literal .notranslate}]{.pre}, the CUDA driver ([`libcuda.so.1`{.docutils .literal .notranslate}]{.pre}) and the CUDA runtime ([`libcudart.so.12`{.docutils .literal .notranslate}]{.pre} or [`libcudart.so.13`{.docutils .literal .notranslate}]{.pre}, matching the installer)
+  [`libcudaq-playback-provider-hsb.so`{.docutils .literal .notranslate}]{.pre}                                                                        The CUDA driver ([`libcuda.so.1`{.docutils .literal .notranslate}]{.pre})
+
+  : [Libraries needed at load
+  time]{.caption-text}[¶](#id1 "Permalink to this table"){.headerlink}
 :::
 
 ::: {#latency-measurement .section}
@@ -2336,8 +2427,8 @@ file](https://github.com/NVIDIA/cuda-quantum/tree/main/realtime/validation/hsb_p
 
 ::: {.rst-footer-buttons role="navigation" aria-label="Footer"}
 [[]{.fa .fa-arrow-circle-left aria-hidden="true"}
-Previous](../realtime.html "CUDA-Q Realtime"){.btn .btn-neutral
-.float-left accesskey="p" rel="prev"} [Next []{.fa
+Previous](architecture.html "CUDA-Q Realtime Architecture"){.btn
+.btn-neutral .float-left accesskey="p" rel="prev"} [Next []{.fa
 .fa-arrow-circle-right
 aria-hidden="true"}](host.html "CUDA-Q Realtime Host API"){.btn
 .btn-neutral .float-right accesskey="n" rel="next"}

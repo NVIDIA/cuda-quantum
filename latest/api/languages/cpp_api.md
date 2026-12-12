@@ -906,6 +906,37 @@ latest
     -   [Examples](../../using/dynamics.html#examples){.reference
         .internal}
 -   [Realtime](../../using/realtime.html){.reference .internal}
+    -   [Architecture](../../using/realtime/architecture.html){.reference
+        .internal}
+        -   [Vocabulary](../../using/realtime/architecture.html#vocabulary){.reference
+            .internal}
+        -   [RPC over
+            RDMA](../../using/realtime/architecture.html#rpc-over-rdma){.reference
+            .internal}
+        -   [Two data
+            paths](../../using/realtime/architecture.html#two-data-paths){.reference
+            .internal}
+            -   [From the CPU path to the
+                GPU](../../using/realtime/architecture.html#from-the-cpu-path-to-the-gpu){.reference
+                .internal}
+        -   [The two Realtime layers and their
+            roles](../../using/realtime/architecture.html#the-two-realtime-layers-and-their-roles){.reference
+            .internal}
+            -   [RPC protocol and handler
+                convention](../../using/realtime/architecture.html#rpc-protocol-and-handler-convention){.reference
+                .internal}
+        -   [Worker
+            modes](../../using/realtime/architecture.html#worker-modes){.reference
+            .internal}
+            -   [When to use
+                which](../../using/realtime/architecture.html#when-to-use-which){.reference
+                .internal}
+            -   [Three-worker
+                model](../../using/realtime/architecture.html#three-worker-model){.reference
+                .internal}
+            -   [Unified
+                worker](../../using/realtime/architecture.html#unified-worker){.reference
+                .internal}
     -   [Installation](../../using/realtime/installation.html){.reference
         .internal}
         -   [Prerequisites](../../using/realtime/installation.html#prerequisites){.reference
@@ -915,94 +946,33 @@ latest
             .internal}
         -   [Setup](../../using/realtime/installation.html#setup){.reference
             .internal}
+        -   [Building an
+            Application](../../using/realtime/installation.html#building-an-application){.reference
+            .internal}
         -   [Latency
             Measurement](../../using/realtime/installation.html#latency-measurement){.reference
             .internal}
     -   [Host API](../../using/realtime/host.html){.reference .internal}
-        -   [What is the
-            GpuRoceTransceiver?](../../using/realtime/host.html#what-is-the-gpurocetransceiver){.reference
-            .internal}
-        -   [Transport
-            Mechanisms](../../using/realtime/host.html#transport-mechanisms){.reference
-            .internal}
-            -   [Supported Transport
-                Options](../../using/realtime/host.html#supported-transport-options){.reference
-                .internal}
-        -   [The 3-Kernel Architecture (GpuRoceTransceiver Example)
-            {#three-kernel-architecture}](../../using/realtime/host.html#the-3-kernel-architecture-gpurocetransceiver-example-three-kernel-architecture){.reference
-            .internal}
-            -   [Data Flow
-                Summary](../../using/realtime/host.html#data-flow-summary){.reference
-                .internal}
-            -   [Why 3
-                Kernels?](../../using/realtime/host.html#why-3-kernels){.reference
-                .internal}
-        -   [Unified Dispatch
-            Mode](../../using/realtime/host.html#unified-dispatch-mode){.reference
-            .internal}
-            -   [Architecture](../../using/realtime/host.html#architecture){.reference
-                .internal}
-            -   [Transport-Agnostic
-                Design](../../using/realtime/host.html#transport-agnostic-design){.reference
-                .internal}
-            -   [When to Use Which
-                Mode](../../using/realtime/host.html#when-to-use-which-mode){.reference
-                .internal}
-            -   [Host API
-                Extensions](../../using/realtime/host.html#host-api-extensions){.reference
-                .internal}
-            -   [Wiring Example (Unified Mode with
-                GpuRoceTransceiver)](../../using/realtime/host.html#wiring-example-unified-mode-with-gpurocetransceiver){.reference
-                .internal}
-        -   [What This API Does (In One
-            Paragraph)](../../using/realtime/host.html#what-this-api-does-in-one-paragraph){.reference
-            .internal}
-        -   [Scope](../../using/realtime/host.html#scope){.reference
-            .internal}
-        -   [Terms and
-            Components](../../using/realtime/host.html#terms-and-components){.reference
-            .internal}
-        -   [Schema Data
-            Structures](../../using/realtime/host.html#schema-data-structures){.reference
-            .internal}
-            -   [Type
-                Descriptors](../../using/realtime/host.html#type-descriptors){.reference
-                .internal}
-            -   [Handler
-                Schema](../../using/realtime/host.html#handler-schema){.reference
-                .internal}
-        -   [RPC Messaging
-            Protocol](../../using/realtime/host.html#rpc-messaging-protocol){.reference
-            .internal}
         -   [Host API
             Overview](../../using/realtime/host.html#host-api-overview){.reference
             .internal}
         -   [Manager and Dispatcher
             Topology](../../using/realtime/host.html#manager-and-dispatcher-topology){.reference
             .internal}
-        -   [Host API
-            Functions](../../using/realtime/host.html#host-api-functions){.reference
+        -   [Wiring bridge and
+            dispatcher](../../using/realtime/host.html#wiring-bridge-and-dispatcher){.reference
             .internal}
-            -   [Occupancy Query and Eager Module
-                Loading](../../using/realtime/host.html#occupancy-query-and-eager-module-loading){.reference
+        -   [Handlers and Function
+            IDs](../../using/realtime/host.html#handlers-and-function-ids){.reference
+            .internal}
+            -   [Handler registration
+                example](../../using/realtime/host.html#handler-registration-example){.reference
                 .internal}
-            -   [Graph-Based Dispatch
-                Functions](../../using/realtime/host.html#graph-based-dispatch-functions){.reference
+            -   [Multi-Argument Handler registration
+                example](../../using/realtime/host.html#multi-argument-handler-registration-example){.reference
                 .internal}
-            -   [Kernel Launch Helper
-                Functions](../../using/realtime/host.html#kernel-launch-helper-functions){.reference
-                .internal}
-        -   [Memory Layout and Ring Buffer
-            Wiring](../../using/realtime/host.html#memory-layout-and-ring-buffer-wiring){.reference
-            .internal}
-        -   [Step-by-Step: Wiring the Host API
-            (Minimal)](../../using/realtime/host.html#step-by-step-wiring-the-host-api-minimal){.reference
-            .internal}
-        -   [Device Handler and Function
-            ID](../../using/realtime/host.html#device-handler-and-function-id){.reference
-            .internal}
-            -   [Multi-Argument Handler
-                Example](../../using/realtime/host.html#multi-argument-handler-example){.reference
+            -   [Handler calling
+                convention](../../using/realtime/host.html#handler-calling-convention){.reference
                 .internal}
         -   [CUDA Graph Dispatch
             Mode](../../using/realtime/host.html#cuda-graph-dispatch-mode){.reference
@@ -1024,23 +994,21 @@ latest
             -   [Graph vs Device Call
                 Dispatch](../../using/realtime/host.html#graph-vs-device-call-dispatch){.reference
                 .internal}
-        -   [Building and Sending an RPC
-            Message](../../using/realtime/host.html#building-and-sending-an-rpc-message){.reference
+        -   [Host Dispatch Path
+            (HOST_CALL)](../../using/realtime/host.html#host-dispatch-path-host-call){.reference
             .internal}
-        -   [Reading the
-            Response](../../using/realtime/host.html#reading-the-response){.reference
-            .internal}
-        -   [Schema-Driven Argument
-            Parsing](../../using/realtime/host.html#schema-driven-argument-parsing){.reference
-            .internal}
-        -   [GpuRoceTransceiver 3-Kernel Workflow
-            (Primary)](../../using/realtime/host.html#gpurocetransceiver-3-kernel-workflow-primary){.reference
-            .internal}
-        -   [NIC-Free Testing (No GpuRoceTransceiver / No
-            ConnectX-7)](../../using/realtime/host.html#nic-free-testing-no-gpurocetransceiver-no-connectx-7){.reference
-            .internal}
-        -   [Troubleshooting](../../using/realtime/host.html#troubleshooting){.reference
-            .internal}
+            -   [When to Use the Host
+                Path](../../using/realtime/host.html#when-to-use-the-host-path){.reference
+                .internal}
+            -   [Host Path
+                Architecture](../../using/realtime/host.html#host-path-architecture){.reference
+                .internal}
+            -   [TX Flag
+                States](../../using/realtime/host.html#tx-flag-states){.reference
+                .internal}
+            -   [Ring Buffer Slot
+                Helpers](../../using/realtime/host.html#ring-buffer-slot-helpers){.reference
+                .internal}
     -   [Messaging
         Protocol](../../using/realtime/protocol.html){.reference
         .internal}
@@ -1085,6 +1053,9 @@ latest
             -   [Multi-Bit Measurement
                 Encoding](../../using/realtime/protocol.html#multi-bit-measurement-encoding){.reference
                 .internal}
+            -   [Building and Sending an RPC
+                Message](../../using/realtime/protocol.html#building-and-sending-an-rpc-message){.reference
+                .internal}
         -   [Response
             Encoding](../../using/realtime/protocol.html#response-encoding){.reference
             .internal}
@@ -1097,32 +1068,11 @@ latest
             -   [Status
                 Codes](../../using/realtime/protocol.html#status-codes){.reference
                 .internal}
-        -   [QEC-Specific Usage
-            Example](../../using/realtime/protocol.html#qec-specific-usage-example){.reference
-            .internal}
-            -   [QEC
-                Terminology](../../using/realtime/protocol.html#qec-terminology){.reference
+            -   [Reading the
+                Response](../../using/realtime/protocol.html#reading-the-response){.reference
                 .internal}
-            -   [QEC Decoder
-                Handler](../../using/realtime/protocol.html#qec-decoder-handler){.reference
-                .internal}
-            -   [Decoding
-                Rounds](../../using/realtime/protocol.html#decoding-rounds){.reference
-                .internal}
-    -   [CPU RoCE
-        Transport](../../using/realtime/cpu_transport.html){.reference
-        .internal}
-        -   [C
-            ABI](../../using/realtime/cpu_transport.html#c-abi){.reference
-            .internal}
-        -   [Two-phase bring-up ([`setup`{.docutils .literal
-            .notranslate}]{.pre} / [`connect`{.docutils .literal
-            .notranslate}]{.pre})](../../using/realtime/cpu_transport.html#two-phase-bring-up-setup-connect){.reference
-            .internal}
-        -   [TX
-            modes](../../using/realtime/cpu_transport.html#tx-modes){.reference
-            .internal}
-        -   [Testing](../../using/realtime/cpu_transport.html#testing){.reference
+        -   [QEC-Specific
+            Usage](../../using/realtime/protocol.html#qec-specific-usage){.reference
             .internal}
     -   [Device Call
         Channels](../../using/realtime/device_call.html){.reference
@@ -1267,6 +1217,11 @@ latest
     -   [Downstream CMake
         Integration](../../using/integration/cmake_app.html){.reference
         .internal}
+        -   [Linking objects compiled with [`nvq++`{.code .docutils
+            .literal .notranslate}]{.pre}` `{.code .docutils .literal
+            .notranslate}[`-c`{.code .docutils .literal
+            .notranslate}]{.pre}](../../using/integration/cmake_app.html#linking-objects-compiled-with-nvq-c){.reference
+            .internal}
     -   [Combining CUDA with
         CUDA-Q](../../using/integration/cuda_gpu.html){.reference
         .internal}
@@ -7988,7 +7943,7 @@ aria-hidden="true"}](python_api.html "CUDA-Q Python API"){.btn
 ::: {#quantum .section}
 ## Quantum[¶](#quantum "Permalink to this heading"){.headerlink}
 
-[]{#qspan_8h_1a013e77a5c740465782d7dd3182e8c69c .target}[[constexpr]{.pre}]{.k}[ ]{.w}[[auto]{.pre}]{.kt}[ ]{.w}[[[[cudaq]{.pre}]{.n}](#_CPPv45cudaq "cudaq"){.reference .internal}[[::]{.pre}]{.p}]{.sig-prename .descclassname}[[[dyn]{.pre}]{.n}]{.sig-name .descname}[ ]{.w}[[=]{.pre}]{.p}[ ]{.w}[[std]{.pre}]{.n}[[::]{.pre}]{.p}[[dynamic_extent]{.pre}]{.n}[¶](#_CPPv4N5cudaq3dynE "Permalink to this definition"){.headerlink}\
+[]{#namespacecudaq_1a013e77a5c740465782d7dd3182e8c69c .target}[[constexpr]{.pre}]{.k}[ ]{.w}[[auto]{.pre}]{.kt}[ ]{.w}[[[[cudaq]{.pre}]{.n}](#_CPPv45cudaq "cudaq"){.reference .internal}[[::]{.pre}]{.p}]{.sig-prename .descclassname}[[[dyn]{.pre}]{.n}]{.sig-name .descname}[ ]{.w}[[=]{.pre}]{.p}[ ]{.w}[[std]{.pre}]{.n}[[::]{.pre}]{.p}[[dynamic_extent]{.pre}]{.n}[¶](#_CPPv4N5cudaq3dynE "Permalink to this definition"){.headerlink}\
 
 :   
 
@@ -8187,7 +8142,9 @@ aria-hidden="true"}](python_api.html "CUDA-Q Python API"){.btn
         [[[`state::from_data`{.docutils .literal
         .notranslate}]{.pre}]{.std
         .std-ref}](#classcudaq_1_1state_1a2e9b7d521f974822246d180d43160d2e){.reference
-        .internal} or retrieved from an cudaq::get_state.
+        .internal} or retrieved from an [[cudaq::get_state]{.std
+        .std-ref}](#namespacecudaq_1aa51698d34eb8301425750ad958514b93){.reference
+        .internal}.
 
     ```{=html}
     <!-- -->
@@ -8449,7 +8406,7 @@ aria-hidden="true"}](python_api.html "CUDA-Q Python API"){.btn
 <!-- -->
 ```
 
-[]{#qudit_8h_1addd3b55f27803bd8ed9a66e354a951ee .target}[[using]{.pre}]{.k}[ ]{.w}[[[[cudaq]{.pre}]{.n}](#_CPPv45cudaq "cudaq"){.reference .internal}[[::]{.pre}]{.p}]{.sig-prename .descclassname}[[[qubit]{.pre}]{.n}]{.sig-name .descname}[ ]{.w}[[=]{.pre}]{.p}[ ]{.w}[[[qudit]{.pre}]{.n}](#_CPPv4I_NSt6size_tEEN5cudaq5quditE "cudaq::qudit"){.reference .internal}[[\<]{.pre}]{.p}[[2]{.pre}]{.m}[[\>]{.pre}]{.p}[¶](#_CPPv4N5cudaq5qubitE "Permalink to this definition"){.headerlink}\
+[]{#namespacecudaq_1addd3b55f27803bd8ed9a66e354a951ee .target}[[using]{.pre}]{.k}[ ]{.w}[[[[cudaq]{.pre}]{.n}](#_CPPv45cudaq "cudaq"){.reference .internal}[[::]{.pre}]{.p}]{.sig-prename .descclassname}[[[qubit]{.pre}]{.n}]{.sig-name .descname}[ ]{.w}[[=]{.pre}]{.p}[ ]{.w}[[[qudit]{.pre}]{.n}](#_CPPv4I_NSt6size_tEEN5cudaq5quditE "cudaq::qudit"){.reference .internal}[[\<]{.pre}]{.p}[[2]{.pre}]{.m}[[\>]{.pre}]{.p}[¶](#_CPPv4N5cudaq5qubitE "Permalink to this definition"){.headerlink}\
 
 :   
 :::
@@ -8570,9 +8527,10 @@ aria-hidden="true"}](python_api.html "CUDA-Q Python API"){.btn
 []{#structcudaq_1_1observe__options .target}[[struct]{.pre}]{.k}[ ]{.w}[[[observe_options]{.pre}]{.n}]{.sig-name .descname}[¶](#_CPPv4N5cudaq15observe_optionsE "Permalink to this definition"){.headerlink}\
 
 :   Observe options to provide as an argument to the
-    [`observe()`{.docutils .literal .notranslate}]{.pre},
-    [`async_observe()`{.docutils .literal .notranslate}]{.pre}
-    functions.
+    [[[`observe()`{.docutils .literal .notranslate}]{.pre}]{.std
+    .std-ref}](#namespacecudaq_1ad3d5093fc7139d2c0d41ba97bfff62d8){.reference
+    .internal}, [`async_observe()`{.docutils .literal
+    .notranslate}]{.pre} functions.
 
     Param shots[:]{.colon}
 
@@ -8595,7 +8553,7 @@ aria-hidden="true"}](python_api.html "CUDA-Q Python API"){.btn
 ```
 
 [[template]{.pre}]{.k}[[\<]{.pre}]{.p}[[typename]{.pre}]{.k}[ ]{.w}[[[QuantumKernel]{.pre}]{.n}]{.sig-name .descname}[[,]{.pre}]{.p}[ ]{.w}[[typename]{.pre}]{.k}[ ]{.w}[[\...]{.pre}]{.p}[[[Args]{.pre}]{.n}]{.sig-name .descname}[[\>]{.pre}]{.p}\
-[]{#observe_8h_1acbeae9010f4d871aa26777221463f44b .target}[[[observe_result]{.pre}]{.n}](#_CPPv4N5cudaq14observe_resultE "cudaq::observe_result"){.reference .internal}[ ]{.w}[[[[cudaq]{.pre}]{.n}](#_CPPv45cudaq "cudaq"){.reference .internal}[[::]{.pre}]{.p}]{.sig-prename .descclassname}[[[observe]{.pre}]{.n}]{.sig-name .descname}[(]{.sig-paren}[[const]{.pre}]{.k}[ ]{.w}[[[observe_options]{.pre}]{.n}](#_CPPv4N5cudaq15observe_optionsE "cudaq::observe_options"){.reference .internal}[ ]{.w}[[&]{.pre}]{.p}[[options]{.pre}]{.n .sig-param}, [[[QuantumKernel]{.pre}]{.n}](#_CPPv4I0DpEN5cudaq7observeE14observe_resultRK15observe_optionsRR13QuantumKernelRK7spin_opDpRR4Args "cudaq::observe::QuantumKernel"){.reference .internal}[ ]{.w}[[&]{.pre}]{.p}[[&]{.pre}]{.p}[[kernel]{.pre}]{.n .sig-param}, [[const]{.pre}]{.k}[ ]{.w}[[[spin_op]{.pre}]{.n}](#_CPPv4N5cudaq7spin_opE "cudaq::spin_op"){.reference .internal}[ ]{.w}[[&]{.pre}]{.p}[[H]{.pre}]{.n .sig-param}, [[[Args]{.pre}]{.n}](#_CPPv4I0DpEN5cudaq7observeE14observe_resultRK15observe_optionsRR13QuantumKernelRK7spin_opDpRR4Args "cudaq::observe::Args"){.reference .internal}[[&]{.pre}]{.p}[[&]{.pre}]{.p}[[\...]{.pre}]{.p}[ ]{.w}[[args]{.pre}]{.n .sig-param}[)]{.sig-paren}[¶](#_CPPv4I0DpEN5cudaq7observeE14observe_resultRK15observe_optionsRR13QuantumKernelRK7spin_opDpRR4Args "Permalink to this definition"){.headerlink}\
+[]{#namespacecudaq_1acbeae9010f4d871aa26777221463f44b .target}[[[observe_result]{.pre}]{.n}](#_CPPv4N5cudaq14observe_resultE "cudaq::observe_result"){.reference .internal}[ ]{.w}[[[[cudaq]{.pre}]{.n}](#_CPPv45cudaq "cudaq"){.reference .internal}[[::]{.pre}]{.p}]{.sig-prename .descclassname}[[[observe]{.pre}]{.n}]{.sig-name .descname}[(]{.sig-paren}[[const]{.pre}]{.k}[ ]{.w}[[[observe_options]{.pre}]{.n}](#_CPPv4N5cudaq15observe_optionsE "cudaq::observe_options"){.reference .internal}[ ]{.w}[[&]{.pre}]{.p}[[options]{.pre}]{.n .sig-param}, [[[QuantumKernel]{.pre}]{.n}](#_CPPv4I0DpEN5cudaq7observeE14observe_resultRK15observe_optionsRR13QuantumKernelRK7spin_opDpRR4Args "cudaq::observe::QuantumKernel"){.reference .internal}[ ]{.w}[[&]{.pre}]{.p}[[&]{.pre}]{.p}[[kernel]{.pre}]{.n .sig-param}, [[const]{.pre}]{.k}[ ]{.w}[[[spin_op]{.pre}]{.n}](#_CPPv4N5cudaq7spin_opE "cudaq::spin_op"){.reference .internal}[ ]{.w}[[&]{.pre}]{.p}[[H]{.pre}]{.n .sig-param}, [[[Args]{.pre}]{.n}](#_CPPv4I0DpEN5cudaq7observeE14observe_resultRK15observe_optionsRR13QuantumKernelRK7spin_opDpRR4Args "cudaq::observe::Args"){.reference .internal}[[&]{.pre}]{.p}[[&]{.pre}]{.p}[[\...]{.pre}]{.p}[ ]{.w}[[args]{.pre}]{.n .sig-param}[)]{.sig-paren}[¶](#_CPPv4I0DpEN5cudaq7observeE14observe_resultRK15observe_optionsRR13QuantumKernelRK7spin_opDpRR4Args "Permalink to this definition"){.headerlink}\
 
 :   Compute the expected value of [`H`{.docutils .literal
     .notranslate}]{.pre} with respect to [`kernel(Args...)`{.docutils
@@ -8606,7 +8564,7 @@ aria-hidden="true"}](python_api.html "CUDA-Q Python API"){.btn
 ```
 
 [[template]{.pre}]{.k}[[\<]{.pre}]{.p}[[typename]{.pre}]{.k}[ ]{.w}[[[QuantumKernel]{.pre}]{.n}]{.sig-name .descname}[[,]{.pre}]{.p}[ ]{.w}[[typename]{.pre}]{.k}[ ]{.w}[[\...]{.pre}]{.p}[[[Args]{.pre}]{.n}]{.sig-name .descname}[[\>]{.pre}]{.p}\
-[]{#observe_8h_1a0806044447ffed7567b7b6d4425c4f73 .target}[[[observe_result]{.pre}]{.n}](#_CPPv4N5cudaq14observe_resultE "cudaq::observe_result"){.reference .internal}[ ]{.w}[[[[cudaq]{.pre}]{.n}](#_CPPv45cudaq "cudaq"){.reference .internal}[[::]{.pre}]{.p}]{.sig-prename .descclassname}[[[observe]{.pre}]{.n}]{.sig-name .descname}[(]{.sig-paren}[[std]{.pre}]{.n}[[::]{.pre}]{.p}[[size_t]{.pre}]{.n}[ ]{.w}[[shots]{.pre}]{.n .sig-param}, [[[QuantumKernel]{.pre}]{.n}](#_CPPv4I0DpEN5cudaq7observeE14observe_resultNSt6size_tERR13QuantumKernelRK7spin_opDpRR4Args "cudaq::observe::QuantumKernel"){.reference .internal}[ ]{.w}[[&]{.pre}]{.p}[[&]{.pre}]{.p}[[kernel]{.pre}]{.n .sig-param}, [[const]{.pre}]{.k}[ ]{.w}[[[spin_op]{.pre}]{.n}](#_CPPv4N5cudaq7spin_opE "cudaq::spin_op"){.reference .internal}[ ]{.w}[[&]{.pre}]{.p}[[H]{.pre}]{.n .sig-param}, [[[Args]{.pre}]{.n}](#_CPPv4I0DpEN5cudaq7observeE14observe_resultNSt6size_tERR13QuantumKernelRK7spin_opDpRR4Args "cudaq::observe::Args"){.reference .internal}[[&]{.pre}]{.p}[[&]{.pre}]{.p}[[\...]{.pre}]{.p}[ ]{.w}[[args]{.pre}]{.n .sig-param}[)]{.sig-paren}[¶](#_CPPv4I0DpEN5cudaq7observeE14observe_resultNSt6size_tERR13QuantumKernelRK7spin_opDpRR4Args "Permalink to this definition"){.headerlink}\
+[]{#namespacecudaq_1a0806044447ffed7567b7b6d4425c4f73 .target}[[[observe_result]{.pre}]{.n}](#_CPPv4N5cudaq14observe_resultE "cudaq::observe_result"){.reference .internal}[ ]{.w}[[[[cudaq]{.pre}]{.n}](#_CPPv45cudaq "cudaq"){.reference .internal}[[::]{.pre}]{.p}]{.sig-prename .descclassname}[[[observe]{.pre}]{.n}]{.sig-name .descname}[(]{.sig-paren}[[std]{.pre}]{.n}[[::]{.pre}]{.p}[[size_t]{.pre}]{.n}[ ]{.w}[[shots]{.pre}]{.n .sig-param}, [[[QuantumKernel]{.pre}]{.n}](#_CPPv4I0DpEN5cudaq7observeE14observe_resultNSt6size_tERR13QuantumKernelRK7spin_opDpRR4Args "cudaq::observe::QuantumKernel"){.reference .internal}[ ]{.w}[[&]{.pre}]{.p}[[&]{.pre}]{.p}[[kernel]{.pre}]{.n .sig-param}, [[const]{.pre}]{.k}[ ]{.w}[[[spin_op]{.pre}]{.n}](#_CPPv4N5cudaq7spin_opE "cudaq::spin_op"){.reference .internal}[ ]{.w}[[&]{.pre}]{.p}[[H]{.pre}]{.n .sig-param}, [[[Args]{.pre}]{.n}](#_CPPv4I0DpEN5cudaq7observeE14observe_resultNSt6size_tERR13QuantumKernelRK7spin_opDpRR4Args "cudaq::observe::Args"){.reference .internal}[[&]{.pre}]{.p}[[&]{.pre}]{.p}[[\...]{.pre}]{.p}[ ]{.w}[[args]{.pre}]{.n .sig-param}[)]{.sig-paren}[¶](#_CPPv4I0DpEN5cudaq7observeE14observe_resultNSt6size_tERR13QuantumKernelRK7spin_opDpRR4Args "Permalink to this definition"){.headerlink}\
 
 :   Compute the expected value of [`H`{.docutils .literal
     .notranslate}]{.pre} with respect to [`kernel(Args...)`{.docutils
@@ -8620,7 +8578,7 @@ aria-hidden="true"}](python_api.html "CUDA-Q Python API"){.btn
 ```
 
 [[template]{.pre}]{.k}[[\<]{.pre}]{.p}[[typename]{.pre}]{.k}[ ]{.w}[[[QuantumKernel]{.pre}]{.n}]{.sig-name .descname}[[,]{.pre}]{.p}[ ]{.w}[[typename]{.pre}]{.k}[ ]{.w}[[\...]{.pre}]{.p}[[[Args]{.pre}]{.n}]{.sig-name .descname}[[\>]{.pre}]{.p}\
-[]{#observe_8h_1ad3d5093fc7139d2c0d41ba97bfff62d8 .target}[[[observe_result]{.pre}]{.n}](#_CPPv4N5cudaq14observe_resultE "cudaq::observe_result"){.reference .internal}[ ]{.w}[[[[cudaq]{.pre}]{.n}](#_CPPv45cudaq "cudaq"){.reference .internal}[[::]{.pre}]{.p}]{.sig-prename .descclassname}[[[observe]{.pre}]{.n}]{.sig-name .descname}[(]{.sig-paren}[[[QuantumKernel]{.pre}]{.n}](#_CPPv4I0DpEN5cudaq7observeE14observe_resultRR13QuantumKernelRK7spin_opDpRR4Args "cudaq::observe::QuantumKernel"){.reference .internal}[ ]{.w}[[&]{.pre}]{.p}[[&]{.pre}]{.p}[[kernel]{.pre}]{.n .sig-param}, [[const]{.pre}]{.k}[ ]{.w}[[[spin_op]{.pre}]{.n}](#_CPPv4N5cudaq7spin_opE "cudaq::spin_op"){.reference .internal}[ ]{.w}[[&]{.pre}]{.p}[[H]{.pre}]{.n .sig-param}, [[[Args]{.pre}]{.n}](#_CPPv4I0DpEN5cudaq7observeE14observe_resultRR13QuantumKernelRK7spin_opDpRR4Args "cudaq::observe::Args"){.reference .internal}[[&]{.pre}]{.p}[[&]{.pre}]{.p}[[\...]{.pre}]{.p}[ ]{.w}[[args]{.pre}]{.n .sig-param}[)]{.sig-paren}[¶](#_CPPv4I0DpEN5cudaq7observeE14observe_resultRR13QuantumKernelRK7spin_opDpRR4Args "Permalink to this definition"){.headerlink}\
+[]{#namespacecudaq_1ad3d5093fc7139d2c0d41ba97bfff62d8 .target}[[[observe_result]{.pre}]{.n}](#_CPPv4N5cudaq14observe_resultE "cudaq::observe_result"){.reference .internal}[ ]{.w}[[[[cudaq]{.pre}]{.n}](#_CPPv45cudaq "cudaq"){.reference .internal}[[::]{.pre}]{.p}]{.sig-prename .descclassname}[[[observe]{.pre}]{.n}]{.sig-name .descname}[(]{.sig-paren}[[[QuantumKernel]{.pre}]{.n}](#_CPPv4I0DpEN5cudaq7observeE14observe_resultRR13QuantumKernelRK7spin_opDpRR4Args "cudaq::observe::QuantumKernel"){.reference .internal}[ ]{.w}[[&]{.pre}]{.p}[[&]{.pre}]{.p}[[kernel]{.pre}]{.n .sig-param}, [[const]{.pre}]{.k}[ ]{.w}[[[spin_op]{.pre}]{.n}](#_CPPv4N5cudaq7spin_opE "cudaq::spin_op"){.reference .internal}[ ]{.w}[[&]{.pre}]{.p}[[H]{.pre}]{.n .sig-param}, [[[Args]{.pre}]{.n}](#_CPPv4I0DpEN5cudaq7observeE14observe_resultRR13QuantumKernelRK7spin_opDpRR4Args "cudaq::observe::Args"){.reference .internal}[[&]{.pre}]{.p}[[&]{.pre}]{.p}[[\...]{.pre}]{.p}[ ]{.w}[[args]{.pre}]{.n .sig-param}[)]{.sig-paren}[¶](#_CPPv4I0DpEN5cudaq7observeE14observe_resultRR13QuantumKernelRK7spin_opDpRR4Args "Permalink to this definition"){.headerlink}\
 
 :   Compute the expected value of [`H`{.docutils .literal
     .notranslate}]{.pre} with respect to [`kernel(Args...)`{.docutils
@@ -8634,7 +8592,7 @@ aria-hidden="true"}](python_api.html "CUDA-Q Python API"){.btn
 ```
 
 [[template]{.pre}]{.k}[[\<]{.pre}]{.p}[[typename]{.pre}]{.k}[ ]{.w}[[[QuantumKernel]{.pre}]{.n}]{.sig-name .descname}[[,]{.pre}]{.p}[ ]{.w}[[typename]{.pre}]{.k}[ ]{.w}[[[SpinOpContainer]{.pre}]{.n}]{.sig-name .descname}[[,]{.pre}]{.p}[ ]{.w}[[typename]{.pre}]{.k}[ ]{.w}[[\...]{.pre}]{.p}[[[Args]{.pre}]{.n}]{.sig-name .descname}[[\>]{.pre}]{.p}\
-[]{#observe_8h_1ad0ba5eddc4b99c5dfb9129cf8b7461a2 .target}[[std]{.pre}]{.n}[[::]{.pre}]{.p}[[vector]{.pre}]{.n}[[\<]{.pre}]{.p}[[[observe_result]{.pre}]{.n}](#_CPPv4N5cudaq14observe_resultE "cudaq::observe_result"){.reference .internal}[[\>]{.pre}]{.p}[ ]{.w}[[[[cudaq]{.pre}]{.n}](#_CPPv45cudaq "cudaq"){.reference .internal}[[::]{.pre}]{.p}]{.sig-prename .descclassname}[[[observe]{.pre}]{.n}]{.sig-name .descname}[(]{.sig-paren}[[[QuantumKernel]{.pre}]{.n}](#_CPPv4I00DpEN5cudaq7observeENSt6vectorI14observe_resultEERR13QuantumKernelRK15SpinOpContainerDpRR4Args "cudaq::observe::QuantumKernel"){.reference .internal}[ ]{.w}[[&]{.pre}]{.p}[[&]{.pre}]{.p}[[kernel]{.pre}]{.n .sig-param}, [[const]{.pre}]{.k}[ ]{.w}[[[SpinOpContainer]{.pre}]{.n}](#_CPPv4I00DpEN5cudaq7observeENSt6vectorI14observe_resultEERR13QuantumKernelRK15SpinOpContainerDpRR4Args "cudaq::observe::SpinOpContainer"){.reference .internal}[ ]{.w}[[&]{.pre}]{.p}[[termList]{.pre}]{.n .sig-param}, [[[Args]{.pre}]{.n}](#_CPPv4I00DpEN5cudaq7observeENSt6vectorI14observe_resultEERR13QuantumKernelRK15SpinOpContainerDpRR4Args "cudaq::observe::Args"){.reference .internal}[[&]{.pre}]{.p}[[&]{.pre}]{.p}[[\...]{.pre}]{.p}[ ]{.w}[[args]{.pre}]{.n .sig-param}[)]{.sig-paren}[¶](#_CPPv4I00DpEN5cudaq7observeENSt6vectorI14observe_resultEERR13QuantumKernelRK15SpinOpContainerDpRR4Args "Permalink to this definition"){.headerlink}\
+[]{#namespacecudaq_1ad0ba5eddc4b99c5dfb9129cf8b7461a2 .target}[[std]{.pre}]{.n}[[::]{.pre}]{.p}[[vector]{.pre}]{.n}[[\<]{.pre}]{.p}[[[observe_result]{.pre}]{.n}](#_CPPv4N5cudaq14observe_resultE "cudaq::observe_result"){.reference .internal}[[\>]{.pre}]{.p}[ ]{.w}[[[[cudaq]{.pre}]{.n}](#_CPPv45cudaq "cudaq"){.reference .internal}[[::]{.pre}]{.p}]{.sig-prename .descclassname}[[[observe]{.pre}]{.n}]{.sig-name .descname}[(]{.sig-paren}[[[QuantumKernel]{.pre}]{.n}](#_CPPv4I00DpEN5cudaq7observeENSt6vectorI14observe_resultEERR13QuantumKernelRK15SpinOpContainerDpRR4Args "cudaq::observe::QuantumKernel"){.reference .internal}[ ]{.w}[[&]{.pre}]{.p}[[&]{.pre}]{.p}[[kernel]{.pre}]{.n .sig-param}, [[const]{.pre}]{.k}[ ]{.w}[[[SpinOpContainer]{.pre}]{.n}](#_CPPv4I00DpEN5cudaq7observeENSt6vectorI14observe_resultEERR13QuantumKernelRK15SpinOpContainerDpRR4Args "cudaq::observe::SpinOpContainer"){.reference .internal}[ ]{.w}[[&]{.pre}]{.p}[[termList]{.pre}]{.n .sig-param}, [[[Args]{.pre}]{.n}](#_CPPv4I00DpEN5cudaq7observeENSt6vectorI14observe_resultEERR13QuantumKernelRK15SpinOpContainerDpRR4Args "cudaq::observe::Args"){.reference .internal}[[&]{.pre}]{.p}[[&]{.pre}]{.p}[[\...]{.pre}]{.p}[ ]{.w}[[args]{.pre}]{.n .sig-param}[)]{.sig-paren}[¶](#_CPPv4I00DpEN5cudaq7observeENSt6vectorI14observe_resultEERR13QuantumKernelRK15SpinOpContainerDpRR4Args "Permalink to this definition"){.headerlink}\
 
 :   Compute the expected value of every [`spin_op`{.docutils .literal
     .notranslate}]{.pre} provided in [`SpinOpContainer`{.docutils
@@ -8968,7 +8926,7 @@ aria-hidden="true"}](python_api.html "CUDA-Q Python API"){.btn
 <!-- -->
 ```
 
-[]{#Future_8h_1aca3fc52fbabf920e1de791af75f5b47b .target}[[using]{.pre}]{.k}[ ]{.w}[[[[cudaq]{.pre}]{.n}](#_CPPv45cudaq "cudaq"){.reference .internal}[[::]{.pre}]{.p}]{.sig-prename .descclassname}[[[async_sample_result]{.pre}]{.n}]{.sig-name .descname}[ ]{.w}[[=]{.pre}]{.p}[ ]{.w}[[[async_result]{.pre}]{.n}](#_CPPv4I0EN5cudaq12async_resultE "cudaq::async_result"){.reference .internal}[[\<]{.pre}]{.p}[[[sample_result]{.pre}]{.n}](#_CPPv4N5cudaq13sample_resultE "cudaq::sample_result"){.reference .internal}[[\>]{.pre}]{.p}[¶](#_CPPv4N5cudaq19async_sample_resultE "Permalink to this definition"){.headerlink}\
+[]{#namespacecudaq_1aca3fc52fbabf920e1de791af75f5b47b .target}[[using]{.pre}]{.k}[ ]{.w}[[[[cudaq]{.pre}]{.n}](#_CPPv45cudaq "cudaq"){.reference .internal}[[::]{.pre}]{.p}]{.sig-prename .descclassname}[[[async_sample_result]{.pre}]{.n}]{.sig-name .descname}[ ]{.w}[[=]{.pre}]{.p}[ ]{.w}[[[async_result]{.pre}]{.n}](#_CPPv4I0EN5cudaq12async_resultE "cudaq::async_result"){.reference .internal}[[\<]{.pre}]{.p}[[[sample_result]{.pre}]{.n}](#_CPPv4N5cudaq13sample_resultE "cudaq::sample_result"){.reference .internal}[[\>]{.pre}]{.p}[¶](#_CPPv4N5cudaq19async_sample_resultE "Permalink to this definition"){.headerlink}\
 
 :   Return type for asynchronous sampling.
 
@@ -9737,8 +9695,9 @@ aria-hidden="true"}](python_api.html "CUDA-Q Python API"){.btn
 
 []{#structcudaq_1_1sample__options .target}[[struct]{.pre}]{.k}[ ]{.w}[[[sample_options]{.pre}]{.n}]{.sig-name .descname}[¶](#_CPPv4N5cudaq14sample_optionsE "Permalink to this definition"){.headerlink}\
 
-:   Sample options to provide to the sample() / async_sample()
-    functions.
+:   Sample options to provide to the [[sample()]{.std
+    .std-ref}](#namespacecudaq_1a7631612625fe1a5b9b710803f602f44e){.reference
+    .internal} / async_sample() functions.
 
     Param shots[:]{.colon}
 
@@ -9758,7 +9717,7 @@ aria-hidden="true"}](python_api.html "CUDA-Q Python API"){.btn
 ```
 
 [[template]{.pre}]{.k}[[\<]{.pre}]{.p}[[typename]{.pre}]{.k}[ ]{.w}[[[QuantumKernel]{.pre}]{.n}]{.sig-name .descname}[[,]{.pre}]{.p}[ ]{.w}[[typename]{.pre}]{.k}[ ]{.w}[[\...]{.pre}]{.p}[[[Args]{.pre}]{.n}]{.sig-name .descname}[[\>]{.pre}]{.p}\
-[]{#sample_8h_1acf3d021ed76e0b5b8b28e13cc5e8fce4 .target}[[[sample_result]{.pre}]{.n}](#_CPPv4N5cudaq13sample_resultE "cudaq::sample_result"){.reference .internal}[ ]{.w}[[[[cudaq]{.pre}]{.n}](#_CPPv45cudaq "cudaq"){.reference .internal}[[::]{.pre}]{.p}]{.sig-prename .descclassname}[[[sample]{.pre}]{.n}]{.sig-name .descname}[(]{.sig-paren}[[const]{.pre}]{.k}[ ]{.w}[[[sample_options]{.pre}]{.n}](#_CPPv4N5cudaq14sample_optionsE "cudaq::sample_options"){.reference .internal}[ ]{.w}[[&]{.pre}]{.p}[[options]{.pre}]{.n .sig-param}, [[[QuantumKernel]{.pre}]{.n}](#_CPPv4I0DpEN5cudaq6sampleE13sample_resultRK14sample_optionsRR13QuantumKernelDpRR4Args "cudaq::sample::QuantumKernel"){.reference .internal}[ ]{.w}[[&]{.pre}]{.p}[[&]{.pre}]{.p}[[kernel]{.pre}]{.n .sig-param}, [[[Args]{.pre}]{.n}](#_CPPv4I0DpEN5cudaq6sampleE13sample_resultRK14sample_optionsRR13QuantumKernelDpRR4Args "cudaq::sample::Args"){.reference .internal}[[&]{.pre}]{.p}[[&]{.pre}]{.p}[[\...]{.pre}]{.p}[ ]{.w}[[args]{.pre}]{.n .sig-param}[)]{.sig-paren}[¶](#_CPPv4I0DpEN5cudaq6sampleE13sample_resultRK14sample_optionsRR13QuantumKernelDpRR4Args "Permalink to this definition"){.headerlink}\
+[]{#namespacecudaq_1acf3d021ed76e0b5b8b28e13cc5e8fce4 .target}[[[sample_result]{.pre}]{.n}](#_CPPv4N5cudaq13sample_resultE "cudaq::sample_result"){.reference .internal}[ ]{.w}[[[[cudaq]{.pre}]{.n}](#_CPPv45cudaq "cudaq"){.reference .internal}[[::]{.pre}]{.p}]{.sig-prename .descclassname}[[[sample]{.pre}]{.n}]{.sig-name .descname}[(]{.sig-paren}[[const]{.pre}]{.k}[ ]{.w}[[[sample_options]{.pre}]{.n}](#_CPPv4N5cudaq14sample_optionsE "cudaq::sample_options"){.reference .internal}[ ]{.w}[[&]{.pre}]{.p}[[options]{.pre}]{.n .sig-param}, [[[QuantumKernel]{.pre}]{.n}](#_CPPv4I0DpEN5cudaq6sampleE13sample_resultRK14sample_optionsRR13QuantumKernelDpRR4Args "cudaq::sample::QuantumKernel"){.reference .internal}[ ]{.w}[[&]{.pre}]{.p}[[&]{.pre}]{.p}[[kernel]{.pre}]{.n .sig-param}, [[[Args]{.pre}]{.n}](#_CPPv4I0DpEN5cudaq6sampleE13sample_resultRK14sample_optionsRR13QuantumKernelDpRR4Args "cudaq::sample::Args"){.reference .internal}[[&]{.pre}]{.p}[[&]{.pre}]{.p}[[\...]{.pre}]{.p}[ ]{.w}[[args]{.pre}]{.n .sig-param}[)]{.sig-paren}[¶](#_CPPv4I0DpEN5cudaq6sampleE13sample_resultRK14sample_optionsRR13QuantumKernelDpRR4Args "Permalink to this definition"){.headerlink}\
 
 :   Sample the given quantum kernel expression and return the mapping of
     observed bit strings to corresponding number of times observed.
@@ -9787,7 +9746,7 @@ aria-hidden="true"}](python_api.html "CUDA-Q Python API"){.btn
 ```
 
 [[template]{.pre}]{.k}[[\<]{.pre}]{.p}[[typename]{.pre}]{.k}[ ]{.w}[[[QuantumKernel]{.pre}]{.n}]{.sig-name .descname}[[,]{.pre}]{.p}[ ]{.w}[[typename]{.pre}]{.k}[ ]{.w}[[\...]{.pre}]{.p}[[[Args]{.pre}]{.n}]{.sig-name .descname}[[\>]{.pre}]{.p}\
-[]{#sample_8h_1a9397c121d7b3b11efe40b8975c6d1cd7 .target}[[auto]{.pre}]{.kt}[ ]{.w}[[[[cudaq]{.pre}]{.n}](#_CPPv45cudaq "cudaq"){.reference .internal}[[::]{.pre}]{.p}]{.sig-prename .descclassname}[[[sample]{.pre}]{.n}]{.sig-name .descname}[(]{.sig-paren}[[std]{.pre}]{.n}[[::]{.pre}]{.p}[[size_t]{.pre}]{.n}[ ]{.w}[[shots]{.pre}]{.n .sig-param}, [[[QuantumKernel]{.pre}]{.n}](#_CPPv4I0DpEN5cudaq6sampleEDaNSt6size_tERR13QuantumKernelDpRR4Args "cudaq::sample::QuantumKernel"){.reference .internal}[ ]{.w}[[&]{.pre}]{.p}[[&]{.pre}]{.p}[[kernel]{.pre}]{.n .sig-param}, [[[Args]{.pre}]{.n}](#_CPPv4I0DpEN5cudaq6sampleEDaNSt6size_tERR13QuantumKernelDpRR4Args "cudaq::sample::Args"){.reference .internal}[[&]{.pre}]{.p}[[&]{.pre}]{.p}[[\...]{.pre}]{.p}[ ]{.w}[[args]{.pre}]{.n .sig-param}[)]{.sig-paren}[¶](#_CPPv4I0DpEN5cudaq6sampleEDaNSt6size_tERR13QuantumKernelDpRR4Args "Permalink to this definition"){.headerlink}\
+[]{#namespacecudaq_1a9397c121d7b3b11efe40b8975c6d1cd7 .target}[[auto]{.pre}]{.kt}[ ]{.w}[[[[cudaq]{.pre}]{.n}](#_CPPv45cudaq "cudaq"){.reference .internal}[[::]{.pre}]{.p}]{.sig-prename .descclassname}[[[sample]{.pre}]{.n}]{.sig-name .descname}[(]{.sig-paren}[[std]{.pre}]{.n}[[::]{.pre}]{.p}[[size_t]{.pre}]{.n}[ ]{.w}[[shots]{.pre}]{.n .sig-param}, [[[QuantumKernel]{.pre}]{.n}](#_CPPv4I0DpEN5cudaq6sampleEDaNSt6size_tERR13QuantumKernelDpRR4Args "cudaq::sample::QuantumKernel"){.reference .internal}[ ]{.w}[[&]{.pre}]{.p}[[&]{.pre}]{.p}[[kernel]{.pre}]{.n .sig-param}, [[[Args]{.pre}]{.n}](#_CPPv4I0DpEN5cudaq6sampleEDaNSt6size_tERR13QuantumKernelDpRR4Args "cudaq::sample::Args"){.reference .internal}[[&]{.pre}]{.p}[[&]{.pre}]{.p}[[\...]{.pre}]{.p}[ ]{.w}[[args]{.pre}]{.n .sig-param}[)]{.sig-paren}[¶](#_CPPv4I0DpEN5cudaq6sampleEDaNSt6size_tERR13QuantumKernelDpRR4Args "Permalink to this definition"){.headerlink}\
 
 :   Sample the given quantum kernel expression and return the mapping of
     observed bit strings to corresponding number of times observed.
@@ -9820,7 +9779,7 @@ aria-hidden="true"}](python_api.html "CUDA-Q Python API"){.btn
 ```
 
 [[template]{.pre}]{.k}[[\<]{.pre}]{.p}[[typename]{.pre}]{.k}[ ]{.w}[[[QuantumKernel]{.pre}]{.n}]{.sig-name .descname}[[,]{.pre}]{.p}[ ]{.w}[[typename]{.pre}]{.k}[ ]{.w}[[\...]{.pre}]{.p}[[[Args]{.pre}]{.n}]{.sig-name .descname}[[\>]{.pre}]{.p}\
-[]{#sample_8h_1a7631612625fe1a5b9b710803f602f44e .target}[[[sample_result]{.pre}]{.n}](#_CPPv4N5cudaq13sample_resultE "cudaq::sample_result"){.reference .internal}[ ]{.w}[[[[cudaq]{.pre}]{.n}](#_CPPv45cudaq "cudaq"){.reference .internal}[[::]{.pre}]{.p}]{.sig-prename .descclassname}[[[sample]{.pre}]{.n}]{.sig-name .descname}[(]{.sig-paren}[[[QuantumKernel]{.pre}]{.n}](#_CPPv4I0DpEN5cudaq6sampleE13sample_resultRR13QuantumKernelDpRR4Args "cudaq::sample::QuantumKernel"){.reference .internal}[ ]{.w}[[&]{.pre}]{.p}[[&]{.pre}]{.p}[[kernel]{.pre}]{.n .sig-param}, [[[Args]{.pre}]{.n}](#_CPPv4I0DpEN5cudaq6sampleE13sample_resultRR13QuantumKernelDpRR4Args "cudaq::sample::Args"){.reference .internal}[[&]{.pre}]{.p}[[&]{.pre}]{.p}[[\...]{.pre}]{.p}[ ]{.w}[[args]{.pre}]{.n .sig-param}[)]{.sig-paren}[¶](#_CPPv4I0DpEN5cudaq6sampleE13sample_resultRR13QuantumKernelDpRR4Args "Permalink to this definition"){.headerlink}\
+[]{#namespacecudaq_1a7631612625fe1a5b9b710803f602f44e .target}[[[sample_result]{.pre}]{.n}](#_CPPv4N5cudaq13sample_resultE "cudaq::sample_result"){.reference .internal}[ ]{.w}[[[[cudaq]{.pre}]{.n}](#_CPPv45cudaq "cudaq"){.reference .internal}[[::]{.pre}]{.p}]{.sig-prename .descclassname}[[[sample]{.pre}]{.n}]{.sig-name .descname}[(]{.sig-paren}[[[QuantumKernel]{.pre}]{.n}](#_CPPv4I0DpEN5cudaq6sampleE13sample_resultRR13QuantumKernelDpRR4Args "cudaq::sample::QuantumKernel"){.reference .internal}[ ]{.w}[[&]{.pre}]{.p}[[&]{.pre}]{.p}[[kernel]{.pre}]{.n .sig-param}, [[[Args]{.pre}]{.n}](#_CPPv4I0DpEN5cudaq6sampleE13sample_resultRR13QuantumKernelDpRR4Args "cudaq::sample::Args"){.reference .internal}[[&]{.pre}]{.p}[[&]{.pre}]{.p}[[\...]{.pre}]{.p}[ ]{.w}[[args]{.pre}]{.n .sig-param}[)]{.sig-paren}[¶](#_CPPv4I0DpEN5cudaq6sampleE13sample_resultRR13QuantumKernelDpRR4Args "Permalink to this definition"){.headerlink}\
 
 :   Sample the given quantum kernel expression and return the mapping of
     observed bit strings to corresponding number of times observed.
@@ -9850,7 +9809,7 @@ aria-hidden="true"}](python_api.html "CUDA-Q Python API"){.btn
 ```
 
 [[template]{.pre}]{.k}[[\<]{.pre}]{.p}[[typename]{.pre}]{.k}[ ]{.w}[[[QuantumKernel]{.pre}]{.n}]{.sig-name .descname}[[,]{.pre}]{.p}[ ]{.w}[[typename]{.pre}]{.k}[ ]{.w}[[\...]{.pre}]{.p}[[[ARGS]{.pre}]{.n}]{.sig-name .descname}[[\>]{.pre}]{.p}\
-[]{#run_8h_1a81e58121732ce970048fdd2213129a32 .target}[[std]{.pre}]{.n}[[::]{.pre}]{.p}[[vector]{.pre}]{.n}[[\<]{.pre}]{.p}[[std]{.pre}]{.n}[[::]{.pre}]{.p}[[invoke_result_t]{.pre}]{.n}[[\<]{.pre}]{.p}[[std]{.pre}]{.n}[[::]{.pre}]{.p}[[decay_t]{.pre}]{.n}[[\<]{.pre}]{.p}[[[QuantumKernel]{.pre}]{.n}](#_CPPv4I0DpEN5cudaq3runENSt6vectorINSt15invoke_result_tINSt7decay_tI13QuantumKernelEEDpNSt7decay_tI4ARGSEEEEEENSt6size_tERR13QuantumKernelDpRR4ARGS "cudaq::run::QuantumKernel"){.reference .internal}[[\>]{.pre}]{.p}[[,]{.pre}]{.p}[ ]{.w}[[std]{.pre}]{.n}[[::]{.pre}]{.p}[[decay_t]{.pre}]{.n}[[\<]{.pre}]{.p}[[[ARGS]{.pre}]{.n}](#_CPPv4I0DpEN5cudaq3runENSt6vectorINSt15invoke_result_tINSt7decay_tI13QuantumKernelEEDpNSt7decay_tI4ARGSEEEEEENSt6size_tERR13QuantumKernelDpRR4ARGS "cudaq::run::ARGS"){.reference .internal}[[\>]{.pre}]{.p}[[\...]{.pre}]{.p}[[\>]{.pre}]{.p}[[\>]{.pre}]{.p}[ ]{.w}[[[[cudaq]{.pre}]{.n}](#_CPPv45cudaq "cudaq"){.reference .internal}[[::]{.pre}]{.p}]{.sig-prename .descclassname}[[[run]{.pre}]{.n}]{.sig-name .descname}[(]{.sig-paren}[[std]{.pre}]{.n}[[::]{.pre}]{.p}[[size_t]{.pre}]{.n}[ ]{.w}[[shots]{.pre}]{.n .sig-param}, [[[QuantumKernel]{.pre}]{.n}](#_CPPv4I0DpEN5cudaq3runENSt6vectorINSt15invoke_result_tINSt7decay_tI13QuantumKernelEEDpNSt7decay_tI4ARGSEEEEEENSt6size_tERR13QuantumKernelDpRR4ARGS "cudaq::run::QuantumKernel"){.reference .internal}[ ]{.w}[[&]{.pre}]{.p}[[&]{.pre}]{.p}[[kernel]{.pre}]{.n .sig-param}, [[[ARGS]{.pre}]{.n}](#_CPPv4I0DpEN5cudaq3runENSt6vectorINSt15invoke_result_tINSt7decay_tI13QuantumKernelEEDpNSt7decay_tI4ARGSEEEEEENSt6size_tERR13QuantumKernelDpRR4ARGS "cudaq::run::ARGS"){.reference .internal}[[&]{.pre}]{.p}[[&]{.pre}]{.p}[[\...]{.pre}]{.p}[ ]{.w}[[args]{.pre}]{.n .sig-param}[)]{.sig-paren}[¶](#_CPPv4I0DpEN5cudaq3runENSt6vectorINSt15invoke_result_tINSt7decay_tI13QuantumKernelEEDpNSt7decay_tI4ARGSEEEEEENSt6size_tERR13QuantumKernelDpRR4ARGS "Permalink to this definition"){.headerlink}\
+[]{#namespacecudaq_1a81e58121732ce970048fdd2213129a32 .target}[[std]{.pre}]{.n}[[::]{.pre}]{.p}[[vector]{.pre}]{.n}[[\<]{.pre}]{.p}[[std]{.pre}]{.n}[[::]{.pre}]{.p}[[invoke_result_t]{.pre}]{.n}[[\<]{.pre}]{.p}[[std]{.pre}]{.n}[[::]{.pre}]{.p}[[decay_t]{.pre}]{.n}[[\<]{.pre}]{.p}[[[QuantumKernel]{.pre}]{.n}](#_CPPv4I0DpEN5cudaq3runENSt6vectorINSt15invoke_result_tINSt7decay_tI13QuantumKernelEEDpNSt7decay_tI4ARGSEEEEEENSt6size_tERR13QuantumKernelDpRR4ARGS "cudaq::run::QuantumKernel"){.reference .internal}[[\>]{.pre}]{.p}[[,]{.pre}]{.p}[ ]{.w}[[std]{.pre}]{.n}[[::]{.pre}]{.p}[[decay_t]{.pre}]{.n}[[\<]{.pre}]{.p}[[[ARGS]{.pre}]{.n}](#_CPPv4I0DpEN5cudaq3runENSt6vectorINSt15invoke_result_tINSt7decay_tI13QuantumKernelEEDpNSt7decay_tI4ARGSEEEEEENSt6size_tERR13QuantumKernelDpRR4ARGS "cudaq::run::ARGS"){.reference .internal}[[\>]{.pre}]{.p}[[\...]{.pre}]{.p}[[\>]{.pre}]{.p}[[\>]{.pre}]{.p}[ ]{.w}[[[[cudaq]{.pre}]{.n}](#_CPPv45cudaq "cudaq"){.reference .internal}[[::]{.pre}]{.p}]{.sig-prename .descclassname}[[[run]{.pre}]{.n}]{.sig-name .descname}[(]{.sig-paren}[[std]{.pre}]{.n}[[::]{.pre}]{.p}[[size_t]{.pre}]{.n}[ ]{.w}[[shots]{.pre}]{.n .sig-param}, [[[QuantumKernel]{.pre}]{.n}](#_CPPv4I0DpEN5cudaq3runENSt6vectorINSt15invoke_result_tINSt7decay_tI13QuantumKernelEEDpNSt7decay_tI4ARGSEEEEEENSt6size_tERR13QuantumKernelDpRR4ARGS "cudaq::run::QuantumKernel"){.reference .internal}[ ]{.w}[[&]{.pre}]{.p}[[&]{.pre}]{.p}[[kernel]{.pre}]{.n .sig-param}, [[[ARGS]{.pre}]{.n}](#_CPPv4I0DpEN5cudaq3runENSt6vectorINSt15invoke_result_tINSt7decay_tI13QuantumKernelEEDpNSt7decay_tI4ARGSEEEEEENSt6size_tERR13QuantumKernelDpRR4ARGS "cudaq::run::ARGS"){.reference .internal}[[&]{.pre}]{.p}[[&]{.pre}]{.p}[[\...]{.pre}]{.p}[ ]{.w}[[args]{.pre}]{.n .sig-param}[)]{.sig-paren}[¶](#_CPPv4I0DpEN5cudaq3runENSt6vectorINSt15invoke_result_tINSt7decay_tI13QuantumKernelEEDpNSt7decay_tI4ARGSEEEEEENSt6size_tERR13QuantumKernelDpRR4ARGS "Permalink to this definition"){.headerlink}\
 
 :   Run a kernel [`shots`{.docutils .literal .notranslate}]{.pre} number
     of times and return a [`std::vector`{.docutils .literal
@@ -9880,7 +9839,7 @@ aria-hidden="true"}](python_api.html "CUDA-Q Python API"){.btn
 ```
 
 [[template]{.pre}]{.k}[[\<]{.pre}]{.p}[[typename]{.pre}]{.k}[ ]{.w}[[[QuantumKernel]{.pre}]{.n}]{.sig-name .descname}[[,]{.pre}]{.p}[ ]{.w}[[typename]{.pre}]{.k}[ ]{.w}[[\...]{.pre}]{.p}[[[ARGS]{.pre}]{.n}]{.sig-name .descname}[[\>]{.pre}]{.p}\
-[]{#run_8h_1ae55fbe8f507c12ec060721270c2053c1 .target}[[std]{.pre}]{.n}[[::]{.pre}]{.p}[[vector]{.pre}]{.n}[[\<]{.pre}]{.p}[[std]{.pre}]{.n}[[::]{.pre}]{.p}[[invoke_result_t]{.pre}]{.n}[[\<]{.pre}]{.p}[[std]{.pre}]{.n}[[::]{.pre}]{.p}[[decay_t]{.pre}]{.n}[[\<]{.pre}]{.p}[[[QuantumKernel]{.pre}]{.n}](#_CPPv4I0DpEN5cudaq3runENSt6vectorINSt15invoke_result_tINSt7decay_tI13QuantumKernelEEDpNSt7decay_tI4ARGSEEEEEENSt6size_tERN5cudaq11noise_modelERR13QuantumKernelDpRR4ARGS "cudaq::run::QuantumKernel"){.reference .internal}[[\>]{.pre}]{.p}[[,]{.pre}]{.p}[ ]{.w}[[std]{.pre}]{.n}[[::]{.pre}]{.p}[[decay_t]{.pre}]{.n}[[\<]{.pre}]{.p}[[[ARGS]{.pre}]{.n}](#_CPPv4I0DpEN5cudaq3runENSt6vectorINSt15invoke_result_tINSt7decay_tI13QuantumKernelEEDpNSt7decay_tI4ARGSEEEEEENSt6size_tERN5cudaq11noise_modelERR13QuantumKernelDpRR4ARGS "cudaq::run::ARGS"){.reference .internal}[[\>]{.pre}]{.p}[[\...]{.pre}]{.p}[[\>]{.pre}]{.p}[[\>]{.pre}]{.p}[ ]{.w}[[[[cudaq]{.pre}]{.n}](#_CPPv45cudaq "cudaq"){.reference .internal}[[::]{.pre}]{.p}]{.sig-prename .descclassname}[[[run]{.pre}]{.n}]{.sig-name .descname}[(]{.sig-paren}[[std]{.pre}]{.n}[[::]{.pre}]{.p}[[size_t]{.pre}]{.n}[ ]{.w}[[shots]{.pre}]{.n .sig-param}, [[[cudaq]{.pre}]{.n}](#_CPPv45cudaq "cudaq"){.reference .internal}[[::]{.pre}]{.p}[[[noise_model]{.pre}]{.n}](#_CPPv4N5cudaq11noise_modelE "cudaq::noise_model"){.reference .internal}[ ]{.w}[[&]{.pre}]{.p}[[noise_model]{.pre}]{.n .sig-param}, [[[QuantumKernel]{.pre}]{.n}](#_CPPv4I0DpEN5cudaq3runENSt6vectorINSt15invoke_result_tINSt7decay_tI13QuantumKernelEEDpNSt7decay_tI4ARGSEEEEEENSt6size_tERN5cudaq11noise_modelERR13QuantumKernelDpRR4ARGS "cudaq::run::QuantumKernel"){.reference .internal}[ ]{.w}[[&]{.pre}]{.p}[[&]{.pre}]{.p}[[kernel]{.pre}]{.n .sig-param}, [[[ARGS]{.pre}]{.n}](#_CPPv4I0DpEN5cudaq3runENSt6vectorINSt15invoke_result_tINSt7decay_tI13QuantumKernelEEDpNSt7decay_tI4ARGSEEEEEENSt6size_tERN5cudaq11noise_modelERR13QuantumKernelDpRR4ARGS "cudaq::run::ARGS"){.reference .internal}[[&]{.pre}]{.p}[[&]{.pre}]{.p}[[\...]{.pre}]{.p}[ ]{.w}[[args]{.pre}]{.n .sig-param}[)]{.sig-paren}[¶](#_CPPv4I0DpEN5cudaq3runENSt6vectorINSt15invoke_result_tINSt7decay_tI13QuantumKernelEEDpNSt7decay_tI4ARGSEEEEEENSt6size_tERN5cudaq11noise_modelERR13QuantumKernelDpRR4ARGS "Permalink to this definition"){.headerlink}\
+[]{#namespacecudaq_1ae55fbe8f507c12ec060721270c2053c1 .target}[[std]{.pre}]{.n}[[::]{.pre}]{.p}[[vector]{.pre}]{.n}[[\<]{.pre}]{.p}[[std]{.pre}]{.n}[[::]{.pre}]{.p}[[invoke_result_t]{.pre}]{.n}[[\<]{.pre}]{.p}[[std]{.pre}]{.n}[[::]{.pre}]{.p}[[decay_t]{.pre}]{.n}[[\<]{.pre}]{.p}[[[QuantumKernel]{.pre}]{.n}](#_CPPv4I0DpEN5cudaq3runENSt6vectorINSt15invoke_result_tINSt7decay_tI13QuantumKernelEEDpNSt7decay_tI4ARGSEEEEEENSt6size_tERN5cudaq11noise_modelERR13QuantumKernelDpRR4ARGS "cudaq::run::QuantumKernel"){.reference .internal}[[\>]{.pre}]{.p}[[,]{.pre}]{.p}[ ]{.w}[[std]{.pre}]{.n}[[::]{.pre}]{.p}[[decay_t]{.pre}]{.n}[[\<]{.pre}]{.p}[[[ARGS]{.pre}]{.n}](#_CPPv4I0DpEN5cudaq3runENSt6vectorINSt15invoke_result_tINSt7decay_tI13QuantumKernelEEDpNSt7decay_tI4ARGSEEEEEENSt6size_tERN5cudaq11noise_modelERR13QuantumKernelDpRR4ARGS "cudaq::run::ARGS"){.reference .internal}[[\>]{.pre}]{.p}[[\...]{.pre}]{.p}[[\>]{.pre}]{.p}[[\>]{.pre}]{.p}[ ]{.w}[[[[cudaq]{.pre}]{.n}](#_CPPv45cudaq "cudaq"){.reference .internal}[[::]{.pre}]{.p}]{.sig-prename .descclassname}[[[run]{.pre}]{.n}]{.sig-name .descname}[(]{.sig-paren}[[std]{.pre}]{.n}[[::]{.pre}]{.p}[[size_t]{.pre}]{.n}[ ]{.w}[[shots]{.pre}]{.n .sig-param}, [[[cudaq]{.pre}]{.n}](#_CPPv45cudaq "cudaq"){.reference .internal}[[::]{.pre}]{.p}[[[noise_model]{.pre}]{.n}](#_CPPv4N5cudaq11noise_modelE "cudaq::noise_model"){.reference .internal}[ ]{.w}[[&]{.pre}]{.p}[[noise_model]{.pre}]{.n .sig-param}, [[[QuantumKernel]{.pre}]{.n}](#_CPPv4I0DpEN5cudaq3runENSt6vectorINSt15invoke_result_tINSt7decay_tI13QuantumKernelEEDpNSt7decay_tI4ARGSEEEEEENSt6size_tERN5cudaq11noise_modelERR13QuantumKernelDpRR4ARGS "cudaq::run::QuantumKernel"){.reference .internal}[ ]{.w}[[&]{.pre}]{.p}[[&]{.pre}]{.p}[[kernel]{.pre}]{.n .sig-param}, [[[ARGS]{.pre}]{.n}](#_CPPv4I0DpEN5cudaq3runENSt6vectorINSt15invoke_result_tINSt7decay_tI13QuantumKernelEEDpNSt7decay_tI4ARGSEEEEEENSt6size_tERN5cudaq11noise_modelERR13QuantumKernelDpRR4ARGS "cudaq::run::ARGS"){.reference .internal}[[&]{.pre}]{.p}[[&]{.pre}]{.p}[[\...]{.pre}]{.p}[ ]{.w}[[args]{.pre}]{.n .sig-param}[)]{.sig-paren}[¶](#_CPPv4I0DpEN5cudaq3runENSt6vectorINSt15invoke_result_tINSt7decay_tI13QuantumKernelEEDpNSt7decay_tI4ARGSEEEEEENSt6size_tERN5cudaq11noise_modelERR13QuantumKernelDpRR4ARGS "Permalink to this definition"){.headerlink}\
 
 :   Run a kernel [`shots`{.docutils .literal .notranslate}]{.pre} number
     of times with noise and return a [`std::vector`{.docutils .literal
@@ -9912,7 +9871,7 @@ aria-hidden="true"}](python_api.html "CUDA-Q Python API"){.btn
 ```
 
 [[template]{.pre}]{.k}[[\<]{.pre}]{.p}[[typename]{.pre}]{.k}[ ]{.w}[[[QuantumKernel]{.pre}]{.n}]{.sig-name .descname}[[,]{.pre}]{.p}[ ]{.w}[[typename]{.pre}]{.k}[ ]{.w}[[\...]{.pre}]{.p}[[[ARGS]{.pre}]{.n}]{.sig-name .descname}[[\>]{.pre}]{.p}\
-[]{#run_8h_1a4c69885f095b75383c1c3782d8ba87ce .target}[[std]{.pre}]{.n}[[::]{.pre}]{.p}[[future]{.pre}]{.n}[[\<]{.pre}]{.p}[[std]{.pre}]{.n}[[::]{.pre}]{.p}[[vector]{.pre}]{.n}[[\<]{.pre}]{.p}[[std]{.pre}]{.n}[[::]{.pre}]{.p}[[invoke_result_t]{.pre}]{.n}[[\<]{.pre}]{.p}[[std]{.pre}]{.n}[[::]{.pre}]{.p}[[decay_t]{.pre}]{.n}[[\<]{.pre}]{.p}[[[QuantumKernel]{.pre}]{.n}](#_CPPv4I0DpEN5cudaq9run_asyncENSt6futureINSt6vectorINSt15invoke_result_tINSt7decay_tI13QuantumKernelEEDpNSt7decay_tI4ARGSEEEEEEEENSt6size_tENSt6size_tERR13QuantumKernelDpRR4ARGS "cudaq::run_async::QuantumKernel"){.reference .internal}[[\>]{.pre}]{.p}[[,]{.pre}]{.p}[ ]{.w}[[std]{.pre}]{.n}[[::]{.pre}]{.p}[[decay_t]{.pre}]{.n}[[\<]{.pre}]{.p}[[[ARGS]{.pre}]{.n}](#_CPPv4I0DpEN5cudaq9run_asyncENSt6futureINSt6vectorINSt15invoke_result_tINSt7decay_tI13QuantumKernelEEDpNSt7decay_tI4ARGSEEEEEEEENSt6size_tENSt6size_tERR13QuantumKernelDpRR4ARGS "cudaq::run_async::ARGS"){.reference .internal}[[\>]{.pre}]{.p}[[\...]{.pre}]{.p}[[\>]{.pre}]{.p}[[\>]{.pre}]{.p}[[\>]{.pre}]{.p}[ ]{.w}[[[[cudaq]{.pre}]{.n}](#_CPPv45cudaq "cudaq"){.reference .internal}[[::]{.pre}]{.p}]{.sig-prename .descclassname}[[[run_async]{.pre}]{.n}]{.sig-name .descname}[(]{.sig-paren}[[std]{.pre}]{.n}[[::]{.pre}]{.p}[[size_t]{.pre}]{.n}[ ]{.w}[[qpu_id]{.pre}]{.n .sig-param}, [[std]{.pre}]{.n}[[::]{.pre}]{.p}[[size_t]{.pre}]{.n}[ ]{.w}[[shots]{.pre}]{.n .sig-param}, [[[QuantumKernel]{.pre}]{.n}](#_CPPv4I0DpEN5cudaq9run_asyncENSt6futureINSt6vectorINSt15invoke_result_tINSt7decay_tI13QuantumKernelEEDpNSt7decay_tI4ARGSEEEEEEEENSt6size_tENSt6size_tERR13QuantumKernelDpRR4ARGS "cudaq::run_async::QuantumKernel"){.reference .internal}[ ]{.w}[[&]{.pre}]{.p}[[&]{.pre}]{.p}[[kernel]{.pre}]{.n .sig-param}, [[[ARGS]{.pre}]{.n}](#_CPPv4I0DpEN5cudaq9run_asyncENSt6futureINSt6vectorINSt15invoke_result_tINSt7decay_tI13QuantumKernelEEDpNSt7decay_tI4ARGSEEEEEEEENSt6size_tENSt6size_tERR13QuantumKernelDpRR4ARGS "cudaq::run_async::ARGS"){.reference .internal}[[&]{.pre}]{.p}[[&]{.pre}]{.p}[[\...]{.pre}]{.p}[ ]{.w}[[args]{.pre}]{.n .sig-param}[)]{.sig-paren}[¶](#_CPPv4I0DpEN5cudaq9run_asyncENSt6futureINSt6vectorINSt15invoke_result_tINSt7decay_tI13QuantumKernelEEDpNSt7decay_tI4ARGSEEEEEEEENSt6size_tENSt6size_tERR13QuantumKernelDpRR4ARGS "Permalink to this definition"){.headerlink}\
+[]{#namespacecudaq_1a4c69885f095b75383c1c3782d8ba87ce .target}[[std]{.pre}]{.n}[[::]{.pre}]{.p}[[future]{.pre}]{.n}[[\<]{.pre}]{.p}[[std]{.pre}]{.n}[[::]{.pre}]{.p}[[vector]{.pre}]{.n}[[\<]{.pre}]{.p}[[std]{.pre}]{.n}[[::]{.pre}]{.p}[[invoke_result_t]{.pre}]{.n}[[\<]{.pre}]{.p}[[std]{.pre}]{.n}[[::]{.pre}]{.p}[[decay_t]{.pre}]{.n}[[\<]{.pre}]{.p}[[[QuantumKernel]{.pre}]{.n}](#_CPPv4I0DpEN5cudaq9run_asyncENSt6futureINSt6vectorINSt15invoke_result_tINSt7decay_tI13QuantumKernelEEDpNSt7decay_tI4ARGSEEEEEEEENSt6size_tENSt6size_tERR13QuantumKernelDpRR4ARGS "cudaq::run_async::QuantumKernel"){.reference .internal}[[\>]{.pre}]{.p}[[,]{.pre}]{.p}[ ]{.w}[[std]{.pre}]{.n}[[::]{.pre}]{.p}[[decay_t]{.pre}]{.n}[[\<]{.pre}]{.p}[[[ARGS]{.pre}]{.n}](#_CPPv4I0DpEN5cudaq9run_asyncENSt6futureINSt6vectorINSt15invoke_result_tINSt7decay_tI13QuantumKernelEEDpNSt7decay_tI4ARGSEEEEEEEENSt6size_tENSt6size_tERR13QuantumKernelDpRR4ARGS "cudaq::run_async::ARGS"){.reference .internal}[[\>]{.pre}]{.p}[[\...]{.pre}]{.p}[[\>]{.pre}]{.p}[[\>]{.pre}]{.p}[[\>]{.pre}]{.p}[ ]{.w}[[[[cudaq]{.pre}]{.n}](#_CPPv45cudaq "cudaq"){.reference .internal}[[::]{.pre}]{.p}]{.sig-prename .descclassname}[[[run_async]{.pre}]{.n}]{.sig-name .descname}[(]{.sig-paren}[[std]{.pre}]{.n}[[::]{.pre}]{.p}[[size_t]{.pre}]{.n}[ ]{.w}[[qpu_id]{.pre}]{.n .sig-param}, [[std]{.pre}]{.n}[[::]{.pre}]{.p}[[size_t]{.pre}]{.n}[ ]{.w}[[shots]{.pre}]{.n .sig-param}, [[[QuantumKernel]{.pre}]{.n}](#_CPPv4I0DpEN5cudaq9run_asyncENSt6futureINSt6vectorINSt15invoke_result_tINSt7decay_tI13QuantumKernelEEDpNSt7decay_tI4ARGSEEEEEEEENSt6size_tENSt6size_tERR13QuantumKernelDpRR4ARGS "cudaq::run_async::QuantumKernel"){.reference .internal}[ ]{.w}[[&]{.pre}]{.p}[[&]{.pre}]{.p}[[kernel]{.pre}]{.n .sig-param}, [[[ARGS]{.pre}]{.n}](#_CPPv4I0DpEN5cudaq9run_asyncENSt6futureINSt6vectorINSt15invoke_result_tINSt7decay_tI13QuantumKernelEEDpNSt7decay_tI4ARGSEEEEEEEENSt6size_tENSt6size_tERR13QuantumKernelDpRR4ARGS "cudaq::run_async::ARGS"){.reference .internal}[[&]{.pre}]{.p}[[&]{.pre}]{.p}[[\...]{.pre}]{.p}[ ]{.w}[[args]{.pre}]{.n .sig-param}[)]{.sig-paren}[¶](#_CPPv4I0DpEN5cudaq9run_asyncENSt6futureINSt6vectorINSt15invoke_result_tINSt7decay_tI13QuantumKernelEEDpNSt7decay_tI4ARGSEEEEEEEENSt6size_tENSt6size_tERR13QuantumKernelDpRR4ARGS "Permalink to this definition"){.headerlink}\
 
 :   Launch a run of a kernel for [`shots`{.docutils .literal
     .notranslate}]{.pre} number of times on a specific [[QPU]{.std
@@ -9947,7 +9906,7 @@ aria-hidden="true"}](python_api.html "CUDA-Q Python API"){.btn
 ```
 
 [[template]{.pre}]{.k}[[\<]{.pre}]{.p}[[typename]{.pre}]{.k}[ ]{.w}[[[QuantumKernel]{.pre}]{.n}]{.sig-name .descname}[[,]{.pre}]{.p}[ ]{.w}[[typename]{.pre}]{.k}[ ]{.w}[[\...]{.pre}]{.p}[[[ARGS]{.pre}]{.n}]{.sig-name .descname}[[\>]{.pre}]{.p}\
-[]{#run_8h_1a2591b4df3d3be95a9c26e189c14c8d14 .target}[[std]{.pre}]{.n}[[::]{.pre}]{.p}[[future]{.pre}]{.n}[[\<]{.pre}]{.p}[[std]{.pre}]{.n}[[::]{.pre}]{.p}[[vector]{.pre}]{.n}[[\<]{.pre}]{.p}[[std]{.pre}]{.n}[[::]{.pre}]{.p}[[invoke_result_t]{.pre}]{.n}[[\<]{.pre}]{.p}[[std]{.pre}]{.n}[[::]{.pre}]{.p}[[decay_t]{.pre}]{.n}[[\<]{.pre}]{.p}[[[QuantumKernel]{.pre}]{.n}](#_CPPv4I0DpEN5cudaq9run_asyncENSt6futureINSt6vectorINSt15invoke_result_tINSt7decay_tI13QuantumKernelEEDpNSt7decay_tI4ARGSEEEEEEEENSt6size_tENSt6size_tERN5cudaq11noise_modelERR13QuantumKernelDpRR4ARGS "cudaq::run_async::QuantumKernel"){.reference .internal}[[\>]{.pre}]{.p}[[,]{.pre}]{.p}[ ]{.w}[[std]{.pre}]{.n}[[::]{.pre}]{.p}[[decay_t]{.pre}]{.n}[[\<]{.pre}]{.p}[[[ARGS]{.pre}]{.n}](#_CPPv4I0DpEN5cudaq9run_asyncENSt6futureINSt6vectorINSt15invoke_result_tINSt7decay_tI13QuantumKernelEEDpNSt7decay_tI4ARGSEEEEEEEENSt6size_tENSt6size_tERN5cudaq11noise_modelERR13QuantumKernelDpRR4ARGS "cudaq::run_async::ARGS"){.reference .internal}[[\>]{.pre}]{.p}[[\...]{.pre}]{.p}[[\>]{.pre}]{.p}[[\>]{.pre}]{.p}[[\>]{.pre}]{.p}[ ]{.w}[[[[cudaq]{.pre}]{.n}](#_CPPv45cudaq "cudaq"){.reference .internal}[[::]{.pre}]{.p}]{.sig-prename .descclassname}[[[run_async]{.pre}]{.n}]{.sig-name .descname}[(]{.sig-paren}[[std]{.pre}]{.n}[[::]{.pre}]{.p}[[size_t]{.pre}]{.n}[ ]{.w}[[qpu_id]{.pre}]{.n .sig-param}, [[std]{.pre}]{.n}[[::]{.pre}]{.p}[[size_t]{.pre}]{.n}[ ]{.w}[[shots]{.pre}]{.n .sig-param}, [[[cudaq]{.pre}]{.n}](#_CPPv45cudaq "cudaq"){.reference .internal}[[::]{.pre}]{.p}[[[noise_model]{.pre}]{.n}](#_CPPv4N5cudaq11noise_modelE "cudaq::noise_model"){.reference .internal}[ ]{.w}[[&]{.pre}]{.p}[[noise_model]{.pre}]{.n .sig-param}, [[[QuantumKernel]{.pre}]{.n}](#_CPPv4I0DpEN5cudaq9run_asyncENSt6futureINSt6vectorINSt15invoke_result_tINSt7decay_tI13QuantumKernelEEDpNSt7decay_tI4ARGSEEEEEEEENSt6size_tENSt6size_tERN5cudaq11noise_modelERR13QuantumKernelDpRR4ARGS "cudaq::run_async::QuantumKernel"){.reference .internal}[ ]{.w}[[&]{.pre}]{.p}[[&]{.pre}]{.p}[[kernel]{.pre}]{.n .sig-param}, [[[ARGS]{.pre}]{.n}](#_CPPv4I0DpEN5cudaq9run_asyncENSt6futureINSt6vectorINSt15invoke_result_tINSt7decay_tI13QuantumKernelEEDpNSt7decay_tI4ARGSEEEEEEEENSt6size_tENSt6size_tERN5cudaq11noise_modelERR13QuantumKernelDpRR4ARGS "cudaq::run_async::ARGS"){.reference .internal}[[&]{.pre}]{.p}[[&]{.pre}]{.p}[[\...]{.pre}]{.p}[ ]{.w}[[args]{.pre}]{.n .sig-param}[)]{.sig-paren}[¶](#_CPPv4I0DpEN5cudaq9run_asyncENSt6futureINSt6vectorINSt15invoke_result_tINSt7decay_tI13QuantumKernelEEDpNSt7decay_tI4ARGSEEEEEEEENSt6size_tENSt6size_tERN5cudaq11noise_modelERR13QuantumKernelDpRR4ARGS "Permalink to this definition"){.headerlink}\
+[]{#namespacecudaq_1a2591b4df3d3be95a9c26e189c14c8d14 .target}[[std]{.pre}]{.n}[[::]{.pre}]{.p}[[future]{.pre}]{.n}[[\<]{.pre}]{.p}[[std]{.pre}]{.n}[[::]{.pre}]{.p}[[vector]{.pre}]{.n}[[\<]{.pre}]{.p}[[std]{.pre}]{.n}[[::]{.pre}]{.p}[[invoke_result_t]{.pre}]{.n}[[\<]{.pre}]{.p}[[std]{.pre}]{.n}[[::]{.pre}]{.p}[[decay_t]{.pre}]{.n}[[\<]{.pre}]{.p}[[[QuantumKernel]{.pre}]{.n}](#_CPPv4I0DpEN5cudaq9run_asyncENSt6futureINSt6vectorINSt15invoke_result_tINSt7decay_tI13QuantumKernelEEDpNSt7decay_tI4ARGSEEEEEEEENSt6size_tENSt6size_tERN5cudaq11noise_modelERR13QuantumKernelDpRR4ARGS "cudaq::run_async::QuantumKernel"){.reference .internal}[[\>]{.pre}]{.p}[[,]{.pre}]{.p}[ ]{.w}[[std]{.pre}]{.n}[[::]{.pre}]{.p}[[decay_t]{.pre}]{.n}[[\<]{.pre}]{.p}[[[ARGS]{.pre}]{.n}](#_CPPv4I0DpEN5cudaq9run_asyncENSt6futureINSt6vectorINSt15invoke_result_tINSt7decay_tI13QuantumKernelEEDpNSt7decay_tI4ARGSEEEEEEEENSt6size_tENSt6size_tERN5cudaq11noise_modelERR13QuantumKernelDpRR4ARGS "cudaq::run_async::ARGS"){.reference .internal}[[\>]{.pre}]{.p}[[\...]{.pre}]{.p}[[\>]{.pre}]{.p}[[\>]{.pre}]{.p}[[\>]{.pre}]{.p}[ ]{.w}[[[[cudaq]{.pre}]{.n}](#_CPPv45cudaq "cudaq"){.reference .internal}[[::]{.pre}]{.p}]{.sig-prename .descclassname}[[[run_async]{.pre}]{.n}]{.sig-name .descname}[(]{.sig-paren}[[std]{.pre}]{.n}[[::]{.pre}]{.p}[[size_t]{.pre}]{.n}[ ]{.w}[[qpu_id]{.pre}]{.n .sig-param}, [[std]{.pre}]{.n}[[::]{.pre}]{.p}[[size_t]{.pre}]{.n}[ ]{.w}[[shots]{.pre}]{.n .sig-param}, [[[cudaq]{.pre}]{.n}](#_CPPv45cudaq "cudaq"){.reference .internal}[[::]{.pre}]{.p}[[[noise_model]{.pre}]{.n}](#_CPPv4N5cudaq11noise_modelE "cudaq::noise_model"){.reference .internal}[ ]{.w}[[&]{.pre}]{.p}[[noise_model]{.pre}]{.n .sig-param}, [[[QuantumKernel]{.pre}]{.n}](#_CPPv4I0DpEN5cudaq9run_asyncENSt6futureINSt6vectorINSt15invoke_result_tINSt7decay_tI13QuantumKernelEEDpNSt7decay_tI4ARGSEEEEEEEENSt6size_tENSt6size_tERN5cudaq11noise_modelERR13QuantumKernelDpRR4ARGS "cudaq::run_async::QuantumKernel"){.reference .internal}[ ]{.w}[[&]{.pre}]{.p}[[&]{.pre}]{.p}[[kernel]{.pre}]{.n .sig-param}, [[[ARGS]{.pre}]{.n}](#_CPPv4I0DpEN5cudaq9run_asyncENSt6futureINSt6vectorINSt15invoke_result_tINSt7decay_tI13QuantumKernelEEDpNSt7decay_tI4ARGSEEEEEEEENSt6size_tENSt6size_tERN5cudaq11noise_modelERR13QuantumKernelDpRR4ARGS "cudaq::run_async::ARGS"){.reference .internal}[[&]{.pre}]{.p}[[&]{.pre}]{.p}[[\...]{.pre}]{.p}[ ]{.w}[[args]{.pre}]{.n .sig-param}[)]{.sig-paren}[¶](#_CPPv4I0DpEN5cudaq9run_asyncENSt6futureINSt6vectorINSt15invoke_result_tINSt7decay_tI13QuantumKernelEEDpNSt7decay_tI4ARGSEEEEEEEENSt6size_tENSt6size_tERN5cudaq11noise_modelERR13QuantumKernelDpRR4ARGS "Permalink to this definition"){.headerlink}\
 
 :   Launch a run of a kernel for [`shots`{.docutils .literal
     .notranslate}]{.pre} number of times with noise on a specific
@@ -9994,13 +9953,10 @@ aria-hidden="true"}](python_api.html "CUDA-Q Python API"){.btn
     .literal .notranslate}]{.pre}. [[[`measure_handle`{.docutils
     .literal .notranslate}]{.pre}]{.std
     .std-ref}](#classcudaq_1_1measure__handle){.reference .internal}
-    lowers to the IR alias [`!cc.`{.docutils .literal
-    .notranslate}]{.pre}[[[`measure_handle`{.docutils .literal
-    .notranslate}]{.pre}]{.std
-    .std-ref}](#classcudaq_1_1measure__handle){.reference .internal}
-    during AST -\> Quake conversion and is converted to the bare
-    [`i64`{.docutils .literal .notranslate}]{.pre} payload by the QIR
-    API conversion's type converter.
+    lowers to the IR alias [`!quake.measure`{.docutils .literal
+    .notranslate}]{.pre} during AST -\> Quake conversion and is
+    converted to the bare [`i64`{.docutils .literal .notranslate}]{.pre}
+    payload by the QIR API conversion's type converter.
 
     A default-constructed [[[`measure_handle`{.docutils .literal
     .notranslate}]{.pre}]{.std
@@ -10017,7 +9973,7 @@ aria-hidden="true"}](python_api.html "CUDA-Q Python API"){.btn
 <!-- -->
 ```
 
-[]{#execution__manager_8h_1a29426c5816b1ec1bded388f1138c7af3 .target}[[using]{.pre}]{.k}[ ]{.w}[[[[cudaq]{.pre}]{.n}](#_CPPv45cudaq "cudaq"){.reference .internal}[[::]{.pre}]{.p}]{.sig-prename .descclassname}[[[measure_result]{.pre}]{.n}]{.sig-name .descname}[ ]{.w}[[=]{.pre}]{.p}[ ]{.w}[[[measure_handle]{.pre}]{.n}](#_CPPv4N5cudaq14measure_handleE "cudaq::measure_handle"){.reference .internal}[¶](#_CPPv4N5cudaq14measure_resultE "Permalink to this definition"){.headerlink}\
+[]{#namespacecudaq_1a29426c5816b1ec1bded388f1138c7af3 .target}[[using]{.pre}]{.k}[ ]{.w}[[[[cudaq]{.pre}]{.n}](#_CPPv45cudaq "cudaq"){.reference .internal}[[::]{.pre}]{.p}]{.sig-prename .descclassname}[[[measure_result]{.pre}]{.n}]{.sig-name .descname}[ ]{.w}[[=]{.pre}]{.p}[ ]{.w}[[[measure_handle]{.pre}]{.n}](#_CPPv4N5cudaq14measure_handleE "cudaq::measure_handle"){.reference .internal}[¶](#_CPPv4N5cudaq14measure_resultE "Permalink to this definition"){.headerlink}\
 
 :   
 
@@ -10125,18 +10081,18 @@ discriminate a vector of handles.
 <!-- -->
 ```
 
-[]{#host__config_8h_1ae727392959b51f54546b3bb55cfc31b5 .target}[[enum]{.pre}]{.k}[ ]{.w}[[class]{.pre}]{.k}[ ]{.w}[[[[cudaq]{.pre}]{.n}](#_CPPv45cudaq "cudaq"){.reference .internal}[[::]{.pre}]{.p}]{.sig-prename .descclassname}[[[simulation_precision]{.pre}]{.n}]{.sig-name .descname}[¶](#_CPPv4N5cudaq20simulation_precisionE "Permalink to this definition"){.headerlink}\
+[]{#namespacecudaq_1ae727392959b51f54546b3bb55cfc31b5 .target}[[enum]{.pre}]{.k}[ ]{.w}[[class]{.pre}]{.k}[ ]{.w}[[[[cudaq]{.pre}]{.n}](#_CPPv45cudaq "cudaq"){.reference .internal}[[::]{.pre}]{.p}]{.sig-prename .descclassname}[[[simulation_precision]{.pre}]{.n}]{.sig-name .descname}[¶](#_CPPv4N5cudaq20simulation_precisionE "Permalink to this definition"){.headerlink}\
 
 :   Define an enumeration of possible simulation floating point
     precision types.
 
     *Values:*
 
-    []{#host__config_8h_1ae727392959b51f54546b3bb55cfc31b5a4e1bd87474ad81110395b71013094b35 .target}[[enumerator]{.pre}]{.k}[ ]{.w}[[[fp32]{.pre}]{.n}]{.sig-name .descname}[¶](#_CPPv4N5cudaq20simulation_precision4fp32E "Permalink to this definition"){.headerlink}\
+    []{#namespacecudaq_1ae727392959b51f54546b3bb55cfc31b5a4e1bd87474ad81110395b71013094b35 .target}[[enumerator]{.pre}]{.k}[ ]{.w}[[[fp32]{.pre}]{.n}]{.sig-name .descname}[¶](#_CPPv4N5cudaq20simulation_precision4fp32E "Permalink to this definition"){.headerlink}\
 
     :   
 
-    []{#host__config_8h_1ae727392959b51f54546b3bb55cfc31b5a36dd759373a12bd5960718d0c482a2d4 .target}[[enumerator]{.pre}]{.k}[ ]{.w}[[[fp64]{.pre}]{.n}]{.sig-name .descname}[¶](#_CPPv4N5cudaq20simulation_precision4fp64E "Permalink to this definition"){.headerlink}\
+    []{#namespacecudaq_1ae727392959b51f54546b3bb55cfc31b5a36dd759373a12bd5960718d0c482a2d4 .target}[[enumerator]{.pre}]{.k}[ ]{.w}[[[fp64]{.pre}]{.n}]{.sig-name .descname}[¶](#_CPPv4N5cudaq20simulation_precision4fp64E "Permalink to this definition"){.headerlink}\
 
     :   
 
@@ -10144,7 +10100,7 @@ discriminate a vector of handles.
 <!-- -->
 ```
 
-[]{#qis_2state_8h_1a41df817a76288726556bc3340e71ee40 .target}[[using]{.pre}]{.k}[ ]{.w}[[[[cudaq]{.pre}]{.n}](#_CPPv45cudaq "cudaq"){.reference .internal}[[::]{.pre}]{.p}]{.sig-prename .descclassname}[[[tensor]{.pre}]{.n}]{.sig-name .descname}[ ]{.w}[[=]{.pre}]{.p}[ ]{.w}[[[SimulationState]{.pre}]{.n}](#_CPPv4N5cudaq15SimulationStateE "cudaq::SimulationState"){.reference .internal}[[::]{.pre}]{.p}[[[Tensor]{.pre}]{.n}](#_CPPv4N5cudaq15SimulationState6TensorE "cudaq::SimulationState::Tensor"){.reference .internal}[¶](#_CPPv4N5cudaq6tensorE "Permalink to this definition"){.headerlink}\
+[]{#namespacecudaq_1a41df817a76288726556bc3340e71ee40 .target}[[using]{.pre}]{.k}[ ]{.w}[[[[cudaq]{.pre}]{.n}](#_CPPv45cudaq "cudaq"){.reference .internal}[[::]{.pre}]{.p}]{.sig-prename .descclassname}[[[tensor]{.pre}]{.n}]{.sig-name .descname}[ ]{.w}[[=]{.pre}]{.p}[ ]{.w}[[[SimulationState]{.pre}]{.n}](#_CPPv4N5cudaq15SimulationStateE "cudaq::SimulationState"){.reference .internal}[[::]{.pre}]{.p}[[[Tensor]{.pre}]{.n}](#_CPPv4N5cudaq15SimulationState6TensorE "cudaq::SimulationState::Tensor"){.reference .internal}[¶](#_CPPv4N5cudaq6tensorE "Permalink to this definition"){.headerlink}\
 
 :   
 
@@ -10152,7 +10108,7 @@ discriminate a vector of handles.
 <!-- -->
 ```
 
-[]{#SimulationState_8h_1a492cfc761cde8697c6e6263a23812c9e .target}[[using]{.pre}]{.k}[ ]{.w}[[[[cudaq]{.pre}]{.n}](#_CPPv45cudaq "cudaq"){.reference .internal}[[::]{.pre}]{.p}]{.sig-prename .descclassname}[[[TensorStateData]{.pre}]{.n}]{.sig-name .descname}[ ]{.w}[[=]{.pre}]{.p}[ ]{.w}[[std]{.pre}]{.n}[[::]{.pre}]{.p}[[vector]{.pre}]{.n}[[\<]{.pre}]{.p}[[std]{.pre}]{.n}[[::]{.pre}]{.p}[[pair]{.pre}]{.n}[[\<]{.pre}]{.p}[[const]{.pre}]{.k}[ ]{.w}[[void]{.pre}]{.kt}[[\*]{.pre}]{.p}[[,]{.pre}]{.p}[ ]{.w}[[std]{.pre}]{.n}[[::]{.pre}]{.p}[[vector]{.pre}]{.n}[[\<]{.pre}]{.p}[[std]{.pre}]{.n}[[::]{.pre}]{.p}[[size_t]{.pre}]{.n}[[\>]{.pre}]{.p}[[\>]{.pre}]{.p}[[\>]{.pre}]{.p}[¶](#_CPPv4N5cudaq15TensorStateDataE "Permalink to this definition"){.headerlink}\
+[]{#namespacecudaq_1a492cfc761cde8697c6e6263a23812c9e .target}[[using]{.pre}]{.k}[ ]{.w}[[[[cudaq]{.pre}]{.n}](#_CPPv45cudaq "cudaq"){.reference .internal}[[::]{.pre}]{.p}]{.sig-prename .descclassname}[[[TensorStateData]{.pre}]{.n}]{.sig-name .descname}[ ]{.w}[[=]{.pre}]{.p}[ ]{.w}[[std]{.pre}]{.n}[[::]{.pre}]{.p}[[vector]{.pre}]{.n}[[\<]{.pre}]{.p}[[std]{.pre}]{.n}[[::]{.pre}]{.p}[[pair]{.pre}]{.n}[[\<]{.pre}]{.p}[[const]{.pre}]{.k}[ ]{.w}[[void]{.pre}]{.kt}[[\*]{.pre}]{.p}[[,]{.pre}]{.p}[ ]{.w}[[std]{.pre}]{.n}[[::]{.pre}]{.p}[[vector]{.pre}]{.n}[[\<]{.pre}]{.p}[[std]{.pre}]{.n}[[::]{.pre}]{.p}[[size_t]{.pre}]{.n}[[\>]{.pre}]{.p}[[\>]{.pre}]{.p}[[\>]{.pre}]{.p}[¶](#_CPPv4N5cudaq15TensorStateDataE "Permalink to this definition"){.headerlink}\
 
 :   Encapsulates a list of tensors (data pointer and dimensions).
 
@@ -10166,7 +10122,7 @@ discriminate a vector of handles.
 <!-- -->
 ```
 
-[]{#SimulationState_8h_1a06cbe8d8dc9db60ca382ae4130d4f9cd .target}[[using]{.pre}]{.k}[ ]{.w}[[[[cudaq]{.pre}]{.n}](#_CPPv45cudaq "cudaq"){.reference .internal}[[::]{.pre}]{.p}]{.sig-prename .descclassname}[[[state_data]{.pre}]{.n}]{.sig-name .descname}[ ]{.w}[[=]{.pre}]{.p}[ ]{.w}[[std]{.pre}]{.n}[[::]{.pre}]{.p}[[variant]{.pre}]{.n}[[\<]{.pre}]{.p}[[std]{.pre}]{.n}[[::]{.pre}]{.p}[[vector]{.pre}]{.n}[[\<]{.pre}]{.p}[[std]{.pre}]{.n}[[::]{.pre}]{.p}[[complex]{.pre}]{.n}[[\<]{.pre}]{.p}[[double]{.pre}]{.kt}[[\>]{.pre}]{.p}[[\>]{.pre}]{.p}[[,]{.pre}]{.p}[ ]{.w}[[std]{.pre}]{.n}[[::]{.pre}]{.p}[[vector]{.pre}]{.n}[[\<]{.pre}]{.p}[[std]{.pre}]{.n}[[::]{.pre}]{.p}[[complex]{.pre}]{.n}[[\<]{.pre}]{.p}[[float]{.pre}]{.kt}[[\>]{.pre}]{.p}[[\>]{.pre}]{.p}[[,]{.pre}]{.p}[ ]{.w}[[std]{.pre}]{.n}[[::]{.pre}]{.p}[[pair]{.pre}]{.n}[[\<]{.pre}]{.p}[[std]{.pre}]{.n}[[::]{.pre}]{.p}[[complex]{.pre}]{.n}[[\<]{.pre}]{.p}[[double]{.pre}]{.kt}[[\>]{.pre}]{.p}[[\*]{.pre}]{.p}[[,]{.pre}]{.p}[ ]{.w}[[std]{.pre}]{.n}[[::]{.pre}]{.p}[[size_t]{.pre}]{.n}[[\>]{.pre}]{.p}[[,]{.pre}]{.p}[ ]{.w}[[std]{.pre}]{.n}[[::]{.pre}]{.p}[[pair]{.pre}]{.n}[[\<]{.pre}]{.p}[[std]{.pre}]{.n}[[::]{.pre}]{.p}[[complex]{.pre}]{.n}[[\<]{.pre}]{.p}[[float]{.pre}]{.kt}[[\>]{.pre}]{.p}[[\*]{.pre}]{.p}[[,]{.pre}]{.p}[ ]{.w}[[std]{.pre}]{.n}[[::]{.pre}]{.p}[[size_t]{.pre}]{.n}[[\>]{.pre}]{.p}[[,]{.pre}]{.p}[ ]{.w}[[[complex_matrix]{.pre}]{.n}](#_CPPv4N5cudaq14complex_matrixE "cudaq::complex_matrix"){.reference .internal}[[,]{.pre}]{.p}[ ]{.w}[[[TensorStateData]{.pre}]{.n}](#_CPPv4N5cudaq15TensorStateDataE "cudaq::TensorStateData"){.reference .internal}[[\>]{.pre}]{.p}[¶](#_CPPv4N5cudaq10state_dataE "Permalink to this definition"){.headerlink}\
+[]{#namespacecudaq_1a06cbe8d8dc9db60ca382ae4130d4f9cd .target}[[using]{.pre}]{.k}[ ]{.w}[[[[cudaq]{.pre}]{.n}](#_CPPv45cudaq "cudaq"){.reference .internal}[[::]{.pre}]{.p}]{.sig-prename .descclassname}[[[state_data]{.pre}]{.n}]{.sig-name .descname}[ ]{.w}[[=]{.pre}]{.p}[ ]{.w}[[std]{.pre}]{.n}[[::]{.pre}]{.p}[[variant]{.pre}]{.n}[[\<]{.pre}]{.p}[[std]{.pre}]{.n}[[::]{.pre}]{.p}[[vector]{.pre}]{.n}[[\<]{.pre}]{.p}[[std]{.pre}]{.n}[[::]{.pre}]{.p}[[complex]{.pre}]{.n}[[\<]{.pre}]{.p}[[double]{.pre}]{.kt}[[\>]{.pre}]{.p}[[\>]{.pre}]{.p}[[,]{.pre}]{.p}[ ]{.w}[[std]{.pre}]{.n}[[::]{.pre}]{.p}[[vector]{.pre}]{.n}[[\<]{.pre}]{.p}[[std]{.pre}]{.n}[[::]{.pre}]{.p}[[complex]{.pre}]{.n}[[\<]{.pre}]{.p}[[float]{.pre}]{.kt}[[\>]{.pre}]{.p}[[\>]{.pre}]{.p}[[,]{.pre}]{.p}[ ]{.w}[[std]{.pre}]{.n}[[::]{.pre}]{.p}[[pair]{.pre}]{.n}[[\<]{.pre}]{.p}[[std]{.pre}]{.n}[[::]{.pre}]{.p}[[complex]{.pre}]{.n}[[\<]{.pre}]{.p}[[double]{.pre}]{.kt}[[\>]{.pre}]{.p}[[\*]{.pre}]{.p}[[,]{.pre}]{.p}[ ]{.w}[[std]{.pre}]{.n}[[::]{.pre}]{.p}[[size_t]{.pre}]{.n}[[\>]{.pre}]{.p}[[,]{.pre}]{.p}[ ]{.w}[[std]{.pre}]{.n}[[::]{.pre}]{.p}[[pair]{.pre}]{.n}[[\<]{.pre}]{.p}[[std]{.pre}]{.n}[[::]{.pre}]{.p}[[complex]{.pre}]{.n}[[\<]{.pre}]{.p}[[float]{.pre}]{.kt}[[\>]{.pre}]{.p}[[\*]{.pre}]{.p}[[,]{.pre}]{.p}[ ]{.w}[[std]{.pre}]{.n}[[::]{.pre}]{.p}[[size_t]{.pre}]{.n}[[\>]{.pre}]{.p}[[,]{.pre}]{.p}[ ]{.w}[[[complex_matrix]{.pre}]{.n}](#_CPPv4N5cudaq14complex_matrixE "cudaq::complex_matrix"){.reference .internal}[[,]{.pre}]{.p}[ ]{.w}[[[TensorStateData]{.pre}]{.n}](#_CPPv4N5cudaq15TensorStateDataE "cudaq::TensorStateData"){.reference .internal}[[\>]{.pre}]{.p}[¶](#_CPPv4N5cudaq10state_dataE "Permalink to this definition"){.headerlink}\
 
 :   state_data is a variant type encoding different forms of user state
     vector data we support.
@@ -10439,7 +10395,7 @@ discriminate a vector of handles.
 ```
 
 [[template]{.pre}]{.k}[[\<]{.pre}]{.p}[[typename]{.pre}]{.k}[ ]{.w}[[[ElementType]{.pre}]{.n}]{.sig-name .descname}[[\>]{.pre}]{.p}\
-[]{#cudaq__utils_8h_1a40126c87095042170f6c7dbd264e5d04 .target}[[inline]{.pre}]{.k}[ ]{.w}[[std]{.pre}]{.n}[[::]{.pre}]{.p}[[vector]{.pre}]{.n}[[\<]{.pre}]{.p}[[[ElementType]{.pre}]{.n}](#_CPPv4I0EN5cudaq5rangeENSt6vectorI11ElementTypeEE11ElementType "cudaq::range::ElementType"){.reference .internal}[[\>]{.pre}]{.p}[ ]{.w}[[[[cudaq]{.pre}]{.n}](#_CPPv45cudaq "cudaq"){.reference .internal}[[::]{.pre}]{.p}]{.sig-prename .descclassname}[[[range]{.pre}]{.n}]{.sig-name .descname}[(]{.sig-paren}[[[ElementType]{.pre}]{.n}](#_CPPv4I0EN5cudaq5rangeENSt6vectorI11ElementTypeEE11ElementType "cudaq::range::ElementType"){.reference .internal}[ ]{.w}[[N]{.pre}]{.n .sig-param}[)]{.sig-paren}[¶](#_CPPv4I0EN5cudaq5rangeENSt6vectorI11ElementTypeEE11ElementType "Permalink to this definition"){.headerlink}\
+[]{#namespacecudaq_1a40126c87095042170f6c7dbd264e5d04 .target}[[inline]{.pre}]{.k}[ ]{.w}[[std]{.pre}]{.n}[[::]{.pre}]{.p}[[vector]{.pre}]{.n}[[\<]{.pre}]{.p}[[[ElementType]{.pre}]{.n}](#_CPPv4I0EN5cudaq5rangeENSt6vectorI11ElementTypeEE11ElementType "cudaq::range::ElementType"){.reference .internal}[[\>]{.pre}]{.p}[ ]{.w}[[[[cudaq]{.pre}]{.n}](#_CPPv45cudaq "cudaq"){.reference .internal}[[::]{.pre}]{.p}]{.sig-prename .descclassname}[[[range]{.pre}]{.n}]{.sig-name .descname}[(]{.sig-paren}[[[ElementType]{.pre}]{.n}](#_CPPv4I0EN5cudaq5rangeENSt6vectorI11ElementTypeEE11ElementType "cudaq::range::ElementType"){.reference .internal}[ ]{.w}[[N]{.pre}]{.n .sig-param}[)]{.sig-paren}[¶](#_CPPv4I0EN5cudaq5rangeENSt6vectorI11ElementTypeEE11ElementType "Permalink to this definition"){.headerlink}\
 
 :   Return a vector of integers. The first element is zero, and the
     remaining elements are all values incremented by 1 to the total size
@@ -10450,7 +10406,7 @@ discriminate a vector of handles.
 ```
 
 [[template]{.pre}]{.k}[[\<]{.pre}]{.p}[[typename]{.pre}]{.k}[ ]{.w}[[[ElementType]{.pre}]{.n}]{.sig-name .descname}[[\>]{.pre}]{.p}\
-[]{#cudaq__utils_8h_1ac82566e8f7017c2f905a8c626b9a0837 .target}[[inline]{.pre}]{.k}[ ]{.w}[[std]{.pre}]{.n}[[::]{.pre}]{.p}[[vector]{.pre}]{.n}[[\<]{.pre}]{.p}[[[ElementType]{.pre}]{.n}](#_CPPv4I0EN5cudaq5rangeENSt6vectorI11ElementTypeEE11ElementType11ElementType11ElementType "cudaq::range::ElementType"){.reference .internal}[[\>]{.pre}]{.p}[ ]{.w}[[[[cudaq]{.pre}]{.n}](#_CPPv45cudaq "cudaq"){.reference .internal}[[::]{.pre}]{.p}]{.sig-prename .descclassname}[[[range]{.pre}]{.n}]{.sig-name .descname}[(]{.sig-paren}[[[ElementType]{.pre}]{.n}](#_CPPv4I0EN5cudaq5rangeENSt6vectorI11ElementTypeEE11ElementType11ElementType11ElementType "cudaq::range::ElementType"){.reference .internal}[ ]{.w}[[start]{.pre}]{.n .sig-param}, [[[ElementType]{.pre}]{.n}](#_CPPv4I0EN5cudaq5rangeENSt6vectorI11ElementTypeEE11ElementType11ElementType11ElementType "cudaq::range::ElementType"){.reference .internal}[ ]{.w}[[stop]{.pre}]{.n .sig-param}, [[[ElementType]{.pre}]{.n}](#_CPPv4I0EN5cudaq5rangeENSt6vectorI11ElementTypeEE11ElementType11ElementType11ElementType "cudaq::range::ElementType"){.reference .internal}[ ]{.w}[[step]{.pre}]{.n .sig-param}[ ]{.w}[[=]{.pre}]{.p}[ ]{.w}[[1]{.pre}]{.m}[)]{.sig-paren}[¶](#_CPPv4I0EN5cudaq5rangeENSt6vectorI11ElementTypeEE11ElementType11ElementType11ElementType "Permalink to this definition"){.headerlink}\
+[]{#namespacecudaq_1ac82566e8f7017c2f905a8c626b9a0837 .target}[[inline]{.pre}]{.k}[ ]{.w}[[std]{.pre}]{.n}[[::]{.pre}]{.p}[[vector]{.pre}]{.n}[[\<]{.pre}]{.p}[[[ElementType]{.pre}]{.n}](#_CPPv4I0EN5cudaq5rangeENSt6vectorI11ElementTypeEE11ElementType11ElementType11ElementType "cudaq::range::ElementType"){.reference .internal}[[\>]{.pre}]{.p}[ ]{.w}[[[[cudaq]{.pre}]{.n}](#_CPPv45cudaq "cudaq"){.reference .internal}[[::]{.pre}]{.p}]{.sig-prename .descclassname}[[[range]{.pre}]{.n}]{.sig-name .descname}[(]{.sig-paren}[[[ElementType]{.pre}]{.n}](#_CPPv4I0EN5cudaq5rangeENSt6vectorI11ElementTypeEE11ElementType11ElementType11ElementType "cudaq::range::ElementType"){.reference .internal}[ ]{.w}[[start]{.pre}]{.n .sig-param}, [[[ElementType]{.pre}]{.n}](#_CPPv4I0EN5cudaq5rangeENSt6vectorI11ElementTypeEE11ElementType11ElementType11ElementType "cudaq::range::ElementType"){.reference .internal}[ ]{.w}[[stop]{.pre}]{.n .sig-param}, [[[ElementType]{.pre}]{.n}](#_CPPv4I0EN5cudaq5rangeENSt6vectorI11ElementTypeEE11ElementType11ElementType11ElementType "cudaq::range::ElementType"){.reference .internal}[ ]{.w}[[step]{.pre}]{.n .sig-param}[ ]{.w}[[=]{.pre}]{.p}[ ]{.w}[[1]{.pre}]{.m}[)]{.sig-paren}[¶](#_CPPv4I0EN5cudaq5rangeENSt6vectorI11ElementTypeEE11ElementType11ElementType11ElementType "Permalink to this definition"){.headerlink}\
 
 :   Return a vector of integers. The first element is the user-specified
     [`start`{.docutils .literal .notranslate}]{.pre} value. The
@@ -10464,7 +10420,7 @@ discriminate a vector of handles.
 ```
 
 [[template]{.pre}]{.k}[[\<]{.pre}]{.p}[[typename]{.pre}]{.k}[ ]{.w}[[[QuantumKernel]{.pre}]{.n}]{.sig-name .descname}[[,]{.pre}]{.p}[ ]{.w}[[typename]{.pre}]{.k}[ ]{.w}[[\...]{.pre}]{.p}[[[Args]{.pre}]{.n}]{.sig-name .descname}[[\>]{.pre}]{.p}\
-[]{#get__state_8h_1aa51698d34eb8301425750ad958514b93 .target}[[auto]{.pre}]{.kt}[ ]{.w}[[[[cudaq]{.pre}]{.n}](#_CPPv45cudaq "cudaq"){.reference .internal}[[::]{.pre}]{.p}]{.sig-prename .descclassname}[[[get_state]{.pre}]{.n}]{.sig-name .descname}[(]{.sig-paren}[[[QuantumKernel]{.pre}]{.n}](#_CPPv4I0DpEN5cudaq9get_stateEDaRR13QuantumKernelDpRR4Args "cudaq::get_state::QuantumKernel"){.reference .internal}[ ]{.w}[[&]{.pre}]{.p}[[&]{.pre}]{.p}[[kernel]{.pre}]{.n .sig-param}, [[[Args]{.pre}]{.n}](#_CPPv4I0DpEN5cudaq9get_stateEDaRR13QuantumKernelDpRR4Args "cudaq::get_state::Args"){.reference .internal}[[&]{.pre}]{.p}[[&]{.pre}]{.p}[[\...]{.pre}]{.p}[ ]{.w}[[args]{.pre}]{.n .sig-param}[)]{.sig-paren}[¶](#_CPPv4I0DpEN5cudaq9get_stateEDaRR13QuantumKernelDpRR4Args "Permalink to this definition"){.headerlink}\
+[]{#namespacecudaq_1aa51698d34eb8301425750ad958514b93 .target}[[auto]{.pre}]{.kt}[ ]{.w}[[[[cudaq]{.pre}]{.n}](#_CPPv45cudaq "cudaq"){.reference .internal}[[::]{.pre}]{.p}]{.sig-prename .descclassname}[[[get_state]{.pre}]{.n}]{.sig-name .descname}[(]{.sig-paren}[[[QuantumKernel]{.pre}]{.n}](#_CPPv4I0DpEN5cudaq9get_stateEDaRR13QuantumKernelDpRR4Args "cudaq::get_state::QuantumKernel"){.reference .internal}[ ]{.w}[[&]{.pre}]{.p}[[&]{.pre}]{.p}[[kernel]{.pre}]{.n .sig-param}, [[[Args]{.pre}]{.n}](#_CPPv4I0DpEN5cudaq9get_stateEDaRR13QuantumKernelDpRR4Args "cudaq::get_state::Args"){.reference .internal}[[&]{.pre}]{.p}[[&]{.pre}]{.p}[[\...]{.pre}]{.p}[ ]{.w}[[args]{.pre}]{.n .sig-param}[)]{.sig-paren}[¶](#_CPPv4I0DpEN5cudaq9get_stateEDaRR13QuantumKernelDpRR4Args "Permalink to this definition"){.headerlink}\
 
 :   Return the state representation generated by the kernel at the given
     runtime arguments.
@@ -11445,63 +11401,63 @@ to refer to the element type in generic code. [`fp32`{.docutils .literal
 <!-- -->
 ```
 
-[]{#NoiseModel_8h_1a8410c9abbed0e7dfcf2c5db0919e46e5 .target}[[enum]{.pre}]{.k}[ ]{.w}[[class]{.pre}]{.k}[ ]{.w}[[[[cudaq]{.pre}]{.n}](#_CPPv45cudaq "cudaq"){.reference .internal}[[::]{.pre}]{.p}]{.sig-prename .descclassname}[[[noise_model_type]{.pre}]{.n}]{.sig-name .descname}[¶](#_CPPv4N5cudaq16noise_model_typeE "Permalink to this definition"){.headerlink}\
+[]{#namespacecudaq_1a8410c9abbed0e7dfcf2c5db0919e46e5 .target}[[enum]{.pre}]{.k}[ ]{.w}[[class]{.pre}]{.k}[ ]{.w}[[[[cudaq]{.pre}]{.n}](#_CPPv45cudaq "cudaq"){.reference .internal}[[::]{.pre}]{.p}]{.sig-prename .descclassname}[[[noise_model_type]{.pre}]{.n}]{.sig-name .descname}[¶](#_CPPv4N5cudaq16noise_model_typeE "Permalink to this definition"){.headerlink}\
 
 :   *Values:*
 
-    []{#NoiseModel_8h_1a8410c9abbed0e7dfcf2c5db0919e46e5aad921d60486366258809553a3db49a4a .target}[[enumerator]{.pre}]{.k}[ ]{.w}[[[unknown]{.pre}]{.n}]{.sig-name .descname}[¶](#_CPPv4N5cudaq16noise_model_type7unknownE "Permalink to this definition"){.headerlink}\
+    []{#namespacecudaq_1a8410c9abbed0e7dfcf2c5db0919e46e5aad921d60486366258809553a3db49a4a .target}[[enumerator]{.pre}]{.k}[ ]{.w}[[[unknown]{.pre}]{.n}]{.sig-name .descname}[¶](#_CPPv4N5cudaq16noise_model_type7unknownE "Permalink to this definition"){.headerlink}\
 
     :   
 
-    []{#NoiseModel_8h_1a8410c9abbed0e7dfcf2c5db0919e46e5ae929ee38cfe5edcb239b9c21fb3e3387 .target}[[enumerator]{.pre}]{.k}[ ]{.w}[[[depolarization_channel]{.pre}]{.n}]{.sig-name .descname}[¶](#_CPPv4N5cudaq16noise_model_type22depolarization_channelE "Permalink to this definition"){.headerlink}\
+    []{#namespacecudaq_1a8410c9abbed0e7dfcf2c5db0919e46e5ae929ee38cfe5edcb239b9c21fb3e3387 .target}[[enumerator]{.pre}]{.k}[ ]{.w}[[[depolarization_channel]{.pre}]{.n}]{.sig-name .descname}[¶](#_CPPv4N5cudaq16noise_model_type22depolarization_channelE "Permalink to this definition"){.headerlink}\
 
     :   
 
-    []{#NoiseModel_8h_1a8410c9abbed0e7dfcf2c5db0919e46e5a319331f39218db335141c4e93138836f .target}[[enumerator]{.pre}]{.k}[ ]{.w}[[[amplitude_damping_channel]{.pre}]{.n}]{.sig-name .descname}[¶](#_CPPv4N5cudaq16noise_model_type25amplitude_damping_channelE "Permalink to this definition"){.headerlink}\
+    []{#namespacecudaq_1a8410c9abbed0e7dfcf2c5db0919e46e5a319331f39218db335141c4e93138836f .target}[[enumerator]{.pre}]{.k}[ ]{.w}[[[amplitude_damping_channel]{.pre}]{.n}]{.sig-name .descname}[¶](#_CPPv4N5cudaq16noise_model_type25amplitude_damping_channelE "Permalink to this definition"){.headerlink}\
 
     :   
 
-    []{#NoiseModel_8h_1a8410c9abbed0e7dfcf2c5db0919e46e5a1b278bac9f8ec713b5d25f994d5522d9 .target}[[enumerator]{.pre}]{.k}[ ]{.w}[[[bit_flip_channel]{.pre}]{.n}]{.sig-name .descname}[¶](#_CPPv4N5cudaq16noise_model_type16bit_flip_channelE "Permalink to this definition"){.headerlink}\
+    []{#namespacecudaq_1a8410c9abbed0e7dfcf2c5db0919e46e5a1b278bac9f8ec713b5d25f994d5522d9 .target}[[enumerator]{.pre}]{.k}[ ]{.w}[[[bit_flip_channel]{.pre}]{.n}]{.sig-name .descname}[¶](#_CPPv4N5cudaq16noise_model_type16bit_flip_channelE "Permalink to this definition"){.headerlink}\
 
     :   
 
-    []{#NoiseModel_8h_1a8410c9abbed0e7dfcf2c5db0919e46e5a47d7b6d93e6a7373d773f10e9971fba6 .target}[[enumerator]{.pre}]{.k}[ ]{.w}[[[phase_flip_channel]{.pre}]{.n}]{.sig-name .descname}[¶](#_CPPv4N5cudaq16noise_model_type18phase_flip_channelE "Permalink to this definition"){.headerlink}\
+    []{#namespacecudaq_1a8410c9abbed0e7dfcf2c5db0919e46e5a47d7b6d93e6a7373d773f10e9971fba6 .target}[[enumerator]{.pre}]{.k}[ ]{.w}[[[phase_flip_channel]{.pre}]{.n}]{.sig-name .descname}[¶](#_CPPv4N5cudaq16noise_model_type18phase_flip_channelE "Permalink to this definition"){.headerlink}\
 
     :   
 
-    []{#NoiseModel_8h_1a8410c9abbed0e7dfcf2c5db0919e46e5a20ccc71de1bdb05475ee924e5f8ecf41 .target}[[enumerator]{.pre}]{.k}[ ]{.w}[[[x_error]{.pre}]{.n}]{.sig-name .descname}[¶](#_CPPv4N5cudaq16noise_model_type7x_errorE "Permalink to this definition"){.headerlink}\
+    []{#namespacecudaq_1a8410c9abbed0e7dfcf2c5db0919e46e5a20ccc71de1bdb05475ee924e5f8ecf41 .target}[[enumerator]{.pre}]{.k}[ ]{.w}[[[x_error]{.pre}]{.n}]{.sig-name .descname}[¶](#_CPPv4N5cudaq16noise_model_type7x_errorE "Permalink to this definition"){.headerlink}\
 
     :   
 
-    []{#NoiseModel_8h_1a8410c9abbed0e7dfcf2c5db0919e46e5aeeb6d6807691c67a1110e04a3cde2cec .target}[[enumerator]{.pre}]{.k}[ ]{.w}[[[y_error]{.pre}]{.n}]{.sig-name .descname}[¶](#_CPPv4N5cudaq16noise_model_type7y_errorE "Permalink to this definition"){.headerlink}\
+    []{#namespacecudaq_1a8410c9abbed0e7dfcf2c5db0919e46e5aeeb6d6807691c67a1110e04a3cde2cec .target}[[enumerator]{.pre}]{.k}[ ]{.w}[[[y_error]{.pre}]{.n}]{.sig-name .descname}[¶](#_CPPv4N5cudaq16noise_model_type7y_errorE "Permalink to this definition"){.headerlink}\
 
     :   
 
-    []{#NoiseModel_8h_1a8410c9abbed0e7dfcf2c5db0919e46e5a743745d72843c03bf23ecf46214237ac .target}[[enumerator]{.pre}]{.k}[ ]{.w}[[[z_error]{.pre}]{.n}]{.sig-name .descname}[¶](#_CPPv4N5cudaq16noise_model_type7z_errorE "Permalink to this definition"){.headerlink}\
+    []{#namespacecudaq_1a8410c9abbed0e7dfcf2c5db0919e46e5a743745d72843c03bf23ecf46214237ac .target}[[enumerator]{.pre}]{.k}[ ]{.w}[[[z_error]{.pre}]{.n}]{.sig-name .descname}[¶](#_CPPv4N5cudaq16noise_model_type7z_errorE "Permalink to this definition"){.headerlink}\
 
     :   
 
-    []{#NoiseModel_8h_1a8410c9abbed0e7dfcf2c5db0919e46e5ab3de5faaf1f45abc76779a1236609b86 .target}[[enumerator]{.pre}]{.k}[ ]{.w}[[[amplitude_damping]{.pre}]{.n}]{.sig-name .descname}[¶](#_CPPv4N5cudaq16noise_model_type17amplitude_dampingE "Permalink to this definition"){.headerlink}\
+    []{#namespacecudaq_1a8410c9abbed0e7dfcf2c5db0919e46e5ab3de5faaf1f45abc76779a1236609b86 .target}[[enumerator]{.pre}]{.k}[ ]{.w}[[[amplitude_damping]{.pre}]{.n}]{.sig-name .descname}[¶](#_CPPv4N5cudaq16noise_model_type17amplitude_dampingE "Permalink to this definition"){.headerlink}\
 
     :   
 
-    []{#NoiseModel_8h_1a8410c9abbed0e7dfcf2c5db0919e46e5a9110851341133106609dc4567991cb25 .target}[[enumerator]{.pre}]{.k}[ ]{.w}[[[phase_damping]{.pre}]{.n}]{.sig-name .descname}[¶](#_CPPv4N5cudaq16noise_model_type13phase_dampingE "Permalink to this definition"){.headerlink}\
+    []{#namespacecudaq_1a8410c9abbed0e7dfcf2c5db0919e46e5a9110851341133106609dc4567991cb25 .target}[[enumerator]{.pre}]{.k}[ ]{.w}[[[phase_damping]{.pre}]{.n}]{.sig-name .descname}[¶](#_CPPv4N5cudaq16noise_model_type13phase_dampingE "Permalink to this definition"){.headerlink}\
 
     :   
 
-    []{#NoiseModel_8h_1a8410c9abbed0e7dfcf2c5db0919e46e5a444d61d3ef68f4747f0e2e7a8ac9de4e .target}[[enumerator]{.pre}]{.k}[ ]{.w}[[[pauli1]{.pre}]{.n}]{.sig-name .descname}[¶](#_CPPv4N5cudaq16noise_model_type6pauli1E "Permalink to this definition"){.headerlink}\
+    []{#namespacecudaq_1a8410c9abbed0e7dfcf2c5db0919e46e5a444d61d3ef68f4747f0e2e7a8ac9de4e .target}[[enumerator]{.pre}]{.k}[ ]{.w}[[[pauli1]{.pre}]{.n}]{.sig-name .descname}[¶](#_CPPv4N5cudaq16noise_model_type6pauli1E "Permalink to this definition"){.headerlink}\
 
     :   
 
-    []{#NoiseModel_8h_1a8410c9abbed0e7dfcf2c5db0919e46e5a8069aa5fd7f7d50ae0efd4444f372ec1 .target}[[enumerator]{.pre}]{.k}[ ]{.w}[[[pauli2]{.pre}]{.n}]{.sig-name .descname}[¶](#_CPPv4N5cudaq16noise_model_type6pauli2E "Permalink to this definition"){.headerlink}\
+    []{#namespacecudaq_1a8410c9abbed0e7dfcf2c5db0919e46e5a8069aa5fd7f7d50ae0efd4444f372ec1 .target}[[enumerator]{.pre}]{.k}[ ]{.w}[[[pauli2]{.pre}]{.n}]{.sig-name .descname}[¶](#_CPPv4N5cudaq16noise_model_type6pauli2E "Permalink to this definition"){.headerlink}\
 
     :   
 
-    []{#NoiseModel_8h_1a8410c9abbed0e7dfcf2c5db0919e46e5abf9638080b9c0e60da383218767d187d .target}[[enumerator]{.pre}]{.k}[ ]{.w}[[[depolarization1]{.pre}]{.n}]{.sig-name .descname}[¶](#_CPPv4N5cudaq16noise_model_type15depolarization1E "Permalink to this definition"){.headerlink}\
+    []{#namespacecudaq_1a8410c9abbed0e7dfcf2c5db0919e46e5abf9638080b9c0e60da383218767d187d .target}[[enumerator]{.pre}]{.k}[ ]{.w}[[[depolarization1]{.pre}]{.n}]{.sig-name .descname}[¶](#_CPPv4N5cudaq16noise_model_type15depolarization1E "Permalink to this definition"){.headerlink}\
 
     :   
 
-    []{#NoiseModel_8h_1a8410c9abbed0e7dfcf2c5db0919e46e5a91509198e0aaa4c1ebb996ca0bb1ae70 .target}[[enumerator]{.pre}]{.k}[ ]{.w}[[[depolarization2]{.pre}]{.n}]{.sig-name .descname}[¶](#_CPPv4N5cudaq16noise_model_type15depolarization2E "Permalink to this definition"){.headerlink}\
+    []{#namespacecudaq_1a8410c9abbed0e7dfcf2c5db0919e46e5a91509198e0aaa4c1ebb996ca0bb1ae70 .target}[[enumerator]{.pre}]{.k}[ ]{.w}[[[depolarization2]{.pre}]{.n}]{.sig-name .descname}[¶](#_CPPv4N5cudaq16noise_model_type15depolarization2E "Permalink to this definition"){.headerlink}\
 
     :   
 :::
@@ -11707,14 +11663,11 @@ to refer to the element type in generic code. [`fp32`{.docutils .literal
         .notranslate}]{.pre}. Takes a single [[[`QuakeValue`{.docutils
         .literal .notranslate}]{.pre}]{.std
         .std-ref}](#classcudaq_1_1QuakeValue){.reference .internal}
-        handle (typically a [`!cc.sequence<!cc.`{.docutils .literal
-        .notranslate}]{.pre}[[[`measure_handle`{.docutils .literal
-        .notranslate}]{.pre}]{.std
-        .std-ref}](#classcudaq_1_1measure__handle){.reference
-        .internal}[`>`{.docutils .literal .notranslate}]{.pre} from
-        [`mz`{.docutils .literal .notranslate}]{.pre} on a
-        [`qvector`{.docutils .literal .notranslate}]{.pre}, but a scalar
-        handle is also accepted by the dialect).
+        handle (typically a [`!cc.sequence<!quake.measure>`{.docutils
+        .literal .notranslate}]{.pre} from [`mz`{.docutils .literal
+        .notranslate}]{.pre} on a [`qvector`{.docutils .literal
+        .notranslate}]{.pre}, but a scalar handle is also accepted by
+        the dialect).
 
     ```{=html}
     <!-- -->
@@ -12170,7 +12123,7 @@ to refer to the element type in generic code. [`fp32`{.docutils .literal
 <!-- -->
 ```
 
-[]{#optimizer_8h_1a93240fa136c0cb1c044af3126c958b92 .target}[[using]{.pre}]{.k}[ ]{.w}[[[[cudaq]{.pre}]{.n}](#_CPPv45cudaq "cudaq"){.reference .internal}[[::]{.pre}]{.p}]{.sig-prename .descclassname}[[[optimization_result]{.pre}]{.n}]{.sig-name .descname}[ ]{.w}[[=]{.pre}]{.p}[ ]{.w}[[std]{.pre}]{.n}[[::]{.pre}]{.p}[[tuple]{.pre}]{.n}[[\<]{.pre}]{.p}[[double]{.pre}]{.kt}[[,]{.pre}]{.p}[ ]{.w}[[std]{.pre}]{.n}[[::]{.pre}]{.p}[[vector]{.pre}]{.n}[[\<]{.pre}]{.p}[[double]{.pre}]{.kt}[[\>]{.pre}]{.p}[[\>]{.pre}]{.p}[¶](#_CPPv4N5cudaq19optimization_resultE "Permalink to this definition"){.headerlink}\
+[]{#namespacecudaq_1a93240fa136c0cb1c044af3126c958b92 .target}[[using]{.pre}]{.k}[ ]{.w}[[[[cudaq]{.pre}]{.n}](#_CPPv45cudaq "cudaq"){.reference .internal}[[::]{.pre}]{.p}]{.sig-prename .descclassname}[[[optimization_result]{.pre}]{.n}]{.sig-name .descname}[ ]{.w}[[=]{.pre}]{.p}[ ]{.w}[[std]{.pre}]{.n}[[::]{.pre}]{.p}[[tuple]{.pre}]{.n}[[\<]{.pre}]{.p}[[double]{.pre}]{.kt}[[,]{.pre}]{.p}[ ]{.w}[[std]{.pre}]{.n}[[::]{.pre}]{.p}[[vector]{.pre}]{.n}[[\<]{.pre}]{.p}[[double]{.pre}]{.kt}[[\>]{.pre}]{.p}[[\>]{.pre}]{.p}[¶](#_CPPv4N5cudaq19optimization_resultE "Permalink to this definition"){.headerlink}\
 
 :   Typedef modeling the result of an optimization strategy, a double
     representing the optimal value and the corresponding optimal
@@ -12901,7 +12854,7 @@ to refer to the element type in generic code. [`fp32`{.docutils .literal
 ```
 
 [[template]{.pre}]{.k}[[\<]{.pre}]{.p}[[typename]{.pre}]{.k}[ ]{.w}[[[QuantumKernel]{.pre}]{.n}]{.sig-name .descname}[[,]{.pre}]{.p}[ ]{.w}[[typename]{.pre}]{.k}[ ]{.w}[[\...]{.pre}]{.p}[[[Args]{.pre}]{.n}]{.sig-name .descname}[[\>]{.pre}]{.p}\
-[]{#dem_8h_1aa6d642af4c2fd345877890f5a7ea64f1 .target}[[std]{.pre}]{.n}[[::]{.pre}]{.p}[[string]{.pre}]{.n}[ ]{.w}[[[[cudaq]{.pre}]{.n}](#_CPPv45cudaq "cudaq"){.reference .internal}[[::]{.pre}]{.p}]{.sig-prename .descclassname}[[[dem_from_kernel]{.pre}]{.n}]{.sig-name .descname}[(]{.sig-paren}[[[QuantumKernel]{.pre}]{.n}](#_CPPv4I0DpEN5cudaq15dem_from_kernelENSt6stringERR13QuantumKernelPKN5cudaq11noise_modelERKN5cudaq11dem_optionsEDpRR4Args "cudaq::dem_from_kernel::QuantumKernel"){.reference .internal}[ ]{.w}[[&]{.pre}]{.p}[[&]{.pre}]{.p}[[kernel]{.pre}]{.n .sig-param}, [[const]{.pre}]{.k}[ ]{.w}[[[cudaq]{.pre}]{.n}](#_CPPv45cudaq "cudaq"){.reference .internal}[[::]{.pre}]{.p}[[[noise_model]{.pre}]{.n}](#_CPPv4N5cudaq11noise_modelE "cudaq::noise_model"){.reference .internal}[ ]{.w}[[\*]{.pre}]{.p}[[noise]{.pre}]{.n .sig-param}, [[const]{.pre}]{.k}[ ]{.w}[[[cudaq]{.pre}]{.n}](#_CPPv45cudaq "cudaq"){.reference .internal}[[::]{.pre}]{.p}[[[dem_options]{.pre}]{.n}](#_CPPv4N5cudaq11dem_optionsE "cudaq::dem_options"){.reference .internal}[ ]{.w}[[&]{.pre}]{.p}[[options]{.pre}]{.n .sig-param}, [[[Args]{.pre}]{.n}](#_CPPv4I0DpEN5cudaq15dem_from_kernelENSt6stringERR13QuantumKernelPKN5cudaq11noise_modelERKN5cudaq11dem_optionsEDpRR4Args "cudaq::dem_from_kernel::Args"){.reference .internal}[[&]{.pre}]{.p}[[&]{.pre}]{.p}[[\...]{.pre}]{.p}[ ]{.w}[[args]{.pre}]{.n .sig-param}[)]{.sig-paren}[¶](#_CPPv4I0DpEN5cudaq15dem_from_kernelENSt6stringERR13QuantumKernelPKN5cudaq11noise_modelERKN5cudaq11dem_optionsEDpRR4Args "Permalink to this definition"){.headerlink}\
+[]{#namespacecudaq_1aa6d642af4c2fd345877890f5a7ea64f1 .target}[[std]{.pre}]{.n}[[::]{.pre}]{.p}[[string]{.pre}]{.n}[ ]{.w}[[[[cudaq]{.pre}]{.n}](#_CPPv45cudaq "cudaq"){.reference .internal}[[::]{.pre}]{.p}]{.sig-prename .descclassname}[[[dem_from_kernel]{.pre}]{.n}]{.sig-name .descname}[(]{.sig-paren}[[[QuantumKernel]{.pre}]{.n}](#_CPPv4I0DpEN5cudaq15dem_from_kernelENSt6stringERR13QuantumKernelPKN5cudaq11noise_modelERKN5cudaq11dem_optionsEDpRR4Args "cudaq::dem_from_kernel::QuantumKernel"){.reference .internal}[ ]{.w}[[&]{.pre}]{.p}[[&]{.pre}]{.p}[[kernel]{.pre}]{.n .sig-param}, [[const]{.pre}]{.k}[ ]{.w}[[[cudaq]{.pre}]{.n}](#_CPPv45cudaq "cudaq"){.reference .internal}[[::]{.pre}]{.p}[[[noise_model]{.pre}]{.n}](#_CPPv4N5cudaq11noise_modelE "cudaq::noise_model"){.reference .internal}[ ]{.w}[[\*]{.pre}]{.p}[[noise]{.pre}]{.n .sig-param}, [[const]{.pre}]{.k}[ ]{.w}[[[cudaq]{.pre}]{.n}](#_CPPv45cudaq "cudaq"){.reference .internal}[[::]{.pre}]{.p}[[[dem_options]{.pre}]{.n}](#_CPPv4N5cudaq11dem_optionsE "cudaq::dem_options"){.reference .internal}[ ]{.w}[[&]{.pre}]{.p}[[options]{.pre}]{.n .sig-param}, [[[Args]{.pre}]{.n}](#_CPPv4I0DpEN5cudaq15dem_from_kernelENSt6stringERR13QuantumKernelPKN5cudaq11noise_modelERKN5cudaq11dem_optionsEDpRR4Args "cudaq::dem_from_kernel::Args"){.reference .internal}[[&]{.pre}]{.p}[[&]{.pre}]{.p}[[\...]{.pre}]{.p}[ ]{.w}[[args]{.pre}]{.n .sig-param}[)]{.sig-paren}[¶](#_CPPv4I0DpEN5cudaq15dem_from_kernelENSt6stringERR13QuantumKernelPKN5cudaq11noise_modelERKN5cudaq11dem_optionsEDpRR4Args "Permalink to this definition"){.headerlink}\
 
 :   Run DEM (Detector Error Model) analysis over a CUDA-Q kernel and
     return the resulting model as a UTF-8 string in Stim's standard
@@ -12941,7 +12894,7 @@ to refer to the element type in generic code. [`fp32`{.docutils .literal
 ```
 
 [[template]{.pre}]{.k}[[\<]{.pre}]{.p}[[typename]{.pre}]{.k}[ ]{.w}[[[QuantumKernel]{.pre}]{.n}]{.sig-name .descname}[[,]{.pre}]{.p}[ ]{.w}[[typename]{.pre}]{.k}[ ]{.w}[[\...]{.pre}]{.p}[[[Args]{.pre}]{.n}]{.sig-name .descname}[[\>]{.pre}]{.p}\
-[]{#dem_8h_1aecd215fa18f2b3228c4ce099d426ed37 .target}[[std]{.pre}]{.n}[[::]{.pre}]{.p}[[string]{.pre}]{.n}[ ]{.w}[[[[cudaq]{.pre}]{.n}](#_CPPv45cudaq "cudaq"){.reference .internal}[[::]{.pre}]{.p}]{.sig-prename .descclassname}[[[dem_from_kernel]{.pre}]{.n}]{.sig-name .descname}[(]{.sig-paren}[[[QuantumKernel]{.pre}]{.n}](#_CPPv4I0DpEN5cudaq15dem_from_kernelENSt6stringERR13QuantumKernelPKN5cudaq11noise_modelEDpRR4Args "cudaq::dem_from_kernel::QuantumKernel"){.reference .internal}[ ]{.w}[[&]{.pre}]{.p}[[&]{.pre}]{.p}[[kernel]{.pre}]{.n .sig-param}, [[const]{.pre}]{.k}[ ]{.w}[[[cudaq]{.pre}]{.n}](#_CPPv45cudaq "cudaq"){.reference .internal}[[::]{.pre}]{.p}[[[noise_model]{.pre}]{.n}](#_CPPv4N5cudaq11noise_modelE "cudaq::noise_model"){.reference .internal}[ ]{.w}[[\*]{.pre}]{.p}[[noise]{.pre}]{.n .sig-param}, [[[Args]{.pre}]{.n}](#_CPPv4I0DpEN5cudaq15dem_from_kernelENSt6stringERR13QuantumKernelPKN5cudaq11noise_modelEDpRR4Args "cudaq::dem_from_kernel::Args"){.reference .internal}[[&]{.pre}]{.p}[[&]{.pre}]{.p}[[\...]{.pre}]{.p}[ ]{.w}[[args]{.pre}]{.n .sig-param}[)]{.sig-paren}[¶](#_CPPv4I0DpEN5cudaq15dem_from_kernelENSt6stringERR13QuantumKernelPKN5cudaq11noise_modelEDpRR4Args "Permalink to this definition"){.headerlink}\
+[]{#namespacecudaq_1aecd215fa18f2b3228c4ce099d426ed37 .target}[[std]{.pre}]{.n}[[::]{.pre}]{.p}[[string]{.pre}]{.n}[ ]{.w}[[[[cudaq]{.pre}]{.n}](#_CPPv45cudaq "cudaq"){.reference .internal}[[::]{.pre}]{.p}]{.sig-prename .descclassname}[[[dem_from_kernel]{.pre}]{.n}]{.sig-name .descname}[(]{.sig-paren}[[[QuantumKernel]{.pre}]{.n}](#_CPPv4I0DpEN5cudaq15dem_from_kernelENSt6stringERR13QuantumKernelPKN5cudaq11noise_modelEDpRR4Args "cudaq::dem_from_kernel::QuantumKernel"){.reference .internal}[ ]{.w}[[&]{.pre}]{.p}[[&]{.pre}]{.p}[[kernel]{.pre}]{.n .sig-param}, [[const]{.pre}]{.k}[ ]{.w}[[[cudaq]{.pre}]{.n}](#_CPPv45cudaq "cudaq"){.reference .internal}[[::]{.pre}]{.p}[[[noise_model]{.pre}]{.n}](#_CPPv4N5cudaq11noise_modelE "cudaq::noise_model"){.reference .internal}[ ]{.w}[[\*]{.pre}]{.p}[[noise]{.pre}]{.n .sig-param}, [[[Args]{.pre}]{.n}](#_CPPv4I0DpEN5cudaq15dem_from_kernelENSt6stringERR13QuantumKernelPKN5cudaq11noise_modelEDpRR4Args "cudaq::dem_from_kernel::Args"){.reference .internal}[[&]{.pre}]{.p}[[&]{.pre}]{.p}[[\...]{.pre}]{.p}[ ]{.w}[[args]{.pre}]{.n .sig-param}[)]{.sig-paren}[¶](#_CPPv4I0DpEN5cudaq15dem_from_kernelENSt6stringERR13QuantumKernelPKN5cudaq11noise_modelEDpRR4Args "Permalink to this definition"){.headerlink}\
 
 :   Convenience overload: noise model with default options, forwarding
     [`args`{.docutils .literal .notranslate}]{.pre} to the kernel.
@@ -12951,7 +12904,7 @@ to refer to the element type in generic code. [`fp32`{.docutils .literal
 ```
 
 [[template]{.pre}]{.k}[[\<]{.pre}]{.p}[[typename]{.pre}]{.k}[ ]{.w}[[[QuantumKernel]{.pre}]{.n}]{.sig-name .descname}[[,]{.pre}]{.p}[ ]{.w}[[typename]{.pre}]{.k}[ ]{.w}[[\...]{.pre}]{.p}[[[Args]{.pre}]{.n}]{.sig-name .descname}[[\>]{.pre}]{.p}\
-[]{#dem_8h_1a1794cf82cce56758fd0c2381a63bbbe1 .target}[[std]{.pre}]{.n}[[::]{.pre}]{.p}[[string]{.pre}]{.n}[ ]{.w}[[[[cudaq]{.pre}]{.n}](#_CPPv45cudaq "cudaq"){.reference .internal}[[::]{.pre}]{.p}]{.sig-prename .descclassname}[[[dem_from_kernel]{.pre}]{.n}]{.sig-name .descname}[(]{.sig-paren}[[[QuantumKernel]{.pre}]{.n}](#_CPPv4I0DpEN5cudaq15dem_from_kernelENSt6stringERR13QuantumKernelDpRR4Args "cudaq::dem_from_kernel::QuantumKernel"){.reference .internal}[ ]{.w}[[&]{.pre}]{.p}[[&]{.pre}]{.p}[[kernel]{.pre}]{.n .sig-param}, [[[Args]{.pre}]{.n}](#_CPPv4I0DpEN5cudaq15dem_from_kernelENSt6stringERR13QuantumKernelDpRR4Args "cudaq::dem_from_kernel::Args"){.reference .internal}[[&]{.pre}]{.p}[[&]{.pre}]{.p}[[\...]{.pre}]{.p}[ ]{.w}[[args]{.pre}]{.n .sig-param}[)]{.sig-paren}[¶](#_CPPv4I0DpEN5cudaq15dem_from_kernelENSt6stringERR13QuantumKernelDpRR4Args "Permalink to this definition"){.headerlink}\
+[]{#namespacecudaq_1a1794cf82cce56758fd0c2381a63bbbe1 .target}[[std]{.pre}]{.n}[[::]{.pre}]{.p}[[string]{.pre}]{.n}[ ]{.w}[[[[cudaq]{.pre}]{.n}](#_CPPv45cudaq "cudaq"){.reference .internal}[[::]{.pre}]{.p}]{.sig-prename .descclassname}[[[dem_from_kernel]{.pre}]{.n}]{.sig-name .descname}[(]{.sig-paren}[[[QuantumKernel]{.pre}]{.n}](#_CPPv4I0DpEN5cudaq15dem_from_kernelENSt6stringERR13QuantumKernelDpRR4Args "cudaq::dem_from_kernel::QuantumKernel"){.reference .internal}[ ]{.w}[[&]{.pre}]{.p}[[&]{.pre}]{.p}[[kernel]{.pre}]{.n .sig-param}, [[[Args]{.pre}]{.n}](#_CPPv4I0DpEN5cudaq15dem_from_kernelENSt6stringERR13QuantumKernelDpRR4Args "cudaq::dem_from_kernel::Args"){.reference .internal}[[&]{.pre}]{.p}[[&]{.pre}]{.p}[[\...]{.pre}]{.p}[ ]{.w}[[args]{.pre}]{.n .sig-param}[)]{.sig-paren}[¶](#_CPPv4I0DpEN5cudaq15dem_from_kernelENSt6stringERR13QuantumKernelDpRR4Args "Permalink to this definition"){.headerlink}\
 
 :   Convenience overload for the no-noise case.
 
@@ -12960,7 +12913,7 @@ to refer to the element type in generic code. [`fp32`{.docutils .literal
 ```
 
 [[template]{.pre}]{.k}[[\<]{.pre}]{.p}[[typename]{.pre}]{.k}[ ]{.w}[[[QuantumKernel]{.pre}]{.n}]{.sig-name .descname}[[,]{.pre}]{.p}[ ]{.w}[[typename]{.pre}]{.k}[ ]{.w}[[\...]{.pre}]{.p}[[[Args]{.pre}]{.n}]{.sig-name .descname}[[\>]{.pre}]{.p}\
-[]{#dem_8h_1a82a98b95470c7ac8cdecc2eeb9a85896 .target}[[std]{.pre}]{.n}[[::]{.pre}]{.p}[[string]{.pre}]{.n}[ ]{.w}[[[[cudaq]{.pre}]{.n}](#_CPPv45cudaq "cudaq"){.reference .internal}[[::]{.pre}]{.p}]{.sig-prename .descclassname}[[[dem_from_kernel]{.pre}]{.n}]{.sig-name .descname}[(]{.sig-paren}[[[QuantumKernel]{.pre}]{.n}](#_CPPv4I0DpEN5cudaq15dem_from_kernelENSt6stringERR13QuantumKernelPKN5cudaq11noise_modelERKN5cudaq11dem_optionsERN5cudaq15M2DSparseMatrixERN5cudaq15M2OSparseMatrixEDpRR4Args "cudaq::dem_from_kernel::QuantumKernel"){.reference .internal}[ ]{.w}[[&]{.pre}]{.p}[[&]{.pre}]{.p}[[kernel]{.pre}]{.n .sig-param}, [[const]{.pre}]{.k}[ ]{.w}[[[cudaq]{.pre}]{.n}](#_CPPv45cudaq "cudaq"){.reference .internal}[[::]{.pre}]{.p}[[[noise_model]{.pre}]{.n}](#_CPPv4N5cudaq11noise_modelE "cudaq::noise_model"){.reference .internal}[ ]{.w}[[\*]{.pre}]{.p}[[noise]{.pre}]{.n .sig-param}, [[const]{.pre}]{.k}[ ]{.w}[[[cudaq]{.pre}]{.n}](#_CPPv45cudaq "cudaq"){.reference .internal}[[::]{.pre}]{.p}[[[dem_options]{.pre}]{.n}](#_CPPv4N5cudaq11dem_optionsE "cudaq::dem_options"){.reference .internal}[ ]{.w}[[&]{.pre}]{.p}[[options]{.pre}]{.n .sig-param}, [[[cudaq]{.pre}]{.n}](#_CPPv45cudaq "cudaq"){.reference .internal}[[::]{.pre}]{.p}[[[M2DSparseMatrix]{.pre}]{.n}](#_CPPv4N5cudaq15M2DSparseMatrixE "cudaq::M2DSparseMatrix"){.reference .internal}[ ]{.w}[[&]{.pre}]{.p}[[m2d_out]{.pre}]{.n .sig-param}, [[[cudaq]{.pre}]{.n}](#_CPPv45cudaq "cudaq"){.reference .internal}[[::]{.pre}]{.p}[[[M2OSparseMatrix]{.pre}]{.n}](#_CPPv4N5cudaq15M2OSparseMatrixE "cudaq::M2OSparseMatrix"){.reference .internal}[ ]{.w}[[&]{.pre}]{.p}[[m2o_out]{.pre}]{.n .sig-param}, [[[Args]{.pre}]{.n}](#_CPPv4I0DpEN5cudaq15dem_from_kernelENSt6stringERR13QuantumKernelPKN5cudaq11noise_modelERKN5cudaq11dem_optionsERN5cudaq15M2DSparseMatrixERN5cudaq15M2OSparseMatrixEDpRR4Args "cudaq::dem_from_kernel::Args"){.reference .internal}[[&]{.pre}]{.p}[[&]{.pre}]{.p}[[\...]{.pre}]{.p}[ ]{.w}[[args]{.pre}]{.n .sig-param}[)]{.sig-paren}[¶](#_CPPv4I0DpEN5cudaq15dem_from_kernelENSt6stringERR13QuantumKernelPKN5cudaq11noise_modelERKN5cudaq11dem_optionsERN5cudaq15M2DSparseMatrixERN5cudaq15M2OSparseMatrixEDpRR4Args "Permalink to this definition"){.headerlink}\
+[]{#namespacecudaq_1a82a98b95470c7ac8cdecc2eeb9a85896 .target}[[std]{.pre}]{.n}[[::]{.pre}]{.p}[[string]{.pre}]{.n}[ ]{.w}[[[[cudaq]{.pre}]{.n}](#_CPPv45cudaq "cudaq"){.reference .internal}[[::]{.pre}]{.p}]{.sig-prename .descclassname}[[[dem_from_kernel]{.pre}]{.n}]{.sig-name .descname}[(]{.sig-paren}[[[QuantumKernel]{.pre}]{.n}](#_CPPv4I0DpEN5cudaq15dem_from_kernelENSt6stringERR13QuantumKernelPKN5cudaq11noise_modelERKN5cudaq11dem_optionsERN5cudaq15M2DSparseMatrixERN5cudaq15M2OSparseMatrixEDpRR4Args "cudaq::dem_from_kernel::QuantumKernel"){.reference .internal}[ ]{.w}[[&]{.pre}]{.p}[[&]{.pre}]{.p}[[kernel]{.pre}]{.n .sig-param}, [[const]{.pre}]{.k}[ ]{.w}[[[cudaq]{.pre}]{.n}](#_CPPv45cudaq "cudaq"){.reference .internal}[[::]{.pre}]{.p}[[[noise_model]{.pre}]{.n}](#_CPPv4N5cudaq11noise_modelE "cudaq::noise_model"){.reference .internal}[ ]{.w}[[\*]{.pre}]{.p}[[noise]{.pre}]{.n .sig-param}, [[const]{.pre}]{.k}[ ]{.w}[[[cudaq]{.pre}]{.n}](#_CPPv45cudaq "cudaq"){.reference .internal}[[::]{.pre}]{.p}[[[dem_options]{.pre}]{.n}](#_CPPv4N5cudaq11dem_optionsE "cudaq::dem_options"){.reference .internal}[ ]{.w}[[&]{.pre}]{.p}[[options]{.pre}]{.n .sig-param}, [[[cudaq]{.pre}]{.n}](#_CPPv45cudaq "cudaq"){.reference .internal}[[::]{.pre}]{.p}[[[M2DSparseMatrix]{.pre}]{.n}](#_CPPv4N5cudaq15M2DSparseMatrixE "cudaq::M2DSparseMatrix"){.reference .internal}[ ]{.w}[[&]{.pre}]{.p}[[m2d_out]{.pre}]{.n .sig-param}, [[[cudaq]{.pre}]{.n}](#_CPPv45cudaq "cudaq"){.reference .internal}[[::]{.pre}]{.p}[[[M2OSparseMatrix]{.pre}]{.n}](#_CPPv4N5cudaq15M2OSparseMatrixE "cudaq::M2OSparseMatrix"){.reference .internal}[ ]{.w}[[&]{.pre}]{.p}[[m2o_out]{.pre}]{.n .sig-param}, [[[Args]{.pre}]{.n}](#_CPPv4I0DpEN5cudaq15dem_from_kernelENSt6stringERR13QuantumKernelPKN5cudaq11noise_modelERKN5cudaq11dem_optionsERN5cudaq15M2DSparseMatrixERN5cudaq15M2OSparseMatrixEDpRR4Args "cudaq::dem_from_kernel::Args"){.reference .internal}[[&]{.pre}]{.p}[[&]{.pre}]{.p}[[\...]{.pre}]{.p}[ ]{.w}[[args]{.pre}]{.n .sig-param}[)]{.sig-paren}[¶](#_CPPv4I0DpEN5cudaq15dem_from_kernelENSt6stringERR13QuantumKernelPKN5cudaq11noise_modelERKN5cudaq11dem_optionsERN5cudaq15M2DSparseMatrixERN5cudaq15M2OSparseMatrixEDpRR4Args "Permalink to this definition"){.headerlink}\
 
 :   Overload that also returns the m2d and m2o sparse matrices, with
     full control over analyzer options.
@@ -12981,7 +12934,7 @@ to refer to the element type in generic code. [`fp32`{.docutils .literal
 ```
 
 [[template]{.pre}]{.k}[[\<]{.pre}]{.p}[[typename]{.pre}]{.k}[ ]{.w}[[[QuantumKernel]{.pre}]{.n}]{.sig-name .descname}[[,]{.pre}]{.p}[ ]{.w}[[typename]{.pre}]{.k}[ ]{.w}[[\...]{.pre}]{.p}[[[Args]{.pre}]{.n}]{.sig-name .descname}[[\>]{.pre}]{.p}\
-[]{#dem_8h_1a6a736ac424d1355cc56d4b84c5950543 .target}[[std]{.pre}]{.n}[[::]{.pre}]{.p}[[string]{.pre}]{.n}[ ]{.w}[[[[cudaq]{.pre}]{.n}](#_CPPv45cudaq "cudaq"){.reference .internal}[[::]{.pre}]{.p}]{.sig-prename .descclassname}[[[dem_from_kernel]{.pre}]{.n}]{.sig-name .descname}[(]{.sig-paren}[[[QuantumKernel]{.pre}]{.n}](#_CPPv4I0DpEN5cudaq15dem_from_kernelENSt6stringERR13QuantumKernelPKN5cudaq11noise_modelERN5cudaq15M2DSparseMatrixERN5cudaq15M2OSparseMatrixEDpRR4Args "cudaq::dem_from_kernel::QuantumKernel"){.reference .internal}[ ]{.w}[[&]{.pre}]{.p}[[&]{.pre}]{.p}[[kernel]{.pre}]{.n .sig-param}, [[const]{.pre}]{.k}[ ]{.w}[[[cudaq]{.pre}]{.n}](#_CPPv45cudaq "cudaq"){.reference .internal}[[::]{.pre}]{.p}[[[noise_model]{.pre}]{.n}](#_CPPv4N5cudaq11noise_modelE "cudaq::noise_model"){.reference .internal}[ ]{.w}[[\*]{.pre}]{.p}[[noise]{.pre}]{.n .sig-param}, [[[cudaq]{.pre}]{.n}](#_CPPv45cudaq "cudaq"){.reference .internal}[[::]{.pre}]{.p}[[[M2DSparseMatrix]{.pre}]{.n}](#_CPPv4N5cudaq15M2DSparseMatrixE "cudaq::M2DSparseMatrix"){.reference .internal}[ ]{.w}[[&]{.pre}]{.p}[[m2d_out]{.pre}]{.n .sig-param}, [[[cudaq]{.pre}]{.n}](#_CPPv45cudaq "cudaq"){.reference .internal}[[::]{.pre}]{.p}[[[M2OSparseMatrix]{.pre}]{.n}](#_CPPv4N5cudaq15M2OSparseMatrixE "cudaq::M2OSparseMatrix"){.reference .internal}[ ]{.w}[[&]{.pre}]{.p}[[m2o_out]{.pre}]{.n .sig-param}, [[[Args]{.pre}]{.n}](#_CPPv4I0DpEN5cudaq15dem_from_kernelENSt6stringERR13QuantumKernelPKN5cudaq11noise_modelERN5cudaq15M2DSparseMatrixERN5cudaq15M2OSparseMatrixEDpRR4Args "cudaq::dem_from_kernel::Args"){.reference .internal}[[&]{.pre}]{.p}[[&]{.pre}]{.p}[[\...]{.pre}]{.p}[ ]{.w}[[args]{.pre}]{.n .sig-param}[)]{.sig-paren}[¶](#_CPPv4I0DpEN5cudaq15dem_from_kernelENSt6stringERR13QuantumKernelPKN5cudaq11noise_modelERN5cudaq15M2DSparseMatrixERN5cudaq15M2OSparseMatrixEDpRR4Args "Permalink to this definition"){.headerlink}\
+[]{#namespacecudaq_1a6a736ac424d1355cc56d4b84c5950543 .target}[[std]{.pre}]{.n}[[::]{.pre}]{.p}[[string]{.pre}]{.n}[ ]{.w}[[[[cudaq]{.pre}]{.n}](#_CPPv45cudaq "cudaq"){.reference .internal}[[::]{.pre}]{.p}]{.sig-prename .descclassname}[[[dem_from_kernel]{.pre}]{.n}]{.sig-name .descname}[(]{.sig-paren}[[[QuantumKernel]{.pre}]{.n}](#_CPPv4I0DpEN5cudaq15dem_from_kernelENSt6stringERR13QuantumKernelPKN5cudaq11noise_modelERN5cudaq15M2DSparseMatrixERN5cudaq15M2OSparseMatrixEDpRR4Args "cudaq::dem_from_kernel::QuantumKernel"){.reference .internal}[ ]{.w}[[&]{.pre}]{.p}[[&]{.pre}]{.p}[[kernel]{.pre}]{.n .sig-param}, [[const]{.pre}]{.k}[ ]{.w}[[[cudaq]{.pre}]{.n}](#_CPPv45cudaq "cudaq"){.reference .internal}[[::]{.pre}]{.p}[[[noise_model]{.pre}]{.n}](#_CPPv4N5cudaq11noise_modelE "cudaq::noise_model"){.reference .internal}[ ]{.w}[[\*]{.pre}]{.p}[[noise]{.pre}]{.n .sig-param}, [[[cudaq]{.pre}]{.n}](#_CPPv45cudaq "cudaq"){.reference .internal}[[::]{.pre}]{.p}[[[M2DSparseMatrix]{.pre}]{.n}](#_CPPv4N5cudaq15M2DSparseMatrixE "cudaq::M2DSparseMatrix"){.reference .internal}[ ]{.w}[[&]{.pre}]{.p}[[m2d_out]{.pre}]{.n .sig-param}, [[[cudaq]{.pre}]{.n}](#_CPPv45cudaq "cudaq"){.reference .internal}[[::]{.pre}]{.p}[[[M2OSparseMatrix]{.pre}]{.n}](#_CPPv4N5cudaq15M2OSparseMatrixE "cudaq::M2OSparseMatrix"){.reference .internal}[ ]{.w}[[&]{.pre}]{.p}[[m2o_out]{.pre}]{.n .sig-param}, [[[Args]{.pre}]{.n}](#_CPPv4I0DpEN5cudaq15dem_from_kernelENSt6stringERR13QuantumKernelPKN5cudaq11noise_modelERN5cudaq15M2DSparseMatrixERN5cudaq15M2OSparseMatrixEDpRR4Args "cudaq::dem_from_kernel::Args"){.reference .internal}[[&]{.pre}]{.p}[[&]{.pre}]{.p}[[\...]{.pre}]{.p}[ ]{.w}[[args]{.pre}]{.n .sig-param}[)]{.sig-paren}[¶](#_CPPv4I0DpEN5cudaq15dem_from_kernelENSt6stringERR13QuantumKernelPKN5cudaq11noise_modelERN5cudaq15M2DSparseMatrixERN5cudaq15M2OSparseMatrixEDpRR4Args "Permalink to this definition"){.headerlink}\
 
 :   Convenience overload: m2d/m2o outputs with noise, default options.
 
@@ -12990,7 +12943,7 @@ to refer to the element type in generic code. [`fp32`{.docutils .literal
 ```
 
 [[template]{.pre}]{.k}[[\<]{.pre}]{.p}[[typename]{.pre}]{.k}[ ]{.w}[[[QuantumKernel]{.pre}]{.n}]{.sig-name .descname}[[,]{.pre}]{.p}[ ]{.w}[[typename]{.pre}]{.k}[ ]{.w}[[\...]{.pre}]{.p}[[[Args]{.pre}]{.n}]{.sig-name .descname}[[\>]{.pre}]{.p}\
-[]{#dem_8h_1afb15e9b5a9b0e1d90377d73630bd542b .target}[[std]{.pre}]{.n}[[::]{.pre}]{.p}[[string]{.pre}]{.n}[ ]{.w}[[[[cudaq]{.pre}]{.n}](#_CPPv45cudaq "cudaq"){.reference .internal}[[::]{.pre}]{.p}]{.sig-prename .descclassname}[[[dem_from_kernel]{.pre}]{.n}]{.sig-name .descname}[(]{.sig-paren}[[[QuantumKernel]{.pre}]{.n}](#_CPPv4I0DpEN5cudaq15dem_from_kernelENSt6stringERR13QuantumKernelRN5cudaq15M2DSparseMatrixERN5cudaq15M2OSparseMatrixEDpRR4Args "cudaq::dem_from_kernel::QuantumKernel"){.reference .internal}[ ]{.w}[[&]{.pre}]{.p}[[&]{.pre}]{.p}[[kernel]{.pre}]{.n .sig-param}, [[[cudaq]{.pre}]{.n}](#_CPPv45cudaq "cudaq"){.reference .internal}[[::]{.pre}]{.p}[[[M2DSparseMatrix]{.pre}]{.n}](#_CPPv4N5cudaq15M2DSparseMatrixE "cudaq::M2DSparseMatrix"){.reference .internal}[ ]{.w}[[&]{.pre}]{.p}[[m2d_out]{.pre}]{.n .sig-param}, [[[cudaq]{.pre}]{.n}](#_CPPv45cudaq "cudaq"){.reference .internal}[[::]{.pre}]{.p}[[[M2OSparseMatrix]{.pre}]{.n}](#_CPPv4N5cudaq15M2OSparseMatrixE "cudaq::M2OSparseMatrix"){.reference .internal}[ ]{.w}[[&]{.pre}]{.p}[[m2o_out]{.pre}]{.n .sig-param}, [[[Args]{.pre}]{.n}](#_CPPv4I0DpEN5cudaq15dem_from_kernelENSt6stringERR13QuantumKernelRN5cudaq15M2DSparseMatrixERN5cudaq15M2OSparseMatrixEDpRR4Args "cudaq::dem_from_kernel::Args"){.reference .internal}[[&]{.pre}]{.p}[[&]{.pre}]{.p}[[\...]{.pre}]{.p}[ ]{.w}[[args]{.pre}]{.n .sig-param}[)]{.sig-paren}[¶](#_CPPv4I0DpEN5cudaq15dem_from_kernelENSt6stringERR13QuantumKernelRN5cudaq15M2DSparseMatrixERN5cudaq15M2OSparseMatrixEDpRR4Args "Permalink to this definition"){.headerlink}\
+[]{#namespacecudaq_1afb15e9b5a9b0e1d90377d73630bd542b .target}[[std]{.pre}]{.n}[[::]{.pre}]{.p}[[string]{.pre}]{.n}[ ]{.w}[[[[cudaq]{.pre}]{.n}](#_CPPv45cudaq "cudaq"){.reference .internal}[[::]{.pre}]{.p}]{.sig-prename .descclassname}[[[dem_from_kernel]{.pre}]{.n}]{.sig-name .descname}[(]{.sig-paren}[[[QuantumKernel]{.pre}]{.n}](#_CPPv4I0DpEN5cudaq15dem_from_kernelENSt6stringERR13QuantumKernelRN5cudaq15M2DSparseMatrixERN5cudaq15M2OSparseMatrixEDpRR4Args "cudaq::dem_from_kernel::QuantumKernel"){.reference .internal}[ ]{.w}[[&]{.pre}]{.p}[[&]{.pre}]{.p}[[kernel]{.pre}]{.n .sig-param}, [[[cudaq]{.pre}]{.n}](#_CPPv45cudaq "cudaq"){.reference .internal}[[::]{.pre}]{.p}[[[M2DSparseMatrix]{.pre}]{.n}](#_CPPv4N5cudaq15M2DSparseMatrixE "cudaq::M2DSparseMatrix"){.reference .internal}[ ]{.w}[[&]{.pre}]{.p}[[m2d_out]{.pre}]{.n .sig-param}, [[[cudaq]{.pre}]{.n}](#_CPPv45cudaq "cudaq"){.reference .internal}[[::]{.pre}]{.p}[[[M2OSparseMatrix]{.pre}]{.n}](#_CPPv4N5cudaq15M2OSparseMatrixE "cudaq::M2OSparseMatrix"){.reference .internal}[ ]{.w}[[&]{.pre}]{.p}[[m2o_out]{.pre}]{.n .sig-param}, [[[Args]{.pre}]{.n}](#_CPPv4I0DpEN5cudaq15dem_from_kernelENSt6stringERR13QuantumKernelRN5cudaq15M2DSparseMatrixERN5cudaq15M2OSparseMatrixEDpRR4Args "cudaq::dem_from_kernel::Args"){.reference .internal}[[&]{.pre}]{.p}[[&]{.pre}]{.p}[[\...]{.pre}]{.p}[ ]{.w}[[args]{.pre}]{.n .sig-param}[)]{.sig-paren}[¶](#_CPPv4I0DpEN5cudaq15dem_from_kernelENSt6stringERR13QuantumKernelRN5cudaq15M2DSparseMatrixERN5cudaq15M2OSparseMatrixEDpRR4Args "Permalink to this definition"){.headerlink}\
 
 :   Convenience overload: m2d/m2o outputs, no noise, default options.
 :::
@@ -13410,30 +13363,6 @@ them they are erased before execution.
     <!-- -->
     ```
 
-    []{#classcudaq_1_1quantum__platform_1a8e84687c7e0c862db0a4ce489f566da6 .target}[[void]{.pre}]{.kt}[ ]{.w}[[[set_exec_ctx]{.pre}]{.n}]{.sig-name .descname}[(]{.sig-paren}[[[ExecutionContext]{.pre}]{.n}](#_CPPv4N5cudaq16ExecutionContextE "cudaq::ExecutionContext"){.reference .internal}[ ]{.w}[[\*]{.pre}]{.p}[[ctx]{.pre}]{.n .sig-param}[)]{.sig-paren}[¶](#_CPPv4N5cudaq16quantum_platform12set_exec_ctxEP16ExecutionContext "Permalink to this definition"){.headerlink}\
-
-    :   Specify the execution context for the current thread.
-
-    ```{=html}
-    <!-- -->
-    ```
-
-    []{#classcudaq_1_1quantum__platform_1a96f71234cc01a1def47d0093e1315e61 .target}[[inline]{.pre}]{.k}[ ]{.w}[[[ExecutionContext]{.pre}]{.n}](#_CPPv4N5cudaq16ExecutionContextE "cudaq::ExecutionContext"){.reference .internal}[ ]{.w}[[\*]{.pre}]{.p}[[[get_exec_ctx]{.pre}]{.n}]{.sig-name .descname}[(]{.sig-paren}[)]{.sig-paren}[ ]{.w}[[const]{.pre}]{.k}[¶](#_CPPv4NK5cudaq16quantum_platform12get_exec_ctxEv "Permalink to this definition"){.headerlink}\
-
-    :   Return the current execution context.
-
-    ```{=html}
-    <!-- -->
-    ```
-
-    []{#classcudaq_1_1quantum__platform_1a6be2f55e2b9a9902a3d5cd7113d6c61d .target}[[void]{.pre}]{.kt}[ ]{.w}[[[reset_exec_ctx]{.pre}]{.n}]{.sig-name .descname}[(]{.sig-paren}[)]{.sig-paren}[¶](#_CPPv4N5cudaq16quantum_platform14reset_exec_ctxEv "Permalink to this definition"){.headerlink}\
-
-    :   Reset the execution context for the current thread.
-
-    ```{=html}
-    <!-- -->
-    ```
-
     [[template]{.pre}]{.k}[[\<]{.pre}]{.p}[[typename]{.pre}]{.k}[ ]{.w}[[[Callable]{.pre}]{.n}]{.sig-name .descname}[[,]{.pre}]{.p}[ ]{.w}[[typename]{.pre}]{.k}[ ]{.w}[[\...]{.pre}]{.p}[[[Args]{.pre}]{.n}]{.sig-name .descname}[[\>]{.pre}]{.p}\
     []{#classcudaq_1_1quantum__platform_1a7fc28d8eec4a1988f77d8d0d67323b7d .target}[[inline]{.pre}]{.k}[ ]{.w}[[auto]{.pre}]{.kt}[ ]{.w}[[[with_execution_context]{.pre}]{.n}]{.sig-name .descname}[(]{.sig-paren}[[[ExecutionContext]{.pre}]{.n}](#_CPPv4N5cudaq16ExecutionContextE "cudaq::ExecutionContext"){.reference .internal}[ ]{.w}[[&]{.pre}]{.p}[[ctx]{.pre}]{.n .sig-param}, [[[Callable]{.pre}]{.n}](#_CPPv4I0DpEN5cudaq16quantum_platform22with_execution_contextEDaR16ExecutionContextRR8CallableDpRR4Args "cudaq::quantum_platform::with_execution_context::Callable"){.reference .internal}[ ]{.w}[[&]{.pre}]{.p}[[&]{.pre}]{.p}[[f]{.pre}]{.n .sig-param}, [[[Args]{.pre}]{.n}](#_CPPv4I0DpEN5cudaq16quantum_platform22with_execution_contextEDaR16ExecutionContextRR8CallableDpRR4Args "cudaq::quantum_platform::with_execution_context::Args"){.reference .internal}[[&]{.pre}]{.p}[[&]{.pre}]{.p}[[\...]{.pre}]{.p}[ ]{.w}[[args]{.pre}]{.n .sig-param}[)]{.sig-paren}[¶](#_CPPv4I0DpEN5cudaq16quantum_platform22with_execution_contextEDaR16ExecutionContextRR8CallableDpRR4Args "Permalink to this definition"){.headerlink}\
 
@@ -13638,7 +13567,7 @@ them they are erased before execution.
 <!-- -->
 ```
 
-[]{#QuantumExecutionQueue_8h_1a234ec4683d248518f1c276dc20fc3472 .target}[[using]{.pre}]{.k}[ ]{.w}[[[[cudaq]{.pre}]{.n}](#_CPPv45cudaq "cudaq"){.reference .internal}[[::]{.pre}]{.p}]{.sig-prename .descclassname}[[[QuantumTask]{.pre}]{.n}]{.sig-name .descname}[ ]{.w}[[=]{.pre}]{.p}[ ]{.w}[[std]{.pre}]{.n}[[::]{.pre}]{.p}[[function]{.pre}]{.n}[[\<]{.pre}]{.p}[[void]{.pre}]{.kt}[[(]{.pre}]{.p}[[)]{.pre}]{.p}[[\>]{.pre}]{.p}[¶](#_CPPv4N5cudaq11QuantumTaskE "Permalink to this definition"){.headerlink}\
+[]{#namespacecudaq_1a234ec4683d248518f1c276dc20fc3472 .target}[[using]{.pre}]{.k}[ ]{.w}[[[[cudaq]{.pre}]{.n}](#_CPPv45cudaq "cudaq"){.reference .internal}[[::]{.pre}]{.p}]{.sig-prename .descclassname}[[[QuantumTask]{.pre}]{.n}]{.sig-name .descname}[ ]{.w}[[=]{.pre}]{.p}[ ]{.w}[[std]{.pre}]{.n}[[::]{.pre}]{.p}[[function]{.pre}]{.n}[[\<]{.pre}]{.p}[[void]{.pre}]{.kt}[[(]{.pre}]{.p}[[)]{.pre}]{.p}[[\>]{.pre}]{.p}[¶](#_CPPv4N5cudaq11QuantumTaskE "Permalink to this definition"){.headerlink}\
 
 :   The QuantumTask is ultimately what gets added to the execution
     queue. It is meant to wrap any Sampling or Observe task with an
@@ -13648,7 +13577,7 @@ them they are erased before execution.
 <!-- -->
 ```
 
-[]{#quantum__platform_8h_1a2126c891aff3a4b8d4e49df0bdac3a78 .target}[[using]{.pre}]{.k}[ ]{.w}[[[[cudaq]{.pre}]{.n}](#_CPPv45cudaq "cudaq"){.reference .internal}[[::]{.pre}]{.p}]{.sig-prename .descclassname}[[[KernelExecutionTask]{.pre}]{.n}]{.sig-name .descname}[ ]{.w}[[=]{.pre}]{.p}[ ]{.w}[[std]{.pre}]{.n}[[::]{.pre}]{.p}[[function]{.pre}]{.n}[[\<]{.pre}]{.p}[[[sample_result]{.pre}]{.n}](#_CPPv4N5cudaq13sample_resultE "cudaq::sample_result"){.reference .internal}[[(]{.pre}]{.p}[[)]{.pre}]{.p}[[\>]{.pre}]{.p}[¶](#_CPPv4N5cudaq19KernelExecutionTaskE "Permalink to this definition"){.headerlink}\
+[]{#namespacecudaq_1a2126c891aff3a4b8d4e49df0bdac3a78 .target}[[using]{.pre}]{.k}[ ]{.w}[[[[cudaq]{.pre}]{.n}](#_CPPv45cudaq "cudaq"){.reference .internal}[[::]{.pre}]{.p}]{.sig-prename .descclassname}[[[KernelExecutionTask]{.pre}]{.n}]{.sig-name .descname}[ ]{.w}[[=]{.pre}]{.p}[ ]{.w}[[std]{.pre}]{.n}[[::]{.pre}]{.p}[[function]{.pre}]{.n}[[\<]{.pre}]{.p}[[[sample_result]{.pre}]{.n}](#_CPPv4N5cudaq13sample_resultE "cudaq::sample_result"){.reference .internal}[[(]{.pre}]{.p}[[)]{.pre}]{.p}[[\>]{.pre}]{.p}[¶](#_CPPv4N5cudaq19KernelExecutionTaskE "Permalink to this definition"){.headerlink}\
 
 :   A sampling tasks takes no input arguments and returns a
     [[sample_result]{.std
@@ -13668,7 +13597,7 @@ them they are erased before execution.
 <!-- -->
 ```
 
-[]{#ThunkInterface_8h_1a94674b30c58e63bc8a5ad3d9f24c3f71 .target}[[using]{.pre}]{.k}[ ]{.w}[[[[cudaq]{.pre}]{.n}](#_CPPv45cudaq "cudaq"){.reference .internal}[[::]{.pre}]{.p}]{.sig-prename .descclassname}[[[KernelThunkType]{.pre}]{.n}]{.sig-name .descname}[ ]{.w}[[=]{.pre}]{.p}[ ]{.w}[[[KernelThunkResultType]{.pre}]{.n}](#_CPPv4N5cudaq21KernelThunkResultTypeE "cudaq::KernelThunkResultType"){.reference .internal}[ ]{.w}[[(]{.pre}]{.p}[[\*]{.pre}]{.p}[[)]{.pre}]{.p}[[(]{.pre}]{.p}[[void]{.pre}]{.kt}[[\*]{.pre}]{.p}[[,]{.pre}]{.p}[ ]{.w}[[bool]{.pre}]{.kt}[[)]{.pre}]{.p}[¶](#_CPPv4N5cudaq15KernelThunkTypeE "Permalink to this definition"){.headerlink}\
+[]{#namespacecudaq_1a94674b30c58e63bc8a5ad3d9f24c3f71 .target}[[using]{.pre}]{.k}[ ]{.w}[[[[cudaq]{.pre}]{.n}](#_CPPv45cudaq "cudaq"){.reference .internal}[[::]{.pre}]{.p}]{.sig-prename .descclassname}[[[KernelThunkType]{.pre}]{.n}]{.sig-name .descname}[ ]{.w}[[=]{.pre}]{.p}[ ]{.w}[[[KernelThunkResultType]{.pre}]{.n}](#_CPPv4N5cudaq21KernelThunkResultTypeE "cudaq::KernelThunkResultType"){.reference .internal}[ ]{.w}[[(]{.pre}]{.p}[[\*]{.pre}]{.p}[[)]{.pre}]{.p}[[(]{.pre}]{.p}[[void]{.pre}]{.kt}[[\*]{.pre}]{.p}[[,]{.pre}]{.p}[ ]{.w}[[bool]{.pre}]{.kt}[[)]{.pre}]{.p}[¶](#_CPPv4N5cudaq15KernelThunkTypeE "Permalink to this definition"){.headerlink}\
 
 :   The universal signature of a kernel thunk.
 
@@ -13699,7 +13628,7 @@ them they are erased before execution.
 ::: {#utilities .section}
 ## Utilities[¶](#utilities "Permalink to this heading"){.headerlink}
 
-[]{#host__config_8h_1aed5a2a46851a0e70522e1f2ff4201094 .target}[[using]{.pre}]{.k}[ ]{.w}[[[[cudaq]{.pre}]{.n}](#_CPPv45cudaq "cudaq"){.reference .internal}[[::]{.pre}]{.p}]{.sig-prename .descclassname}[[[complex]{.pre}]{.n}]{.sig-name .descname}[ ]{.w}[[=]{.pre}]{.p}[ ]{.w}[[std]{.pre}]{.n}[[::]{.pre}]{.p}[[complex]{.pre}]{.n}[[\<]{.pre}]{.p}[[[real]{.pre}]{.n}](#_CPPv4N5cudaq4realE "cudaq::real"){.reference .internal}[[\>]{.pre}]{.p}[¶](#_CPPv4N5cudaq7complexE "Permalink to this definition"){.headerlink}\
+[]{#namespacecudaq_1aed5a2a46851a0e70522e1f2ff4201094 .target}[[using]{.pre}]{.k}[ ]{.w}[[[[cudaq]{.pre}]{.n}](#_CPPv45cudaq "cudaq"){.reference .internal}[[::]{.pre}]{.p}]{.sig-prename .descclassname}[[[complex]{.pre}]{.n}]{.sig-name .descname}[ ]{.w}[[=]{.pre}]{.p}[ ]{.w}[[std]{.pre}]{.n}[[::]{.pre}]{.p}[[complex]{.pre}]{.n}[[\<]{.pre}]{.p}[[[real]{.pre}]{.n}](#_CPPv4N5cudaq4realE "cudaq::real"){.reference .internal}[[\>]{.pre}]{.p}[¶](#_CPPv4N5cudaq7complexE "Permalink to this definition"){.headerlink}\
 
 :   
 
@@ -13707,7 +13636,7 @@ them they are erased before execution.
 <!-- -->
 ```
 
-[]{#host__config_8h_1a4b7ad2191c1c3ad1233eb18016821c99 .target}[[using]{.pre}]{.k}[ ]{.w}[[[[cudaq]{.pre}]{.n}](#_CPPv45cudaq "cudaq"){.reference .internal}[[::]{.pre}]{.p}]{.sig-prename .descclassname}[[[real]{.pre}]{.n}]{.sig-name .descname}[ ]{.w}[[=]{.pre}]{.p}[ ]{.w}[[double]{.pre}]{.kt}[¶](#_CPPv4N5cudaq4realE "Permalink to this definition"){.headerlink}\
+[]{#namespacecudaq_1a4b7ad2191c1c3ad1233eb18016821c99 .target}[[using]{.pre}]{.k}[ ]{.w}[[[[cudaq]{.pre}]{.n}](#_CPPv45cudaq "cudaq"){.reference .internal}[[::]{.pre}]{.p}]{.sig-prename .descclassname}[[[real]{.pre}]{.n}]{.sig-name .descname}[ ]{.w}[[=]{.pre}]{.p}[ ]{.w}[[double]{.pre}]{.kt}[¶](#_CPPv4N5cudaq4realE "Permalink to this definition"){.headerlink}\
 
 :   
 
@@ -13715,7 +13644,7 @@ them they are erased before execution.
 <!-- -->
 ```
 
-[]{#cudaq__utils_8h_1afba25b385ea0f6fa692a7c4baad5f4bc .target}[[inline]{.pre}]{.k}[ ]{.w}[[std]{.pre}]{.n}[[::]{.pre}]{.p}[[vector]{.pre}]{.n}[[\<]{.pre}]{.p}[[std]{.pre}]{.n}[[::]{.pre}]{.p}[[size_t]{.pre}]{.n}[[\>]{.pre}]{.p}[ ]{.w}[[[[cudaq]{.pre}]{.n}](#_CPPv45cudaq "cudaq"){.reference .internal}[[::]{.pre}]{.p}]{.sig-prename .descclassname}[[[range]{.pre}]{.n}]{.sig-name .descname}[(]{.sig-paren}[[std]{.pre}]{.n}[[::]{.pre}]{.p}[[size_t]{.pre}]{.n}[ ]{.w}[[N]{.pre}]{.n .sig-param}[)]{.sig-paren}[¶](#_CPPv4N5cudaq5rangeENSt6size_tE "Permalink to this definition"){.headerlink}\
+[]{#namespacecudaq_1afba25b385ea0f6fa692a7c4baad5f4bc .target}[[inline]{.pre}]{.k}[ ]{.w}[[std]{.pre}]{.n}[[::]{.pre}]{.p}[[vector]{.pre}]{.n}[[\<]{.pre}]{.p}[[std]{.pre}]{.n}[[::]{.pre}]{.p}[[size_t]{.pre}]{.n}[[\>]{.pre}]{.p}[ ]{.w}[[[[cudaq]{.pre}]{.n}](#_CPPv45cudaq "cudaq"){.reference .internal}[[::]{.pre}]{.p}]{.sig-prename .descclassname}[[[range]{.pre}]{.n}]{.sig-name .descname}[(]{.sig-paren}[[std]{.pre}]{.n}[[::]{.pre}]{.p}[[size_t]{.pre}]{.n}[ ]{.w}[[N]{.pre}]{.n .sig-param}[)]{.sig-paren}[¶](#_CPPv4N5cudaq5rangeENSt6size_tE "Permalink to this definition"){.headerlink}\
 
 :   Return a vector of unsigned integers. The first element is zero, and
     the remaining elements are all values incremented by 1 to the total
@@ -14334,13 +14263,24 @@ them they are erased before execution.
 
 []{#namespacecudaq .target}[[namespace]{.pre}]{.k}[ ]{.w}[[[cudaq]{.pre}]{.n}]{.sig-name .descname}[¶](#_CPPv45cudaq "Permalink to this definition"){.headerlink}\
 
-:   
+:   The runtime C-API that nvq++ relies on.
+
+    The C entry points below define the symbols that code generated by
+    nvq++ may reference (see [`RuntimeNames.h`{.docutils .literal
+    .notranslate}]{.pre}, [`Intrinsics.cpp`{.docutils .literal
+    .notranslate}]{.pre} and [`GenKernelExecution.cpp`{.docutils
+    .literal .notranslate}]{.pre}), and the expected version of the
+    runtime ABI.
+
+    This library is linked statically into executables produced by nvq++
+    and loaded as a shared library into the global scope by Python. It
+    must remain stateless: several copies may coexist in one process.
 
 ```{=html}
 <!-- -->
 ```
 
-[]{#cudaq_8h_1a1f10ecfee89d8754d4e899d178aa1040 .target}[[int]{.pre}]{.kt}[ ]{.w}[[[[cudaq]{.pre}]{.n}](#_CPPv45cudaq "cudaq"){.reference .internal}[[::]{.pre}]{.p}]{.sig-prename .descclassname}[[[num_available_gpus]{.pre}]{.n}]{.sig-name .descname}[(]{.sig-paren}[)]{.sig-paren}[¶](#_CPPv4N5cudaq18num_available_gpusEv "Permalink to this definition"){.headerlink}\
+[]{#namespacecudaq_1a1f10ecfee89d8754d4e899d178aa1040 .target}[[int]{.pre}]{.kt}[ ]{.w}[[[[cudaq]{.pre}]{.n}](#_CPPv45cudaq "cudaq"){.reference .internal}[[::]{.pre}]{.p}]{.sig-prename .descclassname}[[[num_available_gpus]{.pre}]{.n}]{.sig-name .descname}[(]{.sig-paren}[)]{.sig-paren}[¶](#_CPPv4N5cudaq18num_available_gpusEv "Permalink to this definition"){.headerlink}\
 
 :   The number of available GPUs.
 
@@ -14348,7 +14288,7 @@ them they are erased before execution.
 <!-- -->
 ```
 
-[]{#BaseRemoteRESTQPU_8h_1a0635ad8b98868ed14865bab138e23ff0 .target}[[void]{.pre}]{.kt}[ ]{.w}[[[[cudaq]{.pre}]{.n}](#_CPPv45cudaq "cudaq"){.reference .internal}[[::]{.pre}]{.p}]{.sig-prename .descclassname}[[[set_random_seed]{.pre}]{.n}]{.sig-name .descname}[(]{.sig-paren}[[std]{.pre}]{.n}[[::]{.pre}]{.p}[[size_t]{.pre}]{.n}[ ]{.w}[[seed]{.pre}]{.n .sig-param}[)]{.sig-paren}[¶](#_CPPv4N5cudaq15set_random_seedENSt6size_tE "Permalink to this definition"){.headerlink}\
+[]{#namespacecudaq_1a0635ad8b98868ed14865bab138e23ff0 .target}[[void]{.pre}]{.kt}[ ]{.w}[[[[cudaq]{.pre}]{.n}](#_CPPv45cudaq "cudaq"){.reference .internal}[[::]{.pre}]{.p}]{.sig-prename .descclassname}[[[set_random_seed]{.pre}]{.n}]{.sig-name .descname}[(]{.sig-paren}[[std]{.pre}]{.n}[[::]{.pre}]{.p}[[size_t]{.pre}]{.n}[ ]{.w}[[seed]{.pre}]{.n .sig-param}[)]{.sig-paren}[¶](#_CPPv4N5cudaq15set_random_seedENSt6size_tE "Permalink to this definition"){.headerlink}\
 
 :   Set a seed for any random number generators used in backend
     simulations, and for randomized compiler passes such as Clifford+T
@@ -14358,18 +14298,20 @@ them they are erased before execution.
 <!-- -->
 ```
 
-[]{#cudaq_8h_1a11add49cd36f05bfd240d84a35678868 .target}[[void]{.pre}]{.kt}[ ]{.w}[[[[cudaq]{.pre}]{.n}](#_CPPv45cudaq "cudaq"){.reference .internal}[[::]{.pre}]{.p}]{.sig-prename .descclassname}[[[set_noise]{.pre}]{.n}]{.sig-name .descname}[(]{.sig-paren}[[const]{.pre}]{.k}[ ]{.w}[[[cudaq]{.pre}]{.n}](#_CPPv45cudaq "cudaq"){.reference .internal}[[::]{.pre}]{.p}[[[noise_model]{.pre}]{.n}](#_CPPv4N5cudaq11noise_modelE "cudaq::noise_model"){.reference .internal}[ ]{.w}[[&]{.pre}]{.p}[[model]{.pre}]{.n .sig-param}[)]{.sig-paren}[¶](#_CPPv4N5cudaq9set_noiseERKN5cudaq11noise_modelE "Permalink to this definition"){.headerlink}\
+[]{#namespacecudaq_1a11add49cd36f05bfd240d84a35678868 .target}[[void]{.pre}]{.kt}[ ]{.w}[[[[cudaq]{.pre}]{.n}](#_CPPv45cudaq "cudaq"){.reference .internal}[[::]{.pre}]{.p}]{.sig-prename .descclassname}[[[set_noise]{.pre}]{.n}]{.sig-name .descname}[(]{.sig-paren}[[const]{.pre}]{.k}[ ]{.w}[[[cudaq]{.pre}]{.n}](#_CPPv45cudaq "cudaq"){.reference .internal}[[::]{.pre}]{.p}[[[noise_model]{.pre}]{.n}](#_CPPv4N5cudaq11noise_modelE "cudaq::noise_model"){.reference .internal}[ ]{.w}[[&]{.pre}]{.p}[[model]{.pre}]{.n .sig-param}[)]{.sig-paren}[¶](#_CPPv4N5cudaq9set_noiseERKN5cudaq11noise_modelE "Permalink to this definition"){.headerlink}\
 
 :   Set a custom noise model for simulation. The caller must also call
-    [`cudaq::unset_noise`{.docutils .literal .notranslate}]{.pre} before
-    [`model`{.docutils .literal .notranslate}]{.pre} gets deallocated or
-    goes out of scope.
+    [[[`cudaq::unset_noise`{.docutils .literal
+    .notranslate}]{.pre}]{.std
+    .std-ref}](#namespacecudaq_1afbecd5e530b3ef32c7872b87541c0a43){.reference
+    .internal} before [`model`{.docutils .literal .notranslate}]{.pre}
+    gets deallocated or goes out of scope.
 
 ```{=html}
 <!-- -->
 ```
 
-[]{#cudaq_8h_1afbecd5e530b3ef32c7872b87541c0a43 .target}[[void]{.pre}]{.kt}[ ]{.w}[[[[cudaq]{.pre}]{.n}](#_CPPv45cudaq "cudaq"){.reference .internal}[[::]{.pre}]{.p}]{.sig-prename .descclassname}[[[unset_noise]{.pre}]{.n}]{.sig-name .descname}[(]{.sig-paren}[)]{.sig-paren}[¶](#_CPPv4N5cudaq11unset_noiseEv "Permalink to this definition"){.headerlink}\
+[]{#namespacecudaq_1afbecd5e530b3ef32c7872b87541c0a43 .target}[[void]{.pre}]{.kt}[ ]{.w}[[[[cudaq]{.pre}]{.n}](#_CPPv45cudaq "cudaq"){.reference .internal}[[::]{.pre}]{.p}]{.sig-prename .descclassname}[[[unset_noise]{.pre}]{.n}]{.sig-name .descname}[(]{.sig-paren}[)]{.sig-paren}[¶](#_CPPv4N5cudaq11unset_noiseEv "Permalink to this definition"){.headerlink}\
 
 :   Remove an existing noise model from simulation.
 

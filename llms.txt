@@ -2,6 +2,12 @@
 
 > CUDA-Q streamlines hybrid application development and promotes productivity and scalability in quantum computing. It offers a hybrid programming model designed for a setting where CPUs, GPUs, and QPUs work together. CUDA-Q contains support for programming in Python and in C++.
 
+Hosted documentation is served at https://nvidia.github.io/cuda-quantum/ (latest index: https://nvidia.github.io/cuda-quantum/latest/llms.txt). When reading this file from GitHub, resolve relative documentation links against https://nvidia.github.io/cuda-quantum/.
+
+Official, NVIDIA-verified (scanned, evaluated, and signed) CUDA-Q Agent Skills are published in https://github.com/NVIDIA/skills. Install any skill below with `npx skills add nvidia/skills --skill <name>` (requires Node.js and the `skills` CLI 1.5.16 or newer; pass `--agent claude-code`, `--agent codex`, or `--agent cursor` to target a specific harness).
+
+For environments without a local clone, fetch each skill's entry point via the direct `/blob/` URLs under Agent Skills below (GitHub's `robots.txt` disallows `/tree/` directory views).
+
 ## Docs
 
 - [Quick Start](latest/using/quick_start.md)
@@ -20,6 +26,17 @@
 - [CUDA-Q QEC](latest/using/cudaq-qec/cudaq-qec.md)
 - [CUDA-Q Algorithms](latest/using/cudaq-algorithms/cudaq-algorithms.md)
 - [Release Notes](latest/releases.md)
+
+## Agent Skills
+
+- [CUDA-Q Guide Skill (`cudaq-guide`)](https://github.com/NVIDIA/skills/blob/main/skills/cudaq-guide/SKILL.md): Setup, CPU/GPU simulation targets, QPU access, multi-GPU execution, and `@cudaq.kernel` authoring
+- [CUDA-Q Guide Onboarding Reference](https://github.com/NVIDIA/skills/blob/main/skills/cudaq-guide/references/onboarding.md): Installation, validation, targets, QPU providers, and parallelization details for `cudaq-guide`
+- [CUDA-Q Guide Authoring Reference](https://github.com/NVIDIA/skills/blob/main/skills/cudaq-guide/references/authoring.md): Python `@cudaq.kernel` authoring patterns, execution APIs, and compiler diagnostics for `cudaq-guide`
+- [CUDA-Q Importing Skill (`cudaq-importing`)](https://github.com/NVIDIA/skills/blob/main/skills/cudaq-importing/SKILL.md): Porting circuits from Qiskit and other frameworks into CUDA-Q Python kernels
+- [CUDA-Q Importing Porting Reference](https://github.com/NVIDIA/skills/blob/main/skills/cudaq-importing/references/porting-reference.md): Gate mappings, execution patterns, and validation checklist for `cudaq-importing`
+- [CUDA-Q Algorithms Skill (`cudaq-algorithms`)](https://github.com/NVIDIA/skills/blob/main/skills/cudaq-algorithms/SKILL.md): Using the CUDA-Q Algorithms library for `state_prep`, QSP/QSVT, chemistry, dynamics, and fault-tolerant primitives
+- [CUDA-Q Algorithms Reference Catalog](https://github.com/NVIDIA/skills/blob/main/skills/cudaq-algorithms/references/catalog.md): Index of topic references for `cudaq-algorithms` (block encoding, chemistry, QSVT, qubitization, state preparation, Trotter, and circuit primitives)
+- [NVIDIA Agent Skills Documentation](https://docs.nvidia.com/skills.md): Installation, trust pipeline, verification, and advanced CLI usage for NVIDIA-verified skills
 
 ## Optional
 

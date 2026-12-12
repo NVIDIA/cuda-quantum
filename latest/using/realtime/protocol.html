@@ -31,7 +31,7 @@
     <script src="../../_static/js/theme.js"></script>
     <link rel="index" title="Index" href="../../genindex.html" />
     <link rel="search" title="Search" href="../../search.html" />
-    <link rel="next" title="CPU RoCE Transport" href="cpu_transport.html" />
+    <link rel="next" title="CUDA-Q device_call Channels" href="device_call.html" />
     <link rel="prev" title="CUDA-Q Realtime Host API" href="host.html" /> 
 </head>
 
@@ -574,53 +574,41 @@
 </ul>
 </li>
 <li class="toctree-l1 current"><a class="reference internal" href="../realtime.html">   Realtime</a><ul class="current">
+<li class="toctree-l2"><a class="reference internal" href="architecture.html">Architecture</a><ul>
+<li class="toctree-l3"><a class="reference internal" href="architecture.html#vocabulary">Vocabulary</a></li>
+<li class="toctree-l3"><a class="reference internal" href="architecture.html#rpc-over-rdma">RPC over RDMA</a></li>
+<li class="toctree-l3"><a class="reference internal" href="architecture.html#two-data-paths">Two data paths</a><ul>
+<li class="toctree-l4"><a class="reference internal" href="architecture.html#from-the-cpu-path-to-the-gpu">From the CPU path to the GPU</a></li>
+</ul>
+</li>
+<li class="toctree-l3"><a class="reference internal" href="architecture.html#the-two-realtime-layers-and-their-roles">The two Realtime layers and their roles</a><ul>
+<li class="toctree-l4"><a class="reference internal" href="architecture.html#rpc-protocol-and-handler-convention">RPC protocol and handler convention</a></li>
+</ul>
+</li>
+<li class="toctree-l3"><a class="reference internal" href="architecture.html#worker-modes">Worker modes</a><ul>
+<li class="toctree-l4"><a class="reference internal" href="architecture.html#when-to-use-which">When to use which</a></li>
+<li class="toctree-l4"><a class="reference internal" href="architecture.html#three-worker-model">Three-worker model</a></li>
+<li class="toctree-l4"><a class="reference internal" href="architecture.html#unified-worker">Unified worker</a></li>
+</ul>
+</li>
+</ul>
+</li>
 <li class="toctree-l2"><a class="reference internal" href="installation.html">Installation</a><ul>
 <li class="toctree-l3"><a class="reference internal" href="installation.html#prerequisites">Prerequisites</a></li>
 <li class="toctree-l3"><a class="reference internal" href="installation.html#hsb-fpga-ip-core-and-rfsoc-bit-file">HSB FPGA IP core and RFSoC bit-file</a></li>
 <li class="toctree-l3"><a class="reference internal" href="installation.html#setup">Setup</a></li>
+<li class="toctree-l3"><a class="reference internal" href="installation.html#building-an-application">Building an Application</a></li>
 <li class="toctree-l3"><a class="reference internal" href="installation.html#latency-measurement">Latency Measurement</a></li>
 </ul>
 </li>
 <li class="toctree-l2"><a class="reference internal" href="host.html">Host API</a><ul>
-<li class="toctree-l3"><a class="reference internal" href="host.html#what-is-the-gpurocetransceiver">What is the GpuRoceTransceiver?</a></li>
-<li class="toctree-l3"><a class="reference internal" href="host.html#transport-mechanisms">Transport Mechanisms</a><ul>
-<li class="toctree-l4"><a class="reference internal" href="host.html#supported-transport-options">Supported Transport Options</a></li>
-</ul>
-</li>
-<li class="toctree-l3"><a class="reference internal" href="host.html#the-3-kernel-architecture-gpurocetransceiver-example-three-kernel-architecture">The 3-Kernel Architecture (GpuRoceTransceiver Example) {#three-kernel-architecture}</a><ul>
-<li class="toctree-l4"><a class="reference internal" href="host.html#data-flow-summary">Data Flow Summary</a></li>
-<li class="toctree-l4"><a class="reference internal" href="host.html#why-3-kernels">Why 3 Kernels?</a></li>
-</ul>
-</li>
-<li class="toctree-l3"><a class="reference internal" href="host.html#unified-dispatch-mode">Unified Dispatch Mode</a><ul>
-<li class="toctree-l4"><a class="reference internal" href="host.html#architecture">Architecture</a></li>
-<li class="toctree-l4"><a class="reference internal" href="host.html#transport-agnostic-design">Transport-Agnostic Design</a></li>
-<li class="toctree-l4"><a class="reference internal" href="host.html#when-to-use-which-mode">When to Use Which Mode</a></li>
-<li class="toctree-l4"><a class="reference internal" href="host.html#host-api-extensions">Host API Extensions</a></li>
-<li class="toctree-l4"><a class="reference internal" href="host.html#wiring-example-unified-mode-with-gpurocetransceiver">Wiring Example (Unified Mode with GpuRoceTransceiver)</a></li>
-</ul>
-</li>
-<li class="toctree-l3"><a class="reference internal" href="host.html#what-this-api-does-in-one-paragraph">What This API Does (In One Paragraph)</a></li>
-<li class="toctree-l3"><a class="reference internal" href="host.html#scope">Scope</a></li>
-<li class="toctree-l3"><a class="reference internal" href="host.html#terms-and-components">Terms and Components</a></li>
-<li class="toctree-l3"><a class="reference internal" href="host.html#schema-data-structures">Schema Data Structures</a><ul>
-<li class="toctree-l4"><a class="reference internal" href="host.html#type-descriptors">Type Descriptors</a></li>
-<li class="toctree-l4"><a class="reference internal" href="host.html#handler-schema">Handler Schema</a></li>
-</ul>
-</li>
-<li class="toctree-l3"><a class="reference internal" href="host.html#rpc-messaging-protocol">RPC Messaging Protocol</a></li>
 <li class="toctree-l3"><a class="reference internal" href="host.html#host-api-overview">Host API Overview</a></li>
 <li class="toctree-l3"><a class="reference internal" href="host.html#manager-and-dispatcher-topology">Manager and Dispatcher Topology</a></li>
-<li class="toctree-l3"><a class="reference internal" href="host.html#host-api-functions">Host API Functions</a><ul>
-<li class="toctree-l4"><a class="reference internal" href="host.html#occupancy-query-and-eager-module-loading">Occupancy Query and Eager Module Loading</a></li>
-<li class="toctree-l4"><a class="reference internal" href="host.html#graph-based-dispatch-functions">Graph-Based Dispatch Functions</a></li>
-<li class="toctree-l4"><a class="reference internal" href="host.html#kernel-launch-helper-functions">Kernel Launch Helper Functions</a></li>
-</ul>
-</li>
-<li class="toctree-l3"><a class="reference internal" href="host.html#memory-layout-and-ring-buffer-wiring">Memory Layout and Ring Buffer Wiring</a></li>
-<li class="toctree-l3"><a class="reference internal" href="host.html#step-by-step-wiring-the-host-api-minimal">Step-by-Step: Wiring the Host API (Minimal)</a></li>
-<li class="toctree-l3"><a class="reference internal" href="host.html#device-handler-and-function-id">Device Handler and Function ID</a><ul>
-<li class="toctree-l4"><a class="reference internal" href="host.html#multi-argument-handler-example">Multi-Argument Handler Example</a></li>
+<li class="toctree-l3"><a class="reference internal" href="host.html#wiring-bridge-and-dispatcher">Wiring bridge and dispatcher</a></li>
+<li class="toctree-l3"><a class="reference internal" href="host.html#handlers-and-function-ids">Handlers and Function IDs</a><ul>
+<li class="toctree-l4"><a class="reference internal" href="host.html#handler-registration-example">Handler registration example</a></li>
+<li class="toctree-l4"><a class="reference internal" href="host.html#multi-argument-handler-registration-example">Multi-Argument Handler registration example</a></li>
+<li class="toctree-l4"><a class="reference internal" href="host.html#handler-calling-convention">Handler calling convention</a></li>
 </ul>
 </li>
 <li class="toctree-l3"><a class="reference internal" href="host.html#cuda-graph-dispatch-mode">CUDA Graph Dispatch Mode</a><ul>
@@ -632,12 +620,13 @@
 <li class="toctree-l4"><a class="reference internal" href="host.html#graph-vs-device-call-dispatch">Graph vs Device Call Dispatch</a></li>
 </ul>
 </li>
-<li class="toctree-l3"><a class="reference internal" href="host.html#building-and-sending-an-rpc-message">Building and Sending an RPC Message</a></li>
-<li class="toctree-l3"><a class="reference internal" href="host.html#reading-the-response">Reading the Response</a></li>
-<li class="toctree-l3"><a class="reference internal" href="host.html#schema-driven-argument-parsing">Schema-Driven Argument Parsing</a></li>
-<li class="toctree-l3"><a class="reference internal" href="host.html#gpurocetransceiver-3-kernel-workflow-primary">GpuRoceTransceiver 3-Kernel Workflow (Primary)</a></li>
-<li class="toctree-l3"><a class="reference internal" href="host.html#nic-free-testing-no-gpurocetransceiver-no-connectx-7">NIC-Free Testing (No GpuRoceTransceiver / No ConnectX-7)</a></li>
-<li class="toctree-l3"><a class="reference internal" href="host.html#troubleshooting">Troubleshooting</a></li>
+<li class="toctree-l3"><a class="reference internal" href="host.html#host-dispatch-path-host-call">Host Dispatch Path (HOST_CALL)</a><ul>
+<li class="toctree-l4"><a class="reference internal" href="host.html#when-to-use-the-host-path">When to Use the Host Path</a></li>
+<li class="toctree-l4"><a class="reference internal" href="host.html#host-path-architecture">Host Path Architecture</a></li>
+<li class="toctree-l4"><a class="reference internal" href="host.html#tx-flag-states">TX Flag States</a></li>
+<li class="toctree-l4"><a class="reference internal" href="host.html#ring-buffer-slot-helpers">Ring Buffer Slot Helpers</a></li>
+</ul>
+</li>
 </ul>
 </li>
 <li class="toctree-l2 current"><a class="current reference internal" href="#">Messaging Protocol</a><ul>
@@ -657,27 +646,17 @@
 <li class="toctree-l4"><a class="reference internal" href="#encoding-examples">Encoding Examples</a></li>
 <li class="toctree-l4"><a class="reference internal" href="#bit-packed-data-encoding">Bit-Packed Data Encoding</a></li>
 <li class="toctree-l4"><a class="reference internal" href="#multi-bit-measurement-encoding">Multi-Bit Measurement Encoding</a></li>
+<li class="toctree-l4"><a class="reference internal" href="#building-and-sending-an-rpc-message">Building and Sending an RPC Message</a></li>
 </ul>
 </li>
 <li class="toctree-l3"><a class="reference internal" href="#response-encoding">Response Encoding</a><ul>
 <li class="toctree-l4"><a class="reference internal" href="#single-result-response">Single-Result Response</a></li>
 <li class="toctree-l4"><a class="reference internal" href="#multi-result-response">Multi-Result Response</a></li>
 <li class="toctree-l4"><a class="reference internal" href="#status-codes">Status Codes</a></li>
+<li class="toctree-l4"><a class="reference internal" href="#reading-the-response">Reading the Response</a></li>
 </ul>
 </li>
-<li class="toctree-l3"><a class="reference internal" href="#qec-specific-usage-example">QEC-Specific Usage Example</a><ul>
-<li class="toctree-l4"><a class="reference internal" href="#qec-terminology">QEC Terminology</a></li>
-<li class="toctree-l4"><a class="reference internal" href="#qec-decoder-handler">QEC Decoder Handler</a></li>
-<li class="toctree-l4"><a class="reference internal" href="#decoding-rounds">Decoding Rounds</a></li>
-</ul>
-</li>
-</ul>
-</li>
-<li class="toctree-l2"><a class="reference internal" href="cpu_transport.html">CPU RoCE Transport</a><ul>
-<li class="toctree-l3"><a class="reference internal" href="cpu_transport.html#c-abi">C ABI</a></li>
-<li class="toctree-l3"><a class="reference internal" href="cpu_transport.html#two-phase-bring-up-setup-connect">Two-phase bring-up (<code class="docutils literal notranslate"><span class="pre">setup</span></code> / <code class="docutils literal notranslate"><span class="pre">connect</span></code>)</a></li>
-<li class="toctree-l3"><a class="reference internal" href="cpu_transport.html#tx-modes">TX modes</a></li>
-<li class="toctree-l3"><a class="reference internal" href="cpu_transport.html#testing">Testing</a></li>
+<li class="toctree-l3"><a class="reference internal" href="#qec-specific-usage">QEC-Specific Usage</a></li>
 </ul>
 </li>
 <li class="toctree-l2"><a class="reference internal" href="device_call.html">Device Call Channels</a><ul>
@@ -758,7 +737,10 @@
 </ul>
 </li>
 <li class="toctree-l1"><a class="reference internal" href="../integration/integration.html">   Integration</a><ul>
-<li class="toctree-l2"><a class="reference internal" href="../integration/cmake_app.html">Downstream CMake Integration</a></li>
+<li class="toctree-l2"><a class="reference internal" href="../integration/cmake_app.html">Downstream CMake Integration</a><ul>
+<li class="toctree-l3"><a class="reference internal" href="../integration/cmake_app.html#linking-objects-compiled-with-nvq-c">Linking objects compiled with <code class="code docutils literal notranslate"><span class="pre">nvq++</span> <span class="pre">-c</span></code></a></li>
+</ul>
+</li>
 <li class="toctree-l2"><a class="reference internal" href="../integration/cuda_gpu.html">Combining CUDA with CUDA-Q</a></li>
 <li class="toctree-l2"><a class="reference internal" href="../integration/libraries.html">Integrating with Third-Party Libraries</a><ul>
 <li class="toctree-l3"><a class="reference internal" href="../integration/libraries.html#calling-a-cuda-q-library-from-c">Calling a CUDA-Q library from C++</a></li>
@@ -1152,7 +1134,7 @@
       </li>
   </ul><div class="rst-breadcrumbs-buttons" role="navigation" aria-label="Sequential page navigation">
         <a href="host.html" class="btn btn-neutral float-left" title="CUDA-Q Realtime Host API" accesskey="p"><span class="fa fa-arrow-circle-left" aria-hidden="true"></span> Previous</a>
-        <a href="cpu_transport.html" class="btn btn-neutral float-right" title="CPU RoCE Transport" accesskey="n">Next <span class="fa fa-arrow-circle-right" aria-hidden="true"></span></a>
+        <a href="device_call.html" class="btn btn-neutral float-right" title="CUDA-Q device_call Channels" accesskey="n">Next <span class="fa fa-arrow-circle-right" aria-hidden="true"></span></a>
   </div>
   <hr/>
 </div>
@@ -1163,7 +1145,8 @@
 <h1>CUDA-Q Realtime Messaging Protocol<a class="headerlink" href="#cuda-q-realtime-messaging-protocol" title="Permalink to this heading">¶</a></h1>
 <p>This document defines the RPC (Remote Procedure Call) payload encoding used by
 the realtime dispatch kernel for processing data and returning results. It complements
-the document on the CUDA-Q Realtime Host API which focuses on wiring and API usage.</p>
+<a class="reference internal" href="host.html"><span class="std std-doc">cudaq_realtime_host_api.md</span></a>,
+which focuses on wiring and API usage.</p>
 <section id="scope">
 <h2>Scope<a class="headerlink" href="#scope" title="Permalink to this heading">¶</a></h2>
 <ul class="simple">
@@ -1173,8 +1156,9 @@ the document on the CUDA-Q Realtime Host API which focuses on wiring and API usa
 <li><p>Schema contract and payload interpretation</p></li>
 <li><p>Function dispatch semantics</p></li>
 </ul>
-<p>Note: This protocol is hardware-agnostic. While the CUDA-Q Realtime Host API
-contains implementation details for both GPU and CPU-based dispatchers,
+<p>Note: This protocol is hardware-agnostic. While the companion document
+<a class="reference internal" href="host.html"><span class="std std-doc">cudaq_realtime_host_api.md</span></a> provides
+implementation details for both GPU and CPU-based dispatchers,
 the wire format and encoding rules specified here apply universally.</p>
 </section>
 <section id="rpc-header-response">
@@ -1255,7 +1239,7 @@ graph-launch).</p>
 <p><code class="docutils literal notranslate"><span class="pre">function_id</span></code> selects which handler the dispatcher invokes for a given RPC
 message. The dispatcher performs a lookup in the function table (array of
 function pointers + IDs) and calls the matching entry.</p>
-<p>See the documentation for the CUDA-Q Realtime Host API for function ID hashing,
+<p>See <a class="reference internal" href="host.html"><span class="std std-doc">cudaq_realtime_host_api.md</span></a> for function ID hashing,
 handler naming, and function table registration details.</p>
 </section>
 <section id="schema-and-payload-interpretation">
@@ -1263,7 +1247,7 @@ handler naming, and function table registration details.</p>
 <p>The RPC payload is <strong><code class="docutils literal notranslate"><span class="pre">typeless</span></code> on the wire</strong>. The bytes following <code class="docutils literal notranslate"><span class="pre">RPCHeader</span></code>
 are an opaque blob from the protocol’s perspective.</p>
 <p><strong>Payload interpretation is defined by the handler schema</strong>, which is registered
-in the dispatcher’s function table during setup.
+in the dispatcher’s function table during setup (see <a class="reference internal" href="host.html"><span class="std std-doc">cudaq_realtime_host_api.md</span></a>).
 The schema specifies:</p>
 <ul class="simple">
 <li><p>Number of arguments</p></li>
@@ -1298,7 +1282,7 @@ the payload.</p>
 <span class="p">};</span>
 </pre></div>
 </div>
-<p>Schema type descriptor (see the documentation for the CUDA-Q Realtime Host API
+<p>Schema type descriptor (see <a class="reference internal" href="host.html"><span class="std std-doc">cudaq_realtime_host_api.md</span></a>
 for full definition):</p>
 <div class="highlight-cpp notranslate"><div class="highlight"><pre><span></span><span class="k">struct</span><span class="w"> </span><span class="nc">cudaq_type_desc_t</span><span class="w"> </span><span class="p">{</span>
 <span class="w">  </span><span class="kt">uint8_t</span><span class="w">  </span><span class="n">type_id</span><span class="p">;</span><span class="w">       </span><span class="c1">// PayloadTypeID value</span>
@@ -1436,9 +1420,34 @@ detection), use array types instead of <code class="docutils literal notranslate
 the range of measurement outcomes
 (e.g., 0=ground, 1=excited, 2=leakage state).</p>
 </section>
+<section id="building-and-sending-an-rpc-message">
+<h3>Building and Sending an RPC Message<a class="headerlink" href="#building-and-sending-an-rpc-message" title="Permalink to this heading">¶</a></h3>
+<p>Real code from <code class="docutils literal notranslate"><span class="pre">test_realtime_decoding.cu</span></code>:</p>
+<p>Note: this host-side snippet emulates what the external device/FPGA would do
+when populating RX slots in a GpuRoceTransceiver deployment.</p>
+<div class="highlight-cpp notranslate"><div class="highlight"><pre><span></span><span class="c1">/// @brief Write detection events to RX buffer in RPC format.</span>
+<span class="kt">void</span><span class="w"> </span><span class="nf">write_rpc_request</span><span class="p">(</span><span class="n">std</span><span class="o">::</span><span class="kt">size_t</span><span class="w"> </span><span class="n">slot</span><span class="p">,</span><span class="w"> </span><span class="k">const</span><span class="w"> </span><span class="n">std</span><span class="o">::</span><span class="n">vector</span><span class="o">&lt;</span><span class="kt">uint8_t</span><span class="o">&gt;&amp;</span><span class="w"> </span><span class="n">measurements</span><span class="p">)</span><span class="w"> </span><span class="p">{</span>
+<span class="w">  </span><span class="kt">uint8_t</span><span class="o">*</span><span class="w"> </span><span class="n">slot_data</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="k">const_cast</span><span class="o">&lt;</span><span class="kt">uint8_t</span><span class="o">*&gt;</span><span class="p">(</span><span class="n">rx_data_host_</span><span class="p">)</span><span class="w"> </span><span class="o">+</span><span class="w"> </span><span class="n">slot</span><span class="w"> </span><span class="o">*</span><span class="w"> </span><span class="n">slot_size_</span><span class="p">;</span>
+
+<span class="w">  </span><span class="c1">// Write RPCHeader</span>
+<span class="w">  </span><span class="n">cudaq</span><span class="o">::</span><span class="n">realtime</span><span class="o">::</span><span class="n">RPCHeader</span><span class="o">*</span><span class="w"> </span><span class="n">header</span><span class="w"> </span><span class="o">=</span>
+<span class="w">      </span><span class="k">reinterpret_cast</span><span class="o">&lt;</span><span class="n">cudaq</span><span class="o">::</span><span class="n">realtime</span><span class="o">::</span><span class="n">RPCHeader</span><span class="o">*&gt;</span><span class="p">(</span><span class="n">slot_data</span><span class="p">);</span>
+<span class="w">  </span><span class="n">header</span><span class="o">-&gt;</span><span class="n">magic</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="n">cudaq</span><span class="o">::</span><span class="n">realtime</span><span class="o">::</span><span class="n">RPC_MAGIC_REQUEST</span><span class="p">;</span>
+<span class="w">  </span><span class="n">header</span><span class="o">-&gt;</span><span class="n">function_id</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="n">MOCK_DECODE_FUNCTION_ID</span><span class="p">;</span>
+<span class="w">  </span><span class="n">header</span><span class="o">-&gt;</span><span class="n">arg_len</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="k">static_cast</span><span class="o">&lt;</span><span class="n">std</span><span class="o">::</span><span class="kt">uint32_t</span><span class="o">&gt;</span><span class="p">(</span><span class="n">measurements</span><span class="p">.</span><span class="n">size</span><span class="p">());</span>
+<span class="w">  </span><span class="n">header</span><span class="o">-&gt;</span><span class="n">request_id</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="k">static_cast</span><span class="o">&lt;</span><span class="n">std</span><span class="o">::</span><span class="kt">uint32_t</span><span class="o">&gt;</span><span class="p">(</span><span class="n">slot</span><span class="p">);</span>
+<span class="w">  </span><span class="n">header</span><span class="o">-&gt;</span><span class="n">ptp_timestamp</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="mi">0</span><span class="p">;</span><span class="w">  </span><span class="c1">// Set by FPGA in production; 0 for NIC-free tests</span>
+
+<span class="w">  </span><span class="c1">// Write measurement data after header</span>
+<span class="w">  </span><span class="n">memcpy</span><span class="p">(</span><span class="n">slot_data</span><span class="w"> </span><span class="o">+</span><span class="w"> </span><span class="k">sizeof</span><span class="p">(</span><span class="n">cudaq</span><span class="o">::</span><span class="n">realtime</span><span class="o">::</span><span class="n">RPCHeader</span><span class="p">),</span>
+<span class="w">         </span><span class="n">measurements</span><span class="p">.</span><span class="n">data</span><span class="p">(),</span><span class="w"> </span><span class="n">measurements</span><span class="p">.</span><span class="n">size</span><span class="p">());</span>
+<span class="p">}</span>
+</pre></div>
+</div>
+</section>
 </section>
 <section id="response-encoding">
-<h2><a class="reference internal" href="#response-encoding"><span class="std std-ref">Response Encoding</span></a><a class="headerlink" href="#response-encoding" title="Permalink to this heading">¶</a></h2>
+<h2>Response Encoding<a class="headerlink" href="#response-encoding" title="Permalink to this heading">¶</a></h2>
 <p>The response is written to the TX ring buffer slot (separate from the RX buffer
 that contains the request):</p>
 <div class="highlight-text notranslate"><div class="highlight"><pre><span></span>| RPCResponse | result_bytes |
@@ -1499,51 +1508,53 @@ response header.</p>
 <li><p><code class="docutils literal notranslate"><span class="pre">status</span> <span class="pre">&lt;</span> <span class="pre">0</span></code>: Protocol-level error</p></li>
 </ul>
 </section>
-</section>
-<section id="qec-specific-usage-example">
-<h2>QEC-Specific Usage Example<a class="headerlink" href="#qec-specific-usage-example" title="Permalink to this heading">¶</a></h2>
-<p>This section shows how the realtime messaging protocol is used for quantum
-error correction (QEC) decoding. This is one application of the protocol;
-other use cases follow the same pattern.</p>
-<section id="qec-terminology">
-<h3>QEC Terminology<a class="headerlink" href="#qec-terminology" title="Permalink to this heading">¶</a></h3>
-<p>In QEC applications, the following terminology applies:</p>
-<ul class="simple">
-<li><p><strong>Measurement result</strong>:
-Raw readout value from a QPU measurement (0 or 1 for binary readout)</p></li>
-<li><p><strong>Detection event</strong>:
-<code class="docutils literal notranslate"><span class="pre">XOR</span></code>’d measurement results as dictated by the parity check (stabilizer) matrix</p></li>
-<li><p><strong>Syndrome</strong>:
-The full history or set of detection events used by the decoder</p></li>
-</ul>
-<p>The decoder consumes detection events (often called “syndrome data” colloquially)
-and produces corrections.</p>
-</section>
-<section id="qec-decoder-handler">
-<h3>QEC Decoder Handler<a class="headerlink" href="#qec-decoder-handler" title="Permalink to this heading">¶</a></h3>
-<p>Typical QEC decoder signature:</p>
-<div class="highlight-cpp notranslate"><div class="highlight"><pre><span></span><span class="kt">void</span><span class="w"> </span><span class="nf">qec_decode</span><span class="p">(</span><span class="k">const</span><span class="w"> </span><span class="kt">uint8_t</span><span class="o">*</span><span class="w"> </span><span class="n">detection_events</span><span class="p">,</span><span class="w"> </span><span class="kt">uint32_t</span><span class="w"> </span><span class="n">num_events</span><span class="p">,</span>
-<span class="w">                </span><span class="kt">uint8_t</span><span class="o">*</span><span class="w"> </span><span class="n">correction</span><span class="p">);</span>
+<section id="reading-the-response">
+<h3>Reading the Response<a class="headerlink" href="#reading-the-response" title="Permalink to this heading">¶</a></h3>
+<p>Real code from <code class="docutils literal notranslate"><span class="pre">test_realtime_decoding.cu</span></code>:</p>
+<p>Note: this host-side snippet emulates what the external device/FPGA would do
+when consuming TX slots in a GpuRoceTransceiver deployment.</p>
+<div class="highlight-cpp notranslate"><div class="highlight"><pre><span></span><span class="c1">/// @brief Read response from TX buffer.</span>
+<span class="c1">/// Responses are written by the dispatch kernel to the TX ring buffer; read from tx_data, not rx_data.</span>
+<span class="kt">bool</span><span class="w"> </span><span class="nf">read_rpc_response</span><span class="p">(</span><span class="n">std</span><span class="o">::</span><span class="kt">size_t</span><span class="w"> </span><span class="n">slot</span><span class="p">,</span><span class="w"> </span><span class="kt">uint8_t</span><span class="o">&amp;</span><span class="w"> </span><span class="n">correction</span><span class="p">,</span>
+<span class="w">                       </span><span class="n">std</span><span class="o">::</span><span class="kt">int32_t</span><span class="o">*</span><span class="w"> </span><span class="n">status_out</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="nb">nullptr</span><span class="p">,</span>
+<span class="w">                       </span><span class="n">std</span><span class="o">::</span><span class="kt">uint32_t</span><span class="o">*</span><span class="w"> </span><span class="n">result_len_out</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="nb">nullptr</span><span class="p">,</span>
+<span class="w">                       </span><span class="n">std</span><span class="o">::</span><span class="kt">uint32_t</span><span class="o">*</span><span class="w"> </span><span class="n">request_id_out</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="nb">nullptr</span><span class="p">,</span>
+<span class="w">                       </span><span class="n">std</span><span class="o">::</span><span class="kt">uint64_t</span><span class="o">*</span><span class="w"> </span><span class="n">ptp_timestamp_out</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="nb">nullptr</span><span class="p">)</span><span class="w"> </span><span class="p">{</span>
+<span class="w">  </span><span class="n">__sync_synchronize</span><span class="p">();</span>
+<span class="w">  </span><span class="k">const</span><span class="w"> </span><span class="kt">uint8_t</span><span class="o">*</span><span class="w"> </span><span class="n">slot_data</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="k">const_cast</span><span class="o">&lt;</span><span class="kt">uint8_t</span><span class="o">*&gt;</span><span class="p">(</span><span class="n">tx_data_host_</span><span class="p">)</span><span class="w"> </span><span class="o">+</span><span class="w"> </span><span class="n">slot</span><span class="w"> </span><span class="o">*</span><span class="w"> </span><span class="n">slot_size_</span><span class="p">;</span>
+
+<span class="w">  </span><span class="c1">// Read RPCResponse</span>
+<span class="w">  </span><span class="k">const</span><span class="w"> </span><span class="n">cudaq</span><span class="o">::</span><span class="n">realtime</span><span class="o">::</span><span class="n">RPCResponse</span><span class="o">*</span><span class="w"> </span><span class="n">response</span><span class="w"> </span><span class="o">=</span>
+<span class="w">      </span><span class="k">reinterpret_cast</span><span class="o">&lt;</span><span class="k">const</span><span class="w"> </span><span class="n">cudaq</span><span class="o">::</span><span class="n">realtime</span><span class="o">::</span><span class="n">RPCResponse</span><span class="o">*&gt;</span><span class="p">(</span><span class="n">slot_data</span><span class="p">);</span>
+
+<span class="w">  </span><span class="k">if</span><span class="w"> </span><span class="p">(</span><span class="n">response</span><span class="o">-&gt;</span><span class="n">magic</span><span class="w"> </span><span class="o">!=</span><span class="w"> </span><span class="n">cudaq</span><span class="o">::</span><span class="n">realtime</span><span class="o">::</span><span class="n">RPC_MAGIC_RESPONSE</span><span class="p">)</span><span class="w"> </span><span class="p">{</span>
+<span class="w">    </span><span class="k">return</span><span class="w"> </span><span class="nb">false</span><span class="p">;</span>
+<span class="w">  </span><span class="p">}</span>
+
+<span class="w">  </span><span class="k">if</span><span class="w"> </span><span class="p">(</span><span class="n">status_out</span><span class="p">)</span>
+<span class="w">    </span><span class="o">*</span><span class="n">status_out</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="n">response</span><span class="o">-&gt;</span><span class="n">status</span><span class="p">;</span>
+<span class="w">  </span><span class="k">if</span><span class="w"> </span><span class="p">(</span><span class="n">result_len_out</span><span class="p">)</span>
+<span class="w">    </span><span class="o">*</span><span class="n">result_len_out</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="n">response</span><span class="o">-&gt;</span><span class="n">result_len</span><span class="p">;</span>
+<span class="w">  </span><span class="k">if</span><span class="w"> </span><span class="p">(</span><span class="n">request_id_out</span><span class="p">)</span>
+<span class="w">    </span><span class="o">*</span><span class="n">request_id_out</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="n">response</span><span class="o">-&gt;</span><span class="n">request_id</span><span class="p">;</span>
+<span class="w">  </span><span class="k">if</span><span class="w"> </span><span class="p">(</span><span class="n">ptp_timestamp_out</span><span class="p">)</span>
+<span class="w">    </span><span class="o">*</span><span class="n">ptp_timestamp_out</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="n">response</span><span class="o">-&gt;</span><span class="n">ptp_timestamp</span><span class="p">;</span>
+
+<span class="w">  </span><span class="k">if</span><span class="w"> </span><span class="p">(</span><span class="n">response</span><span class="o">-&gt;</span><span class="n">status</span><span class="w"> </span><span class="o">!=</span><span class="w"> </span><span class="mi">0</span><span class="p">)</span><span class="w"> </span><span class="p">{</span>
+<span class="w">    </span><span class="k">return</span><span class="w"> </span><span class="nb">false</span><span class="p">;</span>
+<span class="w">  </span><span class="p">}</span>
+
+<span class="w">  </span><span class="c1">// Read correction data after response header</span>
+<span class="w">  </span><span class="n">correction</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="o">*</span><span class="p">(</span><span class="n">slot_data</span><span class="w"> </span><span class="o">+</span><span class="w"> </span><span class="k">sizeof</span><span class="p">(</span><span class="n">cudaq</span><span class="o">::</span><span class="n">realtime</span><span class="o">::</span><span class="n">RPCResponse</span><span class="p">));</span>
+<span class="w">  </span><span class="k">return</span><span class="w"> </span><span class="nb">true</span><span class="p">;</span>
+<span class="p">}</span>
 </pre></div>
 </div>
-<p>Schema:</p>
-<ul class="simple">
-<li><p><code class="docutils literal notranslate"><span class="pre">arg0</span></code>: <code class="docutils literal notranslate"><span class="pre">TYPE_BIT_PACKED</span></code>, variable size (detection events, 1 bit per event)</p></li>
-<li><p><code class="docutils literal notranslate"><span class="pre">arg1</span></code>: <code class="docutils literal notranslate"><span class="pre">TYPE_UINT32</span></code>, 4 bytes (number of detection events)</p></li>
-<li><p><code class="docutils literal notranslate"><span class="pre">result0</span></code>: <code class="docutils literal notranslate"><span class="pre">TYPE_UINT8</span></code>, 1 byte (correction bit-packed)</p></li>
-</ul>
 </section>
-<section id="decoding-rounds">
-<h3>Decoding Rounds<a class="headerlink" href="#decoding-rounds" title="Permalink to this heading">¶</a></h3>
-<p>For QEC applications, one RPC message typically corresponds to one <strong>decoding round</strong>
-(one invocation of the decoder with a set of detection events). The boundaries of
-each decoding round are determined by the quantum control system (e.g., FPGA) when
-building RPC messages.</p>
-<p>Note: The term “shot” is often used in quantum computing to mean one full execution
-of a quantum program (repeated <code class="docutils literal notranslate"><span class="pre">num_shots</span></code> times for statistics). In the context
-of realtime decoding, we use “decoding round” to avoid confusion, as there may be
-many RPC invocations during a single quantum program execution.</p>
 </section>
+<section id="qec-specific-usage">
+<h2>QEC-Specific Usage<a class="headerlink" href="#qec-specific-usage" title="Permalink to this heading">¶</a></h2>
+<p>See the <a class="reference external" href="https://github.com/NVIDIA/cudaq-qec/blob/main/libs/qec/tools/decoding-server/MESSAGE_FORMAT.md">decoding server message format</a>.</p>
 </section>
 </section>
 
@@ -1552,7 +1563,7 @@ many RPC invocations during a single quantum program execution.</p>
           </div>
           <footer><div class="rst-footer-buttons" role="navigation" aria-label="Footer">
         <a href="host.html" class="btn btn-neutral float-left" title="CUDA-Q Realtime Host API" accesskey="p" rel="prev"><span class="fa fa-arrow-circle-left" aria-hidden="true"></span> Previous</a>
-        <a href="cpu_transport.html" class="btn btn-neutral float-right" title="CPU RoCE Transport" accesskey="n" rel="next">Next <span class="fa fa-arrow-circle-right" aria-hidden="true"></span></a>
+        <a href="device_call.html" class="btn btn-neutral float-right" title="CUDA-Q device_call Channels" accesskey="n" rel="next">Next <span class="fa fa-arrow-circle-right" aria-hidden="true"></span></a>
     </div>
 
   <hr/>

@@ -574,53 +574,41 @@
 </ul>
 </li>
 <li class="toctree-l1"><a class="reference internal" href="../../realtime.html">   Realtime</a><ul>
+<li class="toctree-l2"><a class="reference internal" href="../../realtime/architecture.html">Architecture</a><ul>
+<li class="toctree-l3"><a class="reference internal" href="../../realtime/architecture.html#vocabulary">Vocabulary</a></li>
+<li class="toctree-l3"><a class="reference internal" href="../../realtime/architecture.html#rpc-over-rdma">RPC over RDMA</a></li>
+<li class="toctree-l3"><a class="reference internal" href="../../realtime/architecture.html#two-data-paths">Two data paths</a><ul>
+<li class="toctree-l4"><a class="reference internal" href="../../realtime/architecture.html#from-the-cpu-path-to-the-gpu">From the CPU path to the GPU</a></li>
+</ul>
+</li>
+<li class="toctree-l3"><a class="reference internal" href="../../realtime/architecture.html#the-two-realtime-layers-and-their-roles">The two Realtime layers and their roles</a><ul>
+<li class="toctree-l4"><a class="reference internal" href="../../realtime/architecture.html#rpc-protocol-and-handler-convention">RPC protocol and handler convention</a></li>
+</ul>
+</li>
+<li class="toctree-l3"><a class="reference internal" href="../../realtime/architecture.html#worker-modes">Worker modes</a><ul>
+<li class="toctree-l4"><a class="reference internal" href="../../realtime/architecture.html#when-to-use-which">When to use which</a></li>
+<li class="toctree-l4"><a class="reference internal" href="../../realtime/architecture.html#three-worker-model">Three-worker model</a></li>
+<li class="toctree-l4"><a class="reference internal" href="../../realtime/architecture.html#unified-worker">Unified worker</a></li>
+</ul>
+</li>
+</ul>
+</li>
 <li class="toctree-l2"><a class="reference internal" href="../../realtime/installation.html">Installation</a><ul>
 <li class="toctree-l3"><a class="reference internal" href="../../realtime/installation.html#prerequisites">Prerequisites</a></li>
 <li class="toctree-l3"><a class="reference internal" href="../../realtime/installation.html#hsb-fpga-ip-core-and-rfsoc-bit-file">HSB FPGA IP core and RFSoC bit-file</a></li>
 <li class="toctree-l3"><a class="reference internal" href="../../realtime/installation.html#setup">Setup</a></li>
+<li class="toctree-l3"><a class="reference internal" href="../../realtime/installation.html#building-an-application">Building an Application</a></li>
 <li class="toctree-l3"><a class="reference internal" href="../../realtime/installation.html#latency-measurement">Latency Measurement</a></li>
 </ul>
 </li>
 <li class="toctree-l2"><a class="reference internal" href="../../realtime/host.html">Host API</a><ul>
-<li class="toctree-l3"><a class="reference internal" href="../../realtime/host.html#what-is-the-gpurocetransceiver">What is the GpuRoceTransceiver?</a></li>
-<li class="toctree-l3"><a class="reference internal" href="../../realtime/host.html#transport-mechanisms">Transport Mechanisms</a><ul>
-<li class="toctree-l4"><a class="reference internal" href="../../realtime/host.html#supported-transport-options">Supported Transport Options</a></li>
-</ul>
-</li>
-<li class="toctree-l3"><a class="reference internal" href="../../realtime/host.html#the-3-kernel-architecture-gpurocetransceiver-example-three-kernel-architecture">The 3-Kernel Architecture (GpuRoceTransceiver Example) {#three-kernel-architecture}</a><ul>
-<li class="toctree-l4"><a class="reference internal" href="../../realtime/host.html#data-flow-summary">Data Flow Summary</a></li>
-<li class="toctree-l4"><a class="reference internal" href="../../realtime/host.html#why-3-kernels">Why 3 Kernels?</a></li>
-</ul>
-</li>
-<li class="toctree-l3"><a class="reference internal" href="../../realtime/host.html#unified-dispatch-mode">Unified Dispatch Mode</a><ul>
-<li class="toctree-l4"><a class="reference internal" href="../../realtime/host.html#architecture">Architecture</a></li>
-<li class="toctree-l4"><a class="reference internal" href="../../realtime/host.html#transport-agnostic-design">Transport-Agnostic Design</a></li>
-<li class="toctree-l4"><a class="reference internal" href="../../realtime/host.html#when-to-use-which-mode">When to Use Which Mode</a></li>
-<li class="toctree-l4"><a class="reference internal" href="../../realtime/host.html#host-api-extensions">Host API Extensions</a></li>
-<li class="toctree-l4"><a class="reference internal" href="../../realtime/host.html#wiring-example-unified-mode-with-gpurocetransceiver">Wiring Example (Unified Mode with GpuRoceTransceiver)</a></li>
-</ul>
-</li>
-<li class="toctree-l3"><a class="reference internal" href="../../realtime/host.html#what-this-api-does-in-one-paragraph">What This API Does (In One Paragraph)</a></li>
-<li class="toctree-l3"><a class="reference internal" href="../../realtime/host.html#scope">Scope</a></li>
-<li class="toctree-l3"><a class="reference internal" href="../../realtime/host.html#terms-and-components">Terms and Components</a></li>
-<li class="toctree-l3"><a class="reference internal" href="../../realtime/host.html#schema-data-structures">Schema Data Structures</a><ul>
-<li class="toctree-l4"><a class="reference internal" href="../../realtime/host.html#type-descriptors">Type Descriptors</a></li>
-<li class="toctree-l4"><a class="reference internal" href="../../realtime/host.html#handler-schema">Handler Schema</a></li>
-</ul>
-</li>
-<li class="toctree-l3"><a class="reference internal" href="../../realtime/host.html#rpc-messaging-protocol">RPC Messaging Protocol</a></li>
 <li class="toctree-l3"><a class="reference internal" href="../../realtime/host.html#host-api-overview">Host API Overview</a></li>
 <li class="toctree-l3"><a class="reference internal" href="../../realtime/host.html#manager-and-dispatcher-topology">Manager and Dispatcher Topology</a></li>
-<li class="toctree-l3"><a class="reference internal" href="../../realtime/host.html#host-api-functions">Host API Functions</a><ul>
-<li class="toctree-l4"><a class="reference internal" href="../../realtime/host.html#occupancy-query-and-eager-module-loading">Occupancy Query and Eager Module Loading</a></li>
-<li class="toctree-l4"><a class="reference internal" href="../../realtime/host.html#graph-based-dispatch-functions">Graph-Based Dispatch Functions</a></li>
-<li class="toctree-l4"><a class="reference internal" href="../../realtime/host.html#kernel-launch-helper-functions">Kernel Launch Helper Functions</a></li>
-</ul>
-</li>
-<li class="toctree-l3"><a class="reference internal" href="../../realtime/host.html#memory-layout-and-ring-buffer-wiring">Memory Layout and Ring Buffer Wiring</a></li>
-<li class="toctree-l3"><a class="reference internal" href="../../realtime/host.html#step-by-step-wiring-the-host-api-minimal">Step-by-Step: Wiring the Host API (Minimal)</a></li>
-<li class="toctree-l3"><a class="reference internal" href="../../realtime/host.html#device-handler-and-function-id">Device Handler and Function ID</a><ul>
-<li class="toctree-l4"><a class="reference internal" href="../../realtime/host.html#multi-argument-handler-example">Multi-Argument Handler Example</a></li>
+<li class="toctree-l3"><a class="reference internal" href="../../realtime/host.html#wiring-bridge-and-dispatcher">Wiring bridge and dispatcher</a></li>
+<li class="toctree-l3"><a class="reference internal" href="../../realtime/host.html#handlers-and-function-ids">Handlers and Function IDs</a><ul>
+<li class="toctree-l4"><a class="reference internal" href="../../realtime/host.html#handler-registration-example">Handler registration example</a></li>
+<li class="toctree-l4"><a class="reference internal" href="../../realtime/host.html#multi-argument-handler-registration-example">Multi-Argument Handler registration example</a></li>
+<li class="toctree-l4"><a class="reference internal" href="../../realtime/host.html#handler-calling-convention">Handler calling convention</a></li>
 </ul>
 </li>
 <li class="toctree-l3"><a class="reference internal" href="../../realtime/host.html#cuda-graph-dispatch-mode">CUDA Graph Dispatch Mode</a><ul>
@@ -632,12 +620,13 @@
 <li class="toctree-l4"><a class="reference internal" href="../../realtime/host.html#graph-vs-device-call-dispatch">Graph vs Device Call Dispatch</a></li>
 </ul>
 </li>
-<li class="toctree-l3"><a class="reference internal" href="../../realtime/host.html#building-and-sending-an-rpc-message">Building and Sending an RPC Message</a></li>
-<li class="toctree-l3"><a class="reference internal" href="../../realtime/host.html#reading-the-response">Reading the Response</a></li>
-<li class="toctree-l3"><a class="reference internal" href="../../realtime/host.html#schema-driven-argument-parsing">Schema-Driven Argument Parsing</a></li>
-<li class="toctree-l3"><a class="reference internal" href="../../realtime/host.html#gpurocetransceiver-3-kernel-workflow-primary">GpuRoceTransceiver 3-Kernel Workflow (Primary)</a></li>
-<li class="toctree-l3"><a class="reference internal" href="../../realtime/host.html#nic-free-testing-no-gpurocetransceiver-no-connectx-7">NIC-Free Testing (No GpuRoceTransceiver / No ConnectX-7)</a></li>
-<li class="toctree-l3"><a class="reference internal" href="../../realtime/host.html#troubleshooting">Troubleshooting</a></li>
+<li class="toctree-l3"><a class="reference internal" href="../../realtime/host.html#host-dispatch-path-host-call">Host Dispatch Path (HOST_CALL)</a><ul>
+<li class="toctree-l4"><a class="reference internal" href="../../realtime/host.html#when-to-use-the-host-path">When to Use the Host Path</a></li>
+<li class="toctree-l4"><a class="reference internal" href="../../realtime/host.html#host-path-architecture">Host Path Architecture</a></li>
+<li class="toctree-l4"><a class="reference internal" href="../../realtime/host.html#tx-flag-states">TX Flag States</a></li>
+<li class="toctree-l4"><a class="reference internal" href="../../realtime/host.html#ring-buffer-slot-helpers">Ring Buffer Slot Helpers</a></li>
+</ul>
+</li>
 </ul>
 </li>
 <li class="toctree-l2"><a class="reference internal" href="../../realtime/protocol.html">Messaging Protocol</a><ul>
@@ -657,27 +646,17 @@
 <li class="toctree-l4"><a class="reference internal" href="../../realtime/protocol.html#encoding-examples">Encoding Examples</a></li>
 <li class="toctree-l4"><a class="reference internal" href="../../realtime/protocol.html#bit-packed-data-encoding">Bit-Packed Data Encoding</a></li>
 <li class="toctree-l4"><a class="reference internal" href="../../realtime/protocol.html#multi-bit-measurement-encoding">Multi-Bit Measurement Encoding</a></li>
+<li class="toctree-l4"><a class="reference internal" href="../../realtime/protocol.html#building-and-sending-an-rpc-message">Building and Sending an RPC Message</a></li>
 </ul>
 </li>
 <li class="toctree-l3"><a class="reference internal" href="../../realtime/protocol.html#response-encoding">Response Encoding</a><ul>
 <li class="toctree-l4"><a class="reference internal" href="../../realtime/protocol.html#single-result-response">Single-Result Response</a></li>
 <li class="toctree-l4"><a class="reference internal" href="../../realtime/protocol.html#multi-result-response">Multi-Result Response</a></li>
 <li class="toctree-l4"><a class="reference internal" href="../../realtime/protocol.html#status-codes">Status Codes</a></li>
+<li class="toctree-l4"><a class="reference internal" href="../../realtime/protocol.html#reading-the-response">Reading the Response</a></li>
 </ul>
 </li>
-<li class="toctree-l3"><a class="reference internal" href="../../realtime/protocol.html#qec-specific-usage-example">QEC-Specific Usage Example</a><ul>
-<li class="toctree-l4"><a class="reference internal" href="../../realtime/protocol.html#qec-terminology">QEC Terminology</a></li>
-<li class="toctree-l4"><a class="reference internal" href="../../realtime/protocol.html#qec-decoder-handler">QEC Decoder Handler</a></li>
-<li class="toctree-l4"><a class="reference internal" href="../../realtime/protocol.html#decoding-rounds">Decoding Rounds</a></li>
-</ul>
-</li>
-</ul>
-</li>
-<li class="toctree-l2"><a class="reference internal" href="../../realtime/cpu_transport.html">CPU RoCE Transport</a><ul>
-<li class="toctree-l3"><a class="reference internal" href="../../realtime/cpu_transport.html#c-abi">C ABI</a></li>
-<li class="toctree-l3"><a class="reference internal" href="../../realtime/cpu_transport.html#two-phase-bring-up-setup-connect">Two-phase bring-up (<code class="docutils literal notranslate"><span class="pre">setup</span></code> / <code class="docutils literal notranslate"><span class="pre">connect</span></code>)</a></li>
-<li class="toctree-l3"><a class="reference internal" href="../../realtime/cpu_transport.html#tx-modes">TX modes</a></li>
-<li class="toctree-l3"><a class="reference internal" href="../../realtime/cpu_transport.html#testing">Testing</a></li>
+<li class="toctree-l3"><a class="reference internal" href="../../realtime/protocol.html#qec-specific-usage">QEC-Specific Usage</a></li>
 </ul>
 </li>
 <li class="toctree-l2"><a class="reference internal" href="../../realtime/device_call.html">Device Call Channels</a><ul>
@@ -758,7 +737,10 @@
 </ul>
 </li>
 <li class="toctree-l1"><a class="reference internal" href="../../integration/integration.html">   Integration</a><ul>
-<li class="toctree-l2"><a class="reference internal" href="../../integration/cmake_app.html">Downstream CMake Integration</a></li>
+<li class="toctree-l2"><a class="reference internal" href="../../integration/cmake_app.html">Downstream CMake Integration</a><ul>
+<li class="toctree-l3"><a class="reference internal" href="../../integration/cmake_app.html#linking-objects-compiled-with-nvq-c">Linking objects compiled with <code class="code docutils literal notranslate"><span class="pre">nvq++</span> <span class="pre">-c</span></code></a></li>
+</ul>
+</li>
 <li class="toctree-l2"><a class="reference internal" href="../../integration/cuda_gpu.html">Combining CUDA with CUDA-Q</a></li>
 <li class="toctree-l2"><a class="reference internal" href="../../integration/libraries.html">Integrating with Third-Party Libraries</a><ul>
 <li class="toctree-l3"><a class="reference internal" href="../../integration/libraries.html#calling-a-cuda-q-library-from-c">Calling a CUDA-Q library from C++</a></li>
@@ -1243,7 +1225,10 @@ CUDA-Q containers are shipped with a pre-built MPI plugin; hence no additional s
 <li><p><strong>`CUDA_VISIBLE_DEVICES=X`</strong>: Makes the process only see GPU X on multi-GPU nodes. Each MPI process must only see its own dedicated GPU. For example, if you run 8 MPI processes on a DGX system with 8 GPUs, each MPI process should be assigned its own dedicated GPU via <code class="code docutils literal notranslate"><span class="pre">CUDA_VISIBLE_DEVICES</span></code> when invoking <code class="code docutils literal notranslate"><span class="pre">mpiexec</span></code> (or <code class="code docutils literal notranslate"><span class="pre">mpirun</span></code>) commands.</p></li>
 <li><p><strong>`CUDAQ_TIMING_TAGS=tags`</strong>: When the environment variable includes 9 in the tag set, timing for the path-finding stage (Prepare) and contraction stage (Compute or Sample) are output for the user.</p></li>
 <li><p><strong>`CUDAQ_TENSORNET_CONTROLLED_RANK=X`</strong>: Specify the number of controlled qubits whereby the full tensor body of the controlled gate is expanded. If the number of controlled qubits is greater than this value, the gate is applied as a controlled tensor operator to the tensor network state. Default value is 1.</p></li>
-<li><p><strong>`CUDAQ_TENSORNET_OBSERVE_CONTRACT_PATH_REUSE=X`</strong>: Set this environment variable to <code class="code docutils literal notranslate"><span class="pre">TRUE</span></code> (<code class="code docutils literal notranslate"><span class="pre">ON</span></code>) or <code class="code docutils literal notranslate"><span class="pre">FALSE</span></code> (<code class="code docutils literal notranslate"><span class="pre">OFF</span></code>) to enable or disable contraction path reuse when computing expectation values. Default is <code class="code docutils literal notranslate"><span class="pre">OFF</span></code>.</p></li>
+<li><p><strong>`CUDAQ_TENSORNET_OBSERVE_CONTRACT_PATH_REUSE=X`</strong>: Set this environment variable to <code class="code docutils literal notranslate"><span class="pre">TRUE</span></code> (<code class="code docutils literal notranslate"><span class="pre">ON</span></code>) or <code class="code docutils literal notranslate"><span class="pre">FALSE</span></code> (<code class="code docutils literal notranslate"><span class="pre">OFF</span></code>) to enable or disable contraction path reuse among the terms of the observable when computing expectation values. On the <code class="code docutils literal notranslate"><span class="pre">tensornet</span></code> backend, the path is reused among terms whose light cones span the same qubits. Default is <code class="code docutils literal notranslate"><span class="pre">OFF</span></code>.</p></li>
+<li><p><strong>`CUDAQ_TENSORNET_OBSERVE_PLAN_CACHE_SIZE=X`</strong>: The <code class="code docutils literal notranslate"><span class="pre">tensornet</span></code> backend reuses the contraction path when <code class="code docutils literal notranslate"><span class="pre">observe</span></code> is called again on a circuit of the same structure (e.g., the same ansatz with different gate angles) with the same observable. This variable sets the number of circuit and observable pairs to keep; 0 disables the reuse. Default value is 4. On first reuse, the path is searched once more without the path-finding time limit. Not used for noisy simulation, MPI execution, or with <code class="code docutils literal notranslate"><span class="pre">CUDAQ_TENSORNET_OBSERVE_CONTRACT_PATH_REUSE</span></code>.</p></li>
+<li><p><strong>`CUDAQ_TENSORNET_PTSBE_SAMPLING_WINDOW=X`</strong>: For PTSBE sampling (<code class="code docutils literal notranslate"><span class="pre">cudaq.ptsbe.sample</span></code>), the <code class="code docutils literal notranslate"><span class="pre">tensornet</span></code> backend finds the contraction path once and reuses it for the trajectories with few shots. By default, each trajectory is sampled with the <code class="code docutils literal notranslate"><span class="pre">cuTensorNet</span></code> sampler. When this variable is set to a positive number, the qubits are sampled X at a time instead. A small value suits trajectories with few shots; a large value needs fewer contractions when a trajectory has many shots. Default is 0 (<code class="code docutils literal notranslate"><span class="pre">cuTensorNet</span></code> sampler).</p></li>
+<li><p><strong>`CUDAQ_TENSORNET_PTSBE_OWN_SAMPLER_MIN_SHOTS=X`</strong>: For PTSBE sampling on the <code class="code docutils literal notranslate"><span class="pre">tensornet</span></code> backend, a trajectory with X or more shots gets its own sampler instead of the shared one. Default value is 16, or 24 when <code class="code docutils literal notranslate"><span class="pre">CUDAQ_TENSORNET_PTSBE_SAMPLING_WINDOW</span></code> is set.</p></li>
 <li><p><strong>`CUDAQ_TENSORNET_NUM_HYPER_SAMPLES=X`</strong>: Specify the number of hyper samples used in the tensor network contraction path finder. Default value is 8 if not specified. Increasing this value will increase the path-finding time, but can decrease the contraction time if a better quality path is found (and vice versa). Hyper samples are processed in parallel using multiple host threads.</p></li>
 <li><p><strong>`CUDAQ_TENSORNET_FIND_THREADS=X`</strong>: Used to control the number of threads on the host used for path-finding. The default value is half of the available CPU hardware threads. For processors with 1 hardware thread per CPU core (no <code class="code docutils literal notranslate"><span class="pre">SMT</span></code>), increasing this to equal the number of CPU cores can improve performance.</p></li>
 <li><p><strong>`CUDAQ_TENSORNET_FIND_LIMIT=X`</strong>: Set this environment variable to <code class="code docutils literal notranslate"><span class="pre">TRUE</span></code> (<code class="code docutils literal notranslate"><span class="pre">ON</span></code>) or <code class="code docutils literal notranslate"><span class="pre">FALSE</span></code> (<code class="code docutils literal notranslate"><span class="pre">OFF</span></code>) to enable or disable a heuristic to limit the path-finding time based on the predicted contraction time. When on, increasing the number of hyper samples may have no effect beyond a certain threshold due to enforcement of the time limit. Default is <code class="code docutils literal notranslate"><span class="pre">ON</span></code>.</p></li>
@@ -1305,26 +1290,27 @@ The <code class="code docutils literal notranslate"><span class="pre">tensornet-
 <li><p><strong>`CUDAQ_MPS_MAX_BOND=X`</strong>: The maximum number of singular values to keep (fixed extent truncation). Default: 64.</p></li>
 <li><p><strong>`CUDAQ_MPS_ABS_CUTOFF=X`</strong>: The cutoff for the largest singular value during truncation. Eigenvalues that are smaller will be trimmed out. Default: 1e-5.</p></li>
 <li><p><strong>`CUDAQ_MPS_RELATIVE_CUTOFF=X`</strong>: The cutoff for the maximal singular value relative to the largest eigenvalue. Eigenvalues that are smaller than this fraction of the largest singular value will be trimmed out. Default: 1e-5</p></li>
-<li><p><strong>`CUDAQ_MPS_SVD_ALGO=X`</strong>: The SVD algorithm to use. Valid values are: <code class="code docutils literal notranslate"><span class="pre">GESVD</span></code> (QR algorithm), <code class="code docutils literal notranslate"><span class="pre">GESVDJ</span></code> (Jacobi method), <code class="code docutils literal notranslate"><span class="pre">GESVDP</span></code> (<a class="reference external" href="https://epubs.siam.org/doi/10.1137/090774999">polar decomposition</a>), <code class="code docutils literal notranslate"><span class="pre">GESVDR</span></code> (<a class="reference external" href="https://epubs.siam.org/doi/10.1137/090771806">randomized methods</a>). Default: <code class="code docutils literal notranslate"><span class="pre">GESVDJ</span></code>.</p></li>
+<li><p><strong>`CUDAQ_MPS_SVD_ALGO=X`</strong>: The SVD algorithm to use. Valid values are: <code class="code docutils literal notranslate"><span class="pre">GESVD</span></code> (QR algorithm), <code class="code docutils literal notranslate"><span class="pre">GESVDJ</span></code> (Jacobi method), <code class="code docutils literal notranslate"><span class="pre">GESVDP</span></code> (<a class="reference external" href="https://epubs.siam.org/doi/10.1137/090774999">polar decomposition</a>), <code class="code docutils literal notranslate"><span class="pre">GESVDR</span></code> (<a class="reference external" href="https://epubs.siam.org/doi/10.1137/090771806">randomized methods</a>). Default: <code class="code docutils literal notranslate"><span class="pre">GESVD</span></code> for <code class="code docutils literal notranslate"><span class="pre">cuTensorNet</span></code> 2.15.0 or later, matching the <a class="reference external" href="https://docs.nvidia.com/cuda/cuquantum/latest/cutensornet/overview.html#svd-options">cuTensorNet default</a>, and <code class="code docutils literal notranslate"><span class="pre">GESVDJ</span></code> for <a class="reference internal" href="#tensornet-mps-svd-workspace"><span class="std std-ref">older versions</span></a>.</p></li>
 <li><p><strong>`CUDAQ_MPS_GAUGE=X`</strong>: The optional gauge option to improve accuracy of the MPS simulation. Valid values are: <code class="code docutils literal notranslate"><span class="pre">FREE</span></code> (gauge is disabled) or <code class="code docutils literal notranslate"><span class="pre">SIMPLE</span></code> (simple update algorithm). By default, no gauge configuration is set, thus the default <code class="code docutils literal notranslate"><span class="pre">cuquantum</span></code> MPS setting will be used (see <code class="code docutils literal notranslate"><span class="pre">cuquantum</span></code> <a class="reference external" href="https://docs.nvidia.com/cuda/cuquantum/latest/cutensornet/api/types.html#cutensornetstatempsgaugeoption-t">doc</a>).</p></li>
 </ul>
+<div class="admonition note">
+<p class="admonition-title">Note</p>
+<p>For values of <code class="code docutils literal notranslate"><span class="pre">CUDAQ_MPS_MAX_BOND</span></code> smaller than the default bond dimension
+of 64, consider benchmarking <code class="code docutils literal notranslate"><span class="pre">GESVDJ</span></code> against <code class="code docutils literal notranslate"><span class="pre">GESVD</span></code> for your workload.</p>
+</div>
 <div class="admonition note">
 <p class="admonition-title">Note</p>
 <p>This backend requires an NVIDIA GPU and CUDA runtime libraries.
 If you do not have these dependencies installed, you may encounter an error stating <code class="code docutils literal notranslate"><span class="pre">Invalid</span> <span class="pre">simulator</span> <span class="pre">requested</span></code>.
 See the section <a class="reference internal" href="../../install/local_installation.html#dependencies-and-compatibility"><span class="std std-ref">Dependencies and Compatibility</span></a> for more information about how to install dependencies.</p>
 </div>
-<div class="admonition note">
+<div class="admonition note" id="tensornet-mps-svd-workspace">
 <p class="admonition-title">Note</p>
-<p>The parallelism of Jacobi method (the default <code class="code docutils literal notranslate"><span class="pre">CUDAQ_MPS_SVD_ALGO</span></code> setting) gives GPU better performance on small and medium size matrices.
-If you expect a large number of singular values (e.g., increasing the <code class="code docutils literal notranslate"><span class="pre">CUDAQ_MPS_MAX_BOND</span></code> setting), please adjust the <code class="code docutils literal notranslate"><span class="pre">CUDAQ_MPS_SVD_ALGO</span></code> setting accordingly.</p>
-</div>
-<div class="admonition note">
-<p class="admonition-title">Note</p>
-<p>With CUDA 13 and cuSOLVER 12.3.4.7, <code class="code docutils literal notranslate"><span class="pre">CUDAQ_MPS_SVD_ALGO=GESVD</span></code> may fail with
-an <code class="docutils literal notranslate"><span class="pre">Insufficient</span> <span class="pre">host</span> <span class="pre">workspace</span></code> error from <code class="docutils literal notranslate"><span class="pre">tensorSVD</span></code>.
-cuSOLVER’s <a class="reference external" href="https://docs.nvidia.com/cuda/cuda-toolkit-release-notes/index.html#cusolver-release-13-4-update-1">updated SVD algorithm</a> requires host memory.
-Use another <code class="code docutils literal notranslate"><span class="pre">CUDAQ_MPS_SVD_ALGO</span></code> option or roll back to a cuSOLVER version earlier than 12.3.4.7.</p>
+<p><code class="code docutils literal notranslate"><span class="pre">cuTensorNet</span></code> versions before 2.15.0 can fail with an insufficient host workspace
+error when running <code class="code docutils literal notranslate"><span class="pre">GESVD</span></code> with cuSOLVER 12.3.4 or later. The fix is included in
+<code class="code docutils literal notranslate"><span class="pre">cuTensorNet</span></code> 2.15.0, which ships with
+<a class="reference external" href="https://docs.nvidia.com/cuda/cuquantum/26.11.0/cutensornet/release-notes.html#cutensornet-v2-15-0">cuQuantum 26.11.0</a>.
+CUDA-Q defaults to <code class="code docutils literal notranslate"><span class="pre">GESVDJ</span></code> on older <code class="code docutils literal notranslate"><span class="pre">cuTensorNet</span></code> versions to avoid this issue.</p>
 </div>
 <div class="admonition note">
 <p class="admonition-title">Note</p>

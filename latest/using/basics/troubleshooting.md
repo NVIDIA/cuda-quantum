@@ -882,6 +882,37 @@ latest
         .internal}
     -   [Examples](../dynamics.html#examples){.reference .internal}
 -   [Realtime](../realtime.html){.reference .internal}
+    -   [Architecture](../realtime/architecture.html){.reference
+        .internal}
+        -   [Vocabulary](../realtime/architecture.html#vocabulary){.reference
+            .internal}
+        -   [RPC over
+            RDMA](../realtime/architecture.html#rpc-over-rdma){.reference
+            .internal}
+        -   [Two data
+            paths](../realtime/architecture.html#two-data-paths){.reference
+            .internal}
+            -   [From the CPU path to the
+                GPU](../realtime/architecture.html#from-the-cpu-path-to-the-gpu){.reference
+                .internal}
+        -   [The two Realtime layers and their
+            roles](../realtime/architecture.html#the-two-realtime-layers-and-their-roles){.reference
+            .internal}
+            -   [RPC protocol and handler
+                convention](../realtime/architecture.html#rpc-protocol-and-handler-convention){.reference
+                .internal}
+        -   [Worker
+            modes](../realtime/architecture.html#worker-modes){.reference
+            .internal}
+            -   [When to use
+                which](../realtime/architecture.html#when-to-use-which){.reference
+                .internal}
+            -   [Three-worker
+                model](../realtime/architecture.html#three-worker-model){.reference
+                .internal}
+            -   [Unified
+                worker](../realtime/architecture.html#unified-worker){.reference
+                .internal}
     -   [Installation](../realtime/installation.html){.reference
         .internal}
         -   [Prerequisites](../realtime/installation.html#prerequisites){.reference
@@ -891,93 +922,33 @@ latest
             .internal}
         -   [Setup](../realtime/installation.html#setup){.reference
             .internal}
+        -   [Building an
+            Application](../realtime/installation.html#building-an-application){.reference
+            .internal}
         -   [Latency
             Measurement](../realtime/installation.html#latency-measurement){.reference
             .internal}
     -   [Host API](../realtime/host.html){.reference .internal}
-        -   [What is the
-            GpuRoceTransceiver?](../realtime/host.html#what-is-the-gpurocetransceiver){.reference
-            .internal}
-        -   [Transport
-            Mechanisms](../realtime/host.html#transport-mechanisms){.reference
-            .internal}
-            -   [Supported Transport
-                Options](../realtime/host.html#supported-transport-options){.reference
-                .internal}
-        -   [The 3-Kernel Architecture (GpuRoceTransceiver Example)
-            {#three-kernel-architecture}](../realtime/host.html#the-3-kernel-architecture-gpurocetransceiver-example-three-kernel-architecture){.reference
-            .internal}
-            -   [Data Flow
-                Summary](../realtime/host.html#data-flow-summary){.reference
-                .internal}
-            -   [Why 3
-                Kernels?](../realtime/host.html#why-3-kernels){.reference
-                .internal}
-        -   [Unified Dispatch
-            Mode](../realtime/host.html#unified-dispatch-mode){.reference
-            .internal}
-            -   [Architecture](../realtime/host.html#architecture){.reference
-                .internal}
-            -   [Transport-Agnostic
-                Design](../realtime/host.html#transport-agnostic-design){.reference
-                .internal}
-            -   [When to Use Which
-                Mode](../realtime/host.html#when-to-use-which-mode){.reference
-                .internal}
-            -   [Host API
-                Extensions](../realtime/host.html#host-api-extensions){.reference
-                .internal}
-            -   [Wiring Example (Unified Mode with
-                GpuRoceTransceiver)](../realtime/host.html#wiring-example-unified-mode-with-gpurocetransceiver){.reference
-                .internal}
-        -   [What This API Does (In One
-            Paragraph)](../realtime/host.html#what-this-api-does-in-one-paragraph){.reference
-            .internal}
-        -   [Scope](../realtime/host.html#scope){.reference .internal}
-        -   [Terms and
-            Components](../realtime/host.html#terms-and-components){.reference
-            .internal}
-        -   [Schema Data
-            Structures](../realtime/host.html#schema-data-structures){.reference
-            .internal}
-            -   [Type
-                Descriptors](../realtime/host.html#type-descriptors){.reference
-                .internal}
-            -   [Handler
-                Schema](../realtime/host.html#handler-schema){.reference
-                .internal}
-        -   [RPC Messaging
-            Protocol](../realtime/host.html#rpc-messaging-protocol){.reference
-            .internal}
         -   [Host API
             Overview](../realtime/host.html#host-api-overview){.reference
             .internal}
         -   [Manager and Dispatcher
             Topology](../realtime/host.html#manager-and-dispatcher-topology){.reference
             .internal}
-        -   [Host API
-            Functions](../realtime/host.html#host-api-functions){.reference
+        -   [Wiring bridge and
+            dispatcher](../realtime/host.html#wiring-bridge-and-dispatcher){.reference
             .internal}
-            -   [Occupancy Query and Eager Module
-                Loading](../realtime/host.html#occupancy-query-and-eager-module-loading){.reference
+        -   [Handlers and Function
+            IDs](../realtime/host.html#handlers-and-function-ids){.reference
+            .internal}
+            -   [Handler registration
+                example](../realtime/host.html#handler-registration-example){.reference
                 .internal}
-            -   [Graph-Based Dispatch
-                Functions](../realtime/host.html#graph-based-dispatch-functions){.reference
+            -   [Multi-Argument Handler registration
+                example](../realtime/host.html#multi-argument-handler-registration-example){.reference
                 .internal}
-            -   [Kernel Launch Helper
-                Functions](../realtime/host.html#kernel-launch-helper-functions){.reference
-                .internal}
-        -   [Memory Layout and Ring Buffer
-            Wiring](../realtime/host.html#memory-layout-and-ring-buffer-wiring){.reference
-            .internal}
-        -   [Step-by-Step: Wiring the Host API
-            (Minimal)](../realtime/host.html#step-by-step-wiring-the-host-api-minimal){.reference
-            .internal}
-        -   [Device Handler and Function
-            ID](../realtime/host.html#device-handler-and-function-id){.reference
-            .internal}
-            -   [Multi-Argument Handler
-                Example](../realtime/host.html#multi-argument-handler-example){.reference
+            -   [Handler calling
+                convention](../realtime/host.html#handler-calling-convention){.reference
                 .internal}
         -   [CUDA Graph Dispatch
             Mode](../realtime/host.html#cuda-graph-dispatch-mode){.reference
@@ -999,23 +970,21 @@ latest
             -   [Graph vs Device Call
                 Dispatch](../realtime/host.html#graph-vs-device-call-dispatch){.reference
                 .internal}
-        -   [Building and Sending an RPC
-            Message](../realtime/host.html#building-and-sending-an-rpc-message){.reference
+        -   [Host Dispatch Path
+            (HOST_CALL)](../realtime/host.html#host-dispatch-path-host-call){.reference
             .internal}
-        -   [Reading the
-            Response](../realtime/host.html#reading-the-response){.reference
-            .internal}
-        -   [Schema-Driven Argument
-            Parsing](../realtime/host.html#schema-driven-argument-parsing){.reference
-            .internal}
-        -   [GpuRoceTransceiver 3-Kernel Workflow
-            (Primary)](../realtime/host.html#gpurocetransceiver-3-kernel-workflow-primary){.reference
-            .internal}
-        -   [NIC-Free Testing (No GpuRoceTransceiver / No
-            ConnectX-7)](../realtime/host.html#nic-free-testing-no-gpurocetransceiver-no-connectx-7){.reference
-            .internal}
-        -   [Troubleshooting](../realtime/host.html#troubleshooting){.reference
-            .internal}
+            -   [When to Use the Host
+                Path](../realtime/host.html#when-to-use-the-host-path){.reference
+                .internal}
+            -   [Host Path
+                Architecture](../realtime/host.html#host-path-architecture){.reference
+                .internal}
+            -   [TX Flag
+                States](../realtime/host.html#tx-flag-states){.reference
+                .internal}
+            -   [Ring Buffer Slot
+                Helpers](../realtime/host.html#ring-buffer-slot-helpers){.reference
+                .internal}
     -   [Messaging Protocol](../realtime/protocol.html){.reference
         .internal}
         -   [Scope](../realtime/protocol.html#scope){.reference
@@ -1059,6 +1028,9 @@ latest
             -   [Multi-Bit Measurement
                 Encoding](../realtime/protocol.html#multi-bit-measurement-encoding){.reference
                 .internal}
+            -   [Building and Sending an RPC
+                Message](../realtime/protocol.html#building-and-sending-an-rpc-message){.reference
+                .internal}
         -   [Response
             Encoding](../realtime/protocol.html#response-encoding){.reference
             .internal}
@@ -1071,30 +1043,11 @@ latest
             -   [Status
                 Codes](../realtime/protocol.html#status-codes){.reference
                 .internal}
-        -   [QEC-Specific Usage
-            Example](../realtime/protocol.html#qec-specific-usage-example){.reference
-            .internal}
-            -   [QEC
-                Terminology](../realtime/protocol.html#qec-terminology){.reference
+            -   [Reading the
+                Response](../realtime/protocol.html#reading-the-response){.reference
                 .internal}
-            -   [QEC Decoder
-                Handler](../realtime/protocol.html#qec-decoder-handler){.reference
-                .internal}
-            -   [Decoding
-                Rounds](../realtime/protocol.html#decoding-rounds){.reference
-                .internal}
-    -   [CPU RoCE Transport](../realtime/cpu_transport.html){.reference
-        .internal}
-        -   [C ABI](../realtime/cpu_transport.html#c-abi){.reference
-            .internal}
-        -   [Two-phase bring-up ([`setup`{.docutils .literal
-            .notranslate}]{.pre} / [`connect`{.docutils .literal
-            .notranslate}]{.pre})](../realtime/cpu_transport.html#two-phase-bring-up-setup-connect){.reference
-            .internal}
-        -   [TX
-            modes](../realtime/cpu_transport.html#tx-modes){.reference
-            .internal}
-        -   [Testing](../realtime/cpu_transport.html#testing){.reference
+        -   [QEC-Specific
+            Usage](../realtime/protocol.html#qec-specific-usage){.reference
             .internal}
     -   [Device Call Channels](../realtime/device_call.html){.reference
         .internal}
@@ -1235,6 +1188,11 @@ latest
     -   [Downstream CMake
         Integration](../integration/cmake_app.html){.reference
         .internal}
+        -   [Linking objects compiled with [`nvq++`{.code .docutils
+            .literal .notranslate}]{.pre}` `{.code .docutils .literal
+            .notranslate}[`-c`{.code .docutils .literal
+            .notranslate}]{.pre}](../integration/cmake_app.html#linking-objects-compiled-with-nvq-c){.reference
+            .internal}
     -   [Combining CUDA with
         CUDA-Q](../integration/cuda_gpu.html){.reference .internal}
     -   [Integrating with Third-Party
@@ -2176,21 +2134,13 @@ before importing CUDA-Q. If the application cannot control import order,
 run CUDA-Q in a separate process.
 
 CUDA-Q keeps its LLVM-dependent compiler and backend libraries local.
-Importing [`cudaq`{.docutils .literal .notranslate}]{.pre} exposes only
-the LLVM-free core runtime ([`libnvqir`{.docutils .literal
-.notranslate}]{.pre}, [`libcudaq`{.docutils .literal
-.notranslate}]{.pre}, [`libcudaq-em-default`{.docutils .literal
-.notranslate}]{.pre}, and their dependencies) globally. This allows
-shared libraries containing [`nvq++`{.docutils .literal
-.notranslate}]{.pre}-compiled kernels to be loaded with
-[`dlopen`{.docutils .literal .notranslate}]{.pre} or
-[`ctypes.CDLL`{.docutils .literal .notranslate}]{.pre} after importing
-CUDA-Q, even when compiled with [`nvq++`{.docutils .literal
-.notranslate}]{.pre}` `{.docutils .literal .notranslate}[`-c`{.docutils
-.literal .notranslate}]{.pre}` `{.docutils .literal
-.notranslate}[`-fPIC`{.docutils .literal .notranslate}]{.pre} and linked
-without explicit CUDA-Q dependencies. Kernel launches use the active
-CUDA-Q target without exposing the compiler's LLVM symbols globally.
+The only symbols exposed globally by [`cudaq`{.docutils .literal
+.notranslate}]{.pre} are the NVQIR simulation symbols
+([`libnvqir`{.docutils .literal .notranslate}]{.pre}) and the nvq++ C
+API ([`libcudaq-nvqpp-capi`{.docutils .literal .notranslate}]{.pre}),
+used to launch kernels compiled from C++ with [`nvq++`{.code .docutils
+.literal .notranslate}]{.pre}. Kernel launches use the active CUDA-Q
+target without exposing the compiler's LLVM symbols globally.
 
 External native extensions using other CUDA-Q libraries must still link
 to the libraries they use. Compiler plugins should link to
