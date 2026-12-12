@@ -197,13 +197,20 @@ By default, the counts follow the statistics of the noisy circuit. To collect
 as many outcomes as possible instead, for example as training data, set
 ``proportional=False`` on the ``tensornet`` target. Every trajectory with
 shots is then sampled in batches of qubits. The counts no longer follow the
-statistics, and their total is not the number of shots.
+statistics, and their total is not the number of shots. The number of shots
+and the shot allocation still decide which trajectories are sampled.
+
+The qubits are always sampled in batches in this mode. Unless
+``qubit_batch_sizes`` is set, a batch has 12 qubits, for any number of
+measured qubits.
 
 - ``shots_per_qubit_batch`` (default 1) is the number of draws in each batch,
   for each distinct outcome of the batches before it.
 - ``last_qubit_batch_threshold`` makes the last batch give every outcome whose
   probability within the batch is above the threshold, once each, instead of
-  draws.
+  draws. Outcomes below the numerical precision of the simulator are never
+  given. If no outcome is above the threshold, a trajectory, or the whole
+  result, can be empty.
 
 With ``return_execution_data=True``, each trajectory lists the probability of
 its outcomes in ``measurement_probabilities``. This is the probability given
