@@ -1,0 +1,74 @@
+name: Logical realtime decoder integration
+
+on:
+  workflow_dispatch:
+  workflow_call:
+    inputs:
+      logical_wheel:
+        description: Logical wheel artifact built by the calling PR workflow
+        required: true
+        type: string
+      runtime_wheel:
+        description: Matching CUDA-Q runtime and core wheel artifact
+        required: true
+        type: string
+
+jobs:
+  # PRs supply artifacts from the parallel QEC and Logical build jobs.
+  # Manual runs build both in parallel here.
+  qec:
+    if: ${{ !inputs.logical_wheel }}
+    uses: ./.github/workflows/cudaq_qec_source_wheel.yml
+
+  logical:
+    if: ${{ !inputs.logical_wheel }}
+    uses: ./.github/workflows/cudaq_logical_build_or_retrieve.yml
+    secrets:
+      DOCKERHUB_USERNAME: ${{ secrets.DOCKERHUB_USERNAME }}
+      DOCKERHUB_READONLY_TOKEN: ${{ secrets.DOCKERHUB_READONLY_TOKEN }}
+
+  test_realtime_decoding:
+    name: Test realtime decoding on CPU
+    needs: [qec, logical]
+    if: ${{ !cancelled() && !failure() }}
+    runs-on: linux-amd64-cpu8
+    permissions:
+      contents: read
+      actions: read
+    env:
+      CUDAQ_DEFAULT_SIMULATOR: stim
+    steps:
+      - uses: actions/checkout@v6
+      - uses: actions/download-artifact@v8
+        with:
+          name: ${{ inputs.runtime_wheel || needs.logical.outputs.runtime_artifact_name }}
+          path: dist
+      - uses: actions/download-artifact@v8
+        with:
+          name: ${{ inputs.logical_wheel || needs.logical.outputs.wheel_name }}
+          path: dist
+      - uses: actions/download-artifact@v8
+        with:
+          pattern: cudaq_edem-*-cp311-*manylinux_2_28_x86_64.whl
+          path: dist
+          merge-multiple: true
+      - uses: actions/download-artifact@v8
+        with:
+          name: logical-qec-cp311-x86_64
+          path: dist
+      - uses: astral-sh/setup-uv@v10.3.2
+        with:
+          python-version: '3.11'
+          activate-environment: true
+      - name: Install matching wheels and check decoder availability
+        run: |
+          uv pip install --find-links dist dist/cuda_quantum_cu13-*.whl dist/cudaq_core-*.whl \
+            dist/cudaq_edem-*.whl dist/cudaq_logical-*.whl 'stim>=1.16,<2' pytest
+          # The public QEC package declares a released CUDA-Q version. Exercise the PR wheels here.
+          uv pip install --no-deps dist/cudaq_qec_cu13-*.whl
+          python -c 'import cudaq.logical, cudaq_edem, cudaq_qec'
+      - name: Run the realtime decoder tests and example
+        working-directory: preview/logical/python/tests/cudaq/logical
+        run: |
+          python -m pytest -q test_surface_memory_realtime.py \
+            'test_examples.py::test_example_executes[standalone/09_realtime_surface_memory.py]'

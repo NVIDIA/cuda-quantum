@@ -2,6 +2,7 @@
 # job below, which gates every other job in this file):
 #  - retrieve cached CUDA-Q wheels (or build them),
 #  - run `cudaq_logical_build.yml` on platform x python version
+#  - build CUDA-Q QEC in parallel and run CPU decoder integration once on amd64
 #  - run the docs `cudaq_logical_docs.yml` workflow
 #  - validate the built wheel across distros via `cudaq_logical_wheel_validation.yml`
 #    (trimmed: linux/amd64 x python 3.11 x the python 3.11 distro list).
@@ -38,6 +39,8 @@ jobs:
             edem/
             math/gf2/
             pyproject.toml.edem
+            .github/workflows/cudaq_qec_source_wheel.yml
+            .github/workflows/cudaq_logical_decoder_integration.yml
             .github/workflows/cudaq_logical_on_push.yml
             .github/workflows/cudaq_logical_build_or_retrieve.yml
             .github/workflows/cudaq_logical_build.yml
@@ -56,6 +59,18 @@ jobs:
     secrets:
       DOCKERHUB_USERNAME: ${{ secrets.DOCKERHUB_USERNAME }}
       DOCKERHUB_READONLY_TOKEN: ${{ secrets.DOCKERHUB_READONLY_TOKEN }}
+
+  qec_wheel:
+    needs: changes
+    if: needs.changes.outputs.logical == 'true'
+    uses: ./.github/workflows/cudaq_qec_source_wheel.yml
+
+  decoder_integration:
+    needs: [build_and_test_amd64_py311, qec_wheel]
+    uses: ./.github/workflows/cudaq_logical_decoder_integration.yml
+    with:
+      logical_wheel: ${{ needs.build_and_test_amd64_py311.outputs.wheel_name }}
+      runtime_wheel: ${{ needs.build_and_test_amd64_py311.outputs.runtime_artifact_name }}
 
   docs:
     needs: [changes, build_and_test_amd64_py311]

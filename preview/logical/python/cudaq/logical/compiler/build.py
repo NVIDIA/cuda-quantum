@@ -2520,6 +2520,29 @@ class Build:
             self._cache["verified_link_snapshot"] = snapshot
         return snapshot
 
+    @property
+    def decoder_sessions(self):
+        """Read-only mapping from decoder names to runtime IDs in this P3 entry."""
+        if self.root.kind != "physical_graph":
+            raise ValueError("decoder_sessions requires a physical graph")
+        if not self.root.symbol or _symbol_re.search(self.root.symbol):
+            raise ValueError(
+                f"invalid physical graph symbol {self.root.symbol!r}")
+        if "decoder_sessions" not in self._cache:
+            from cudaq.mlir._mlir_libs import _qlxRuntime
+
+            module = self._clone_module()
+            _qlxRuntime.run_pass_capsule(
+                module, "phys-resolve-decoder-sessions{entry=" +
+                json.dumps(self.root.symbol) + "}")
+            graph = _top_level_symbol(module, self.root.symbol, {"phys.graph"},
+                                      "decoder sessions")
+            self._cache["decoder_sessions"] = MappingProxyType({
+                item.name: item.attr.value
+                for item in graph.attributes["decoder_sessions"]
+            })
+        return self._cache["decoder_sessions"]
+
     def to_mlir(self) -> str:
         return self._ensure_snapshot()
 
@@ -2549,7 +2572,8 @@ class Build:
         module = self._fresh_module()
         _qlxRuntime.run_pass_capsule(
             module, "phys-to-quake{entry=" + json.dumps(self.root.symbol) + "}")
-        return module
+        from .decoder_kernels import link_decoder_kernels
+        return link_decoder_kernels(module)
 
     @property
     def content_sha256(self) -> str:

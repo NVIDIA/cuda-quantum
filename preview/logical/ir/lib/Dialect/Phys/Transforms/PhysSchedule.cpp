@@ -487,6 +487,8 @@ private:
       return failure();
     LogicalResult registeredModelResources = success();
     WalkResult registeredModels = graph.walk([&](Operation *operation) {
+      if (auto decoder = qlx::phys::decoderScheduleResource(operation))
+        registerResourceKey(*decoder);
       if (auto transport =
               dyn_cast<qlx::phys::TransportResourceOp>(operation)) {
         if (failed(preRegisterTransportResources(transport))) {
@@ -621,6 +623,8 @@ private:
       }
       return success();
     };
+    if (auto decoder = qlx::phys::decoderScheduleResource(operation))
+      result.resourceIds.push_back(resourceIdsByKey.find(*decoder)->second);
     if (failed(appendFactory(operation)))
       return failure();
     if (auto transport = dyn_cast<qlx::phys::TransportResourceOp>(operation)) {

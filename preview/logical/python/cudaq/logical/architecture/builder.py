@@ -11,11 +11,14 @@ import json
 
 import cudaq.mlir.ir as mlir_ir
 
+from cudaq.logical.ops._decoder import DecoderBuilder
+
 from cudaq.logical.programs.context import (
     pop_trace,
     push_trace,
 )
 from cudaq.logical.types.values import (
+    LogicalBool,
     PhysicalRecord,
     PhysicalState,
 )
@@ -1118,17 +1121,21 @@ def _flatten(values):
     return (values,)
 
 
-class PhysicalBuilder:
+class PhysicalBuilder(DecoderBuilder):
     """Direct Python tracer for one P3 physical event graph."""
+
+    _decoder_dialect = "phys"
 
     def __init__(self, transaction, definition: PhysicalDefinition) -> None:
         self.transaction = transaction
         self.definition = definition
+        self._decoder_rounds = {}
         self.context = transaction.context
         self.location = transaction.location
         self.architecture = definition.architecture
         self.architecture_handle = transaction.materialize(self.architecture)
         self.symbol = transaction.unique_symbol(definition.name)
+        self._branch_states = None
         self._states = []
         self._event = 0
         self._record = 0
@@ -1157,13 +1164,20 @@ class PhysicalBuilder:
             self.block = self.operation.regions[0].blocks.append()
         self.insertion_point = mlir_ir.InsertionPoint(self.block)
 
-    def _emit(self, name, *, operands=(), results=(), attributes=None):
+    def _emit(self,
+              name,
+              *,
+              operands=(),
+              results=(),
+              attributes=None,
+              regions=0):
         with self.location:
             operation = mlir_ir.Operation.create(
                 name,
                 operands=list(operands),
                 results=list(results),
                 attributes=dict(attributes or {}),
+                regions=regions,
                 loc=self.location,
             )
             self.insertion_point.insert(operation)
@@ -1182,6 +1196,8 @@ class PhysicalBuilder:
             resource_class=resource_class,
             location=self.location,
         )
+        if self._branch_states is not None:
+            self._branch_states.add(state)
         self._states.append(state)
         return state
 
@@ -1191,6 +1207,10 @@ class PhysicalBuilder:
             if not isinstance(state, PhysicalState) or state.owner is not self:
                 raise TypeError(
                     f"{operation} expects physical states from this graph")
+            if self._branch_states is not None and state not in self._branch_states:
+                raise ValueError(
+                    "a physical conditional must receive live carriers through carries"
+                )
             state._consume(operation)
         return states
 
@@ -1598,6 +1618,108 @@ class PhysicalBuilder:
         return self._new_state(operation.results[0], state.resource,
                                state.resource_class), physical_record
 
+    def _event_attrs(self, prefix):
+        return {
+            "event_id":
+                mlir_ir.StringAttr.get(self._event_id(prefix),
+                                       context=self.context)
+        }
+
+    def _readout_operand(self, value):
+        if not isinstance(
+                value,
+            (PhysicalRecord, LogicalBool)) or value.owner is not self:
+            raise TypeError(
+                "expected a measurement record or Boolean from this physical graph"
+            )
+        return value.mlir_value
+
+    def parity(self, *bits):
+        operands = [self._readout_operand(bit) for bit in bits]
+        if not operands:
+            raise ValueError("physical parity requires at least one bit")
+        i1 = mlir_ir.IntegerType.get_signless(1, context=self.context)
+        result = None
+        for value in operands:
+            if value.type != i1:
+                value = self._emit(
+                    "phys.condition",
+                    operands=[value],
+                    results=[i1],
+                    attributes=self._event_attrs("condition")).result
+            if result is None:
+                result = value
+            else:
+                result = self._emit("phys.xor",
+                                    operands=[result, value],
+                                    results=[i1],
+                                    attributes=self._event_attrs("xor")).result
+        return LogicalBool(result, owner=self)
+
+    def xor(self, lhs, rhs):
+        return self.parity(lhs, rhs)
+
+    def cond(self, condition, then, else_, carries):
+        predicate = self.parity(condition)
+        # Each arm receives its own ownership handles for the same incoming
+        # carriers. Classical carries cross the boundary as Boolean values.
+        inputs = tuple(
+            value if isinstance(value, PhysicalState) else self.parity(value)
+            for value in carries)
+        self._consume(
+            [value for value in inputs if isinstance(value, PhysicalState)],
+            "cflow.if")
+        types = [value.mlir_value.type for value in inputs]
+        branch = self._emit("cflow.if",
+                            operands=[predicate.mlir_value],
+                            results=types,
+                            regions=2,
+                            attributes=self._event_attrs("if"))
+
+        def wrap(original, value):
+            if isinstance(original, PhysicalState):
+                return self._new_state(value, original.resource,
+                                       original.resource_class)
+            return LogicalBool(value, owner=self)
+
+        outer_ip = self.insertion_point
+        outer_states = self._branch_states
+        try:
+            for region, callback in zip(branch.regions, (then, else_)):
+                self.insertion_point = mlir_ir.InsertionPoint(
+                    region.blocks.append())
+                self._branch_states = set()
+                args = [wrap(value, value.mlir_value) for value in inputs]
+                returned = callback(*args)
+                outputs = _flatten(returned) if returned is not None else ()
+                if len(outputs) != len(inputs):
+                    raise TypeError(
+                        "physical conditional must yield one value per carry")
+                values = []
+                for original, output in zip(inputs, outputs):
+                    if isinstance(original, PhysicalState):
+                        if not isinstance(
+                                output, PhysicalState
+                        ) or output.owner is not self or output.resource != original.resource:
+                            raise TypeError(
+                                "physical conditional must yield the same carrier in both arms"
+                            )
+                        self._consume((output,), "cflow.yield")
+                        values.append(output.mlir_value)
+                    else:
+                        values.append(self.parity(output).mlir_value)
+                if any(state.is_live for state in self._branch_states):
+                    raise ValueError(
+                        "physical conditional leaves a branch-local carrier live"
+                    )
+                self._emit("cflow.yield", operands=values)
+        finally:
+            self.insertion_point = outer_ip
+            self._branch_states = outer_states
+        return tuple(
+            wrap(original, result)
+            for original, result in zip(inputs, branch.results))
+
     def delay(self, values, *, duration_ns):
         inputs = self._consume(values, "phys.delay")
         f64 = mlir_ir.F64Type.get(context=self.context)
@@ -1682,10 +1804,12 @@ class PhysicalBuilder:
                 if value.owner is not self:
                     raise TypeError("physical graph returned a foreign state")
                 value._consume("phys.return")
-            elif not isinstance(value,
-                                PhysicalRecord) or value.owner is not self:
+            elif not isinstance(
+                    value,
+                (PhysicalRecord, LogicalBool)) or value.owner is not self:
                 raise TypeError(
-                    "physical graph returns states and records only")
+                    "physical graph returns states, records, and Booleans from this graph"
+                )
             operands.append(value.mlir_value)
         self._emit("phys.return", operands=operands)
         if any(state.is_live for state in self._states):

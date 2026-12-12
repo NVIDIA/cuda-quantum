@@ -15,6 +15,8 @@ from typing import get_args, get_origin, get_type_hints
 
 import cudaq.mlir.ir as mlir_ir
 
+from cudaq.logical.ops._decoder import DecoderBuilder
+
 from cudaq.logical.algebra.angle import Angle
 from ..errors import InvalidSyndromeSchedule, ActionMismatch
 from cudaq.logical.programs.context import (
@@ -132,12 +134,13 @@ def _carrier_offset(block, partition: str, index: int) -> int:
     raise KeyError(partition)
 
 
-class GadgetBuilder:
+class GadgetBuilder(DecoderBuilder):
     """P2A physical/QEC realization builder over typed patch boundaries."""
 
     def __init__(self, transaction, definition: GadgetDefinition) -> None:
         self.transaction = transaction
         self.definition = definition
+        self._decoder_rounds = {}
         self.context = transaction.context
         self.location = transaction.location
         self._patches: list[PatchValue] = []
@@ -2947,6 +2950,36 @@ class GadgetBuilder:
                             owner=self,
                             record=record_name),
         )
+
+    def decode_bit(self, bits, *, decoder, parity_indices=None, invert=False):
+        indices = None if parity_indices is None else tuple(parity_indices)
+        value = super().decode_bit(bits,
+                                   decoder=decoder,
+                                   parity_indices=indices,
+                                   invert=invert)
+        # The outcome map identifies the nominal observable used to configure a
+        # decoder. The runtime result also includes the predicted error flip.
+        components = []
+        for operand in bits if isinstance(bits, (list, tuple)) else (bits,):
+            if isinstance(operand, MeasurementBits):
+                bundle = self._measurement_parity(operand)
+                if bundle is None:
+                    components.extend([None] * operand.mlir_value.type.shape[0])
+                else:
+                    components.extend(bundle.records)
+            else:
+                components.append(operand.producer)
+        producer = ProfileParity()
+        for i in range(len(components)) if indices is None else indices:
+            if i >= len(components):
+                raise ValueError("parity index exceeds the measurement width")
+            if components[i] is None:
+                producer = None
+                break
+            producer ^= components[i]
+        if isinstance(producer, ProfileParity) and invert:
+            producer = producer ^ True
+        return LogicalBool(value.mlir_value, owner=self, producer=producer)
 
     def parity(self, *bits):
         if not bits or any(not isinstance(value, MeasurementBits) or

@@ -216,6 +216,8 @@ jobs:
           for example in preview/logical/examples/[0-9]*.py \
             preview/logical/examples/steane_bell_e2e_workflow.py \
             preview/logical/examples/standalone/[0-9]*.py; do
+            # The realtime memory runs in the Logical integration job with CUDA-Q QEC.
+            if [[ "$example" == */09_realtime_surface_memory.py ]]; then continue; fi
             name="$(basename "$example" .py)"
             echo "=== Running $example ==="
             if ! python "$example" >"example-logs/$name.log" 2>&1; then

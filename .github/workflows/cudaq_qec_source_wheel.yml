@@ -1,0 +1,49 @@
+name: Build CUDA-Q QEC for Logical integration
+
+on:
+  workflow_call:
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    runs-on: linux-amd64-cpu8
+    container:
+      image: ghcr.io/nvidia/cuda-quantum-devdeps:manylinux-amd64-cu13.0-gcc12-main
+      options: --ulimit nofile=1048576:1048576
+    defaults:
+      run:
+        shell: bash
+    steps:
+      - name: Check out the public CUDA-Q QEC source
+        uses: actions/checkout@v6
+        with:
+          repository: NVIDIA/cudaq-qec
+          ref: main
+          persist-credentials: false
+
+      # QEC's wheel recipe expects the CUDA-Q source under cudaq/.
+      - uses: actions/checkout@v6
+        with:
+          path: cudaq
+          persist-credentials: false
+
+      - name: Build the CUDA-Q compiler for the revision under test
+        run: |
+          # The runtime and development wheels omit the nvq++ frontend used by QEC.
+          git config --global --add safe.directory "$GITHUB_WORKSPACE/cudaq"
+          bash .github/workflows/scripts/build_cudaq.sh --python-version 3.11 --cuda-version 13.0
+
+      - name: Build the QEC wheel from source
+        run: |
+          git config --global --add safe.directory "$GITHUB_WORKSPACE"
+          bash .github/workflows/scripts/build_wheels.sh \
+            --cudaq-prefix /usr/local/cudaq --cuda-version 13 --python-version 3.11
+
+      - uses: actions/upload-artifact@v7
+        with:
+          name: logical-qec-cp311-x86_64
+          path: /wheels/cudaq_qec_cu13-*.whl
+          if-no-files-found: error
+          retention-days: 1

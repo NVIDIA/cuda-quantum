@@ -37,7 +37,10 @@ import cudaq.logical.qec as qec
 import cudaq.logical.std as standard
 import cudaq.logical.types as types
 from ._surface_profiles import clifford_profile, passthrough_profile
-from ._surface_interleaved import SurfaceInterleavedNZDefinitions
+from ._surface_interleaved import (InterleavedContract,
+                                   SurfaceInterleavedNZDefinitions,
+                                   build_definitions as
+                                   _interleaved_definitions)
 from cudaq.logical.programs.decorators import action as _action
 
 from . import _wsc
@@ -57,24 +60,24 @@ _data_depol_sites = {}
 
 def _register_contract(gadget, spec):
     _profile_specs[gadget] = spec
-    gadget._attach_contract_factory(gadget_contract)
+    gadget._attach_contract_factory(_registered_contract)
 
 
-@lru_cache(maxsize=None)
 def gadget_contract(gadget: gadgets.GadgetDefinition) -> gadgets.GadgetContract:
     """Return a contract for a gadget created by this Surface recipe.
 
     Contracts are cached by gadget identity. Unrelated gadgets raise ValueError,
     even when they use the same code or name as a recipe gadget.
     """
-    try:
-        spec = _profile_specs[gadget]
-    except KeyError:
-        raise ValueError(
-            "gadget does not belong to the surface recipe") from None
-    match spec:
-        case ("contract", contract):
-            return contract
+    factory = getattr(gadget, "_contract_factory", None)
+    if factory is _registered_contract or isinstance(factory,
+                                                     InterleavedContract):
+        return gadget.contract
+    raise ValueError("gadget does not belong to the surface recipe")
+
+
+def _registered_contract(gadget):
+    match _profile_specs[gadget]:
         case ("prepare", builder, basis, prefix):
             contract = builder._preparation_profile(gadget, basis, prefix)
             first = builder._check_records(gadget, prefix)[0]
@@ -133,9 +136,12 @@ def data_depol(
         raise TypeError("data_depol requires a Surface gadget contract")
     if not isinstance(projection, CliffordProjection):
         raise TypeError("data_depol requires a CliffordProjection")
-    if site != "before_syndrome" or contract.gadget not in _data_depol_sites:
+    factory = contract.gadget._contract_factory
+    location = (factory.site if isinstance(factory, InterleavedContract) else
+                _data_depol_sites.get(contract.gadget))
+    if site != "before_syndrome" or location is None:
         raise ValueError(f"gadget has no data-noise site {site!r}")
-    expected, before, carriers = _data_depol_sites[contract.gadget]
+    expected, before, carriers = location
     if projection != expected:
         raise ValueError("projection does not match the gadget realization")
     return (Depolarize1Placement(before, carriers, probability),)
@@ -1520,9 +1526,12 @@ def definitions(distance: int) -> SurfaceDefinitions:
     return _family[distance]
 
 
-@lru_cache(maxsize=None)
-def interleaved_nz_definitions(
-        distance: int) -> SurfaceInterleavedNZDefinitions:
+def interleaved_nz_definitions(distance: int,
+                               *,
+                               decoder=None,
+                               name=None,
+                               on_checks=None,
+                               readout=None) -> SurfaceInterleavedNZDefinitions:
     """Return preparation, SEC and SEC-plus-Z-readout with the N/Z schedule.
 
     All three include a round of interleaved N/Z extraction. Their contracts
@@ -1532,15 +1541,50 @@ def interleaved_nz_definitions(
     closes the Z-check detectors and returns the logical-Z parity. Its
     terminal ancilla resets preserve the standard physical schedule's reset
     fault sites, including faults with zero response.
-    """
-    from ._surface_interleaved import build_definitions
 
-    result, contracts, sites = build_definitions(distance)
-    for contract in contracts:
-        _register_contract(contract.gadget, ("contract", contract))
-    for gadget, projection, before, carriers in sites:
-        _data_depol_sites[gadget] = (projection, before, carriers)
-    return result
+    Pass a DecoderSpec to submit each round's syndrome measurements and
+    return the corrected logical Z readout. To customize either step, supply
+    a distinct gadget name and one or both callbacks. After each extraction,
+    on_checks(records) receives the named check measurements in circuit order.
+    At final readout, readout(records, support) receives the data measurements
+    and the names whose parity gives the raw logical Z. It returns the logical
+    bit. Submit measurements in the order expected by the decoder model.
+    """
+    if name is not None and (not isinstance(name, str) or not name):
+        raise ValueError("surface gadget name must be a nonempty string")
+    if on_checks is None and readout is None:
+        return _standard_interleaved(distance, decoder, name)
+    if name is None:
+        raise ValueError("custom surface hooks require a distinct gadget name")
+    if decoder is not None:
+        raise ValueError("pass decoder or custom surface hooks")
+    return _interleaved_definitions(distance,
+                                    name=name,
+                                    on_checks=on_checks,
+                                    readout_fn=readout)
+
+
+@lru_cache(maxsize=None)
+def _standard_interleaved(distance, decoder, name):
+    if decoder is None:
+        return _interleaved_definitions(distance, name=name)
+    if not isinstance(decoder, qec.DecoderSpec):
+        raise TypeError("decoder must be a DecoderSpec")
+
+    def on_checks(records):
+        ops.submit_syndrome(tuple(records.values()), decoder=decoder)
+
+    def readout(records, support):
+        indices = {name: i for i, name in enumerate(records)}
+        parity_indices = tuple(indices[key] for key in support)
+        return ops.decode_bit(tuple(records.values()),
+                              decoder=decoder,
+                              parity_indices=parity_indices)
+
+    return _interleaved_definitions(distance,
+                                    name=name or decoder.name,
+                                    on_checks=on_checks,
+                                    readout_fn=readout)
 
 
 def architecture(distance: int = 3) -> devices.QECArchitecture:

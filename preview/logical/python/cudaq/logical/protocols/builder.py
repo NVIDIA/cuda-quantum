@@ -15,6 +15,8 @@ from typing import get_args, get_origin, get_type_hints
 
 import cudaq.mlir.ir as mlir_ir
 
+from cudaq.logical.ops._decoder import DecoderBuilder
+
 from ..errors import UnsupportedCombination
 from cudaq.logical.programs.context import (
     pop_trace,
@@ -65,12 +67,13 @@ from cudaq.logical.gadgets import (
 from ..std import LogicalActionRef, LogicalInstrumentRef, ResourceFlowRef
 
 
-class ProtocolBuilder:
+class ProtocolBuilder(DecoderBuilder):
     """Build a folded P2N graph while preserving linear patch ownership."""
 
     def __init__(self, transaction, definition: ProtocolDefinition) -> None:
         self.transaction = transaction
         self.definition = definition
+        self._decoder_rounds = {}
         self.context = transaction.context
         self.location = transaction.location
         # Keep reuse within this definition's materialization so its dependency

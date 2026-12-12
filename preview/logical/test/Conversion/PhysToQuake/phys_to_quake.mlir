@@ -601,3 +601,32 @@ module attributes {qlx.profiles = ["p3"], qlx.stages = ["p3"]} {
 // CHECK:           return
 // CHECK:         }
 // CHECK:       }
+
+// -----
+
+// A terminal record can be submitted and read locally as a logical parity.
+phys.machine @m {
+  phys.resource_class @qubits {count = 1 : i64, kind = "qubit", native_actions = [@x], native_instruments = [@mz]}
+}
+phys.action @x {arity = 1 : i64, process = "{\"kind\":\"builtin\",\"name\":\"x\"}"}
+phys.instrument @mz {arity = 1 : i64, kind = "measure", process = "{\"kind\":\"builtin\",\"name\":\"measure_z\"}", record_schema = "bit"}
+phys.resource @q {index = 0 : i64, kind = "qubit", resource_class = @qubits}
+phys.graph @entry on @m : () -> i1 {
+  %q = phys.acquire [@q] {event_id = "acquire"} : !phys.state<@q>
+  %m = phys.measure @mz(%q) {destructive, event_id = "read", record_id = "out"} : (!phys.state<@q>) -> !phys.record<@bit>
+  phys.submit_syndrome %m {round = 0 : i64, decoder = @logical_z, event_id = "check"} : !phys.record<@bit>
+  %r = phys.decode_bit %m {decoder = @logical_z, event_id = "decode"} : !phys.record<@bit> -> i1
+  phys.return %r : i1
+}
+
+// CHECK-LABEL: module {
+// CHECK: func.func @__nvqpp__mlirgen__entry
+// CHECK: call @cudaq_qec.reset_decoder
+// CHECK: %[[MEAS:[^,]+]], %{{.*}} = quake.mz
+// CHECK: cc.store %[[MEAS]]
+// CHECK: call @cudaq_qec.enqueue_syndromes
+// CHECK: call @cudaq_qec.enqueue_syndromes
+// CHECK: quake.discriminate %[[MEAS]]
+// CHECK: call @cudaq_qec.get_corrections
+// CHECK: arith.xori
+// CHECK: call @free

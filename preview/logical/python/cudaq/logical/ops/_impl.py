@@ -389,6 +389,21 @@ def transition_epoch(patch, *, to, evidence, logical_map=None):
         patch, to=to, evidence=evidence, logical_map=logical_map)
 
 
+def submit_syndrome(bits, *, decoder, round=None):
+    """Stream an ordered round of measurement bits to the named decoder."""
+    require_trace("submit_syndrome").submit_syndrome(bits,
+                                                     decoder=decoder,
+                                                     round=round)
+
+
+def decode_bit(bits, *, decoder, parity_indices=None, invert=False):
+    """Submit terminal measurements and return their decoder-corrected parity."""
+    return require_trace("decode_bit").decode_bit(bits,
+                                                  decoder=decoder,
+                                                  parity_indices=parity_indices,
+                                                  invert=invert)
+
+
 def xor(lhs, rhs):
     """Return the runtime parity of two traced Boolean values."""
 

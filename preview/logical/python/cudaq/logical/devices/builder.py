@@ -1216,6 +1216,8 @@ class DeviceBuilder:
                             f"{self.name}PhysicalMachine",
                             resource_classes=resources.values(),
                             topologies=topologies,
+                            metadata=self._base_physical.metadata
+                            if self._base_physical else None,
                         ))
         operating_point = self.physical._operating_point
         for binding in self.physical._bindings:

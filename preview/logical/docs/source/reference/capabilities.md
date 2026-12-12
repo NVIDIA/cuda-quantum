@@ -63,6 +63,12 @@ or decoding are added. See the
 [Steane Bernstein–Vazirani](../use-cases/examples/steane-bernstein-vazirani.md)
 and [T-factory](../use-cases/examples/t-factory-evaluation.md) execution examples.
 
+**Realtime decoding.** A QEC protocol can send syndrome measurements to a
+decoder during execution and use its correction to interpret a logical
+measurement. The corrected bit can control later operations in the same shot.
+The application configures the CUDA-Q QEC decoder for the target. See the
+[surface memory example](../../../examples/standalone/09_realtime_surface_memory.py).
+
 **A CUDA-Q kernel returns measured bits.** A `@cudaq.kernel` compiled for a
 Logical target can return nothing, a measurement as a `bool`, or a
 `tuple[bool, ...]` of measurements. P0 keeps one result per member, in order.

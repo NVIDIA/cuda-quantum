@@ -24,6 +24,7 @@
 #include "llvm/ADT/SmallPtrSet.h"
 #include "llvm/ADT/SmallSet.h"
 #include "llvm/ADT/SmallVector.h"
+#include "llvm/ADT/StringExtras.h"
 #include "llvm/ADT/StringMap.h"
 #include "llvm/ADT/StringSet.h"
 #include "llvm/ADT/Twine.h"
@@ -5998,6 +5999,35 @@ LogicalResult ConditionOp::verify() {
   return success();
 }
 
+LogicalResult SubmitSyndromeOp::verify() {
+  if (getRecords().empty())
+    return emitOpError("requires at least one physical record or i1 input");
+  for (Value value : getRecords())
+    if (!isa<RecordType>(value.getType()) && !value.getType().isInteger(1))
+      return emitOpError("inputs must be !phys.record or i1 values");
+  if (getRoundAttr().getInt() < 0)
+    return emitOpError("round must be nonnegative");
+  return success();
+}
+
+LogicalResult DecodeBitOp::verify() {
+  if (getRecords().empty())
+    return emitOpError("requires at least one physical record or i1 input");
+  for (Value value : getRecords())
+    if (!isa<RecordType>(value.getType()) && !value.getType().isInteger(1))
+      return emitOpError("inputs must be !phys.record or i1 values");
+  if (getParityIndicesAttr()) {
+    llvm::SmallDenseSet<int64_t> support;
+    for (int64_t index : getParityIndicesAttr().asArrayRef()) {
+      if (!support.insert(index).second)
+        return emitOpError("parity_indices must be distinct");
+      if (index < 0 || index >= static_cast<int64_t>(getRecords().size()))
+        return emitOpError("parity index is outside the physical record list");
+    }
+  }
+  return success();
+}
+
 enum class VerifiedPatchMacroKind { Action, Prepare, Measure };
 
 struct VerifiedPatchMacro {
@@ -7092,6 +7122,16 @@ static SmallVector<StringRef, 4> expectedScheduleDataDependencies(
   return result;
 }
 
+std::optional<std::string> qlx::phys::decoderScheduleResource(Operation *op) {
+  if (!isa<SubmitSyndromeOp, DecodeBitOp>(op))
+    return std::nullopt;
+  StringRef name = op->getAttrOfType<FlatSymbolRefAttr>("decoder").getValue();
+  // The schedule row format uses commas and pipes as delimiters.
+  if (name.find_first_of(",|%") != StringRef::npos)
+    return "decoder:%" + llvm::toHex(name);
+  return ("decoder:" + name).str();
+}
+
 static FactoryModelOp scheduleFactoryModel(Operation *operation) {
   FlatSymbolRefAttr model;
   if (auto start = dyn_cast<FactoryStartOp>(operation))
@@ -7280,6 +7320,8 @@ deriveCanonicalScheduleResources(
     for (Type type : nested->getResultTypes())
       if (auto state = dyn_cast<StateType>(type))
         appendState(state.getResource());
+    if (auto decoder = decoderScheduleResource(nested))
+      appendOpaque(*decoder);
     if (FactoryModelOp model = scheduleFactoryModel(nested))
       appendOpaque(scheduleFactoryResource(model));
     if (auto binding = schedulePhysicalBindingResource(nested))
@@ -7451,6 +7493,8 @@ static FailureOr<ArrayRef<StringRef>> expectedScheduleResources(
   for (Type type : operation->getResultTypes())
     if (failed(appendState(type)))
       return failure();
+  if (auto decoder = decoderScheduleResource(operation))
+    appendResource(*decoder);
   if (FactoryModelOp model = scheduleFactoryModel(operation))
     appendResource(scheduleFactoryResource(model));
   if (isOperandFreeFactoryBarrier(operation))

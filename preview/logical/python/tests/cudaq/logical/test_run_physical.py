@@ -9,6 +9,7 @@
 
 import gc
 import math
+import sys
 
 import pytest
 
@@ -436,6 +437,94 @@ def computed_booleans() -> tuple[bool, bool]:
 def test_computed_booleans():
     assert cudaq.run(physical_build(computed_booleans),
                      shots_count=SHOTS) == [[False, True]] * SHOTS
+
+
+logical_z = cql.qec.DecoderSpec("logical_z")
+
+
+@cql.protocol
+def decoded_readout() -> bool:
+    patch = cql.prepare_zero(allocate())
+    patch, check = cql.mpp(Z(patch[0]))
+    cql.ops.submit_syndrome(check, decoder=logical_z)
+    patch, terminal = cql.mpp(Z(patch[0]))
+    cql.discard(patch)
+    return cql.ops.decode_bit(terminal, decoder=logical_z, invert=True)
+
+
+def decoder_quake(build):
+    # Inspect the portable kernel declarations before linking a target provider.
+    from cudaq.mlir._mlir_libs import _qlxRuntime
+    module = build._fresh_module()
+    _qlxRuntime.run_pass_capsule(module,
+                                 f"phys-to-quake{{entry={build.root.symbol}}}")
+    return module
+
+
+@pytest.mark.parametrize("native", [True, False])
+def test_decoder_protocol_submits_measurements(native):
+    if native:
+        build = physical_build(decoded_readout)
+    else:
+        from cudaq.logical.compiler.physical_lower import _P2ToP3
+        build = _P2ToP3(cql.compile(decoded_readout), DEVICE).project(
+            pipeline=cql.compiler.pipelines.physical(), experiment=None)
+    quake = str(decoder_quake(build))
+    assert quake.count("call @cudaq_qec.reset_decoder(") == 1
+    assert quake.count("call @cudaq_qec.enqueue_syndromes(") == 2
+    assert quake.count("call @cudaq_qec.get_corrections(") == 1
+    assert "!cc.sequence<!quake.measure>" in quake
+
+
+def test_decoder_link_reports_missing_qec(monkeypatch):
+    monkeypatch.setitem(sys.modules, "cudaq_qec", None)
+    assert "cudaq_qec." not in str(physical_build(computed_booleans).to_quake())
+    with pytest.raises(
+            ModuleNotFoundError,
+            match="decoder device calls.*install.*CUDA-Q QEC") as exc:
+        physical_build(decoded_readout).to_quake()
+    assert exc.value.name == "cudaq_qec"
+
+
+def test_conditional_cannot_consume_an_uncarried_carrier():
+    builder = PhysicalBuilder("conditional_ownership", architecture=machine)
+    control, target, other = builder.acquire(machine.qubits, count=3)
+    with pytest.raises(ValueError, match="through carries"):
+        builder.cond(builder.measure(control),
+                     carries=(target,),
+                     then=lambda q: (builder.apply(actions.X, other),),
+                     else_=lambda q: (q,))
+
+
+def test_wide_syndrome_round_keeps_its_decoder_id():
+    builder = PhysicalBuilder("word_boundary", architecture=machine)
+    q, = builder.acquire(machine.qubits, count=1)
+    bit = builder.measure(q)
+    other = cql.qec.DecoderSpec("other", session_id=0)
+    builder.submit_syndrome((bit,) * 65, decoder=logical_z, round=3)
+    builder.submit_syndrome(bit, decoder=other)
+    first = builder.decode_bit(bit, decoder=logical_z)
+    second = builder.decode_bit(bit, decoder=other)
+    build = builder.finish(first, second)
+    assert build.decoder_sessions == {"logical_z": 1, "other": 0}
+    with pytest.raises(TypeError):
+        build.decoder_sessions["other"] = 2
+    calls = {}
+
+    def collect(view):
+        op = view.operation
+        if op.name == "func.call":
+            callee = op.attributes["callee"].value
+            if callee.startswith("cudaq_qec."):
+                session = op.operands[0].owner.attributes["value"].value
+                calls.setdefault(callee, []).append(session)
+        return mlir_ir.WalkResult.ADVANCE
+
+    module = decoder_quake(build)
+    module.operation.walk(collect)
+    assert sorted(calls["cudaq_qec.reset_decoder"]) == [0, 1]
+    assert calls["cudaq_qec.enqueue_syndromes"] == [1, 0, 1, 0]
+    assert calls["cudaq_qec.get_corrections"] == [1, 0]
 
 
 # ---------------------------------------------------------------------------
