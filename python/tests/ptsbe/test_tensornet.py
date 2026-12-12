@@ -226,6 +226,73 @@ def test_tensornet_qubit_batch_too_large(noisy_kernel, gate_noise):
                                  qubit_batch_sizes=31)
 
 
+def run_non_proportional(kernel, noise, **kwargs):
+    cudaq.set_random_seed(SEED)
+    result = cudaq.ptsbe.sample(kernel,
+                                noise_model=noise,
+                                shots_count=200,
+                                max_trajectories=50,
+                                proportional=False,
+                                return_execution_data=True,
+                                **kwargs)
+    trajectories = result.ptsbe_execution_data.trajectories
+    counts = [sum(t.measurement_counts.values()) for t in trajectories]
+    assert len(counts) > 1
+    assert sum(result.count(bits) for bits in result) == sum(counts)
+    return {bits: result.count(bits) for bits in result}, counts
+
+
+def test_tensornet_non_proportional(noisy_kernel, gate_noise):
+    # One draw per batch: one outcome for each trajectory.
+    outcomes, counts = run_non_proportional(noisy_kernel, gate_noise)
+    assert all(count == 1 for count in counts)
+    # Only possible outcomes.
+    reference = run_ptsbe(noisy_kernel, gate_noise, 20000)
+    assert set(outcomes) <= set(reference)
+    # Same seed, same outcomes.
+    assert run_non_proportional(noisy_kernel, gate_noise)[0] == outcomes
+
+
+def test_tensornet_non_proportional_shots_per_qubit_batch(
+        noisy_kernel, gate_noise):
+    # Two batches, three draws each: 3, 6 or 9 outcomes.
+    _, counts = run_non_proportional(noisy_kernel,
+                                     gate_noise,
+                                     qubit_batch_sizes=2,
+                                     shots_per_qubit_batch=3)
+    assert all(count in (3, 6, 9) for count in counts)
+    assert any(count > 3 for count in counts)
+
+
+def test_tensornet_non_proportional_async(noisy_kernel, gate_noise):
+    result = cudaq.ptsbe.sample_async(noisy_kernel,
+                                      noise_model=gate_noise,
+                                      shots_count=200,
+                                      max_trajectories=50,
+                                      proportional=False,
+                                      return_execution_data=True).get()
+    # One outcome for each trajectory.
+    trajectories = result.ptsbe_execution_data.trajectories
+    assert len(trajectories) > 1
+    assert sum(result.count(bits) for bits in result) == len(trajectories)
+
+
+def test_tensornet_non_proportional_needs_batch_sampler(monkeypatch,
+                                                        noisy_kernel,
+                                                        gate_noise):
+    monkeypatch.setenv("CUDAQ_PTSBE_FORCE_GENERIC", "1")
+    with pytest.raises(RuntimeError, match="not supported on this target"):
+        run_non_proportional(noisy_kernel, gate_noise)
+
+
+@pytest.mark.skipif(not cudaq.has_target("tensornet-mps"),
+                    reason="tensornet-mps target not available")
+def test_tensornet_mps_non_proportional_not_supported(noisy_kernel, gate_noise):
+    cudaq.set_target("tensornet-mps")
+    with pytest.raises(RuntimeError, match="not supported on this target"):
+        run_non_proportional(noisy_kernel, gate_noise)
+
+
 @pytest.mark.parametrize("batch_size", [None, 3])
 @pytest.mark.parametrize("min_shots", ["1", "1000000"])
 def test_tensornet_own_sampler_min_shots(monkeypatch, noisy_kernel, gate_noise,

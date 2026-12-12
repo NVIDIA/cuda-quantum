@@ -39,18 +39,18 @@ using namespace cudaq;
 // nanobind 2.x cannot dispatch NB_TYPE_CASTER-based parameters (MlirModule)
 // when nanobind::object appears in the same function signature. Use concrete
 // std::optional types for all nullable parameters instead.
-static ptsbe::sample_result
-pySamplePTSBE(const std::string &shortName, MlirModule module,
-              std::shared_ptr<detail::CompiledModuleCache> cache,
-              std::size_t shots_count, noise_model noiseModel,
-              std::optional<std::size_t> max_trajectories,
-              std::optional<std::shared_ptr<ptsbe::PTSSamplingStrategy>>
-                  sampling_strategy,
-              std::optional<ptsbe::ShotAllocationStrategy> shot_allocation,
-              bool return_execution_data, bool include_sequential_data,
-              std::vector<std::size_t> qubit_batch_sizes,
-              std::optional<std::size_t> last_qubit_batch_size,
-              nanobind::args runtimeArgs) {
+static ptsbe::sample_result pySamplePTSBE(
+    const std::string &shortName, MlirModule module,
+    std::shared_ptr<detail::CompiledModuleCache> cache, std::size_t shots_count,
+    noise_model noiseModel, std::optional<std::size_t> max_trajectories,
+    std::optional<std::shared_ptr<ptsbe::PTSSamplingStrategy>>
+        sampling_strategy,
+    std::optional<ptsbe::ShotAllocationStrategy> shot_allocation,
+    bool return_execution_data, bool include_sequential_data,
+    std::vector<std::size_t> qubit_batch_sizes,
+    std::optional<std::size_t> last_qubit_batch_size, bool proportional,
+    std::optional<std::size_t> shots_per_qubit_batch,
+    nanobind::args runtimeArgs) {
   if (shots_count == 0)
     return ptsbe::sample_result();
 
@@ -60,6 +60,8 @@ pySamplePTSBE(const std::string &shortName, MlirModule module,
   ptsbe_options.max_trajectories = max_trajectories;
   ptsbe_options.qubit_batch_sizes = std::move(qubit_batch_sizes);
   ptsbe_options.last_qubit_batch_size = last_qubit_batch_size;
+  ptsbe_options.proportional = proportional;
+  ptsbe_options.shots_per_qubit_batch = shots_per_qubit_batch;
 
   if (sampling_strategy)
     ptsbe_options.strategy = *sampling_strategy;
@@ -116,18 +118,18 @@ struct AsyncPTSBESampleResultImpl {
 } // namespace
 
 /// @brief Run PTSBE sampling asynchronously from Python.
-static AsyncPTSBESampleResultImpl
-pySampleAsyncPTSBE(const std::string &shortName, MlirModule module,
-                   std::shared_ptr<detail::CompiledModuleCache> cache,
-                   std::size_t shots_count, noise_model &noiseModel,
-                   std::optional<std::size_t> max_trajectories,
-                   std::optional<std::shared_ptr<ptsbe::PTSSamplingStrategy>>
-                       sampling_strategy,
-                   std::optional<ptsbe::ShotAllocationStrategy> shot_allocation,
-                   bool return_execution_data, bool include_sequential_data,
-                   std::vector<std::size_t> qubit_batch_sizes,
-                   std::optional<std::size_t> last_qubit_batch_size,
-                   nanobind::args runtimeArgs) {
+static AsyncPTSBESampleResultImpl pySampleAsyncPTSBE(
+    const std::string &shortName, MlirModule module,
+    std::shared_ptr<detail::CompiledModuleCache> cache, std::size_t shots_count,
+    noise_model &noiseModel, std::optional<std::size_t> max_trajectories,
+    std::optional<std::shared_ptr<ptsbe::PTSSamplingStrategy>>
+        sampling_strategy,
+    std::optional<ptsbe::ShotAllocationStrategy> shot_allocation,
+    bool return_execution_data, bool include_sequential_data,
+    std::vector<std::size_t> qubit_batch_sizes,
+    std::optional<std::size_t> last_qubit_batch_size, bool proportional,
+    std::optional<std::size_t> shots_per_qubit_batch,
+    nanobind::args runtimeArgs) {
 
   ptsbe::PTSBEOptions ptsbe_options;
   ptsbe_options.return_execution_data = return_execution_data;
@@ -135,6 +137,8 @@ pySampleAsyncPTSBE(const std::string &shortName, MlirModule module,
   ptsbe_options.max_trajectories = max_trajectories;
   ptsbe_options.qubit_batch_sizes = std::move(qubit_batch_sizes);
   ptsbe_options.last_qubit_batch_size = last_qubit_batch_size;
+  ptsbe_options.proportional = proportional;
+  ptsbe_options.shots_per_qubit_batch = shots_per_qubit_batch;
 
   if (sampling_strategy)
     ptsbe_options.strategy = *sampling_strategy;
@@ -423,6 +427,8 @@ void cudaq::bindSamplePTSBE(nanobind::module_ &mod) {
             nanobind::arg("include_sequential_data"),
             nanobind::arg("qubit_batch_sizes"),
             nanobind::arg("last_qubit_batch_size").none(),
+            nanobind::arg("proportional"),
+            nanobind::arg("shots_per_qubit_batch").none(),
             nanobind::arg("arguments"),
             R"pbdoc(
 Run PTSBE sampling on the provided kernel.
@@ -439,6 +445,8 @@ Args:
   include_sequential_data: Whether to populate per-shot sequential data.
   qubit_batch_sizes: Number of qubits sampled at a time, or empty for default.
   last_qubit_batch_size: Size of the last batch of qubits, or None.
+  proportional: Whether the counts follow the statistics of the circuit.
+  shots_per_qubit_batch: Draws per batch of qubits if not proportional, or None.
   *arguments: The kernel arguments.
 
 Returns:
@@ -456,7 +464,9 @@ Returns:
       nanobind::arg("return_execution_data"),
       nanobind::arg("include_sequential_data"),
       nanobind::arg("qubit_batch_sizes"),
-      nanobind::arg("last_qubit_batch_size").none(), nanobind::arg("arguments"),
+      nanobind::arg("last_qubit_batch_size").none(),
+      nanobind::arg("proportional"),
+      nanobind::arg("shots_per_qubit_batch").none(), nanobind::arg("arguments"),
       "Run PTSBE sampling asynchronously. Returns an "
       "AsyncSampleResultImpl.");
 }

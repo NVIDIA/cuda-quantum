@@ -27,12 +27,7 @@ auto noisyKernel = []() __qpu__ {
   mz(q);
 };
 
-// Run PTSBE sampling with an environment variable set (if a name is given).
-cudaq::sample_result
-runPtsbe(std::size_t shots, const char *envName = nullptr,
-         const char *envValue = nullptr,
-         const std::vector<std::size_t> &qubitBatchSizes = {},
-         std::optional<std::size_t> lastQubitBatchSize = std::nullopt) {
+cudaq::ptsbe::sample_options makeOptions(std::size_t shots) {
   cudaq::noise_model noise;
   noise.add_all_qubit_channel("h", cudaq::depolarization_channel(0.1));
   noise.add_all_qubit_channel("ry", cudaq::depolarization_channel(0.1));
@@ -42,6 +37,16 @@ runPtsbe(std::size_t shots, const char *envName = nullptr,
   options.shots = shots;
   options.noise = noise;
   options.ptsbe.max_trajectories = 50;
+  return options;
+}
+
+// Run PTSBE sampling with an environment variable set (if a name is given).
+cudaq::sample_result
+runPtsbe(std::size_t shots, const char *envName = nullptr,
+         const char *envValue = nullptr,
+         const std::vector<std::size_t> &qubitBatchSizes = {},
+         std::optional<std::size_t> lastQubitBatchSize = std::nullopt) {
+  auto options = makeOptions(shots);
   options.ptsbe.qubit_batch_sizes = qubitBatchSizes;
   options.ptsbe.last_qubit_batch_size = lastQubitBatchSize;
 
@@ -122,4 +127,53 @@ CUDAQ_TEST(TensorNetPTSBETester, checkInvalidQubitBatches) {
   options.ptsbe.qubit_batch_sizes = {2};
   options.ptsbe.last_qubit_batch_size = 31;
   EXPECT_ANY_THROW(cudaq::ptsbe::sample_async(options, noisyKernel));
+}
+
+CUDAQ_TEST(TensorNetPTSBETester, checkNonProportional) {
+  auto options = makeOptions(200);
+  options.ptsbe.proportional = false;
+  options.ptsbe.return_execution_data = true;
+  // Two batches of two qubits.
+  options.ptsbe.qubit_batch_sizes = {2};
+#ifdef CUDAQ_BACKEND_TENSORNET_MPS
+  EXPECT_ANY_THROW(cudaq::ptsbe::sample(options, noisyKernel));
+#else
+  // Each trajectory gives `minCount` to `maxCount` outcomes.
+  const auto checkCounts = [&](std::size_t minCount, std::size_t maxCount) {
+    cudaq::set_random_seed(13);
+    const auto result = cudaq::ptsbe::sample(options, noisyKernel);
+    const auto &trajectories = result.execution_data().trajectories;
+    EXPECT_GT(trajectories.size(), 1u);
+    std::size_t total = 0;
+    for (const auto &trajectory : trajectories) {
+      std::size_t count = 0;
+      for (const auto &[bits, n] : trajectory.measurement_counts)
+        count += n;
+      EXPECT_GE(count, minCount);
+      EXPECT_LE(count, maxCount);
+      EXPECT_EQ(count % minCount, 0u);
+      total += count;
+    }
+    EXPECT_EQ(result.get_total_shots(), total);
+  };
+  // One draw per batch: one outcome.
+  checkCounts(1, 1);
+  // Three draws per batch: 3, 6 or 9 outcomes.
+  options.ptsbe.shots_per_qubit_batch = 3;
+  checkCounts(3, 9);
+#endif
+}
+
+CUDAQ_TEST(TensorNetPTSBETester, checkInvalidNonProportional) {
+  auto options = makeOptions(100);
+  // Needs `proportional = false`.
+  options.ptsbe.shots_per_qubit_batch = 2;
+  EXPECT_ANY_THROW(cudaq::ptsbe::sample(options, noisyKernel));
+  options.ptsbe.proportional = false;
+  options.ptsbe.shots_per_qubit_batch = 0;
+  EXPECT_ANY_THROW(cudaq::ptsbe::sample(options, noisyKernel));
+  // Needs batches.
+  options.ptsbe.shots_per_qubit_batch = std::nullopt;
+  options.ptsbe.qubit_batch_sizes = {0};
+  EXPECT_ANY_THROW(cudaq::ptsbe::sample(options, noisyKernel));
 }

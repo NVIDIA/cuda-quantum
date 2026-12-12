@@ -57,6 +57,13 @@ struct PTSBEOptions {
 
   /// Size of the last batch of qubits. Needs `qubit_batch_sizes`.
   std::optional<std::size_t> last_qubit_batch_size = std::nullopt;
+
+  /// When false (`tensornet` only), sample outcomes for data generation
+  /// instead of counts that follow the circuit's statistics.
+  bool proportional = true;
+
+  /// Draws per batch of qubits when `proportional` is false. Default 1.
+  std::optional<std::size_t> shots_per_qubit_batch = std::nullopt;
 };
 
 } // namespace cudaq::ptsbe

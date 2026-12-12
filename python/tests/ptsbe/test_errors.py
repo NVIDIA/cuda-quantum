@@ -109,6 +109,57 @@ def test_ptsbe_sample_last_qubit_batch_size_needs_sizes(depol_noise,
                            last_qubit_batch_size=4)
 
 
+@pytest.mark.parametrize("proportional", [None, 0, 1, "no"])
+def test_ptsbe_sample_rejects_invalid_proportional(depol_noise, bell_kernel,
+                                                   proportional):
+    with pytest.raises(RuntimeError, match="proportional"):
+        cudaq.ptsbe.sample(bell_kernel,
+                           noise_model=depol_noise,
+                           proportional=proportional)
+    with pytest.raises(RuntimeError, match="proportional"):
+        cudaq.ptsbe.sample_async(bell_kernel,
+                                 noise_model=depol_noise,
+                                 proportional=proportional)
+
+
+@pytest.mark.parametrize("shots", [0, -1, 2.5, True, [2]])
+def test_ptsbe_sample_rejects_invalid_shots_per_qubit_batch(
+        depol_noise, bell_kernel, shots):
+    with pytest.raises(RuntimeError, match="shots_per_qubit_batch"):
+        cudaq.ptsbe.sample(bell_kernel,
+                           noise_model=depol_noise,
+                           proportional=False,
+                           shots_per_qubit_batch=shots)
+
+
+def test_ptsbe_sample_shots_per_qubit_batch_needs_non_proportional(
+        depol_noise, bell_kernel):
+    with pytest.raises(RuntimeError, match="needs `proportional=False`"):
+        cudaq.ptsbe.sample(bell_kernel,
+                           noise_model=depol_noise,
+                           shots_per_qubit_batch=2)
+
+
+def test_ptsbe_sample_non_proportional_needs_batches(depol_noise, bell_kernel):
+    with pytest.raises(RuntimeError, match="needs batches"):
+        cudaq.ptsbe.sample(bell_kernel,
+                           noise_model=depol_noise,
+                           proportional=False,
+                           qubit_batch_sizes=0)
+
+
+def test_ptsbe_sample_non_proportional_not_supported(depol_noise, bell_kernel):
+    # Only the `tensornet` target has the non-proportional mode.
+    with pytest.raises(RuntimeError, match="not supported on this target"):
+        cudaq.ptsbe.sample(bell_kernel,
+                           noise_model=depol_noise,
+                           proportional=False)
+    with pytest.raises(RuntimeError, match="not supported on this target"):
+        cudaq.ptsbe.sample_async(bell_kernel,
+                                 noise_model=depol_noise,
+                                 proportional=False).get()
+
+
 def test_ptsbe_sample_qubit_batches_ignored_by_other_targets(
         depol_noise, bell_kernel):
     result = cudaq.ptsbe.sample(bell_kernel,

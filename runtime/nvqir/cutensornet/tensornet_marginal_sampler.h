@@ -133,10 +133,13 @@ public:
   ~MarginalSampler() { release(); }
 
   /// @brief Draw `shots` samples of the measured qubits (in the order given at
-  /// construction).
-  std::unordered_map<std::string, std::size_t> sample(std::size_t shots) {
+  /// construction). If not `proportional`, every distinct prefix gets `shots`
+  /// draws in each window.
+  std::unordered_map<std::string, std::size_t>
+  sample(std::size_t shots, bool proportional = true) {
     // Bit strings drawn so far, with their number of shots.
-    std::unordered_map<std::string, std::size_t> prefixes{{"", shots}};
+    std::unordered_map<std::string, std::size_t> prefixes{
+        {"", proportional ? shots : 1}};
     std::vector<std::int64_t> projectedValues;
     std::vector<double> weights;
     for (auto &window : m_windows) {
@@ -169,7 +172,8 @@ public:
         std::discrete_distribution<std::size_t> distribution(weights.begin(),
                                                              weights.end());
         std::string bits = prefix + std::string(window.qubits.size(), '0');
-        for (std::size_t shot = 0; shot < count; ++shot) {
+        const std::size_t draws = proportional ? count : shots;
+        for (std::size_t shot = 0; shot < draws; ++shot) {
           const std::size_t outcome = distribution(m_randomEngine);
           // The first qubit of the window is the least-significant bit.
           for (std::size_t i = 0; i < window.qubits.size(); ++i)

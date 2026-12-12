@@ -46,6 +46,12 @@ struct PTSBatch {
   /// @brief See `PTSBEOptions::last_qubit_batch_size`
   std::optional<std::size_t> lastQubitBatchSize;
 
+  /// @brief See `PTSBEOptions::proportional`
+  bool proportional = true;
+
+  /// @brief See `PTSBEOptions::shots_per_qubit_batch`
+  std::size_t shotsPerQubitBatch = 1;
+
   /// @brief Calculate total shots across all trajectories
   std::size_t totalShots() const;
 };

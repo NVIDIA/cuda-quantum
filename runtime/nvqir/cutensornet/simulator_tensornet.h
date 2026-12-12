@@ -200,6 +200,9 @@ public:
   std::vector<cudaq::sample_result>
   sampleWithPTSBE(const cudaq::ptsbe::PTSBatch &batch) override {
     LOG_API_TIME();
+    if (!batch.proportional && cudaq::mpi::is_initialized())
+      throw std::runtime_error(
+          "Non-proportional PTSBE sampling is not supported with MPI.");
     if (cudaq::mpi::is_initialized() || batch.measureQubits.empty() ||
         batch.totalShots() == 0)
       return cudaq::ptsbe::detail::samplePTSBEGeneric<ScalarType>(*this, batch);
@@ -215,11 +218,11 @@ public:
     std::unique_ptr<MarginalSampler<ScalarType>> marginalSampler;
     // If batch sizes are set, every trajectory is sampled in batches (none
     // if set to 0). By default, only the trajectories sharing a sampler, on
-    // larger circuits.
+    // larger circuits. Non-proportional sampling always shares the sampler.
     const bool isDefault = batch.qubitBatchSizes.empty();
     const bool batchAll = !isDefault && batch.qubitBatchSizes.front() != 0;
     const bool batchShared =
-        batchAll ||
+        !batch.proportional || batchAll ||
         (isDefault && measuredBitIds.size() >= minQubitsForDefaultBatches);
     const std::vector<std::size_t> defaultSizes{defaultQubitBatchSize};
     const auto &windowSizes = batchAll ? batch.qubitBatchSizes : defaultSizes;
@@ -249,7 +252,8 @@ public:
               cudaq::ExecutionResult{cudaq::CountsDictionary{}}});
           continue;
         }
-        const bool shareSampler = traj.num_shots < minShotsForOwn;
+        const bool shareSampler =
+            !batch.proportional || traj.num_shots < minShotsForOwn;
         // Identities give the shared trajectories the same structure.
         this->setToZeroState();
         const auto tasks = cudaq::ptsbe::mergeTasksWithTrajectory<ScalarType>(
@@ -306,7 +310,10 @@ public:
         }
 
         cudaq::ExecutionResult result(
-            marginalSampler ? marginalSampler->sample(traj.num_shots)
+            marginalSampler ? marginalSampler->sample(
+                                  batch.proportional ? traj.num_shots
+                                                     : batch.shotsPerQubitBatch,
+                                  batch.proportional)
                             : samplerState->executeSample(
                                   sampler, workDesc, measuredBitIds,
                                   static_cast<std::int32_t>(traj.num_shots),
@@ -323,6 +330,7 @@ public:
     return results;
   }
 
+  bool supportsNonProportionalPTSBE() const override { return true; }
   bool requireCacheWorkspace() const override { return true; }
   bool supportsObservePlanCache() const override { return true; }
   bool canSimplifyWithLightCone() const override { return true; }
