@@ -10,6 +10,7 @@
 #include "tensornet_state.h"
 #include "cudaq/ptsbe/PTSBESampler.h"
 #include <algorithm>
+#include <limits>
 #include <optional>
 #include <random>
 #include <string>
@@ -187,8 +188,11 @@ public:
                 prefixProbs.at(prefix) * weight(outcome) / total;
         };
         if (allOutcomes) {
+          // Below the precision, a probability cannot be told from zero.
+          const double threshold = std::max<double>(
+              *lastThreshold, std::numeric_limits<ScalarType>::epsilon());
           for (std::size_t i = 0; i < numOutcomes; ++i)
-            if (weight(i) / total > *lastThreshold)
+            if (weight(i) / total > threshold)
               addOutcome(i);
           continue;
         }

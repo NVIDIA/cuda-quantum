@@ -338,6 +338,42 @@ def test_tensornet_last_qubit_batch_threshold(ghz_and_ry_trajectories):
             2 * [GHZ_AND_RY_PROBABILITIES[0]], abs=1e-6)
 
 
+@pytest.mark.parametrize("option", ["fp64", "fp32"])
+def test_tensornet_last_qubit_batch_threshold_zero(option):
+    # The circuit undoes itself and the errors do nothing, so there is one
+    # outcome. Rounding leaves tiny probabilities for some of the others.
+    @cudaq.kernel(disable_quantum_optimization=True)
+    def identity():
+        q = cudaq.qvector(10)
+        z(q[0])
+        for i in range(10):
+            rx(0.37, q[i])
+            ry(1.1, q[i])
+        for i in range(9):
+            x.ctrl(q[i], q[i + 1])
+        for i in range(8, -1, -1):
+            x.ctrl(q[i], q[i + 1])
+        for i in range(10):
+            ry(-1.1, q[i])
+            rx(-0.37, q[i])
+        mz(q)
+
+    cudaq.set_target("tensornet", option=option)
+    noise = cudaq.NoiseModel()
+    noise.add_all_qubit_channel("z", cudaq.PhaseFlipChannel(0.3))
+    result = cudaq.ptsbe.sample(identity,
+                                noise_model=noise,
+                                shots_count=100,
+                                proportional=False,
+                                qubit_batch_sizes=10,
+                                last_qubit_batch_threshold=0,
+                                return_execution_data=True)
+    trajectories = result.ptsbe_execution_data.trajectories
+    assert len(trajectories) == 2
+    for trajectory in trajectories:
+        assert list(trajectory.measurement_probabilities) == ["0" * 10]
+
+
 def test_tensornet_non_proportional_async(noisy_kernel, gate_noise):
     result = cudaq.ptsbe.sample_async(noisy_kernel,
                                       noise_model=gate_noise,
