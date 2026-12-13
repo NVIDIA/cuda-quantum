@@ -48,6 +48,18 @@ def test_ptsbe_sample_rejects_negative_shots(depol_noise, bell_kernel):
         cudaq.ptsbe.sample(bell_kernel, noise_model=depol_noise, shots_count=-1)
 
 
+def test_ptsbe_sample_rejects_too_large_integers(depol_noise, bell_kernel):
+    # Does not fit the C++ integer type.
+    with pytest.raises(RuntimeError, match="shots_count"):
+        cudaq.ptsbe.sample(bell_kernel,
+                           noise_model=depol_noise,
+                           shots_count=2**64)
+    with pytest.raises(RuntimeError, match="max_trajectories"):
+        cudaq.ptsbe.sample(bell_kernel,
+                           noise_model=depol_noise,
+                           max_trajectories=2**64)
+
+
 def test_ptsbe_sample_rejects_zero_max_trajectories(depol_noise, bell_kernel):
     with pytest.raises(RuntimeError, match="max_trajectories"):
         cudaq.ptsbe.sample(
@@ -122,7 +134,7 @@ def test_ptsbe_sample_rejects_invalid_proportional(depol_noise, bell_kernel,
                                  proportional=proportional)
 
 
-@pytest.mark.parametrize("shots", [0, -1, 2.5, True, [2]])
+@pytest.mark.parametrize("shots", [0, -1, 2.5, True, [2], 2**64])
 def test_ptsbe_sample_rejects_invalid_shots_per_qubit_batch(
         depol_noise, bell_kernel, shots):
     with pytest.raises(RuntimeError, match="shots_per_qubit_batch"):

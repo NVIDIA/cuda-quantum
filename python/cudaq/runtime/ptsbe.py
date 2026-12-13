@@ -18,9 +18,13 @@ from cudaq.mlir._mlir_libs._quakeDialects.cudaq_runtime.ptsbe import *
 # A batch can hold at most this many qubits (`maxQubitBatchSize` in C++).
 _MAX_QUBIT_BATCH_SIZE = 30
 
+# Largest value of a C++ `size_t`. A larger integer cannot be passed on.
+_SIZE_MAX = 2**64 - 1
+
 
 def _is_positive_int(value):
-    return isinstance(value, int) and not isinstance(value, bool) and value > 0
+    return isinstance(
+        value, int) and not isinstance(value, bool) and 0 < value <= _SIZE_MAX
 
 
 def _is_batch_size(value):
@@ -101,12 +105,13 @@ def _validate_ptsbe_args(kernel, args, shots_count, noise_model,
             str(len(args)) + " given and " + str(decorator.formal_arity()) +
             " expected.")
 
-    if (not isinstance(shots_count, int)) or (shots_count < 0):
+    if (not isinstance(shots_count, int)) or not 0 <= shots_count <= _SIZE_MAX:
         raise RuntimeError(
             "Invalid `shots_count`. Must be a non-negative integer.")
 
     if max_trajectories is not None:
-        if (not isinstance(max_trajectories, int)) or (max_trajectories < 1):
+        if (not isinstance(max_trajectories,
+                           int)) or not 1 <= max_trajectories <= _SIZE_MAX:
             raise RuntimeError(
                 "Invalid `max_trajectories`. Must be a positive integer.")
 
