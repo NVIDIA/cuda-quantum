@@ -54,6 +54,9 @@ struct PTSBatch {
 
 namespace cudaq::ptsbe::detail {
 
+/// @brief Largest number of qubits that one batch can hold.
+inline constexpr std::size_t maxQubitBatchSize = 30;
+
 /// @brief Split `numQubits` qubits into batches.
 ///
 /// The last entry of `batchSizes` repeats. If set, `lastBatchSize` is the

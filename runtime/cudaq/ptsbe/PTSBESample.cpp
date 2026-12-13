@@ -246,6 +246,14 @@ void validatePTSBEOptions(const PTSBEOptions &options) {
       options.last_qubit_batch_size == 0u)
     throw std::invalid_argument(
         "Invalid qubit batch size, must be a positive integer.");
+  const auto tooLarge = [](std::size_t size) {
+    return size > maxQubitBatchSize;
+  };
+  if (std::ranges::any_of(options.qubit_batch_sizes, tooLarge) ||
+      (options.last_qubit_batch_size &&
+       tooLarge(*options.last_qubit_batch_size)))
+    throw std::invalid_argument("Invalid qubit batch size, must be at most " +
+                                std::to_string(maxQubitBatchSize) + ".");
 }
 
 PTSBatch buildPTSBatchFromTrace(PTSBETrace &&trace, const PTSBEOptions &options,

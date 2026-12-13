@@ -116,4 +116,10 @@ CUDAQ_TEST(TensorNetPTSBETester, checkInvalidQubitBatches) {
   cudaq::ptsbe::sample_options options;
   options.ptsbe.qubit_batch_sizes = {2, 0};
   EXPECT_ANY_THROW(cudaq::ptsbe::sample_async(options, noisyKernel));
+  // A batch can hold at most 30 qubits.
+  options.ptsbe.qubit_batch_sizes = {31};
+  EXPECT_ANY_THROW(cudaq::ptsbe::sample_async(options, noisyKernel));
+  options.ptsbe.qubit_batch_sizes = {2};
+  options.ptsbe.last_qubit_batch_size = 31;
+  EXPECT_ANY_THROW(cudaq::ptsbe::sample_async(options, noisyKernel));
 }

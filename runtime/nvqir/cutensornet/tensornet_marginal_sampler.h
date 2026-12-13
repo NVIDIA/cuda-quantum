@@ -58,7 +58,8 @@ class MarginalSampler {
   }
 
 public:
-  static constexpr std::size_t maxWindowSize = 30;
+  static constexpr std::size_t maxWindowSize =
+      cudaq::ptsbe::detail::maxQubitBatchSize;
 
   /// @brief The window sizes are given as in `splitQubitBatches`.
   MarginalSampler(TensorNetState<ScalarType> &state,
