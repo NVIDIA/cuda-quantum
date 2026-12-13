@@ -15,9 +15,13 @@ from .utils import __isBroadcast, __createArgumentSet
 
 from cudaq.mlir._mlir_libs._quakeDialects.cudaq_runtime.ptsbe import *
 
+# A batch can hold at most this many qubits (`maxQubitBatchSize` in C++).
+_MAX_QUBIT_BATCH_SIZE = 30
 
-def _is_positive_int(value):
-    return isinstance(value, int) and not isinstance(value, bool) and value > 0
+
+def _is_batch_size(value):
+    return isinstance(value, int) and not isinstance(
+        value, bool) and 0 < value <= _MAX_QUBIT_BATCH_SIZE
 
 
 def _validate_qubit_batches(qubit_batch_sizes, last_qubit_batch_size):
@@ -31,17 +35,18 @@ def _validate_qubit_batches(qubit_batch_sizes, last_qubit_batch_size):
     # A single 0 turns the batches off.
     no_batches = len(sizes) == 1 and sizes[0] == 0 and not isinstance(
         sizes[0], bool)
-    if not no_batches and not all(_is_positive_int(size) for size in sizes):
+    if not no_batches and not all(_is_batch_size(size) for size in sizes):
         raise RuntimeError(
-            "Invalid `qubit_batch_sizes`. Must be a positive integer, a "
-            "list of positive integers, or 0.")
+            "Invalid `qubit_batch_sizes`. Must be a positive integer of at "
+            f"most {_MAX_QUBIT_BATCH_SIZE}, a list of such integers, or 0.")
     if last_qubit_batch_size is not None:
         if no_batches:
             raise RuntimeError("`last_qubit_batch_size` cannot be set when "
                                "`qubit_batch_sizes` is 0.")
-        if not _is_positive_int(last_qubit_batch_size):
+        if not _is_batch_size(last_qubit_batch_size):
             raise RuntimeError(
-                "Invalid `last_qubit_batch_size`. Must be a positive integer.")
+                "Invalid `last_qubit_batch_size`. Must be a positive integer "
+                f"of at most {_MAX_QUBIT_BATCH_SIZE}.")
         if not sizes:
             raise RuntimeError(
                 "`last_qubit_batch_size` needs `qubit_batch_sizes`.")

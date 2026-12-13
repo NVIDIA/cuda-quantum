@@ -67,8 +67,9 @@ def test_ptsbe_sample_rejects_negative_max_trajectories(depol_noise,
         )
 
 
-@pytest.mark.parametrize("sizes",
-                         [-1, 2.5, "4", True, False, [], [4, 0], [0, 0]])
+@pytest.mark.parametrize(
+    "sizes",
+    [-1, 2.5, "4", True, False, [], [4, 0], [0, 0], 31, [4, 31], 2**64])
 def test_ptsbe_sample_rejects_invalid_qubit_batch_sizes(depol_noise,
                                                         bell_kernel, sizes):
     with pytest.raises(RuntimeError, match="qubit_batch_sizes"):
@@ -81,7 +82,7 @@ def test_ptsbe_sample_rejects_invalid_qubit_batch_sizes(depol_noise,
                                  qubit_batch_sizes=sizes)
 
 
-@pytest.mark.parametrize("last", [0, -1, 2.5])
+@pytest.mark.parametrize("last", [0, -1, 2.5, 31, 2**64])
 def test_ptsbe_sample_rejects_invalid_last_qubit_batch_size(
         depol_noise, bell_kernel, last):
     with pytest.raises(RuntimeError, match="last_qubit_batch_size"):

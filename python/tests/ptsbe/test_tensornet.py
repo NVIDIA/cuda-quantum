@@ -218,6 +218,12 @@ def test_tensornet_qubit_batch_too_large(noisy_kernel, gate_noise):
                   100,
                   qubit_batch_sizes=1,
                   last_qubit_batch_size=31)
+    # Rejected by the `sample_async` call itself.
+    with pytest.raises(RuntimeError, match="at most 30"):
+        cudaq.ptsbe.sample_async(noisy_kernel,
+                                 noise_model=gate_noise,
+                                 shots_count=100,
+                                 qubit_batch_sizes=31)
 
 
 @pytest.mark.parametrize("batch_size", [None, 3])
