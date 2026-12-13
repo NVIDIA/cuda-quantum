@@ -197,6 +197,9 @@ def sample(kernel,
                                                 last_qubit_batch_size)
     _validate_non_proportional(proportional, shots_per_qubit_batch,
                                last_qubit_batch_threshold, qubit_batch_sizes)
+    qubit_batch_options = cudaq_runtime.ptsbe._QubitBatchOptions(
+        qubit_batch_sizes, last_qubit_batch_size, proportional,
+        shots_per_qubit_batch, last_qubit_batch_threshold)
 
     if noise_model is None:
         noise_model = cudaq_runtime.NoiseModel()
@@ -211,9 +214,7 @@ def sample(kernel,
                 decorator.uniqName, module, cache, shots_count, noise_model,
                 max_trajectories, sampling_strategy, shot_allocation,
                 return_execution_data, include_sequential_data,
-                qubit_batch_sizes, last_qubit_batch_size, proportional,
-                shots_per_qubit_batch, last_qubit_batch_threshold,
-                *processedArgs)
+                qubit_batch_options, *processedArgs)
             results.append(result)
         return results
 
@@ -222,9 +223,8 @@ def sample(kernel,
     return cudaq_runtime.ptsbe.sample_impl(
         decorator.uniqName, module, cache, shots_count, noise_model,
         max_trajectories, sampling_strategy, shot_allocation,
-        return_execution_data, include_sequential_data, qubit_batch_sizes,
-        last_qubit_batch_size, proportional, shots_per_qubit_batch,
-        last_qubit_batch_threshold, *processedArgs)
+        return_execution_data, include_sequential_data, qubit_batch_options,
+        *processedArgs)
 
 
 @trace.traced
@@ -280,6 +280,9 @@ def sample_async(kernel,
                                                 last_qubit_batch_size)
     _validate_non_proportional(proportional, shots_per_qubit_batch,
                                last_qubit_batch_threshold, qubit_batch_sizes)
+    qubit_batch_options = cudaq_runtime.ptsbe._QubitBatchOptions(
+        qubit_batch_sizes, last_qubit_batch_size, proportional,
+        shots_per_qubit_batch, last_qubit_batch_threshold)
 
     if noise_model is None:
         noise_model = cudaq_runtime.NoiseModel()
@@ -290,7 +293,6 @@ def sample_async(kernel,
         decorator.uniqName, module, decorator.compiledModuleCache(),
         shots_count, noise_model, max_trajectories, sampling_strategy,
         shot_allocation, return_execution_data, include_sequential_data,
-        qubit_batch_sizes, last_qubit_batch_size, proportional,
-        shots_per_qubit_batch, last_qubit_batch_threshold, *processedArgs)
+        qubit_batch_options, *processedArgs)
 
     return AsyncSampleResult(impl, module)
