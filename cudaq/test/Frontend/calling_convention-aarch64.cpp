@@ -225,6 +225,51 @@ struct G9 {
 // CHECK-SAME:     %[[VAL_0:.*]]: !cc.ptr<i8>, %[[VAL_1:.*]]: i64, %[[VAL_2:.*]]: i64, %[[VAL_3:.*]]: !cc.array<i64 x 2>) -> i24
 // clang-format on
 
+// A struct of 1 to 4 floats or doubles is passed in floating-point registers,
+// even if it is larger than 128 bits.
+
+struct D3 {
+  double a;
+  double b;
+  double c;
+};
+
+struct D2 {
+  double a;
+  double b;
+};
+
+struct D4 {
+  D2 lo;
+  D2 hi;
+};
+
+struct D5 {
+  D4 four;
+  double e;
+};
+
+struct H0 {
+  void operator()(D3) __qpu__ {}
+};
+
+struct H1 {
+  void operator()(D4) __qpu__ {}
+};
+
+struct H2 {
+  void operator()(D5) __qpu__ {}
+};
+
+// clang-format off
+// CHECK-LABEL:  func.func @_ZN2H0clE2D3(
+// CHECK-SAME:     %[[VAL_0:.*]]: !cc.ptr<i8>, %[[VAL_1:.*]]: !cc.array<f64 x 3>) {
+// CHECK-LABEL:  func.func @_ZN2H1clE2D4(
+// CHECK-SAME:     %[[VAL_0:.*]]: !cc.ptr<i8>, %[[VAL_1:.*]]: !cc.array<f64 x 4>) {
+// CHECK-LABEL:  func.func @_ZN2H2clE2D5(
+// CHECK-SAME:     %[[VAL_0:.*]]: !cc.ptr<i8>, %[[VAL_1:.*]]: !cc.ptr<!cc.struct<"D5"
+// clang-format on
+
 //===----------------------------------------------------------------------===//
 // std::vector - these get converted to sret and byval ptrs on host side.
 

@@ -173,7 +173,7 @@ jobs:
           done
           exit $status
 
-      - name: Build and run installed GPU dispatch example
+      - name: Build and run the installed RPC server example
         shell: bash
         run: |
           retry() { for n in 1 2 3; do "$@" && return 0; [ $n -lt 3 ] && sleep $((15*n*n)); done; return 1; }
@@ -197,13 +197,14 @@ jobs:
             retry apt update && retry apt install -y --no-install-recommends kitware-archive-keyring cmake
           fi
           # Build the test example that uses the installed CUDA Quantum Realtime
-          cd realtime/examples/gpu_dispatch
+          cd realtime/examples/app_example
           mkdir -p build && cd build
-          # This image has no Hololink, DOCA or libibverbs, so the package must
-          # be usable without the RoCE dependencies.
+          # This image has no Hololink, so the package must be usable without
+          # the CPU RoCE dependencies.  Serving the example over its UDP
+          # provider then needs no RDMA device and no GPU.
           cmake .. 
           make -j$(nproc)
-          ./dispatch_kernel
+          ./app_example
   
   test_installer_validation:
     name: Validate installation validation (UDP)

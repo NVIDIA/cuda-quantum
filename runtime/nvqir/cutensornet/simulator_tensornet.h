@@ -8,8 +8,10 @@
 
 #pragma once
 #include "simulator_cutensornet.h"
+#include "tensornet_marginal_sampler.h"
 #include "tn_simulation_state.h"
 #include "cudaq/cudaq_mpi.h"
+#include "cudaq/ptsbe/PTSBESamplerImpl.h"
 #include "cudaq/runtime/logger/cudaq_fmt.h"
 #include <cstdint>
 
@@ -23,7 +25,8 @@ extern "C" nvqir::CircuitSimulator *getCircuitSimulator_tensornet();
 namespace nvqir {
 template <typename ScalarType = double>
 class SimulatorTensorNet : public SimulatorTensorNetBase<ScalarType>,
-                           public nvqir::MpiCircuitSimulator {
+                           public nvqir::MpiCircuitSimulator,
+                           public cudaq::ptsbe::BatchSimulator {
   using SimulatorTensorNetBase<ScalarType>::m_cutnHandle;
   using SimulatorTensorNetBase<
       ScalarType>::m_maxControlledRankForFullTensorExpansion;
@@ -192,7 +195,137 @@ public:
           casted->m_state->m_tempDevicePtrs.end());
     }
   }
+  /// Sample the PTSBE trajectories with one shared sampler, so the contraction
+  /// path is found once. Trajectories with many shots get their own sampler.
+  std::vector<cudaq::sample_result>
+  sampleWithPTSBE(const cudaq::ptsbe::PTSBatch &batch) override {
+    LOG_API_TIME();
+    if (cudaq::mpi::is_initialized() || batch.measureQubits.empty() ||
+        batch.totalShots() == 0)
+      return cudaq::ptsbe::detail::samplePTSBEGeneric<ScalarType>(*this, batch);
+
+    const std::vector<std::int32_t> measuredBitIds(batch.measureQubits.begin(),
+                                                   batch.measureQubits.end());
+    std::unique_ptr<TensorNetState<ScalarType>> samplerState;
+    cutensornetStateSampler_t sampler = nullptr;
+    cutensornetWorkspaceDescriptor_t workDesc = nullptr;
+    // The cache workspace is kept for the lifetime of the sampler.
+    void *cacheWorkspace = nullptr;
+    // Samples the qubits in batches, instead of the cuTensorNet sampler.
+    std::unique_ptr<MarginalSampler<ScalarType>> marginalSampler;
+    // If batch sizes are set, every trajectory is sampled in batches (none
+    // if set to 0). By default, only the trajectories sharing a sampler, on
+    // larger circuits.
+    const bool isDefault = batch.qubitBatchSizes.empty();
+    const bool batchAll = !isDefault && batch.qubitBatchSizes.front() != 0;
+    const bool batchShared =
+        batchAll ||
+        (isDefault && measuredBitIds.size() >= minQubitsForDefaultBatches);
+    const std::vector<std::size_t> defaultSizes{defaultQubitBatchSize};
+    const auto &windowSizes = batchAll ? batch.qubitBatchSizes : defaultSizes;
+    const auto &lastWindowSize = batch.lastQubitBatchSize;
+    const std::size_t minShotsForOwn = getPtsbeMinShotsForOwnSampler(
+        batchShared ? minShotsForOwnWindowSampler : minShotsForOwnSampler);
+    const auto releaseSampler = [&]() {
+      marginalSampler.reset();
+      if (cacheWorkspace)
+        HANDLE_CUDA_ERROR(cudaFree(cacheWorkspace));
+      cacheWorkspace = nullptr;
+      if (workDesc)
+        HANDLE_CUTN_ERROR(cutensornetDestroyWorkspaceDescriptor(workDesc));
+      if (sampler)
+        HANDLE_CUTN_ERROR(cutensornetDestroySampler(sampler));
+      workDesc = nullptr;
+      sampler = nullptr;
+      samplerState.reset();
+    };
+
+    std::vector<cudaq::sample_result> results;
+    results.reserve(batch.trajectories.size());
+    try {
+      for (const auto &traj : batch.trajectories) {
+        if (traj.num_shots == 0) {
+          results.push_back(cudaq::sample_result{
+              cudaq::ExecutionResult{cudaq::CountsDictionary{}}});
+          continue;
+        }
+        const bool shareSampler = traj.num_shots < minShotsForOwn;
+        // Identities give the shared trajectories the same structure.
+        this->setToZeroState();
+        const auto tasks = cudaq::ptsbe::mergeTasksWithTrajectory<ScalarType>(
+            batch.trace, traj, /*includeIdentity*/ shareSampler);
+        for (const auto &task : tasks)
+          this->applyGate(task);
+        this->flushGateQueue();
+
+        if (!shareSampler) {
+          cudaq::ExecutionResult result(
+              batchAll
+                  ? MarginalSampler<ScalarType>(*m_state, measuredBitIds,
+                                                windowSizes, lastWindowSize,
+                                                scratchPad, m_randomEngine)
+                        .sample(traj.num_shots)
+                  : m_state->sample(measuredBitIds,
+                                    static_cast<std::int32_t>(traj.num_shots),
+                                    requireCacheWorkspace()));
+          if (batch.includeSequentialData)
+            fillSequentialData(result, traj.num_shots);
+          results.push_back(cudaq::sample_result{std::move(result)});
+          continue;
+        }
+
+        if (samplerState && samplerState->canUpdateFrom(*m_state)) {
+          samplerState->updateOpData(*m_state);
+        } else {
+          releaseSampler();
+          // Only the noise operators change between trajectories.
+          std::vector<bool> isNoiseOp;
+          isNoiseOp.reserve(tasks.size());
+          std::size_t noiseIdx = 0;
+          for (std::size_t i = 0; i < batch.trace.size(); ++i) {
+            if (batch.trace[i].type == cudaq::ptsbe::TraceInstructionType::Gate)
+              isNoiseOp.push_back(false);
+            for (; noiseIdx < traj.kraus_selections.size() &&
+                   traj.kraus_selections[noiseIdx].circuit_location == i;
+                 ++noiseIdx)
+              isNoiseOp.push_back(true);
+          }
+          const bool validMask =
+              isNoiseOp.size() == m_state->m_tensorOps.size();
+          samplerState = TensorNetState<ScalarType>::createUpdatable(
+              *m_state, validMask ? &isNoiseOp : nullptr);
+          if (batchShared) {
+            marginalSampler = std::make_unique<MarginalSampler<ScalarType>>(
+                *samplerState, measuredBitIds, windowSizes, lastWindowSize,
+                scratchPad, m_randomEngine);
+          } else {
+            std::tie(sampler, workDesc) =
+                samplerState->prepareSample(measuredBitIds);
+            cacheWorkspace = samplerState->attachCacheWorkspace(workDesc);
+          }
+        }
+
+        cudaq::ExecutionResult result(
+            marginalSampler ? marginalSampler->sample(traj.num_shots)
+                            : samplerState->executeSample(
+                                  sampler, workDesc, measuredBitIds,
+                                  static_cast<std::int32_t>(traj.num_shots),
+                                  /*enableCacheWorkspace*/ false));
+        if (batch.includeSequentialData)
+          fillSequentialData(result, traj.num_shots);
+        results.push_back(cudaq::sample_result{std::move(result)});
+      }
+    } catch (...) {
+      releaseSampler();
+      throw;
+    }
+    releaseSampler();
+    return results;
+  }
+
   bool requireCacheWorkspace() const override { return true; }
+  bool supportsObservePlanCache() const override { return true; }
+  bool canSimplifyWithLightCone() const override { return true; }
   bool canHandleGeneralNoiseChannel() const override {
     // Full tensornet simulator doesn't support general noise channels (only
     // unitary mixture channels)
@@ -200,6 +333,45 @@ public:
   }
 
 private:
+  /// From this many shots, a trajectory gets its own sampler by default. The
+  /// shared sampler's mutable tensors stop cuTensorNet from caching between
+  /// shots.
+  static constexpr std::size_t minShotsForOwnSampler = 16;
+  /// Same for the window sampler. The identities of the shared sampler make
+  /// each contraction slower.
+  static constexpr std::size_t minShotsForOwnWindowSampler = 24;
+  /// Default batches of qubits for the trajectories sharing a sampler. This
+  /// many qubits per batch, on circuits measuring at least
+  /// `minQubitsForDefaultBatches` qubits. Smaller circuits are slower in
+  /// batches.
+  static constexpr std::size_t defaultQubitBatchSize = 12;
+  static constexpr std::size_t minQubitsForDefaultBatches = 22;
+
+  static void fillSequentialData(cudaq::ExecutionResult &result,
+                                 std::size_t shots) {
+    result.sequentialData.reserve(shots);
+    for (const auto &[bits, count] : result.counts)
+      result.sequentialData.insert(result.sequentialData.end(), count, bits);
+  }
+
+  /// Number of shots from which a PTSBE trajectory gets its own sampler.
+  static std::size_t getPtsbeMinShotsForOwnSampler(std::size_t defaultVal) {
+    const char *envVal =
+        std::getenv("CUDAQ_TENSORNET_PTSBE_OWN_SAMPLER_MIN_SHOTS");
+    if (!envVal)
+      return defaultVal;
+    try {
+      const long long minShots = std::stoll(envVal);
+      if (minShots < 1)
+        throw std::invalid_argument("must be positive");
+      return minShots;
+    } catch (...) {
+      throw std::runtime_error(
+          "Invalid CUDAQ_TENSORNET_PTSBE_OWN_SAMPLER_MIN_SHOTS environment "
+          "variable, must be a positive integer.");
+    }
+  }
+
 #ifdef TENSORNET_FP32
   friend nvqir::CircuitSimulator * ::getCircuitSimulator_tensornet_fp32();
 #else

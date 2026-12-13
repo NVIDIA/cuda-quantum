@@ -1,0 +1,277 @@
+# ============================================================================ #
+# Copyright (c) 2026 NVIDIA Corporation & Affiliates.                          #
+# All rights reserved.                                                         #
+#                                                                              #
+# This source code and the accompanying materials are made available under     #
+# the terms of the Apache License 2.0 which accompanies this distribution.     #
+# ============================================================================ #
+import pytest
+import cudaq
+
+pytestmark = pytest.mark.skipif(not cudaq.has_target("tensornet") or
+                                cudaq.num_available_gpus() == 0,
+                                reason="tensornet target or GPU not available")
+
+SEED = 13
+
+
+@pytest.fixture(autouse=True)
+def tensornet_target(ptsbe_target):
+    # Runs after the package fixture, which selects `density-matrix-cpu` and
+    # resets the target on teardown.
+    cudaq.set_target("tensornet")
+    cudaq.set_random_seed(SEED)
+    yield
+    cudaq.__clearKernelRegistries()
+
+
+@pytest.fixture
+def noisy_kernel():
+
+    # Kept as written, so that the noise attached to each gate applies.
+    @cudaq.kernel(disable_quantum_optimization=True)
+    def noisy():
+        q = cudaq.qvector(4)
+        h(q[0])
+        x.ctrl(q[0], q[1])
+        # Applied as a controlled tensor operator.
+        x.ctrl(q[0], q[1], q[2])
+        ry(0.7, q[3])
+        x.ctrl(q[2], q[3])
+        mz(q)
+
+    return noisy
+
+
+@pytest.fixture
+def gate_noise():
+    noise = cudaq.NoiseModel()
+    noise.add_all_qubit_channel("h", cudaq.DepolarizationChannel(0.1))
+    noise.add_all_qubit_channel("ry", cudaq.DepolarizationChannel(0.1))
+    noise.add_all_qubit_channel("x", cudaq.Depolarization2(0.1), num_controls=1)
+    return noise
+
+
+def run_ptsbe(kernel, noise, shots, **kwargs):
+    cudaq.set_random_seed(SEED)
+    result = cudaq.ptsbe.sample(kernel,
+                                noise_model=noise,
+                                shots_count=shots,
+                                max_trajectories=50,
+                                **kwargs)
+    return {bits: result.count(bits) for bits in result}
+
+
+def total_variation_distance(counts, reference):
+    shots = sum(reference.values())
+    assert sum(counts.values()) == shots
+    keys = set(counts) | set(reference)
+    return 0.5 * sum(
+        abs(counts.get(key, 0) - reference.get(key, 0)) for key in keys) / shots
+
+
+def test_tensornet_total_shots(depol_noise, bell_kernel):
+    result = cudaq.ptsbe.sample(bell_kernel,
+                                noise_model=depol_noise,
+                                shots_count=500)
+    assert isinstance(result, cudaq.SampleResult)
+    assert sum(result.count(bits) for bits in result) == 500
+    # More than the two noiseless outcomes, i.e., the noise has an effect.
+    assert len(result) > 2
+
+
+@pytest.mark.parametrize(
+    "op_name,channel,expected",
+    [
+        ("x", cudaq.BitFlipChannel(0.0), "1"),
+        ("x", cudaq.BitFlipChannel(1.0), "0"),
+        ("mz", cudaq.BitFlipChannel(1.0), "0"),
+    ],
+)
+def test_tensornet_deterministic_noise(x_op_kernel, op_name, channel, expected):
+    noise = cudaq.NoiseModel()
+    noise.add_channel(op_name, [0], channel)
+    result = cudaq.ptsbe.sample(x_op_kernel, noise_model=noise, shots_count=50)
+    assert len(result) == 1
+    assert result.count(expected) == 50
+
+
+def test_tensornet_batch_matches_generic(monkeypatch, noisy_kernel, gate_noise):
+    # With the same seed, the counts are the same as the generic path, which
+    # builds a new sampler for each trajectory.
+    batch = run_ptsbe(noisy_kernel, gate_noise, 2000)
+    monkeypatch.setenv("CUDAQ_PTSBE_FORCE_GENERIC", "1")
+    generic = run_ptsbe(noisy_kernel, gate_noise, 2000)
+    assert sum(batch.values()) == 2000
+    assert len(batch) > 2
+    assert batch == generic
+
+
+def test_tensornet_matches_density_matrix(noisy_kernel, gate_noise):
+    shots = 20000
+    counts = run_ptsbe(noisy_kernel, gate_noise, shots)
+    cudaq.set_target("density-matrix-cpu")
+    reference = run_ptsbe(noisy_kernel, gate_noise, shots)
+    assert total_variation_distance(counts, reference) < 0.05
+
+
+@pytest.mark.parametrize("batches", [
+    {
+        "qubit_batch_sizes": 1
+    },
+    {
+        "qubit_batch_sizes": 3
+    },
+    {
+        "qubit_batch_sizes": [4]
+    },
+    {
+        "qubit_batch_sizes": 30
+    },
+    {
+        "qubit_batch_sizes": [1, 2]
+    },
+    {
+        "qubit_batch_sizes": 1,
+        "last_qubit_batch_size": 2
+    },
+    {
+        "qubit_batch_sizes": 2,
+        "last_qubit_batch_size": 30
+    },
+])
+def test_tensornet_qubit_batches(noisy_kernel, gate_noise, batches):
+    # Sampling the qubits batch by batch gives the same distribution.
+    shots = 20000
+    reference = run_ptsbe(noisy_kernel, gate_noise, shots)
+    batched = run_ptsbe(noisy_kernel, gate_noise, shots, **batches)
+    assert total_variation_distance(batched, reference) < 0.05
+
+
+@pytest.mark.parametrize("num_qubits,batched", [(21, False), (22, True)])
+def test_tensornet_default_qubit_batches(monkeypatch, num_qubits, batched):
+    # From 22 qubits, the trajectories with few shots are sampled in batches
+    # by default.
+    @cudaq.kernel(disable_quantum_optimization=True)
+    def large(n: int):
+        q = cudaq.qvector(n)
+        h(q[0])
+        for i in range(n - 2):
+            x.ctrl(q[i], q[i + 1])
+        ry(0.7, q[n - 1])
+        mz(q)
+
+    noise = cudaq.NoiseModel()
+    noise.add_all_qubit_channel("h", cudaq.DepolarizationChannel(0.1))
+    noise.add_all_qubit_channel("ry", cudaq.DepolarizationChannel(0.1))
+
+    def run(**kwargs):
+        cudaq.set_random_seed(SEED)
+        result = cudaq.ptsbe.sample(large,
+                                    num_qubits,
+                                    noise_model=noise,
+                                    shots_count=300,
+                                    max_trajectories=50,
+                                    **kwargs)
+        return {bits: result.count(bits) for bits in result}
+
+    counts = run()
+    off = run(qubit_batch_sizes=0)
+    # With the same seed, the counts differ only if the sampler does.
+    assert (counts != off) == batched
+    # Every trajectory with its own cuTensorNet sampler.
+    monkeypatch.setenv("CUDAQ_TENSORNET_PTSBE_OWN_SAMPLER_MIN_SHOTS", "1")
+    reference = run()
+    assert len(reference) == 4
+    assert total_variation_distance(counts, reference) < 0.1
+    assert total_variation_distance(off, reference) < 0.1
+
+
+@pytest.mark.parametrize("sizes", [0, [0]])
+def test_tensornet_no_qubit_batches(noisy_kernel, gate_noise, sizes):
+    # Below 22 qubits, the default has no batches either.
+    reference = run_ptsbe(noisy_kernel, gate_noise, 2000)
+    off = run_ptsbe(noisy_kernel, gate_noise, 2000, qubit_batch_sizes=sizes)
+    assert off == reference
+
+
+def test_tensornet_qubit_batches_async(noisy_kernel, gate_noise):
+    shots = 20000
+    reference = run_ptsbe(noisy_kernel, gate_noise, shots)
+    cudaq.set_random_seed(SEED)
+    result = cudaq.ptsbe.sample_async(noisy_kernel,
+                                      noise_model=gate_noise,
+                                      shots_count=shots,
+                                      max_trajectories=50,
+                                      qubit_batch_sizes=[1, 2],
+                                      last_qubit_batch_size=1).get()
+    batched = {bits: result.count(bits) for bits in result}
+    assert total_variation_distance(batched, reference) < 0.05
+
+
+def test_tensornet_qubit_batch_too_large(noisy_kernel, gate_noise):
+    with pytest.raises(RuntimeError, match="at most 30"):
+        run_ptsbe(noisy_kernel, gate_noise, 100, qubit_batch_sizes=31)
+    with pytest.raises(RuntimeError, match="at most 30"):
+        run_ptsbe(noisy_kernel,
+                  gate_noise,
+                  100,
+                  qubit_batch_sizes=1,
+                  last_qubit_batch_size=31)
+    # Rejected by the `sample_async` call itself.
+    with pytest.raises(RuntimeError, match="at most 30"):
+        cudaq.ptsbe.sample_async(noisy_kernel,
+                                 noise_model=gate_noise,
+                                 shots_count=100,
+                                 qubit_batch_sizes=31)
+
+
+@pytest.mark.parametrize("batch_size", [None, 3])
+@pytest.mark.parametrize("min_shots", ["1", "1000000"])
+def test_tensornet_own_sampler_min_shots(monkeypatch, noisy_kernel, gate_noise,
+                                         batch_size, min_shots):
+    # All trajectories with their own sampler, or all sharing one.
+    shots = 20000
+    reference = run_ptsbe(noisy_kernel, gate_noise, shots)
+    monkeypatch.setenv("CUDAQ_TENSORNET_PTSBE_OWN_SAMPLER_MIN_SHOTS", min_shots)
+    counts = run_ptsbe(noisy_kernel,
+                       gate_noise,
+                       shots,
+                       qubit_batch_sizes=batch_size)
+    assert total_variation_distance(counts, reference) < 0.05
+
+
+@pytest.mark.parametrize("min_shots", ["0", "-1", "abc"])
+def test_tensornet_own_sampler_min_shots_invalid(monkeypatch, noisy_kernel,
+                                                 gate_noise, min_shots):
+    monkeypatch.setenv("CUDAQ_TENSORNET_PTSBE_OWN_SAMPLER_MIN_SHOTS", min_shots)
+    with pytest.raises(RuntimeError,
+                       match="CUDAQ_TENSORNET_PTSBE_OWN_SAMPLER_MIN_SHOTS"):
+        run_ptsbe(noisy_kernel, gate_noise, 100)
+
+
+def test_tensornet_execution_data(noisy_kernel, gate_noise):
+    result = cudaq.ptsbe.sample(noisy_kernel,
+                                noise_model=gate_noise,
+                                shots_count=1000,
+                                max_trajectories=50,
+                                return_execution_data=True)
+    assert result.has_execution_data()
+    trajectories = result.ptsbe_execution_data.trajectories
+    assert 1 < len(trajectories) <= 50
+    assert sum(trajectory.num_shots for trajectory in trajectories) == 1000
+
+
+def test_tensornet_sequential_data(depol_noise, bell_kernel):
+    result = cudaq.ptsbe.sample(bell_kernel,
+                                noise_model=depol_noise,
+                                shots_count=20,
+                                include_sequential_data=True)
+    sequential = result.get_sequential_data()
+    assert len(sequential) == 20
+    assert all(len(bits) == 2 for bits in sequential)
+
+
+def test_tensornet_mid_circuit_measurement_rejected(depol_noise, mcm_kernel):
+    with pytest.raises(RuntimeError):
+        cudaq.ptsbe.sample(mcm_kernel, noise_model=depol_noise, shots_count=10)

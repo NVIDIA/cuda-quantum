@@ -84,6 +84,16 @@ protected:
   cutensornetState_t m_quantumState;
   /// Track id of gate tensors that are applied to the state tensors.
   std::int64_t m_tensorId = InvalidTensorIndexValue;
+  /// True if the gate tensor data can be replaced (see `updateOpData`).
+  bool m_updatable = false;
+  /// `cutensornet` id of each entry in `m_tensorOps` (`updatable` states only).
+  std::vector<std::int64_t> m_tensorOpIds;
+  /// Whether the data of each entry in `m_tensorOps` can be replaced
+  /// (`updatable` states only).
+  std::vector<bool> m_tensorOpMutable;
+  /// Whether the next gate tensor is applied as mutable (`updatable` states
+  /// only).
+  bool m_applyMutable = true;
   struct TempDevicePtrDeleter {
     void operator()(void *ptr) const {
       if (ptr)
@@ -119,6 +129,36 @@ public:
                  std::mt19937 &randomEngine);
 
   std::unique_ptr<TensorNetState> clone() const;
+
+  /// @brief Contraction plan of an observable on this state.
+  struct ExpectationPlan {
+    cutensornetStateExpectation_t expectation = nullptr;
+    cutensornetWorkspaceDescriptor_t workDesc = nullptr;
+    /// Estimated contraction cost.
+    double flops = 0.0;
+  };
+
+  /// @brief Create a copy of `other` (no noise channels) whose gate tensor
+  /// data can be replaced. If `mutableOps` is provided, only the flagged gate
+  /// tensors can be replaced.
+  static std::unique_ptr<TensorNetState>
+  createUpdatable(const TensorNetState &other,
+                  const std::vector<bool> *mutableOps = nullptr);
+
+  /// @brief True if `updateOpData(other)` is possible: same structure, and
+  /// the gate tensors that cannot be replaced have the same data.
+  bool canUpdateFrom(const TensorNetState &other) const;
+
+  /// @brief True if `other` has the same qubits and the same sequence of gates
+  /// on the same qubits, regardless of the gate data.
+  bool hasSameStructure(const TensorNetState &other) const;
+
+  /// @brief Replace the gate tensor data with those of `other` (same
+  /// structure). Contraction plans on this state remain valid.
+  void updateOpData(const TensorNetState &other);
+
+  /// @brief Returns true if the state has at least one noise channel applied.
+  bool hasNoiseChannel() const { return m_hasNoiseChannel; }
 
   /// Default number of trajectories for observe (with noise) in case no option
   /// is provided.
@@ -212,9 +252,27 @@ public:
   /// @brief Compute the expectation value of an observable
   /// @param product_terms the terms of the observable (operator sum)
   /// @param numberTrajectories the number of trajectories to use
+  /// @param groupByLightCone reuse the contraction path only among terms whose
+  /// `lightcones` span the same qubits, which keeps the `lightcone`
+  /// simplification.
   std::vector<DataType>
   computeExpVals(const std::vector<cudaq::spin_op_term> &product_terms,
-                 const std::optional<std::size_t> &numberTrajectories);
+                 const std::optional<std::size_t> &numberTrajectories,
+                 bool groupByLightCone = false);
+
+  /// @brief Find the contraction path for the expectation value of an
+  /// operator. Release the plan with `destroyExpVal`.
+  /// `thoroughPathFinding` removes the path-finding time limit.
+  ExpectationPlan
+  prepareExpVal(cutensornetNetworkOperator_t tensorNetworkOperator,
+                bool thoroughPathFinding = false);
+
+  /// @brief Evaluate a contraction plan.
+  DataType computeExpVal(const ExpectationPlan &plan,
+                         const std::optional<std::size_t> &numberTrajectories);
+
+  /// @brief Release a contraction plan.
+  void destroyExpVal(ExpectationPlan &plan);
 
   /// @brief Evaluate the expectation value of a given
   /// `cutensornetNetworkOperator_t`
@@ -270,6 +328,11 @@ private:
   /// Internal methods for sampling
   std::pair<cutensornetStateSampler_t, cutensornetWorkspaceDescriptor_t>
   prepareSample(const std::vector<std::int32_t> &measuredBitIds);
+
+  /// Allocate the cache workspace of a prepared sampler. Returns the device
+  /// memory (to be released by the caller with `cudaFree`), or null if the
+  /// allocation failed.
+  void *attachCacheWorkspace(cutensornetWorkspaceDescriptor_t &workDesc);
 
   std::unordered_map<std::string, size_t>
   executeSample(cutensornetStateSampler_t &sampler,

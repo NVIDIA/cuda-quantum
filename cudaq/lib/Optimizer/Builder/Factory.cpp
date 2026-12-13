@@ -20,6 +20,9 @@ using namespace mlir;
 
 namespace cudaq::opt {
 
+// The number of bits in a byte.
+static constexpr unsigned BitsInByte = 8;
+
 // The common small struct limit for architectures cudaq is supporting.
 static constexpr unsigned CommonSmallStructSize = 128;
 
@@ -347,7 +350,7 @@ cc::ArrayType factory::genHostStringType(ModuleOp mod) {
     align = cast<IntegerAttr>(alignAttr).getInt();
   // An array of integers as wide as the alignment, so a string member of a
   // struct is placed where the C++ object has it.
-  auto wordTy = IntegerType::get(ctx, align * 8);
+  auto wordTy = IntegerType::get(ctx, align * BitsInByte);
   return cc::ArrayType::get(ctx, wordTy, size / align);
 }
 
@@ -441,8 +444,8 @@ Type factory::convertToHostSideType(Type ty, ModuleOp mod) {
 static unsigned alignmentInBits(Type ty) {
   if (auto strTy = dyn_cast<cc::StructType>(ty)) {
     if (auto align = strTy.getAlignment())
-      return align * 8;
-    unsigned align = 8;
+      return align * BitsInByte;
+    unsigned align = BitsInByte;
     for (auto mem : strTy.getMembers())
       align = std::max(align, alignmentInBits(mem));
     return align;
@@ -756,6 +759,14 @@ FunctionType factory::toHostSideFuncType(FunctionType funcTy, bool addThisPtr,
   for (auto kernelTy : funcTy.getInputs()) {
     auto hostTy = convertToHostSideType(kernelTy, module);
     if (auto strTy = dyn_cast<cc::StructType>(hostTy)) {
+      // On aarch64, a struct of 1 to 4 floats or doubles is passed as [N x T]
+      // in floating-point registers, even if it is larger than 128 bits.
+      SmallVector<Type, 4> leaves;
+      if (isAArch64(module) && strTy.getBitSize() != 0 &&
+          isHomogeneousFloatAggregate(strTy, leaves)) {
+        inputTys.push_back(cc::ArrayType::get(ctx, leaves[0], leaves.size()));
+        continue;
+      }
       // On x86_64 and aarch64, a struct that is smaller than 128 bits may be
       // passed in registers as separate arguments. See classifyArgumentType()
       // in CodeGen/TargetInfo.cpp.
@@ -777,14 +788,9 @@ FunctionType factory::toHostSideFuncType(FunctionType funcTy, bool addThisPtr,
         } else {
           assert(isAArch64(module) && "aarch64 expected");
           if (onlyArithmeticMembers(strTy)) {
-            // On aarch64, a struct of 1 to 4 floats or doubles is passed as
-            // [N x T]. Any other struct is packed into an i64 or a [2 x i64],
-            // based on its size.
-            SmallVector<Type, 4> leaves;
-            if (isHomogeneousFloatAggregate(strTy, leaves))
-              inputTys.push_back(
-                  cc::ArrayType::get(ctx, leaves[0], leaves.size()));
-            else if (strTy.getBitSize() > 64)
+            // Any other struct is packed into an i64 or a [2 x i64], based on
+            // its size.
+            if (strTy.getBitSize() > 64)
               inputTys.push_back(cc::ArrayType::get(ctx, i64Ty, 2));
             else
               inputTys.push_back(i64Ty);
