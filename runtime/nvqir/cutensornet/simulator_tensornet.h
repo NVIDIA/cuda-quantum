@@ -305,6 +305,10 @@ public:
           releaseSampler();
           const bool validMask =
               isUpdatable.size() == m_state->m_tensorOps.size();
+          CUDAQ_INFO("PTSBE shared sampler: {} tensors, {} updatable.",
+                     m_state->m_tensorOps.size(),
+                     validMask ? std::ranges::count(isUpdatable, true)
+                               : m_state->m_tensorOps.size());
           samplerState = TensorNetState<ScalarType>::createUpdatable(
               *m_state, validMask ? &isUpdatable : nullptr);
           if (batchShared) {
