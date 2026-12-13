@@ -365,8 +365,8 @@ private:
       std::map<std::vector<std::size_t>, std::shared_ptr<void>>;
 
   /// Apply a PTSBE trajectory to the state. An error is merged into the last
-  /// gate on its qubits if that gate acts on all of them. Otherwise it is a
-  /// separate tensor. All trajectories get the same tensors.
+  /// operation on its qubits if that is one gate acting on all of them.
+  /// Otherwise it is a separate tensor. All trajectories get the same tensors.
   ///
   /// Returns which tensors have data that changes between trajectories.
   std::vector<bool>
