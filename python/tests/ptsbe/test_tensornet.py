@@ -5,6 +5,10 @@
 # This source code and the accompanying materials are made available under     #
 # the terms of the Apache License 2.0 which accompanies this distribution.     #
 # ============================================================================ #
+import os
+import subprocess
+import sys
+
 import numpy as np
 import pytest
 import cudaq
@@ -496,6 +500,34 @@ def test_tensornet_merged_errors_match_generic(monkeypatch, merge_cases_kernel,
     assert sum(merged.values()) == 2000
     assert len(merged) > 2
     assert merged == generic
+
+
+@pytest.mark.parametrize(
+    "controlled_rank,tensors",
+    [
+        # The 8 gates, and the 3 errors that are not merged.
+        ("1", "11 tensors, 5 updatable"),
+        # The error after the gate with two controls is merged too.
+        ("2", "10 tensors, 5 updatable"),
+    ])
+def test_tensornet_merged_errors_tensors(controlled_rank, tensors):
+    # The shared sampler logs its tensors. The log level is read once per
+    # process, so the test above is run again in a new process.
+    env = dict(os.environ,
+               CUDAQ_LOG_LEVEL="info",
+               CUDAQ_TENSORNET_CONTROLLED_RANK=controlled_rank)
+    test = f"{__file__}::test_tensornet_merged_errors_match_generic[fp64]"
+    result = subprocess.run([
+        sys.executable, "-m", "pytest", "-q", "-s", "-p", "no:cacheprovider",
+        "--no-header", test
+    ],
+                            capture_output=True,
+                            text=True,
+                            env=env)
+    assert result.returncode == 0, f"{result.stdout}\n{result.stderr}"
+    # One sampler for all the trajectories.
+    assert result.stdout.count("PTSBE shared sampler: ") == 1
+    assert f"PTSBE shared sampler: {tensors}." in result.stdout
 
 
 def test_tensornet_merged_errors_match_own_sampler(monkeypatch,
