@@ -13,7 +13,14 @@
 #include "cudaq/cudaq_mpi.h"
 #include "cudaq/ptsbe/PTSBESamplerImpl.h"
 #include "cudaq/runtime/logger/cudaq_fmt.h"
+#include <algorithm>
+#include <cassert>
 #include <cstdint>
+#include <map>
+#include <memory>
+#include <optional>
+#include <span>
+#include <unordered_map>
 
 // Forward declaration
 #ifdef TENSORNET_FP32
@@ -197,6 +204,7 @@ public:
   }
   /// Sample the PTSBE trajectories with one shared sampler, so the contraction
   /// path is found once. Trajectories with many shots get their own sampler.
+  /// With the shared sampler, errors are merged into gates.
   std::vector<cudaq::sample_result>
   sampleWithPTSBE(const cudaq::ptsbe::PTSBatch &batch) override {
     LOG_API_TIME();
@@ -246,6 +254,8 @@ public:
       samplerState.reset();
     };
 
+    // Merged gate tensors, reused across trajectories.
+    MergedGateCache mergedGates;
     std::vector<cudaq::sample_result> results;
     results.reserve(batch.trajectories.size());
     const bool storeProbabilities = !proportional && batch.outcomeProbabilities;
@@ -260,12 +270,17 @@ public:
         }
         const bool shareSampler =
             !proportional || traj.num_shots < minShotsForOwn;
-        // Identities give the shared trajectories the same structure.
         this->setToZeroState();
-        const auto tasks = cudaq::ptsbe::mergeTasksWithTrajectory<ScalarType>(
-            batch.trace, traj, /*includeIdentity*/ shareSampler);
-        for (const auto &task : tasks)
-          this->applyGate(task);
+        // Tensors whose data changes between trajectories.
+        std::vector<bool> isUpdatable;
+        if (shareSampler) {
+          isUpdatable = applyMergedTrajectory(batch.trace, traj, mergedGates);
+        } else {
+          for (const auto &task :
+               cudaq::ptsbe::mergeTasksWithTrajectory<ScalarType>(batch.trace,
+                                                                  traj))
+            this->applyGate(task);
+        }
         this->flushGateQueue();
 
         if (!shareSampler) {
@@ -288,22 +303,10 @@ public:
           samplerState->updateOpData(*m_state);
         } else {
           releaseSampler();
-          // Only the noise operators change between trajectories.
-          std::vector<bool> isNoiseOp;
-          isNoiseOp.reserve(tasks.size());
-          std::size_t noiseIdx = 0;
-          for (std::size_t i = 0; i < batch.trace.size(); ++i) {
-            if (batch.trace[i].type == cudaq::ptsbe::TraceInstructionType::Gate)
-              isNoiseOp.push_back(false);
-            for (; noiseIdx < traj.kraus_selections.size() &&
-                   traj.kraus_selections[noiseIdx].circuit_location == i;
-                 ++noiseIdx)
-              isNoiseOp.push_back(true);
-          }
           const bool validMask =
-              isNoiseOp.size() == m_state->m_tensorOps.size();
+              isUpdatable.size() == m_state->m_tensorOps.size();
           samplerState = TensorNetState<ScalarType>::createUpdatable(
-              *m_state, validMask ? &isNoiseOp : nullptr);
+              *m_state, validMask ? &isUpdatable : nullptr);
           if (batchShared) {
             marginalSampler = std::make_unique<MarginalSampler<ScalarType>>(
                 *samplerState, measuredBitIds, windowSizes, lastWindowSize,
@@ -352,6 +355,170 @@ public:
   }
 
 private:
+  /// Merged gate tensors on the device. Key: index of the gate tensor, then
+  /// the circuit location and Kraus index of each merged error.
+  using MergedGateCache =
+      std::map<std::vector<std::size_t>, std::shared_ptr<void>>;
+
+  /// Apply a PTSBE trajectory to the state. An error is merged into the last
+  /// gate on its qubits if that gate acts on all of them. Otherwise it is a
+  /// separate tensor. All trajectories get the same tensors.
+  ///
+  /// Returns which tensors have data that changes between trajectories.
+  std::vector<bool>
+  applyMergedTrajectory(std::span<const cudaq::ptsbe::TraceInstruction> trace,
+                        const cudaq::KrausTrajectory &trajectory,
+                        MergedGateCache &mergedGates) {
+    struct TensorOp {
+      cudaq::ptsbe::GateTask<ScalarType> task;
+      /// Whether errors can be merged into it.
+      bool isMergeable = false;
+      bool isUpdatable = false;
+      /// Errors merged into it.
+      std::vector<const cudaq::KrausSelection *> errors;
+    };
+    std::vector<TensorOp> ops;
+    ops.reserve(trace.size());
+    // Last tensor on each qubit.
+    std::unordered_map<std::size_t, std::size_t> lastOp;
+    const auto addOp = [&](cudaq::ptsbe::GateTask<ScalarType> &&task,
+                           bool isMergeable, bool isUpdatable) {
+      for (const auto qubit : task.controls)
+        lastOp[qubit] = ops.size();
+      for (const auto qubit : task.targets)
+        lastOp[qubit] = ops.size();
+      ops.push_back({std::move(task), isMergeable, isUpdatable, {}});
+    };
+    // The gate to merge an error on these qubits into, if any.
+    const auto findGate = [&](const std::vector<std::size_t> &qubits)
+        -> std::optional<std::size_t> {
+      std::optional<std::size_t> gate;
+      for (const auto qubit : qubits) {
+        const auto iter = lastOp.find(qubit);
+        if (iter == lastOp.end() || (gate && *gate != iter->second) ||
+            !ops[iter->second].isMergeable)
+          return std::nullopt;
+        gate = iter->second;
+      }
+      return gate;
+    };
+
+    const auto &selections = trajectory.kraus_selections;
+    std::size_t noiseIdx = 0;
+    for (std::size_t i = 0; i < trace.size(); ++i) {
+      const auto &inst = trace[i];
+      if (inst.type == cudaq::ptsbe::TraceInstructionType::Gate) {
+        auto task =
+            cudaq::ptsbe::detail::convertToSimulatorTask<ScalarType>(inst);
+        // Gates with more controls are not applied as one tensor.
+        const bool isMergeable =
+            task.controls.size() <= m_maxControlledRankForFullTensorExpansion;
+        addOp(std::move(task), isMergeable, /*isUpdatable*/ false);
+      }
+      for (; noiseIdx < selections.size() &&
+             selections[noiseIdx].circuit_location == i;
+           ++noiseIdx) {
+        const auto &selection = selections[noiseIdx];
+        if (const auto gate = findGate(selection.qubits)) {
+          ops[*gate].isUpdatable = true;
+          if (selection.is_error)
+            ops[*gate].errors.push_back(&selection);
+        } else {
+          addOp(cudaq::ptsbe::detail::krausSelectionToTask<ScalarType>(
+                    selection, inst),
+                /*isMergeable*/ false, /*isUpdatable*/ true);
+        }
+      }
+    }
+    if (noiseIdx < selections.size())
+      throw std::runtime_error(
+          "Invalid circuit_location: " +
+          std::to_string(selections[noiseIdx].circuit_location) +
+          " >= " + std::to_string(trace.size()));
+
+    std::vector<bool> isUpdatable;
+    isUpdatable.reserve(ops.size());
+    for (std::size_t opIdx = 0; opIdx < ops.size(); ++opIdx) {
+      const auto &op = ops[opIdx];
+      isUpdatable.push_back(op.isUpdatable);
+      if (op.errors.empty()) {
+        this->applyGate(op.task);
+        continue;
+      }
+      // Controls, then targets.
+      std::vector<std::size_t> qubits(op.task.controls);
+      qubits.insert(qubits.end(), op.task.targets.begin(),
+                    op.task.targets.end());
+      std::vector<std::size_t> key{opIdx};
+      for (const auto *error : op.errors) {
+        key.push_back(error->circuit_location);
+        key.push_back(error->kraus_operator_index);
+      }
+      auto &deviceData = mergedGates[key];
+      if (!deviceData) {
+        auto matrix =
+            generateFullGateTensor(op.task.controls.size(), op.task.matrix);
+        for (const auto *error : op.errors) {
+          const auto noise =
+              cudaq::ptsbe::detail::krausSelectionToTask<ScalarType>(
+                  *error, trace[error->circuit_location]);
+          matrix = applyAfter(noise.matrix, noise.targets, matrix, qubits);
+        }
+        deviceData = std::shared_ptr<void>(
+            allocateGateMatrix(matrix),
+            typename TensorNetState<ScalarType>::TempDevicePtrDeleter{});
+      }
+      m_state->applyGate(
+          /*controlQubits=*/{},
+          std::vector<std::int32_t>(qubits.begin(), qubits.end()),
+          deviceData.get());
+      // Keep the data alive with the state.
+      m_state->m_tempDevicePtrs.push_back(deviceData);
+    }
+    return isUpdatable;
+  }
+
+  /// Matrix of `gate` followed by `op`. `opQubits` must be in `gateQubits`.
+  /// The first qubit is the most significant bit of the matrix index.
+  static std::vector<std::complex<ScalarType>>
+  applyAfter(const std::vector<std::complex<ScalarType>> &op,
+             const std::vector<std::size_t> &opQubits,
+             const std::vector<std::complex<ScalarType>> &gate,
+             const std::vector<std::size_t> &gateQubits) {
+    const std::size_t dim = 1ull << gateQubits.size();
+    const std::size_t opDim = 1ull << opQubits.size();
+    assert(gate.size() == dim * dim && op.size() == opDim * opDim);
+    // Bit of each `op` qubit in the gate matrix index.
+    std::vector<std::size_t> bits;
+    bits.reserve(opQubits.size());
+    std::size_t opMask = 0;
+    for (const auto qubit : opQubits) {
+      const auto iter = std::ranges::find(gateQubits, qubit);
+      assert(iter != gateQubits.end());
+      bits.push_back(gateQubits.size() - 1 - (iter - gateQubits.begin()));
+      opMask |= 1ull << bits.back();
+    }
+    const auto opIndex = [&](std::size_t index) {
+      std::size_t result = 0;
+      for (const auto bit : bits)
+        result = (result << 1) | ((index >> bit) & 1ull);
+      return result;
+    };
+    std::vector<std::complex<ScalarType>> product(dim * dim);
+    for (std::size_t row = 0; row < dim; ++row)
+      for (std::size_t mid = 0; mid < dim; ++mid) {
+        // `op` is the identity on the other qubits.
+        if ((row & ~opMask) != (mid & ~opMask))
+          continue;
+        const auto factor = op[opIndex(row) * opDim + opIndex(mid)];
+        if (factor == std::complex<ScalarType>{})
+          continue;
+        for (std::size_t col = 0; col < dim; ++col)
+          product[row * dim + col] += factor * gate[mid * dim + col];
+      }
+    return product;
+  }
+
   /// From this many shots, a trajectory gets its own sampler by default. The
   /// shared sampler's mutable tensors stop cuTensorNet from caching between
   /// shots.
