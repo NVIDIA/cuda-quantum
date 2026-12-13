@@ -9,7 +9,12 @@
 
 import cudaq.mlir.ir as ir
 
-from cudaq.logical.types.values import LogicalBool, MeasurementBits, PhysicalRecord, SyndromeValue
+from cudaq.logical.types.values import (
+    LogicalBool,
+    MeasurementBits,
+    PhysicalRecord,
+    SyndromeValue,
+)
 
 
 class DecoderBuilder:

@@ -16,7 +16,6 @@ from typing import get_args, get_origin, get_type_hints
 import cudaq.mlir.ir as mlir_ir
 
 from cudaq.logical.ops._decoder import DecoderBuilder
-
 from ..errors import UnsupportedCombination
 from cudaq.logical.programs.context import (
     pop_trace,

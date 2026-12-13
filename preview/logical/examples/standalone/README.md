@@ -65,9 +65,13 @@ Use CUDA-Q EDEM and a CUDA-Q QEC installation built for your CUDA-Q version.
 Choose a decoder with `--decoder` based on GPU availability where decoding runs.
 
 ```bash
-python3 09_realtime_surface_memory.py --target stim --distance 3 --rounds 4 --shots 100
-python3 09_realtime_surface_memory.py --target quantinuum --emulate --machine Helios-1SC --shots 10
-python3 09_realtime_surface_memory.py --target quantinuum --machine "$MACHINE" --project "$PROJECT" --distance 3 --rounds 3 --max-cost 6 --shots 1
+python3 09_realtime_surface_memory.py \
+  --target stim --distance 3 --rounds 4 --shots 100
+python3 09_realtime_surface_memory.py \
+  --target quantinuum --emulate --machine Helios-1SC --shots 10
+python3 09_realtime_surface_memory.py \
+  --target quantinuum --machine "$MACHINE" --project "$PROJECT" \
+  --distance 3 --rounds 3 --max-cost 6 --shots 1
 ```
 
 The remote command requires a machine and account with support for the selected

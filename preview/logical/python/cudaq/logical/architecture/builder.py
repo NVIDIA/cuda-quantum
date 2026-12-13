@@ -12,7 +12,6 @@ import json
 import cudaq.mlir.ir as mlir_ir
 
 from cudaq.logical.ops._decoder import DecoderBuilder
-
 from cudaq.logical.programs.context import (
     pop_trace,
     push_trace,
