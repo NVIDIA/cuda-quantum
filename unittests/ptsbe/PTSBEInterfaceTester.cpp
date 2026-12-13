@@ -7,6 +7,7 @@
  ******************************************************************************/
 
 #include "CUDAQTestUtils.h"
+#include "cudaq/ptsbe/PTSBESample.h"
 #include "cudaq/ptsbe/PTSBESampler.h"
 #include "cudaq/ptsbe/PTSBESamplerImpl.h"
 #include <type_traits>
@@ -187,4 +188,33 @@ CUDAQ_TEST(PTSBEInterfaceTest, SplitQubitBatchesInvalid) {
   EXPECT_THROW(splitQubitBatches(10, {0}), std::invalid_argument);
   EXPECT_THROW(splitQubitBatches(10, {4, 0}), std::invalid_argument);
   EXPECT_THROW(splitQubitBatches(10, {4}, 0), std::invalid_argument);
+}
+
+/// Test: the batch options are checked without a kernel or a target
+CUDAQ_TEST(PTSBEInterfaceTest, ValidateQubitBatchOptions) {
+  const auto validate = [](std::vector<std::size_t> sizes,
+                           std::optional<std::size_t> last = std::nullopt) {
+    ptsbe::PTSBEOptions options;
+    options.qubit_batch_sizes = std::move(sizes);
+    options.last_qubit_batch_size = last;
+    ptsbe::detail::validatePTSBEOptions(options);
+  };
+  // Not set, so the backend chooses.
+  EXPECT_NO_THROW(validate({}));
+  EXPECT_NO_THROW(validate({12}));
+  EXPECT_NO_THROW(validate({2, 4}, 6));
+  EXPECT_NO_THROW(validate({30}, 30));
+  // A size of 0
+  EXPECT_THROW(validate({2, 0}), std::invalid_argument);
+  EXPECT_THROW(validate({0, 0}), std::invalid_argument);
+  EXPECT_THROW(validate({2}, 0), std::invalid_argument);
+  // A single 0 turns the batches off, so there is no last batch.
+  EXPECT_NO_THROW(validate({0}));
+  EXPECT_THROW(validate({0}, 2), std::invalid_argument);
+  // The size of the last batch needs the other sizes.
+  EXPECT_THROW(validate({}, 2), std::invalid_argument);
+  // A batch can hold at most 30 qubits.
+  EXPECT_THROW(validate({31}), std::invalid_argument);
+  EXPECT_THROW(validate({2, 31}), std::invalid_argument);
+  EXPECT_THROW(validate({2}, 31), std::invalid_argument);
 }
