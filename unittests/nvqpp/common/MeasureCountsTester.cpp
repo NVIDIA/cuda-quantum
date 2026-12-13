@@ -254,3 +254,10 @@ CUDAQ_TEST(MeasureCountsTester, checkDeserializeAcceptsValid) {
   EXPECT_NO_THROW(rr.deserialize(data));
   EXPECT_TRUE(rr == r);
 }
+
+CUDAQ_TEST(MeasureCountsTester, checkMostProbableOfNoCounts) {
+  const cudaq::sample_result result{
+      cudaq::ExecutionResult{cudaq::CountsDictionary{}}};
+  EXPECT_EQ(result.get_total_shots(), 0u);
+  EXPECT_ANY_THROW(result.most_probable());
+}

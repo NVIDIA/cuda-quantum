@@ -36,6 +36,8 @@ struct BatchSimulator {
   virtual ~BatchSimulator() = default;
   virtual std::vector<cudaq::sample_result>
   sampleWithPTSBE(const PTSBatch &batch) = 0;
+  /// Whether `proportional = false` is supported.
+  virtual bool supportsNonProportionalPTSBE() const { return false; }
 };
 
 /// @brief Alias for CircuitSimulator gate task type

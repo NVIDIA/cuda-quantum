@@ -18,10 +18,17 @@ from cudaq.mlir._mlir_libs._quakeDialects.cudaq_runtime.ptsbe import *
 # A batch can hold at most this many qubits (`maxQubitBatchSize` in C++).
 _MAX_QUBIT_BATCH_SIZE = 30
 
+# Largest value of a C++ `size_t`. A larger integer cannot be passed on.
+_SIZE_MAX = 2**64 - 1
+
+
+def _is_positive_int(value):
+    return isinstance(
+        value, int) and not isinstance(value, bool) and 0 < value <= _SIZE_MAX
+
 
 def _is_batch_size(value):
-    return isinstance(value, int) and not isinstance(
-        value, bool) and 0 < value <= _MAX_QUBIT_BATCH_SIZE
+    return _is_positive_int(value) and value <= _MAX_QUBIT_BATCH_SIZE
 
 
 def _validate_qubit_batches(qubit_batch_sizes, last_qubit_batch_size):
@@ -53,6 +60,33 @@ def _validate_qubit_batches(qubit_batch_sizes, last_qubit_batch_size):
     return sizes
 
 
+def _validate_non_proportional(proportional, shots_per_qubit_batch,
+                               last_qubit_batch_threshold, qubit_batch_sizes):
+    if not isinstance(proportional, bool):
+        raise RuntimeError("Invalid `proportional`. Must be a `bool`.")
+    if shots_per_qubit_batch is not None:
+        if not _is_positive_int(shots_per_qubit_batch):
+            raise RuntimeError(
+                "Invalid `shots_per_qubit_batch`. Must be a positive integer.")
+        if proportional:
+            raise RuntimeError(
+                "`shots_per_qubit_batch` needs `proportional=False`.")
+    if last_qubit_batch_threshold is not None:
+        threshold = last_qubit_batch_threshold
+        if isinstance(
+                threshold,
+                bool) or not isinstance(threshold,
+                                        (int, float)) or not 0 <= threshold < 1:
+            raise RuntimeError("Invalid `last_qubit_batch_threshold`. Must be "
+                               "a number in [0, 1).")
+        if proportional:
+            raise RuntimeError(
+                "`last_qubit_batch_threshold` needs `proportional=False`.")
+    if not proportional and qubit_batch_sizes == [0]:
+        raise RuntimeError("Non-proportional sampling needs batches of "
+                           "qubits, `qubit_batch_sizes` cannot be 0.")
+
+
 def _validate_ptsbe_args(kernel, args, shots_count, noise_model,
                          max_trajectories):
     """Validate arguments common to `sample` and `sample_async`."""
@@ -71,12 +105,13 @@ def _validate_ptsbe_args(kernel, args, shots_count, noise_model,
             str(len(args)) + " given and " + str(decorator.formal_arity()) +
             " expected.")
 
-    if (not isinstance(shots_count, int)) or (shots_count < 0):
+    if (not isinstance(shots_count, int)) or not 0 <= shots_count <= _SIZE_MAX:
         raise RuntimeError(
             "Invalid `shots_count`. Must be a non-negative integer.")
 
     if max_trajectories is not None:
-        if (not isinstance(max_trajectories, int)) or (max_trajectories < 1):
+        if (not isinstance(max_trajectories,
+                           int)) or not 1 <= max_trajectories <= _SIZE_MAX:
             raise RuntimeError(
                 "Invalid `max_trajectories`. Must be a positive integer.")
 
@@ -96,7 +131,10 @@ def sample(kernel,
            return_execution_data=False,
            include_sequential_data=False,
            qubit_batch_sizes=None,
-           last_qubit_batch_size=None):
+           last_qubit_batch_size=None,
+           proportional=True,
+           shots_per_qubit_batch=None,
+           last_qubit_batch_threshold=None):
     """
     Sample using Pre-Trajectory Sampling with Batch Execution (`PTSBE`).
 
@@ -135,6 +173,16 @@ def sample(kernel,
           are. Other targets ignore it.
       last_qubit_batch_size (int or ``None``): Size of the last batch of
           qubits. Needs ``qubit_batch_sizes``.
+      proportional (bool): When ``False`` (``tensornet`` only), sample
+          outcomes for data generation instead of counts that follow the
+          circuit's statistics. Defaults to ``True``.
+      shots_per_qubit_batch (int or ``None``): Draws per batch of qubits,
+          for each distinct outcome of the batches before it, when
+          ``proportional=False``. Above 1, the run time can grow by up to
+          this factor with every batch. Defaults to 1.
+      last_qubit_batch_threshold (float or ``None``): When set, the last
+          batch gives every outcome whose probability within the batch is
+          above it, instead of draws. Needs ``proportional=False``.
 
     Returns:
       ``SampleResult``: Measurement results. Returns a list of results
@@ -147,6 +195,11 @@ def sample(kernel,
                                      max_trajectories)
     qubit_batch_sizes = _validate_qubit_batches(qubit_batch_sizes,
                                                 last_qubit_batch_size)
+    _validate_non_proportional(proportional, shots_per_qubit_batch,
+                               last_qubit_batch_threshold, qubit_batch_sizes)
+    qubit_batch_options = cudaq_runtime.ptsbe._QubitBatchOptions(
+        qubit_batch_sizes, last_qubit_batch_size, proportional,
+        shots_per_qubit_batch, last_qubit_batch_threshold)
 
     if noise_model is None:
         noise_model = cudaq_runtime.NoiseModel()
@@ -161,7 +214,7 @@ def sample(kernel,
                 decorator.uniqName, module, cache, shots_count, noise_model,
                 max_trajectories, sampling_strategy, shot_allocation,
                 return_execution_data, include_sequential_data,
-                qubit_batch_sizes, last_qubit_batch_size, *processedArgs)
+                qubit_batch_options, *processedArgs)
             results.append(result)
         return results
 
@@ -170,8 +223,8 @@ def sample(kernel,
     return cudaq_runtime.ptsbe.sample_impl(
         decorator.uniqName, module, cache, shots_count, noise_model,
         max_trajectories, sampling_strategy, shot_allocation,
-        return_execution_data, include_sequential_data, qubit_batch_sizes,
-        last_qubit_batch_size, *processedArgs)
+        return_execution_data, include_sequential_data, qubit_batch_options,
+        *processedArgs)
 
 
 @trace.traced
@@ -185,7 +238,10 @@ def sample_async(kernel,
                  return_execution_data=False,
                  include_sequential_data=False,
                  qubit_batch_sizes=None,
-                 last_qubit_batch_size=None):
+                 last_qubit_batch_size=None,
+                 proportional=True,
+                 shots_per_qubit_batch=None,
+                 last_qubit_batch_threshold=None):
     """
     Asynchronously sample using PTSBE. Returns a future whose result
     can be retrieved via ``.get()``.
@@ -207,6 +263,9 @@ def sample_async(kernel,
           ``sample``: ``None`` for the default, 0 for no batches.
       last_qubit_batch_size (int or ``None``): Size of the last batch of
           qubits. Needs ``qubit_batch_sizes``.
+      proportional (bool): Same as in ``sample``.
+      shots_per_qubit_batch (int or ``None``): Same as in ``sample``.
+      last_qubit_batch_threshold (float or ``None``): Same as in ``sample``.
 
     Returns:
       ``AsyncPTSBESampleResult``: A future whose ``.get()`` returns the
@@ -219,6 +278,11 @@ def sample_async(kernel,
                                      max_trajectories)
     qubit_batch_sizes = _validate_qubit_batches(qubit_batch_sizes,
                                                 last_qubit_batch_size)
+    _validate_non_proportional(proportional, shots_per_qubit_batch,
+                               last_qubit_batch_threshold, qubit_batch_sizes)
+    qubit_batch_options = cudaq_runtime.ptsbe._QubitBatchOptions(
+        qubit_batch_sizes, last_qubit_batch_size, proportional,
+        shots_per_qubit_batch, last_qubit_batch_threshold)
 
     if noise_model is None:
         noise_model = cudaq_runtime.NoiseModel()
@@ -229,6 +293,6 @@ def sample_async(kernel,
         decorator.uniqName, module, decorator.compiledModuleCache(),
         shots_count, noise_model, max_trajectories, sampling_strategy,
         shot_allocation, return_execution_data, include_sequential_data,
-        qubit_batch_sizes, last_qubit_batch_size, *processedArgs)
+        qubit_batch_options, *processedArgs)
 
     return AsyncSampleResult(impl, module)

@@ -19,6 +19,15 @@ namespace cudaq::ptsbe {
 // Forward declaration
 class PTSSamplingStrategy;
 
+/// @brief The qubit batch options of `PTSBEOptions`, as one group.
+struct QubitBatchOptions {
+  std::vector<std::size_t> qubit_batch_sizes;
+  std::optional<std::size_t> last_qubit_batch_size = std::nullopt;
+  bool proportional = true;
+  std::optional<std::size_t> shots_per_qubit_batch = std::nullopt;
+  std::optional<double> last_qubit_batch_threshold = std::nullopt;
+};
+
 /// @brief Configuration options for PTSBE execution.
 ///
 /// Controls whether PTSBEExecutionData output is produced and which sampling
@@ -57,6 +66,19 @@ struct PTSBEOptions {
 
   /// Size of the last batch of qubits. Needs `qubit_batch_sizes`.
   std::optional<std::size_t> last_qubit_batch_size = std::nullopt;
+
+  /// When false (`tensornet` only), sample outcomes for data generation
+  /// instead of counts that follow the circuit's statistics.
+  bool proportional = true;
+
+  /// Draws per batch of qubits, for each distinct outcome of the batches
+  /// before it, when `proportional` is false. Above 1, the run time can grow
+  /// by up to this factor with every batch. Default 1.
+  std::optional<std::size_t> shots_per_qubit_batch = std::nullopt;
+
+  /// When set, the last batch gives every outcome whose probability within
+  /// the batch is above it, instead of draws. Needs `proportional` false.
+  std::optional<double> last_qubit_batch_threshold = std::nullopt;
 };
 
 } // namespace cudaq::ptsbe

@@ -275,8 +275,13 @@ std::vector<cudaq::sample_result> dispatchPTSBE(SimulatorType &sim,
   const bool forceGeneric =
       cudaq::getEnvBool("CUDAQ_PTSBE_FORCE_GENERIC", false);
 
+  auto *batchSim = dynamic_cast<BatchSimulator *>(&sim);
+  if (!batch.qubitBatchOptions.proportional &&
+      (forceGeneric || !batchSim || !batchSim->supportsNonProportionalPTSBE()))
+    throw std::runtime_error(
+        "Non-proportional PTSBE sampling is not supported on this target.");
+
   if (!forceGeneric) {
-    auto *batchSim = dynamic_cast<BatchSimulator *>(&sim);
     if (batchSim) {
       cudaq::info(
           "[ptsbe] Dispatching to BatchSimulator custom implementation");
