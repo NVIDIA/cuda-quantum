@@ -69,6 +69,10 @@ void validatePTSBEPreconditions(
     quantum_platform &platform,
     std::optional<std::size_t> qpu_id = std::nullopt);
 
+/// @brief Validate the PTSBE options that do not depend on the kernel
+/// @throws std::invalid_argument if the qubit batch sizes are invalid
+void validatePTSBEOptions(const PTSBEOptions &options);
+
 /// @brief Build the PTSBE instruction sequence from a raw cudaq::Trace.
 ///
 /// @param trace Raw circuit trace (may contain Gate, Noise, and Measurement)
@@ -165,6 +169,7 @@ sample_result runSamplingPTSBE(KernelFunctor &&wrappedKernel,
                                const std::string &kernelName, std::size_t shots,
                                const PTSBEOptions &options = PTSBEOptions{}) {
   validatePTSBEPreconditions(platform);
+  validatePTSBEOptions(options);
 
   // Use platform noise if set; otherwise empty model
   static const cudaq::noise_model kEmptyNoiseModel;
@@ -287,6 +292,7 @@ runSamplingAsyncPTSBE(KernelFunctor &&wrappedKernel, quantum_platform &platform,
                       std::optional<noise_model> noise = std::nullopt) {
   // Validate upfront so exceptions are thrown in calling thread
   validatePTSBEPreconditions(platform, qpu_id);
+  validatePTSBEOptions(options);
 
   std::promise<sample_result> promise;
   auto future = promise.get_future();

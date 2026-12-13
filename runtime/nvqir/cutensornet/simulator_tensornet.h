@@ -211,11 +211,21 @@ public:
     cutensornetWorkspaceDescriptor_t workDesc = nullptr;
     // The cache workspace is kept for the lifetime of the sampler.
     void *cacheWorkspace = nullptr;
-    // Used instead of the cuTensorNet sampler if a window size is set.
+    // Samples the qubits in batches, instead of the cuTensorNet sampler.
     std::unique_ptr<MarginalSampler<ScalarType>> marginalSampler;
-    const std::size_t windowSize = getPtsbeSamplingWindowSize();
+    // If batch sizes are set, every trajectory is sampled in batches (none
+    // if set to 0). By default, only the trajectories sharing a sampler, on
+    // larger circuits.
+    const bool isDefault = batch.qubitBatchSizes.empty();
+    const bool batchAll = !isDefault && batch.qubitBatchSizes.front() != 0;
+    const bool batchShared =
+        batchAll ||
+        (isDefault && measuredBitIds.size() >= minQubitsForDefaultBatches);
+    const std::vector<std::size_t> defaultSizes{defaultQubitBatchSize};
+    const auto &windowSizes = batchAll ? batch.qubitBatchSizes : defaultSizes;
+    const auto &lastWindowSize = batch.lastQubitBatchSize;
     const std::size_t minShotsForOwn = getPtsbeMinShotsForOwnSampler(
-        windowSize > 0 ? minShotsForOwnWindowSampler : minShotsForOwnSampler);
+        batchShared ? minShotsForOwnWindowSampler : minShotsForOwnSampler);
     const auto releaseSampler = [&]() {
       marginalSampler.reset();
       if (cacheWorkspace)
@@ -250,10 +260,10 @@ public:
 
         if (!shareSampler) {
           cudaq::ExecutionResult result(
-              windowSize > 0
+              batchAll
                   ? MarginalSampler<ScalarType>(*m_state, measuredBitIds,
-                                                windowSize, scratchPad,
-                                                m_randomEngine)
+                                                windowSizes, lastWindowSize,
+                                                scratchPad, m_randomEngine)
                         .sample(traj.num_shots)
                   : m_state->sample(measuredBitIds,
                                     static_cast<std::int32_t>(traj.num_shots),
@@ -284,10 +294,10 @@ public:
               isNoiseOp.size() == m_state->m_tensorOps.size();
           samplerState = TensorNetState<ScalarType>::createUpdatable(
               *m_state, validMask ? &isNoiseOp : nullptr);
-          if (windowSize > 0) {
+          if (batchShared) {
             marginalSampler = std::make_unique<MarginalSampler<ScalarType>>(
-                *samplerState, measuredBitIds, windowSize, scratchPad,
-                m_randomEngine);
+                *samplerState, measuredBitIds, windowSizes, lastWindowSize,
+                scratchPad, m_randomEngine);
           } else {
             std::tie(sampler, workDesc) =
                 samplerState->prepareSample(measuredBitIds);
@@ -330,30 +340,18 @@ private:
   /// Same for the window sampler. The identities of the shared sampler make
   /// each contraction slower.
   static constexpr std::size_t minShotsForOwnWindowSampler = 24;
+  /// Default batches of qubits for the trajectories sharing a sampler. This
+  /// many qubits per batch, on circuits measuring at least
+  /// `minQubitsForDefaultBatches` qubits. Smaller circuits are slower in
+  /// batches.
+  static constexpr std::size_t defaultQubitBatchSize = 12;
+  static constexpr std::size_t minQubitsForDefaultBatches = 22;
 
   static void fillSequentialData(cudaq::ExecutionResult &result,
                                  std::size_t shots) {
     result.sequentialData.reserve(shots);
     for (const auto &[bits, count] : result.counts)
       result.sequentialData.insert(result.sequentialData.end(), count, bits);
-  }
-
-  /// Number of qubits sampled at a time in PTSBE batch sampling, or 0 to use
-  /// the cuTensorNet sampler.
-  static std::size_t getPtsbeSamplingWindowSize() {
-    const char *envVal = std::getenv("CUDAQ_TENSORNET_PTSBE_SAMPLING_WINDOW");
-    if (!envVal)
-      return 0;
-    try {
-      const int size = std::stoi(envVal);
-      if (size < 0 || size > 30)
-        throw std::invalid_argument("out of range");
-      return size;
-    } catch (...) {
-      throw std::runtime_error(
-          "Invalid CUDAQ_TENSORNET_PTSBE_SAMPLING_WINDOW environment "
-          "variable, must be an integer between 0 and 30.");
-    }
   }
 
   /// Number of shots from which a PTSBE trajectory gets its own sampler.

@@ -12,6 +12,7 @@
 #include <cstddef>
 #include <memory>
 #include <optional>
+#include <vector>
 
 namespace cudaq::ptsbe {
 
@@ -47,6 +48,15 @@ struct PTSBEOptions {
   /// Strategy for allocating shots across trajectories.
   /// Defaults to PROPORTIONAL.
   ShotAllocationStrategy shot_allocation{};
+
+  /// Number of qubits sampled at a time (`tensornet` only). The last entry
+  /// repeats. When empty (default), the backend chooses: `tensornet` uses
+  /// batches of 12 for trajectories with few shots, from 22 measured qubits.
+  /// A single 0 turns the batches off.
+  std::vector<std::size_t> qubit_batch_sizes;
+
+  /// Size of the last batch of qubits. Needs `qubit_batch_sizes`.
+  std::optional<std::size_t> last_qubit_batch_size = std::nullopt;
 };
 
 } // namespace cudaq::ptsbe
