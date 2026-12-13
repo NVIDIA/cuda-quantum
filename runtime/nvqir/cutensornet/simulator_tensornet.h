@@ -527,8 +527,8 @@ private:
   /// shared sampler's mutable tensors stop cuTensorNet from caching between
   /// shots.
   static constexpr std::size_t minShotsForOwnSampler = 16;
-  /// Same for the window sampler. The identities of the shared sampler make
-  /// each contraction slower.
+  /// Same for the window sampler. This value was measured with every error
+  /// as a separate tensor, i.e., before errors were merged into gates.
   static constexpr std::size_t minShotsForOwnWindowSampler = 24;
   /// Default batches of qubits for the trajectories sharing a sampler. This
   /// many qubits per batch, on circuits measuring at least
