@@ -407,38 +407,28 @@ private:
       return gate;
     };
 
-    const auto &selections = trajectory.kraus_selections;
-    std::size_t noiseIdx = 0;
-    for (std::size_t i = 0; i < trace.size(); ++i) {
-      const auto &inst = trace[i];
-      if (inst.type == cudaq::ptsbe::TraceInstructionType::Gate) {
-        auto task =
-            cudaq::ptsbe::detail::convertToSimulatorTask<ScalarType>(inst);
-        // Gates with more controls are not applied as one tensor.
-        const bool isMergeable =
-            task.controls.size() <= m_maxControlledRankForFullTensorExpansion;
-        addOp(std::move(task), isMergeable, /*isUpdatable*/ false);
-      }
-      for (; noiseIdx < selections.size() &&
-             selections[noiseIdx].circuit_location == i;
-           ++noiseIdx) {
-        const auto &selection = selections[noiseIdx];
-        if (const auto gate = findGate(selection.qubits)) {
-          ops[*gate].isUpdatable = true;
-          if (selection.is_error)
-            ops[*gate].errors.push_back(&selection);
-        } else {
-          addOp(cudaq::ptsbe::detail::krausSelectionToTask<ScalarType>(
-                    selection, inst),
-                /*isMergeable*/ false, /*isUpdatable*/ true);
-        }
-      }
-    }
-    if (noiseIdx < selections.size())
-      throw std::runtime_error(
-          "Invalid circuit_location: " +
-          std::to_string(selections[noiseIdx].circuit_location) +
-          " >= " + std::to_string(trace.size()));
+    cudaq::ptsbe::detail::forEachTrajectoryOp(
+        trace, trajectory,
+        [&](const cudaq::ptsbe::TraceInstruction &inst) {
+          auto task =
+              cudaq::ptsbe::detail::convertToSimulatorTask<ScalarType>(inst);
+          // Gates with more controls are not applied as one tensor.
+          const bool isMergeable =
+              task.controls.size() <= m_maxControlledRankForFullTensorExpansion;
+          addOp(std::move(task), isMergeable, /*isUpdatable*/ false);
+        },
+        [&](const cudaq::KrausSelection &selection,
+            const cudaq::ptsbe::TraceInstruction &inst) {
+          if (const auto gate = findGate(selection.qubits)) {
+            ops[*gate].isUpdatable = true;
+            if (selection.is_error)
+              ops[*gate].errors.push_back(&selection);
+          } else {
+            addOp(cudaq::ptsbe::detail::krausSelectionToTask<ScalarType>(
+                      selection, inst),
+                  /*isMergeable*/ false, /*isUpdatable*/ true);
+          }
+        });
 
     std::vector<bool> isUpdatable;
     isUpdatable.reserve(ops.size());
