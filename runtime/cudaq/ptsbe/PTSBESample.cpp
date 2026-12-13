@@ -279,11 +279,12 @@ void validatePTSBEOptions(const PTSBEOptions &options) {
 PTSBatch buildPTSBatchFromTrace(PTSBETrace &&trace, const PTSBEOptions &options,
                                 std::size_t shots) {
   PTSBatch batch;
-  batch.qubitBatchSizes = options.qubit_batch_sizes;
-  batch.lastQubitBatchSize = options.last_qubit_batch_size;
-  batch.proportional = options.proportional;
-  batch.shotsPerQubitBatch = options.shots_per_qubit_batch.value_or(1);
-  batch.lastQubitBatchThreshold = options.last_qubit_batch_threshold;
+  batch.qubitBatchOptions = {
+      .qubit_batch_sizes = options.qubit_batch_sizes,
+      .last_qubit_batch_size = options.last_qubit_batch_size,
+      .proportional = options.proportional,
+      .shots_per_qubit_batch = options.shots_per_qubit_batch,
+      .last_qubit_batch_threshold = options.last_qubit_batch_threshold};
 
   batch.trace = std::move(trace);
   batch.measureQubits = extractMeasureQubits(batch.trace);

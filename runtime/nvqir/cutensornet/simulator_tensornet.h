@@ -200,7 +200,9 @@ public:
   std::vector<cudaq::sample_result>
   sampleWithPTSBE(const cudaq::ptsbe::PTSBatch &batch) override {
     LOG_API_TIME();
-    if (!batch.proportional && cudaq::mpi::is_initialized())
+    const auto &batchOptions = batch.qubitBatchOptions;
+    const bool proportional = batchOptions.proportional;
+    if (!proportional && cudaq::mpi::is_initialized())
       throw std::runtime_error(
           "Non-proportional PTSBE sampling is not supported with MPI.");
     if (cudaq::mpi::is_initialized() || batch.measureQubits.empty() ||
@@ -219,14 +221,15 @@ public:
     // If batch sizes are set, every trajectory is sampled in batches (none
     // if set to 0). By default, only the trajectories sharing a sampler, on
     // larger circuits. Non-proportional sampling always shares the sampler.
-    const bool isDefault = batch.qubitBatchSizes.empty();
-    const bool batchAll = !isDefault && batch.qubitBatchSizes.front() != 0;
+    const auto &batchSizes = batchOptions.qubit_batch_sizes;
+    const bool isDefault = batchSizes.empty();
+    const bool batchAll = !isDefault && batchSizes.front() != 0;
     const bool batchShared =
-        !batch.proportional || batchAll ||
+        !proportional || batchAll ||
         (isDefault && measuredBitIds.size() >= minQubitsForDefaultBatches);
     const std::vector<std::size_t> defaultSizes{defaultQubitBatchSize};
-    const auto &windowSizes = batchAll ? batch.qubitBatchSizes : defaultSizes;
-    const auto &lastWindowSize = batch.lastQubitBatchSize;
+    const auto &windowSizes = batchAll ? batchSizes : defaultSizes;
+    const auto &lastWindowSize = batchOptions.last_qubit_batch_size;
     const std::size_t minShotsForOwn = getPtsbeMinShotsForOwnSampler(
         batchShared ? minShotsForOwnWindowSampler : minShotsForOwnSampler);
     const auto releaseSampler = [&]() {
@@ -245,8 +248,7 @@ public:
 
     std::vector<cudaq::sample_result> results;
     results.reserve(batch.trajectories.size());
-    const bool storeProbabilities =
-        !batch.proportional && batch.outcomeProbabilities;
+    const bool storeProbabilities = !proportional && batch.outcomeProbabilities;
     if (storeProbabilities)
       batch.outcomeProbabilities->assign(batch.trajectories.size(), {});
     try {
@@ -257,7 +259,7 @@ public:
           continue;
         }
         const bool shareSampler =
-            !batch.proportional || traj.num_shots < minShotsForOwn;
+            !proportional || traj.num_shots < minShotsForOwn;
         // Identities give the shared trajectories the same structure.
         this->setToZeroState();
         const auto tasks = cudaq::ptsbe::mergeTasksWithTrajectory<ScalarType>(
@@ -314,14 +316,15 @@ public:
         }
 
         const std::size_t draws =
-            batch.proportional ? traj.num_shots : batch.shotsPerQubitBatch;
+            proportional ? traj.num_shots
+                         : batchOptions.shots_per_qubit_batch.value_or(1);
         auto *probabilities =
             storeProbabilities ? &(*batch.outcomeProbabilities)[results.size()]
                                : nullptr;
         cudaq::ExecutionResult result(
             marginalSampler ? marginalSampler->sample(
-                                  draws, batch.proportional, probabilities,
-                                  batch.lastQubitBatchThreshold)
+                                  draws, proportional, probabilities,
+                                  batchOptions.last_qubit_batch_threshold)
                             : samplerState->executeSample(
                                   sampler, workDesc, measuredBitIds,
                                   static_cast<std::int32_t>(traj.num_shots),

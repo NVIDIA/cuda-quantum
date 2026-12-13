@@ -19,6 +19,15 @@ namespace cudaq::ptsbe {
 // Forward declaration
 class PTSSamplingStrategy;
 
+/// @brief The qubit batch options of `PTSBEOptions`, as one group.
+struct QubitBatchOptions {
+  std::vector<std::size_t> qubit_batch_sizes;
+  std::optional<std::size_t> last_qubit_batch_size = std::nullopt;
+  bool proportional = true;
+  std::optional<std::size_t> shots_per_qubit_batch = std::nullopt;
+  std::optional<double> last_qubit_batch_threshold = std::nullopt;
+};
+
 /// @brief Configuration options for PTSBE execution.
 ///
 /// Controls whether PTSBEExecutionData output is produced and which sampling

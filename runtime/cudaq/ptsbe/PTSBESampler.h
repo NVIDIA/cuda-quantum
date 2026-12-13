@@ -10,6 +10,7 @@
 
 #include "KrausTrajectory.h"
 #include "PTSBEExecutionData.h"
+#include "PTSBEOptions.h"
 #include "PTSBESampleResult.h"
 #include "common/ExecutionContext.h"
 #include "cudaq/ptsbe/policy.h"
@@ -41,20 +42,8 @@ struct PTSBatch {
   /// false (default), only aggregated counts are produced.
   bool includeSequentialData = false;
 
-  /// @brief See `PTSBEOptions::qubit_batch_sizes`
-  std::vector<std::size_t> qubitBatchSizes;
-
-  /// @brief See `PTSBEOptions::last_qubit_batch_size`
-  std::optional<std::size_t> lastQubitBatchSize;
-
-  /// @brief See `PTSBEOptions::proportional`
-  bool proportional = true;
-
-  /// @brief See `PTSBEOptions::shots_per_qubit_batch`
-  std::size_t shotsPerQubitBatch = 1;
-
-  /// @brief See `PTSBEOptions::last_qubit_batch_threshold`
-  std::optional<double> lastQubitBatchThreshold;
+  /// @brief Options for sampling the qubits in batches
+  QubitBatchOptions qubitBatchOptions;
 
   /// @brief If set and not `proportional`, the simulator stores the
   /// probability of each outcome here, one map for each trajectory.
