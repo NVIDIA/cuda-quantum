@@ -62,7 +62,9 @@ struct PTSBEOptions {
   /// instead of counts that follow the circuit's statistics.
   bool proportional = true;
 
-  /// Draws per batch of qubits when `proportional` is false. Default 1.
+  /// Draws per batch of qubits, for each distinct outcome of the batches
+  /// before it, when `proportional` is false. Above 1, the run time can grow
+  /// by up to this factor with every batch. Default 1.
   std::optional<std::size_t> shots_per_qubit_batch = std::nullopt;
 
   /// When set, the last batch gives every outcome whose probability within

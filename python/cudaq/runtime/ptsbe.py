@@ -176,8 +176,10 @@ def sample(kernel,
       proportional (bool): When ``False`` (``tensornet`` only), sample
           outcomes for data generation instead of counts that follow the
           circuit's statistics. Defaults to ``True``.
-      shots_per_qubit_batch (int or ``None``): Draws per batch of qubits
-          when ``proportional=False``. Defaults to 1.
+      shots_per_qubit_batch (int or ``None``): Draws per batch of qubits,
+          for each distinct outcome of the batches before it, when
+          ``proportional=False``. Above 1, the run time can grow by up to
+          this factor with every batch. Defaults to 1.
       last_qubit_batch_threshold (float or ``None``): When set, the last
           batch gives every outcome whose probability within the batch is
           above it, instead of draws. Needs ``proportional=False``.

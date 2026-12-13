@@ -205,7 +205,9 @@ The qubits are always sampled in batches in this mode. Unless
 measured qubits.
 
 - ``shots_per_qubit_batch`` (default 1) is the number of draws in each batch,
-  for each distinct outcome of the batches before it.
+  for each distinct outcome of the batches before it. Above 1, the number of
+  distinct outcomes, and with it the run time, can grow by up to this factor
+  with every batch. Keep it at 1 for circuits with many measured qubits.
 - ``last_qubit_batch_threshold`` makes the last batch give every outcome whose
   probability within the batch is above the threshold, once each, instead of
   draws. Outcomes below the numerical precision of the simulator are never
