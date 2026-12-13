@@ -540,11 +540,25 @@ Negating the polarity of control qubits is similarly supported when using :code:
 Measurements on Qubits
 =============================
 
-The measurement operations :code:`mz`, :code:`mx`, and :code:`my` return a
-measurement handle rather than a bare classical value:
-:code:`cudaq::measure_handle` in C++ (also available as the alias
-:code:`cudaq::measure_result`), and the :code:`measure_handle` type in
-Python. See :doc:`../using/examples/measuring_kernels` for how to discriminate
+For a single qubit, :code:`mz`, :code:`mx`, and :code:`my` return a measurement
+handle, called :code:`cudaq::measure_handle` in C++ (also available as
+:code:`cudaq::measure_result`) and :code:`measure_handle` in Python.
+Measurements do not support the controlled or adjoint modifiers.
+
+In C++ you can also measure a :code:`cudaq::qvector`, :code:`cudaq::qarray`,
+or :code:`cudaq::qview`, or pass several qubits and ranges together.
+The result is a :code:`std::vector<cudaq::measure_result>` with one handle per
+qubit in argument order, preserving the order within each range.
+For example, inside a kernel you can measure parts of a register in different bases
+and read the results with :code:`cudaq::to_bools`.
+
+.. code-block:: cpp
+
+    cudaq::qvector q(6);
+    auto xBits = cudaq::to_bools(mx(q.front(3)));
+    auto yBits = cudaq::to_bools(my(q[3], q.back(2)));
+
+See :doc:`../using/examples/measuring_kernels` for how to discriminate
 handles and the host-device boundary rule.
 
 :code:`mz`
@@ -552,7 +566,6 @@ handles and the host-device boundary rule.
 
 This operation measures a qubit with respect to the computational basis, 
 i.e., it projects the state of that qubit onto the eigenvectors of the Pauli-Z matrix.
-This is a non-linear transformation, and no template overloads are available.
 
 .. tab:: Python
 
@@ -573,7 +586,6 @@ This is a non-linear transformation, and no template overloads are available.
 
 This operation measures a qubit with respect to the Pauli-X basis, 
 i.e., it projects the state of that qubit onto the eigenvectors of the Pauli-X matrix.
-This is a non-linear transformation, and no template overloads are available.
 
 .. tab:: Python
 
@@ -594,7 +606,6 @@ This is a non-linear transformation, and no template overloads are available.
 
 This operation measures a qubit with respect to the Pauli-Y basis, 
 i.e., it projects the state of that qubit onto the eigenvectors of the Pauli-Y matrix.
-This is a non-linear transformation, and no template overloads are available.
 
 .. tab:: Python
 
