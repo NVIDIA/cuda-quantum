@@ -226,11 +226,43 @@ print('<H> =', result)
 # Compute the statevector of the kernel
 result = cudaq.get_state(kernel, qubit_count)
 
-print(np.array(result.dump()))
+print(np.array(result))
 # [End `GetState`]
 ''' [Begin `GetStateOutput`]
 [0.+0.j 0.+0.j 0.+0.j 1.+0.j]
  [End `GetStateOutput`] '''
+
+# [Begin `GetStateQubitOrder`]
+import cudaq
+import numpy as np
+
+# A CPU state-vector simulator; no GPU is required.
+cudaq.set_target("qpp-cpu")
+
+
+@cudaq.kernel
+def prepare_qubit_order_state():
+    q = cudaq.qvector(2)
+    x(q[0])
+
+
+@cudaq.kernel
+def measure_qubit_order_state():
+    q = cudaq.qvector(2)
+    x(q[0])
+    mz(q)
+
+
+counts = cudaq.sample(measure_qubit_order_state, shots_count=100)
+state = cudaq.get_state(prepare_qubit_order_state)
+
+print("Counts:", counts)
+print("Amplitude of 10:", state.amplitude("10"))
+print("Logical index 2:", state[2])
+print("Logical index 1:", state[1])
+print("Backend array:", np.array(state))
+# [End `GetStateQubitOrder`]
+
 
 # [Begin `GetStateAsync`]
 import numpy as np
@@ -252,7 +284,7 @@ print("Computing state asynchronously...")
 # Get the state when ready
 state = state_future.get()
 print("Bell state vector:")
-print(np.array(state.dump()))
+print(np.array(state))
 # [End `GetStateAsync`]
 ''' [Begin `GetStateAsyncOutput`]
 Computing state asynchronously...
