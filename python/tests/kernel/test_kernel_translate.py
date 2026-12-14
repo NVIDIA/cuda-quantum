@@ -335,11 +335,13 @@ def test_translate_synthesized_kernel_returning_a_value(fmt):
     synth = cudaq.synthesize(kernel_args_return_bool, 2, 0)
     qir = cudaq.translate(synth, format=fmt)
     assert "define" in qir
-    assert len(re.findall(r"call void @__quantum__qis__x__body", qir)) == 2
+    assert len(re.findall(r"call void @__quantum__qis__x(?:__body)?\(",
+                          qir)) == 2
 
 
 @pytest.mark.parametrize("fmt", ["qir", "qir-base", "qir-adaptive"])
 def test_translate_kernel_ignoring_arg_returns_a_value(fmt):
     qir = cudaq.translate(kernel_ignoring_arg_returns_bool, format=fmt)
     assert "define" in qir
-    assert len(re.findall(r"call void @__quantum__qis__x__body", qir)) == 1
+    assert len(re.findall(r"call void @__quantum__qis__x(?:__body)?\(",
+                          qir)) == 1
