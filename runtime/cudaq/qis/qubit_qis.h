@@ -561,6 +561,51 @@ std::vector<measure_result> mz(qubit &q, Qs &&...qs) {
   return result;
 }
 
+namespace detail {
+template <typename T>
+concept qubit_range =
+    std::ranges::range<T> &&
+    std::is_same_v<std::ranges::range_reference_t<T>, qubit &>;
+
+// A single qubit uses the scalar overload and returns one handle.
+template <typename... Qs>
+concept measurement_targets =
+    (sizeof...(Qs) > 1 || (qubit_range<Qs> || ...)) &&
+    ((std::is_same_v<Qs, qubit &> || qubit_range<Qs>) && ...);
+
+// In library mode, apply the scalar basis change exactly once per qubit.
+// Preserve argument and range order without building intermediate vectors.
+template <typename... Qs>
+std::vector<measure_result> measureEach(measure_result (*measure)(qubit &),
+                                        Qs &...qs) {
+  std::vector<measure_result> results;
+  auto append = [&](auto &arg) {
+    if constexpr (qubit_range<decltype(arg)>) {
+      for (auto &q : arg)
+        results.push_back(measure(q));
+    } else {
+      results.push_back(measure(arg));
+    }
+  };
+  (append(qs), ...);
+  return results;
+}
+} // namespace detail
+
+/// Measure qubits and qubit ranges in the X basis, in argument order.
+template <typename... Qs>
+  requires detail::measurement_targets<Qs...>
+std::vector<measure_result> mx(Qs &&...qs) {
+  return detail::measureEach(mx, qs...);
+}
+
+/// Measure qubits and qubit ranges in the Y basis, in argument order.
+template <typename... Qs>
+  requires detail::measurement_targets<Qs...>
+std::vector<measure_result> my(Qs &&...qs) {
+  return detail::measureEach(my, qs...);
+}
+
 // Measure the state in the given spin_op basis.
 inline SpinMeasureResult measure(const cudaq::spin_op &term) {
   return getExecutionManager()->measure(term);
