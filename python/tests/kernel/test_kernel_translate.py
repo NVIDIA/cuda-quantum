@@ -316,3 +316,30 @@ def test_translate_kernel_with_args_and_return_value_rejects_extra_arg():
     # Appending the result buffer must not hide a wrong argument count.
     with pytest.raises(RuntimeError, match="Invalid number of arguments"):
         cudaq.translate(kernel_args_return_int, 3, 4, format="qir-base")
+
+
+# With no arguments to pass, the compiler has no arity to check. The result
+# storage must not be passed alone, or the compiler expects the formal
+# arguments that were not given. These kernels return a value, but no argument
+# reaches the launch: a synthesized kernel has its arguments baked in, and the
+# other ignores its argument.
+@cudaq.kernel
+def kernel_ignoring_arg_returns_bool(unused: int) -> bool:
+    q = cudaq.qubit()
+    x(q)
+    return mz(q)
+
+
+@pytest.mark.parametrize("fmt", ["qir", "qir-base", "qir-adaptive"])
+def test_translate_synthesized_kernel_returning_a_value(fmt):
+    synth = cudaq.synthesize(kernel_args_return_bool, 2, 0)
+    qir = cudaq.translate(synth, format=fmt)
+    assert "define" in qir
+    assert len(re.findall(r"call void @__quantum__qis__x__body", qir)) == 2
+
+
+@pytest.mark.parametrize("fmt", ["qir", "qir-base", "qir-adaptive"])
+def test_translate_kernel_ignoring_arg_returns_a_value(fmt):
+    qir = cudaq.translate(kernel_ignoring_arg_returns_bool, format=fmt)
+    assert "define" in qir
+    assert len(re.findall(r"call void @__quantum__qis__x__body", qir)) == 1
