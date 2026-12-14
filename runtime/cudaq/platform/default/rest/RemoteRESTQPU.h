@@ -26,16 +26,14 @@ public:
   RemoteRESTQPU(RemoteRESTQPU &&) = delete;
   ~RemoteRESTQPU() override;
 
-  /// @brief Launch the kernel. Extract the Quake code and lower to the
-  /// representation required by the targeted backend. Handle all pertinent
-  /// modifications for the execution context as well as asynchronous or
-  /// synchronous invocation.
-  KernelThunkResultType
-  compileAndLaunchKernel(const AnyModule &module, KernelArgs args,
-                         const CompileTarget &target,
-                         const CompileOptions &options) override;
-
   using QPU::launchKernel;
+  /// @brief Launch the compiled kernel outside of a launch policy. Handle all
+  /// pertinent modifications for the execution context as well as
+  /// asynchronous or synchronous invocation.
+  KernelThunkResultType launchKernel(const other_policies &policy,
+                                     const CompiledModule &module,
+                                     KernelArgs args) override;
+
   sample_result launchKernel(const sample_policy &policy,
                              const CompiledModule &module,
                              KernelArgs args) override;

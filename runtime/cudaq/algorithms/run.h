@@ -97,26 +97,18 @@ struct RunResultSpan {
 
 // Parse a `cudaq::run` output log into a RunResultSpan. The parsing step is
 // kept out of line (in libcudaq) so the RecordLogParser is not instantiated at
-// every call site. The kernel launch that produces \p outputLog happens in the
-// caller's scope (see `launchRun`) so that the JIT compiler dependency is only
-// linked when the user compiles with nvq++. \p resultSize is the size of the
-// kernel's result type. A shot with a nonzero END status yields no result, so
-// the span may hold fewer results than there were shots.
-// The returned span owns its buffer, an `::operator new` block, and the
-// storage of each array in it. `resultSpanToVectorViaOwnership` passes both to
-// a `std::vector`, or, for `bool` and empty result types, fills one and frees
-// the buffer.
+// every call site. \p resultSize is the size of the kernel's result type. A
+// shot with a nonzero END status yields no result, so the span may hold fewer
+// results than there were shots. The returned span owns its buffer, an
+// `::operator new` block, and the storage of each array in it.
+// `resultSpanToVectorViaOwnership` passes both to a `std::vector`, or, for
+// `bool` and empty result types, fills one and frees the buffer.
 RunResultSpan convertToRunResultSpan(
     const std::string &outputLog,
     const cudaq_internal::compiler::LayoutInfoType &layoutInfo,
     std::size_t resultSize);
 
 // Launch a runnable \p kernel \p shots times and return the raw output log.
-//
-// This is deliberately defined in the header so that the `detail::launch`
-// machinery (which references the JIT `compileModule`) is instantiated in the
-// caller's translation unit rather than in libcudaq, which does not link the
-// JIT compiler runtime.
 inline run_result launchRun(std::function<void()> kernel,
                             quantum_platform &platform,
                             const std::string &kernel_name, std::size_t shots,

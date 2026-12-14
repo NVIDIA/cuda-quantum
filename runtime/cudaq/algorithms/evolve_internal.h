@@ -283,11 +283,13 @@ inline sample_result launchAnalogKernel(const std::string &kernel_name,
   policy.kernelName = kernel_name;
   ExecutionContext ctx(sample_policy::name, shots_count, qpu_id);
   return detail::launch(policy, qpu_id, ctx, platform, [&]() {
+    // Analog programs are not JIT-compiled: launch them as they are.
+    const auto invocation = cudaq::claimInvocationContext();
     [[maybe_unused]] auto dynamicResult = cudaq::launchKernel(
-        SourceModule{kernel_name, KernelThunkType(nullptr)},
+        CompiledModule{SourceModule{kernel_name, KernelThunkType(nullptr)}},
         KernelArgs::PackedArgs{const_cast<char *>(program.c_str()),
                                program.size(), 0},
-        cudaq::claimInvocationContext());
+        invocation.launchOptions, *invocation.endpoint);
   });
 }
 
@@ -318,11 +320,13 @@ launchAnalogKernelAsync(const std::string &kernel_name,
   policy.inner.kernelName = kernel_name;
   ExecutionContext ctx(sample_policy::name, shots_count, qpu_id);
   return detail::launch(policy, qpu_id, ctx, platform, [&]() {
+    // Analog programs are not JIT-compiled: launch them as they are.
+    const auto invocation = cudaq::claimInvocationContext();
     [[maybe_unused]] auto dynamicResult = cudaq::launchKernel(
-        SourceModule{kernel_name, KernelThunkType(nullptr)},
+        CompiledModule{SourceModule{kernel_name, KernelThunkType(nullptr)}},
         KernelArgs::PackedArgs{const_cast<char *>(program.c_str()),
                                program.size(), 0},
-        cudaq::claimInvocationContext());
+        invocation.launchOptions, *invocation.endpoint);
   });
 }
 

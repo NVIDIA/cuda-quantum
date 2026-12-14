@@ -59,7 +59,8 @@ void launchKernel(const cudaq::InvocationContext &ctx) {
   }
   cudaq::CompiledModule module{
       cudaq::SourceModule{"device_selection", kernelThunk}};
-  [[maybe_unused]] auto result = cudaq::launchKernel(module, {}, ctx);
+  [[maybe_unused]] auto result =
+      cudaq::launchKernel(module, {}, ctx.launchOptions, *ctx.endpoint);
 }
 
 void kernel() { launchKernel(cudaq::claimInvocationContext()); }

@@ -38,13 +38,6 @@ struct LaunchOptions {
   ExecutionContext *executionContext = nullptr;
 };
 
-/// Compile a source module for a policy launch. Empty when compilation is
-/// disabled, in which case the source module is wrapped without compilation.
-using CompileModuleFn = CompiledModule (*)(CompileTarget target,
-                                           CompileOptions options,
-                                           const SourceModule &src,
-                                           KernelArgs args, bool isEntryPoint);
-
 /// The data that an algorithm hands to the kernel it launches.
 ///
 /// This is passed from caller to callee through a dedicated global slot (see
@@ -62,13 +55,7 @@ struct InvocationContext {
 
   /// The runtime endpoint to launch on. Never null. It is owned by the
   /// platform and outlives the kernel launch.
-  RuntimeEndpoint *endpoint = nullptr;
-
-  /// Compiles the kernel before a policy launch.
-  // TODO: This callback is currently required because `cudaq-mlir-runtime` is
-  // not linked in `libcudaq`. Fix this by running JIT compilation before kernel
-  // launch.
-  CompileModuleFn compileModule = nullptr;
+  RuntimeEndpoint *endpoint;
 };
 
 namespace detail {

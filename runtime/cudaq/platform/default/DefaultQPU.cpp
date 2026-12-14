@@ -51,18 +51,12 @@ void cudaq::DefaultQPU::onRandomSeedSet(std::size_t seed) {
   completed.get();
 }
 
-cudaq::KernelThunkResultType cudaq::DefaultQPU::compileAndLaunchKernel(
-    const cudaq::AnyModule &module, cudaq::KernelArgs args,
-    const CompileTarget &target, const CompileOptions &options) {
-  ScopedTraceWithContext(cudaq::TIMING_LAUNCH, "QPU::compileAndLaunchKernel");
+cudaq::KernelThunkResultType
+cudaq::DefaultQPU::launchKernel(const other_policies &policy,
+                                const cudaq::CompiledModule &compiled,
+                                cudaq::KernelArgs args) {
+  ScopedTraceWithContext(cudaq::TIMING_LAUNCH, "DefaultQPU::launchKernel");
 
-  if (std::holds_alternative<SourceModule>(module)) {
-    auto rawFn = std::get<SourceModule>(module).getFunctionPtr();
-    assert(rawFn && "SourceModule must have a valid AOT-compiled thunk");
-    return executeFunctionPtrBinary(*rawFn, args);
-  }
-
-  auto &compiled = std::get<CompiledModule>(module);
   return executeCompiledModule(compiled, args);
 }
 

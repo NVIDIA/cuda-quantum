@@ -15,6 +15,11 @@
 #
 # Both only export the functions declared with `CUDAQ_NVQPP_API` in
 # nvqpp_capi.h.
+#
+# Kernels are JIT-compiled (when required) through
+# `cudaq_internal::compiler::compileModule`, as exposed by `cudaq-mlir-runtime`.
+# A dummy stub for this method is provided in `cudaq-nvqpp-nojit` to support
+# a JIT-free binary, controlled by the `--disable-mlir-links` option.
 
 cudaq_extract_exported_symbols(${CMAKE_CURRENT_SOURCE_DIR}/nvqpp_capi.h
   CAPI_SYMBOLS CUDAQ_NVQPP_API)
@@ -23,11 +28,13 @@ add_library(cudaq-nvqpp-capi-obj OBJECT nvqpp_capi.cpp)
 set_target_properties(cudaq-nvqpp-capi-obj PROPERTIES
   POSITION_INDEPENDENT_CODE ON
   CXX_VISIBILITY_PRESET hidden)
-target_link_libraries(cudaq-nvqpp-capi-obj PRIVATE cudaq cudaq-common)
+target_link_libraries(cudaq-nvqpp-capi-obj PRIVATE cudaq cudaq-common
+  cudaq-operator)
 
 # Shared library, for the Python frontend.
 add_library(cudaq-nvqpp-capi SHARED $<TARGET_OBJECTS:cudaq-nvqpp-capi-obj>)
-target_link_libraries(cudaq-nvqpp-capi PRIVATE cudaq cudaq-common)
+target_link_libraries(cudaq-nvqpp-capi PRIVATE cudaq cudaq-common
+  cudaq-operator cudaq-mlir-runtime)
 cudaq_export_only_symbols(cudaq-nvqpp-capi ${CAPI_SYMBOLS})
 if(NOT APPLE)
   target_link_options(cudaq-nvqpp-capi PRIVATE "LINKER:--no-undefined")
@@ -53,6 +60,14 @@ install(TARGETS cudaq-nvqpp-capi-static cudaq-nvqpp
         EXPORT cudaq-targets
         ARCHIVE DESTINATION lib COMPONENT Nvqpp)
 
+# No-JIT stand-in for cudaq-mlir-runtime, for `nvq++ --disable-mlir-links`.
+add_library(cudaq-nvqpp-nojit STATIC nojit_stub.cpp)
+set_target_properties(cudaq-nvqpp-nojit PROPERTIES
+  POSITION_INDEPENDENT_CODE ON
+  ARCHIVE_OUTPUT_DIRECTORY ${CMAKE_BINARY_DIR}/lib)
+target_link_libraries(cudaq-nvqpp-nojit PRIVATE cudaq-common cudaq-logger)
+install(TARGETS cudaq-nvqpp-nojit DESTINATION lib COMPONENT Nvqpp)
+
 if(CUDAQ_BUILD_TESTS)
   add_test(NAME nvqpp_capi_exports
     COMMAND ${CMAKE_COMMAND}
@@ -60,7 +75,9 @@ if(CUDAQ_BUILD_TESTS)
       -DCXX=${CMAKE_CXX_COMPILER}
       -DCAPI=$<TARGET_FILE:cudaq-nvqpp-capi>
       -DCAPI_STATIC=$<TARGET_FILE:cudaq-nvqpp-capi-static>
+      -DNOJIT_STATIC=$<TARGET_FILE:cudaq-nvqpp-nojit>
       -DRUNTIME=$<TARGET_FILE:cudaq>
+      -DMLIR_RUNTIME=$<TARGET_FILE:cudaq-mlir-runtime>
       "-DEXPORTS=${CAPI_SYMBOLS}"
       -DWORK_DIR=${CMAKE_CURRENT_BINARY_DIR}/test
       -DAPPLE=${APPLE}
