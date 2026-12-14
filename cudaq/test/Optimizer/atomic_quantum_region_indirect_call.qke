@@ -6,12 +6,13 @@
 // the terms of the Apache License 2.0 which accompanies this distribution.   //
 // ========================================================================== //
 
-// RUN: cudaq-opt --verify-atomic-quantum-regions --split-input-file --verify-diagnostics %s
+// RUN: cudaq-opt --verify-atomic-quantum-regions=warn-unknown-callees --split-input-file --verify-diagnostics %s
 
 // A call through a value has a callee that is not known. That callee may
 // measure or allocate qubits, which cannot be allowed in an atomic quantum
-// region, so the region cannot be verified. Until this is an error, it is a
-// warning.
+// region, so the region cannot be verified. The pass is silent about this by
+// default and warns with `warn-unknown-callees`. See
+// atomic_quantum_region_unknown_callee_silent.qke for the default.
 
 func.func @marked_call_indirect(%f: (!quake.ref) -> (), %q: !quake.ref) attributes {atomic_quantum_region} {
   // expected-warning@+1 {{cannot verify this call inside an atomic quantum region: the callee is not known, so it may measure or allocate qubits}}
@@ -65,5 +66,66 @@ func.func @marked_measures_and_calls_indirect(%f: (!quake.ref) -> (), %q: !quake
   func.call_indirect %f(%q) : (!quake.ref) -> ()
   // expected-error@+1 {{measurement operations are not supported inside an atomic quantum region; measure outside the region}}
   %m = quake.mz %q : (!quake.ref) -> !quake.measure
+  return
+}
+
+// -----
+
+// A `quake.apply` of a callable value names no symbol, so it is as unknown as
+// any other indirect call.
+func.func @marked_apply_callable(%c: !cc.callable<(!quake.ref) -> ()>, %q: !quake.ref) attributes {atomic_quantum_region} {
+  // expected-warning@+1 {{cannot verify this call inside an atomic quantum region: the callee is not known, so it may measure or allocate qubits}}
+  quake.apply %c (%q) : (!quake.ref) -> ()
+  return
+}
+
+// -----
+
+// A `quake.apply` that names a kernel with no body is as unknown as one that
+// applies a callable value.
+func.func private @declared_kernel(%q: !quake.ref)
+
+func.func @marked_apply_declaration(%q: !quake.ref) attributes {atomic_quantum_region} {
+  // expected-warning@+1 {{cannot verify this call inside an atomic quantum region: the callee is not known, so it may measure or allocate qubits}}
+  quake.apply @declared_kernel (%q) : (!quake.ref) -> ()
+  return
+}
+
+// -----
+
+// A `quake.apply` that names a kernel with a body is followed, and a kernel
+// that does nothing wrong gives no diagnostic.
+func.func private @defined_kernel(%q: !quake.ref) {
+  quake.x %q : (!quake.ref) -> ()
+  return
+}
+
+func.func @marked_apply_defined(%q: !quake.ref) attributes {atomic_quantum_region} {
+  quake.apply @defined_kernel (%q) : (!quake.ref) -> ()
+  return
+}
+
+// -----
+
+// A `cc.device_call` is not followed. It names a function that runs on a
+// device, not quantum code in this module.
+func.func private @device_function(%q: !quake.ref) {
+  %m = quake.mz %q : (!quake.ref) -> !quake.measure
+  return
+}
+
+func.func @marked_device_call(%q: !quake.ref) attributes {atomic_quantum_region} {
+  cc.device_call @device_function(%q) : (!quake.ref) -> ()
+  return
+}
+
+// -----
+
+// A call to a function with no body has a callee that cannot be examined.
+func.func private @declared_function(%q: !quake.ref)
+
+func.func @marked_call_declaration(%q: !quake.ref) attributes {atomic_quantum_region} {
+  // expected-warning@+1 {{cannot verify this call inside an atomic quantum region: the callee is not known, so it may measure or allocate qubits}}
+  call @declared_function(%q) : (!quake.ref) -> ()
   return
 }
