@@ -969,10 +969,12 @@ fi
 NVQIR_LIBS="${NVQIR_LIBS}${NVQIR_SIMULATION_BACKEND}"
 
 # Add the MLIR-related libraries if requested.
+NVQPP_CAPI_LIBS="${install_dir}/lib/libcudaq-nvqpp-capi.a"
 if ${ENABLE_MLIR_LIB_LINKING}; then
     LINKLIBS="${LINKLIBS} -lcudaq-mlir-runtime -lcudaq-builder"
 else
-	PREPROCESSOR_DEFINES="${PREPROCESSOR_DEFINES} -D CUDAQ_DISABLE_JIT_COMPILER"
+    # When we omit the JIT compiler, link a stub in its place.
+	NVQPP_CAPI_LIBS="${NVQPP_CAPI_LIBS} ${install_dir}/lib/libcudaq-nvqpp-nojit.a"
 fi
 
 if ${ENABLE_REALTIME_LOWERING}; then
@@ -1258,7 +1260,7 @@ if ${DO_LINK}; then
 	fi
 
 	# The nvq++ C API library provides the C API called by the generated code.
-	LINKLIBS="${install_dir}/lib/libcudaq-nvqpp-capi.a ${LINKLIBS}"
+	LINKLIBS="${NVQPP_CAPI_LIBS} ${LINKLIBS}"
 
 	run ${CXX} ${LINKER_PATH} ${LINKER_FLAGS} ${LINKDIRS} ${OBJS} ${LINKLIBS} ${OUTPUTOPTS}
 else

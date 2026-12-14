@@ -9,11 +9,11 @@
 # Checks for the nvq++ C API library:
 #  1. The shared library exports exactly the symbols declared in nvqpp_capi.h.
 #  2. The static archive defines all of them.
-#  3. The static archive links against the runtime (which also checks that the
-#     runtime implements the ABI version that the archive expects).
+#  3. The static archive links against the runtime (including ABI version check)
+#     and against the JIT compiler (cudaq-mlir-runtime) or its stub.
 #
-# Expects: NM, CXX, CAPI, CAPI_STATIC, RUNTIME, EXPORTS, WORK_DIR,
-# APPLE.
+# Expects: NM, CXX, CAPI, CAPI_STATIC, NOJIT_STATIC, RUNTIME, MLIR_RUNTIME,
+# EXPORTS, WORK_DIR, APPLE.
 
 set(expected ${EXPORTS})
 list(SORT expected)
@@ -75,7 +75,7 @@ endif()
 file(MAKE_DIRECTORY ${WORK_DIR})
 file(WRITE ${WORK_DIR}/main.cpp "int main() {}\n")
 get_filename_component(runtime_dir ${RUNTIME} DIRECTORY)
-set(link_flags -L${runtime_dir} -lcudaq -lcudaq-common
+set(link_flags -L${runtime_dir} -lcudaq -lcudaq-common -lcudaq-operator
                -Wl,-rpath,${runtime_dir})
 if(APPLE)
   set(archive -Wl,-force_load,${CAPI_STATIC})
@@ -88,12 +88,23 @@ else()
   set(archive -Wl,--whole-archive ${CAPI_STATIC} -Wl,--no-whole-archive)
   list(APPEND link_flags -Wl,-rpath-link,${runtime_dir})
 endif()
-execute_process(
-  COMMAND ${CXX} ${WORK_DIR}/main.cpp ${archive} -o ${WORK_DIR}/main
-          ${link_flags}
-  RESULT_VARIABLE rc OUTPUT_QUIET ERROR_VARIABLE err)
-if(NOT rc EQUAL 0)
-  message(FATAL_ERROR "Linking the static C API library failed:\n${err}")
-endif()
+get_filename_component(mlir_runtime_dir ${MLIR_RUNTIME} DIRECTORY)
+set(jit_flags -L${mlir_runtime_dir} -lcudaq-mlir-runtime
+              -Wl,-rpath,${mlir_runtime_dir})
+foreach(variant jit nojit)
+  if(variant STREQUAL "jit")
+    set(compiler ${jit_flags})
+  else()
+    set(compiler ${NOJIT_STATIC} -lcudaq-logger)
+  endif()
+  execute_process(
+    COMMAND ${CXX} ${WORK_DIR}/main.cpp ${archive} ${compiler}
+            -o ${WORK_DIR}/main-${variant} ${link_flags}
+    RESULT_VARIABLE rc OUTPUT_QUIET ERROR_VARIABLE err)
+  if(NOT rc EQUAL 0)
+    message(FATAL_ERROR
+      "Linking the static C API library (${variant}) failed:\n${err}")
+  endif()
+endforeach()
 
 message(STATUS "nvq++ C API checks passed.")

@@ -800,7 +800,8 @@ pyLaunchModule(const std::string &name, ModuleOp mod,
     prepareResolvedModule();
     auto compiled = compileModuleImpl(name, resolvedModule.get(), rawArgs, true,
                                       target, options);
-    return cudaq::launchKernel(compiled, {rawArgs}, launchCtx);
+    return cudaq::launchKernel(compiled, {rawArgs}, launchCtx.launchOptions,
+                               *launchCtx.endpoint);
   }
 
   cudaq::detail::CompiledModuleCache::Key key{name, targetHash, programDigest};
@@ -831,7 +832,8 @@ pyLaunchModule(const std::string &name, ModuleOp mod,
 
   // Compilation is shared; execution is not. Every producer, follower, and
   // ready reader launches the immutable artifact for its own runtime arguments.
-  return cudaq::launchKernel(*result.module, {rawArgs}, launchCtx);
+  return cudaq::launchKernel(*result.module, {rawArgs},
+                             launchCtx.launchOptions, *launchCtx.endpoint);
 }
 
 static bool isCurrentTargetFullQIR() {

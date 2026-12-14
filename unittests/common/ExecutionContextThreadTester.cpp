@@ -51,10 +51,9 @@ public:
 
   void enqueue(cudaq::QuantumTask &task) override {}
 
-  cudaq::KernelThunkResultType
-  compileAndLaunchKernel(const cudaq::AnyModule &module, cudaq::KernelArgs args,
-                         const cudaq::CompileTarget &target,
-                         const cudaq::CompileOptions &options) override {
+  cudaq::KernelThunkResultType launchKernel(const cudaq::other_policies &,
+                                            const cudaq::CompiledModule &,
+                                            cudaq::KernelArgs) override {
     return {};
   }
 };

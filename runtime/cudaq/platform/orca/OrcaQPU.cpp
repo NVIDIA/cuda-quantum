@@ -20,10 +20,13 @@ cudaq::sample_result runSampling(TBIParameters &parameters,
   orca::sample_policy policy;
   auto &platform = cudaq::get_platform();
   return detail::launch(policy, qpu_id, platform, [&]() {
+    // ORCA programs are not JIT-compiled: launch them as they are.
+    const auto ctx = cudaq::claimInvocationContext();
     [[maybe_unused]] auto dynamicResult = cudaq::launchKernel(
-        SourceModule{orca::sample_policy::kernelName, KernelThunkType(nullptr)},
+        CompiledModule{SourceModule{orca::sample_policy::kernelName,
+                                    KernelThunkType(nullptr)}},
         KernelArgs::PackedArgs{&parameters, sizeof(TBIParameters), 0},
-        cudaq::claimInvocationContext());
+        ctx.launchOptions, *ctx.endpoint);
   });
 }
 
@@ -34,10 +37,13 @@ async_sample_result runAsyncSampling(TBIParameters &parameters,
   async_sample_result futureResult;
   auto &platform = cudaq::get_platform();
   return detail::launch(policy, qpu_id, platform, [&]() {
+    // ORCA programs are not JIT-compiled: launch them as they are.
+    const auto ctx = cudaq::claimInvocationContext();
     [[maybe_unused]] auto dynamicResult = cudaq::launchKernel(
-        SourceModule{orca::sample_policy::kernelName, KernelThunkType(nullptr)},
+        CompiledModule{SourceModule{orca::sample_policy::kernelName,
+                                    KernelThunkType(nullptr)}},
         KernelArgs::PackedArgs{&parameters, sizeof(TBIParameters), 0},
-        cudaq::claimInvocationContext());
+        ctx.launchOptions, *ctx.endpoint);
   });
 }
 

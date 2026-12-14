@@ -24,23 +24,10 @@ namespace cudaq {
 /// Call it exactly once per kernel launch.
 [[nodiscard]] InvocationContext claimInvocationContext();
 
-/// Launch \p module with \p args and the specified compile and launch
-/// configuration.
-// TODO: Once JIT compilation is moved out, this should no longer take
-// `CompileTarget` and `CompileOptions` arguments (and `CompiledModule` would
-// replace `AnyModule`).
+/// Launch the compiled \p module with \p args on \p endpoint, as configured
+/// by \p launchOptions.
 [[nodiscard]] KernelThunkResultType
-launchKernel(const AnyModule &module, KernelArgs args,
-             const CompileTarget &target, const CompileOptions &compileOptions,
-             const LaunchOptions &launchOptions, RuntimeEndpoint &endpoint,
-             CompileModuleFn compileModule);
-
-/// Launch \p module with \p args, as resolved by \p ctx.
-[[nodiscard]] inline KernelThunkResultType
-launchKernel(const AnyModule &module, KernelArgs args,
-             const InvocationContext &ctx) {
-  return launchKernel(module, args, ctx.target, ctx.compileOptions,
-                      ctx.launchOptions, *ctx.endpoint, ctx.compileModule);
-}
+launchKernel(const CompiledModule &module, KernelArgs args,
+             const LaunchOptions &launchOptions, RuntimeEndpoint &endpoint);
 
 } // namespace cudaq
