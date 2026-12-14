@@ -35,6 +35,7 @@ if (TARGET cudaq-realtime-bridge-gpu-roce AND
 
   target_link_libraries(test_gpu_roce_two_process PRIVATE
     GTest::gtest_main
+    cudaq-realtime-two-process
     cudaq-realtime-cpu-roce-transport
     CUDA::cudart
     Threads::Threads
