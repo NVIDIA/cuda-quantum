@@ -5,6 +5,10 @@
 # This source code and the accompanying materials are made available under     #
 # the terms of the Apache License 2.0 which accompanies this distribution.     #
 # ============================================================================ #
+import os
+import subprocess
+import sys
+
 import numpy as np
 import pytest
 import cudaq
@@ -440,6 +444,111 @@ def test_tensornet_own_sampler_min_shots(monkeypatch, noisy_kernel, gate_noise,
                        gate_noise,
                        shots,
                        qubit_batch_sizes=batch_size)
+    assert total_variation_distance(counts, reference) < 0.05
+
+
+@pytest.fixture
+def merge_cases_kernel():
+
+    # Kept as written, so that each error follows the gate before it.
+    @cudaq.kernel(disable_quantum_optimization=True)
+    def merge_cases():
+        q = cudaq.qvector(4)
+        # No gate before the error: a separate tensor.
+        cudaq.apply_noise(cudaq.XError, 0.2, q[0])
+        ry(0.4, q[0])
+        ry(0.9, q[1])
+        ry(1.3, q[2])
+        ry(0.6, q[3])
+        # On two different gates: a separate tensor.
+        cudaq.apply_noise(cudaq.Depolarization2, 0.3, q[0], q[1])
+        ry.ctrl(0.8, q[1], q[2])
+        # Two one-qubit errors merged into the same two-qubit gate.
+        cudaq.apply_noise(cudaq.YError, 0.3, q[2])
+        cudaq.apply_noise(cudaq.XError, 0.3, q[1])
+        ry.ctrl(1.1, q[2], q[3])
+        # Merged, with the qubits in the other order than the gate.
+        cudaq.apply_noise(cudaq.Depolarization2, 0.3, q[3], q[2])
+        # A gate with two controls is not merged into: a separate tensor.
+        x.ctrl(q[0], q[1], q[2])
+        cudaq.apply_noise(cudaq.ZError, 0.3, q[2])
+        ry(0.5, q[2])
+        mz(q)
+
+    return merge_cases
+
+
+def run_merge_cases(kernel, shots, **kwargs):
+    cudaq.set_random_seed(SEED)
+    result = cudaq.ptsbe.sample(kernel,
+                                shots_count=shots,
+                                max_trajectories=100,
+                                **kwargs)
+    return {bits: result.count(bits) for bits in result}
+
+
+@pytest.mark.parametrize("option", ["fp64", "fp32"])
+def test_tensornet_merged_errors_match_generic(monkeypatch, merge_cases_kernel,
+                                               option):
+    # With the same seed, the shared sampler (errors merged into gates) gives
+    # the same counts as the generic path (each error applied as a gate).
+    cudaq.set_target("tensornet", option=option)
+    monkeypatch.setenv("CUDAQ_TENSORNET_PTSBE_OWN_SAMPLER_MIN_SHOTS", "1000000")
+    merged = run_merge_cases(merge_cases_kernel, 2000)
+    monkeypatch.setenv("CUDAQ_PTSBE_FORCE_GENERIC", "1")
+    generic = run_merge_cases(merge_cases_kernel, 2000)
+    assert sum(merged.values()) == 2000
+    assert len(merged) > 2
+    assert merged == generic
+
+
+@pytest.mark.parametrize(
+    "controlled_rank,tensors",
+    [
+        # The 8 gates, and the 3 errors that are not merged.
+        ("1", "11 tensors, 5 updatable"),
+        # The error after the gate with two controls is merged too.
+        ("2", "10 tensors, 5 updatable"),
+    ])
+def test_tensornet_merged_errors_tensors(controlled_rank, tensors):
+    # The shared sampler logs its tensors. The log level is read once per
+    # process, so the test above is run again in a new process.
+    env = dict(os.environ,
+               CUDAQ_LOG_LEVEL="info",
+               CUDAQ_TENSORNET_CONTROLLED_RANK=controlled_rank)
+    test = f"{__file__}::test_tensornet_merged_errors_match_generic[fp64]"
+    result = subprocess.run([
+        sys.executable, "-m", "pytest", "-q", "-s", "-p", "no:cacheprovider",
+        "--no-header", test
+    ],
+                            capture_output=True,
+                            text=True,
+                            env=env)
+    assert result.returncode == 0, f"{result.stdout}\n{result.stderr}"
+    # One sampler for all the trajectories.
+    assert result.stdout.count("PTSBE shared sampler: ") == 1
+    assert f"PTSBE shared sampler: {tensors}." in result.stdout
+
+
+def test_tensornet_merged_errors_match_own_sampler(monkeypatch,
+                                                   merge_cases_kernel):
+    # Same check with qubit batches. A trajectory with its own sampler has
+    # each error applied as a gate.
+    monkeypatch.setenv("CUDAQ_TENSORNET_PTSBE_OWN_SAMPLER_MIN_SHOTS", "1000000")
+    merged = run_merge_cases(merge_cases_kernel, 2000, qubit_batch_sizes=2)
+    monkeypatch.setenv("CUDAQ_TENSORNET_PTSBE_OWN_SAMPLER_MIN_SHOTS", "1")
+    own = run_merge_cases(merge_cases_kernel, 2000, qubit_batch_sizes=2)
+    assert sum(merged.values()) == 2000
+    assert merged == own
+
+
+def test_tensornet_merged_errors_match_density_matrix(monkeypatch,
+                                                      merge_cases_kernel):
+    shots = 20000
+    monkeypatch.setenv("CUDAQ_TENSORNET_PTSBE_OWN_SAMPLER_MIN_SHOTS", "1000000")
+    counts = run_merge_cases(merge_cases_kernel, shots)
+    cudaq.set_target("density-matrix-cpu")
+    reference = run_merge_cases(merge_cases_kernel, shots)
     assert total_variation_distance(counts, reference) < 0.05
 
 

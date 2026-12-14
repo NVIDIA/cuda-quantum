@@ -26,35 +26,19 @@ std::vector<GateTask<ScalarType>>
 mergeTasksWithTrajectory(std::span<const TraceInstruction> ptsbeTrace,
                          const cudaq::KrausTrajectory &trajectory,
                          bool includeIdentity) {
-  const auto &selections = trajectory.kraus_selections;
-
   std::vector<GateTask<ScalarType>> merged;
   merged.reserve(ptsbeTrace.size());
-
-  std::size_t noiseIdx = 0;
-  for (std::size_t i = 0; i < ptsbeTrace.size(); ++i) {
-    const auto &inst = ptsbeTrace[i];
-
-    if (inst.type == TraceInstructionType::Gate)
-      merged.push_back(detail::convertToSimulatorTask<ScalarType>(inst));
-
-    while (noiseIdx < selections.size() &&
-           selections[noiseIdx].circuit_location == i) {
-      if (includeIdentity || selections[noiseIdx].is_error) {
-        merged.push_back(detail::krausSelectionToTask<ScalarType>(
-            selections[noiseIdx], inst));
-      }
-      ++noiseIdx;
-    }
-  }
-
-  if (noiseIdx < selections.size()) {
-    throw std::runtime_error(
-        "Invalid circuit_location: " +
-        std::to_string(selections[noiseIdx].circuit_location) +
-        " >= " + std::to_string(ptsbeTrace.size()));
-  }
-
+  detail::forEachTrajectoryOp(
+      ptsbeTrace, trajectory,
+      [&](const TraceInstruction &inst) {
+        merged.push_back(detail::convertToSimulatorTask<ScalarType>(inst));
+      },
+      [&](const cudaq::KrausSelection &selection,
+          const TraceInstruction &inst) {
+        if (includeIdentity || selection.is_error)
+          merged.push_back(
+              detail::krausSelectionToTask<ScalarType>(selection, inst));
+      });
   return merged;
 }
 

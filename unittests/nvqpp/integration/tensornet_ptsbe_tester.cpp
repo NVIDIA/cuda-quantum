@@ -8,9 +8,11 @@
 
 #include "CUDAQTestUtils.h"
 #include "cudaq/ptsbe/PTSBESample.h"
+#include "cudaq/runtime/logger/logger.h"
 #include <cmath>
 #include <cstdlib>
 #include <optional>
+#include <string>
 #include <vector>
 
 // The tensornet backend samples all the PTSBE trajectories with one sampler.
@@ -65,9 +67,9 @@ CUDAQ_TEST(TensorNetPTSBETester, checkBatchMatchesGeneric) {
   // builds a new sampler for each trajectory.
   const auto batch = runPtsbe(2000);
   const auto generic = runPtsbe(2000, "CUDAQ_PTSBE_FORCE_GENERIC", "1");
-  EXPECT_EQ(batch.get_total_shots(), 2000u);
+  EXPECT_EQ(batch.get_total_shots(), 2000);
   // More than one outcome, i.e., the noise has an effect.
-  EXPECT_GT(batch.size(), 2u);
+  EXPECT_GT(batch.size(), 2);
   EXPECT_EQ(batch.to_map(), generic.to_map());
 }
 
@@ -143,7 +145,7 @@ CUDAQ_TEST(TensorNetPTSBETester, checkNonProportional) {
     cudaq::set_random_seed(13);
     const auto result = cudaq::ptsbe::sample(options, noisyKernel);
     const auto &trajectories = result.execution_data().trajectories;
-    EXPECT_GT(trajectories.size(), 1u);
+    EXPECT_GT(trajectories.size(), 1);
     std::size_t total = 0;
     for (const auto &trajectory : trajectories) {
       std::size_t count = 0;
@@ -151,7 +153,7 @@ CUDAQ_TEST(TensorNetPTSBETester, checkNonProportional) {
         count += n;
       EXPECT_GE(count, minCount);
       EXPECT_LE(count, maxCount);
-      EXPECT_EQ(count % minCount, 0u);
+      EXPECT_EQ(count % minCount, 0);
       total += count;
       // One probability for each outcome.
       const auto &probabilities = trajectory.measurement_probabilities;
@@ -183,17 +185,39 @@ CUDAQ_TEST(TensorNetPTSBETester, checkLastQubitBatchThreshold) {
   cudaq::set_random_seed(13);
   const auto result = cudaq::ptsbe::sample(options, noisyKernel);
   const auto &trajectories = result.execution_data().trajectories;
-  EXPECT_GT(trajectories.size(), 1u);
+  EXPECT_GT(trajectories.size(), 1);
   for (const auto &trajectory : trajectories) {
     double sum = 0.0;
     for (const auto &[bits, probability] :
          trajectory.measurement_probabilities) {
-      EXPECT_EQ(trajectory.measurement_counts.at(bits), 1u);
+      EXPECT_EQ(trajectory.measurement_counts.at(bits), 1);
       EXPECT_GT(probability, 1e-6);
       sum += probability;
     }
     EXPECT_NEAR(sum, 1.0, 1e-4);
   }
+}
+#endif
+
+#ifndef CUDAQ_BACKEND_TENSORNET_MPS
+CUDAQ_TEST(TensorNetPTSBETester, checkErrorsMergedIntoGates) {
+  // The shared sampler logs its tensors.
+  const auto logLevel = cudaq::detail::getLogLevel();
+  cudaq::detail::setLogLevel(cudaq::detail::LogLevel::info);
+  testing::internal::CaptureStdout();
+  const auto result =
+      runPtsbe(200, "CUDAQ_TENSORNET_PTSBE_OWN_SAMPLER_MIN_SHOTS", "1000000");
+  cudaq::detail::flushLogs();
+  const auto log = testing::internal::GetCapturedStdout();
+  cudaq::detail::setLogLevel(logLevel);
+
+  EXPECT_EQ(result.get_total_shots(), 200);
+  // The five gates. The four errors are merged into their gates.
+  const std::string expected = "PTSBE shared sampler: 5 tensors, 4 updatable.";
+  const auto first = log.find(expected);
+  ASSERT_NE(first, std::string::npos) << log;
+  // One sampler for all the trajectories.
+  EXPECT_EQ(log.find("PTSBE shared sampler", first + 1), std::string::npos);
 }
 #endif
 
