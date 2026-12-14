@@ -2178,18 +2178,64 @@ class PyASTBridge(ast.NodeVisitor):
             assert (not storeAsVal or not cc.PointerType.isinstance(val.type))
             return storeAsVal
 
+        class EvaluatedValue:
+            """Right-hand side item of a tuple assignment, evaluated before any
+            of the targets is assigned."""
+
+            def __init__(self, node, value):
+                self.node = node
+                self.value = value
+
+        def evaluate_value(target, value):
+            """Evaluate the AST node `value` that is assigned to `target`."""
+            if isinstance(target, ast.Name):
+                if (isinstance(value, ast.Name) and
+                        value.id in self.symbolTable):
+                    value = self.symbolTable[value.id]
+                    if cc.PointerType.isinstance(value.type):
+                        value = cc.LoadOp(value).result
+                    return value
+                # Retain the variable name for potential children (like
+                # `mz(q, registerName=...)`)
+                self.currentAssignVariableName = target.id
+            else:
+                # Measurements need to push their values to the stack, so we
+                # set a non-None variable name here.
+                self.currentAssignVariableName = ''
+            self.visit(value)
+            value = self.popValue()
+            self.currentAssignVariableName = None
+            return value
+
+        def evaluate_tuple_items(target, value):
+            """Python evaluates the entire right-hand side of an assignment
+            before it assigns any target, so `a, b = b, a` must read `a`
+            before it is overwritten. Evaluate all items of a tuple or list
+            literal assigned to a tuple target, including nested ones, up
+            front."""
+            if (isinstance(target, ast.Tuple) and
+                    isinstance(value, (ast.Tuple, ast.List))):
+                if len(target.elts) != len(value.elts):
+                    # The shape mismatch is reported during deconstruction.
+                    return value
+                return [
+                    evaluate_tuple_items(t, v)
+                    for t, v in zip(target.elts, value.elts)
+                ]
+            return EvaluatedValue(value, evaluate_value(target, value))
+
         def process_assignment(target, value):
 
             if isinstance(target, ast.Tuple):
 
+                if isinstance(value, EvaluatedValue):
+                    return target, value.value
+
                 if (isinstance(value, ast.Tuple) or
                         isinstance(value, ast.List)):
-                    return target, value
+                    return target, evaluate_tuple_items(target, value)
 
                 if isinstance(value, ast.AST):
-                    # Measurements need to push their values to the stack, so we
-                    # set a so we set a non-None variable name here.
-                    self.currentAssignVariableName = ''
                     # NOTE: The way the assignment logic is processed, including
                     # that we load this value for the purpose of deconstruction,
                     # does not preserve any inner references. There are a bunch
@@ -2198,10 +2244,7 @@ class PyASTBridge(ast.NodeVisitor):
                     # `dataclasses`. We hence currently prevent the creation of
                     # such lists and `dataclasses`, and would need to change the
                     # representation for `dataclasses` to allow that.
-                    self.visit(value)
-                    value = self.popValue()
-                    self.currentAssignVariableName = None
-                    return target, value
+                    return target, evaluate_value(target, value)
 
                 return target, value
 
@@ -2237,18 +2280,10 @@ class PyASTBridge(ast.NodeVisitor):
                 # types, the header is erased. The mutable types, the header may
                 # be two or one words long, depending on whether the extent of
                 # the data buffer is dynamic or not, respectively.
-                if (isinstance(value, ast.Name) and
-                        value.id in self.symbolTable):
-                    value = self.symbolTable[value.id]
-                    if cc.PointerType.isinstance(value.type):
-                        value = cc.LoadOp(value).result
-                if isinstance(value, ast.AST):
-                    # Retain the variable name for potential children (like
-                    # `mz(q, registerName=...)`)
-                    self.currentAssignVariableName = target.id
-                    self.visit(value)
-                    value = self.popValue()
-                    self.currentAssignVariableName = None
+                if isinstance(value, EvaluatedValue):
+                    value = value.value
+                elif isinstance(value, ast.AST):
+                    value = evaluate_value(target, value)
                 storeAsVal = storedAsValue(value)
 
                 def toHandleIfBareStruct(value):
@@ -2344,19 +2379,15 @@ class PyASTBridge(ast.NodeVisitor):
             assert not cc.PointerType.isinstance(expectedTy)
             assert not self.isQuantumType(expectedTy)
 
-            if not isinstance(value, ast.AST):
+            if isinstance(value, EvaluatedValue):
+                value, mlirVal = value.node, value.value
+            elif not isinstance(value, ast.AST):
                 # Can arise if have something like `l[0], l[1] = getTuple()`
                 self.emitFatalError(
                     "updating lists or dataclasses as part of deconstruction is not supported",
                     node)
-
-            # Measurements need to push their values to the stack, so we set a
-            # so we set a non-None variable name here.
-
-            self.currentAssignVariableName = ''
-            self.visit(value)
-            mlirVal = self.popValue()
-            self.currentAssignVariableName = None
+            else:
+                mlirVal = evaluate_value(target, value)
             assert not cc.PointerType.isinstance(mlirVal.type)
 
             # Must validate the container entry regardless of what scope the
