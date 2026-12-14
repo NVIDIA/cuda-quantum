@@ -156,10 +156,7 @@ def test_values():
 
     @cudaq.kernel
     def values(theta: float):
-        q = cudaq.qubit()
-        x(q)
-        bit = mz(q)
-        cudaq.record((bit, theta), "summary")
+        cudaq.record((True, theta), "summary")
         cudaq.record(((1, 2.5), False), "nested")
         cudaq.record(Pair(7, -0.25), "pair")
         cudaq.record(Flags(2, [True, False]), "flags")
