@@ -106,9 +106,7 @@ class SupportsRun(RuntimeEndpoint, Protocol):
         Read ``args`` during the callback. Its values expire on return.
         Keyword arguments include ``shots_count`` (int) and ``noise_model``
         (currently always ``None``). CUDA-Q calls the endpoint once per shot
-        unless ``runs_all_shots = True`` or ``is_emulated = True`` batches all
-        requested shots into one call. Prefer ``runs_all_shots``, because
-        ``is_emulated`` also changes how kernels are compiled.
+        unless ``supports_batched_shots = True``.
         For a positive ``shots_count``, ``cudaq.run`` raises ``RuntimeError``
         when ``is_remote = True``, and ``cudaq.run_async`` raises
         ``RuntimeError`` on a run-only endpoint. With ``shots_count=0``,

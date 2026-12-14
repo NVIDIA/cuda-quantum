@@ -439,6 +439,18 @@ static bool getAttrOrDefault(const nanobind::object &obj, const char *attr,
   return defaultValue;
 }
 
+/// Read an optional boolean attribute. A missing attribute and `None` both mean
+/// "not specified".
+static std::optional<bool> getOptionalAttr(const nanobind::object &obj,
+                                           const char *attr) {
+  if (!nanobind::hasattr(obj, attr))
+    return std::nullopt;
+  auto value = obj.attr(attr);
+  if (value.is_none())
+    return std::nullopt;
+  return nanobind::cast<bool>(value);
+}
+
 RuntimeEndpoint cudaq::makeRuntimeEndpoint(nanobind::object obj) {
   nanobind::gil_scoped_acquire gil;
   bool allNullptr = true;
@@ -472,7 +484,8 @@ RuntimeEndpoint cudaq::makeRuntimeEndpoint(nanobind::object obj) {
   endpoint.isRemote = getAttrOrDefault(obj, "is_remote", false);
   endpoint.isEmulated = getAttrOrDefault(obj, "is_emulated", false);
   endpoint.supportsJit = getAttrOrDefault(obj, "supports_jit", true);
-  endpoint.runsAllShots = getAttrOrDefault(obj, "runs_all_shots", false);
+  endpoint.supportsBatchedShots =
+      getOptionalAttr(obj, "supports_batched_shots");
   endpoint.impl = makeEndpointHandle(std::move(obj));
   return endpoint;
 }

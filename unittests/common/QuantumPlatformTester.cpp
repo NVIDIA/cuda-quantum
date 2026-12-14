@@ -591,7 +591,7 @@ TEST(QuantumPlatformCustomEndpointTester,
   EXPECT_TRUE(platform.is_simulator());
   EXPECT_FALSE(platform.is_remote());
   EXPECT_FALSE(platform.is_emulated());
-  EXPECT_FALSE(platform.runs_all_shots());
+  EXPECT_FALSE(platform.supports_batched_shots());
   EXPECT_TRUE(platform.supports_explicit_measurements());
   EXPECT_EQ(platform.get_noise(), nullptr);
 }
@@ -604,23 +604,46 @@ TEST(QuantumPlatformCustomEndpointTester,
   endpoint.isSimulator = false;
   endpoint.isRemote = true;
   endpoint.isEmulated = true;
-  endpoint.runsAllShots = true;
+  endpoint.supportsBatchedShots = true;
   platform.setEndpoint(makePlatformCompileTarget(), std::move(endpoint));
 
   EXPECT_FALSE(platform.is_simulator());
   EXPECT_TRUE(platform.is_remote());
   EXPECT_TRUE(platform.is_emulated());
-  EXPECT_TRUE(platform.runs_all_shots());
+  EXPECT_TRUE(platform.supports_batched_shots());
+}
+
+// Unless set, batching follows the remote and emulated flags.
+TEST(QuantumPlatformCustomEndpointTester,
+     supportsBatchedShotsDefaultsFromFlags) {
+  TestPlatform remote;
+  RuntimeEndpoint remoteEndpoint{.impl = 0};
+  remoteEndpoint.isRemote = true;
+  remote.setEndpoint(makePlatformCompileTarget(), std::move(remoteEndpoint));
+  EXPECT_TRUE(remote.supports_batched_shots());
+
+  TestPlatform emulated;
+  emulated.setEndpoint(makePlatformCompileTarget(),
+                       RuntimeEndpoint{.isEmulated = true});
+  EXPECT_TRUE(emulated.supports_batched_shots());
+
+  // An explicit value overrides the default.
+  TestPlatform explicitOff;
+  RuntimeEndpoint offEndpoint{.isEmulated = true};
+  offEndpoint.supportsBatchedShots = false;
+  explicitOff.setEndpoint(makePlatformCompileTarget(), std::move(offEndpoint));
+  EXPECT_FALSE(explicitOff.supports_batched_shots());
 }
 
 // Batching `run` shots is independent of emulation, which changes compilation.
-TEST(QuantumPlatformCustomEndpointTester, runsAllShotsDoesNotImplyEmulation) {
+TEST(QuantumPlatformCustomEndpointTester,
+     supportsBatchedShotsDoesNotImplyEmulation) {
   TestPlatform platform;
   RuntimeEndpoint endpoint{.impl = 0};
-  endpoint.runsAllShots = true;
+  endpoint.supportsBatchedShots = true;
   platform.setEndpoint(makePlatformCompileTarget(), std::move(endpoint));
 
-  EXPECT_TRUE(platform.runs_all_shots());
+  EXPECT_TRUE(platform.supports_batched_shots());
   EXPECT_FALSE(platform.is_emulated());
   EXPECT_FALSE(platform.getCompileOptions(other_policies{}).emulate);
 }

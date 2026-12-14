@@ -15,6 +15,7 @@
 #include <concepts>
 #include <cstddef>
 #include <memory>
+#include <optional>
 #include <stdexcept>
 #include <string>
 #include <tuple>
@@ -90,19 +91,13 @@ struct RuntimeEndpoint {
   bool isEmulated = false;
   /// Whether the RuntimeEndpoint consumes JIT-compiled artifacts.
   bool supportsJit = true;
+  /// Whether multiple shots can be computed in one endpoint call. Defaults to
+  /// `true` if `isEmulated` or `isRemote` is true, and to `false` otherwise.
+  std::optional<bool> supportsBatchedShots;
 
   /// Store any RuntimeEndpoint state here. Passed by mutable reference to each
   /// launch invocation.
   std::any impl;
-
-  /// Whether a single `run` launch executes every requested shot. When false,
-  /// `run` launches the kernel once per shot, unless the endpoint is remote or
-  /// emulated. This only selects how `run` is dispatched; it does not change
-  /// how kernels are compiled.
-  ///
-  /// This field comes after `impl` so that existing positional initializers of
-  /// this aggregate stay valid.
-  bool runsAllShots = false;
 
   template <launch_policy Policy>
   typename Policy::result_type launchKernel(const Policy &policy,
