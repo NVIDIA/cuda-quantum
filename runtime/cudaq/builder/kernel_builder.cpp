@@ -1055,11 +1055,8 @@ jitCode(ImplicitLocOpBuilder &builder, ExecutionEngine *jit,
   opts.llvmModuleBuilder = std::move(llvmModuleBuilderTemp);
 
   CUDAQ_INFO(" - Creating the MLIR ExecutionEngine");
-  auto jitOrError =
-      cudaq_internal::compiler::createExecutionEngine(module, opts);
-  assert(!!jitOrError);
-
-  auto uniqueJit = std::move(jitOrError.get());
+  auto uniqueJit = cudaq_internal::compiler::takeEngineOrThrow(
+      cudaq_internal::compiler::createExecutionEngine(module, opts));
   jit = uniqueJit.release();
 
   CUDAQ_INFO("- JIT Engine created successfully.");
@@ -1070,22 +1067,14 @@ jitCode(ImplicitLocOpBuilder &builder, ExecutionEngine *jit,
 
   // Need to first invoke the init_func()
   auto kernelInitFunc = properName + ".init_func";
-  auto initFuncPtr = jit->lookup(kernelInitFunc);
-  if (!initFuncPtr) {
-    throw std::runtime_error(
-        "cudaq::builder failed to get kernelReg function.");
-  }
-  auto kernelInit = reinterpret_cast<void (*)()>(*initFuncPtr);
+  auto kernelInit = reinterpret_cast<void (*)()>(
+      cudaq_internal::compiler::lookupOrThrow(*jit, kernelInitFunc));
   kernelInit();
 
   // Need to first invoke the kernelRegFunc()
   auto kernelRegFunc = properName + ".kernelRegFunc";
-  auto regFuncPtr = jit->lookup(kernelRegFunc);
-  if (!regFuncPtr) {
-    throw std::runtime_error(
-        "cudaq::builder failed to get kernelReg function.");
-  }
-  auto kernelReg = reinterpret_cast<void (*)()>(*regFuncPtr);
+  auto kernelReg = reinterpret_cast<void (*)()>(
+      cudaq_internal::compiler::lookupOrThrow(*jit, kernelRegFunc));
   kernelReg();
 
   // Map this JIT Engine to its unique hash integer.
@@ -1108,35 +1097,20 @@ void invokeCode(ImplicitLocOpBuilder &builder, ExecutionEngine *jit,
   // Incoming Args... have been converted to void **, now we convert to void *
   // altLaunchKernel args.
   auto argCreatorName = properName + ".argsCreator";
-  auto expectedPtr = jit->lookup(argCreatorName);
-  if (!expectedPtr) {
-    throw std::runtime_error(
-        "cudaq::builder failed to get argsCreator function.");
-  }
-  auto argsCreator =
-      reinterpret_cast<std::size_t (*)(void **, void **)>(*expectedPtr);
+  auto argsCreator = reinterpret_cast<std::size_t (*)(void **, void **)>(
+      cudaq_internal::compiler::lookupOrThrow(*jit, argCreatorName));
   void *rawArgs = nullptr;
   [[maybe_unused]] auto size = argsCreator(argsArray, &rawArgs);
 
   //  Extract the entry point, which we named.
   auto thunkName = properName + ".thunk";
-  auto thunkPtr = jit->lookup(thunkName);
-  if (!thunkPtr) {
-    throw std::runtime_error("cudaq::builder failed to get thunk function");
-  }
-
-  // Invoke and free the args memory.
-  auto thunk = reinterpret_cast<KernelThunkType>(*thunkPtr);
+  auto thunk = reinterpret_cast<KernelThunkType>(
+      cudaq_internal::compiler::lookupOrThrow(*jit, thunkName));
 
   //  Extract the result offset, which we named.
   auto roName = properName + ".returnOffset";
-  auto roPtr = jit->lookup(roName);
-  if (!roPtr)
-    throw std::runtime_error(
-        "cudaq::builder failed to get result offset function");
-
-  // Invoke and free the args memory.
-  auto resultOffset = reinterpret_cast<std::uint64_t>(*roPtr);
+  auto resultOffset = reinterpret_cast<std::uint64_t>(
+      cudaq_internal::compiler::lookupOrThrow(*jit, roName));
 
   [[maybe_unused]] auto uncheckedResult =
       altLaunchKernel(properName.data(), thunk, rawArgs, size, resultOffset);
