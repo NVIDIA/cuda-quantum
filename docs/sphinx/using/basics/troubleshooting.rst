@@ -69,6 +69,51 @@ This flag can be combined with other CUDA-Q Python runtime options such as
 
     python3 program.py --target nvidia --target-option fp64 --cudaq-full-stack-trace
 
+Kernel Inlining in Python
+++++++++++++++++++++++++++
+
+By default, the compiler inlines a kernel that is called from another kernel
+into its caller. Inlining lets the compiler optimize across the call, so
+leaving it on is the right choice for performance. Turn it off when you want the
+compiled program to keep the call boundaries between kernels, for example to
+inspect the compiled code or to debug.
+
+To turn inlining off for a whole run, pass :code:`--cudaq-disable-inlining` when
+invoking your script. The option is read by :func:`cudaq.parse_args`, so the
+script has to call it, as for the other CUDA-Q runtime options.
+
+.. code-block:: bash
+
+    python3 program.py --cudaq-disable-inlining
+
+The flag can be combined with the other runtime options.
+
+.. code-block:: bash
+
+    python3 program.py --target nvidia --cudaq-disable-inlining --cudaq-full-stack-trace
+
+To change the setting from within the Python interpreter, call
+:func:`cudaq.set_inlining`. The setting is global to the process, so it is not
+tied to one kernel, and calling :code:`cudaq.set_inlining(True)` restores the
+default. :func:`cudaq.is_inlining_enabled` reports the current setting.
+
+.. code-block:: python
+
+    import cudaq
+
+    cudaq.set_inlining(False)
+    assert not cudaq.is_inlining_enabled()
+
+    # Kernels that are compiled from here on keep their calls to other kernels.
+
+    cudaq.set_inlining(True)  # back to the default
+    assert cudaq.is_inlining_enabled()
+
+The setting applies to kernels that are compiled after it is changed, and it
+does not change a kernel that was already compiled. Set it before defining the
+kernels it should affect. The same choice is available when compiling C++ code
+with :code:`nvq++`, with the :code:`-fno-inlining` option.
+
 LLVM-based Python packages
 ++++++++++++++++++++++++++
 

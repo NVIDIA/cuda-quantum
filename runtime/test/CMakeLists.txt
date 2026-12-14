@@ -62,8 +62,9 @@ target_include_directories(profile_stages PRIVATE
                            ${CMAKE_SOURCE_DIR}/runtime/cudaq
                            ${CMAKE_SOURCE_DIR}/cudaq/include)
 # It links cudaq-operator to build the observable of an observe compile.
+# It links cudaq-common for the options that nvq++ records in the program.
 target_link_libraries(profile_stages PRIVATE CUDAQTargetConfig cudaq-logger
-                      cudaqMLIR cudaq-operator)
+                      cudaq-common cudaqMLIR cudaq-operator)
 set_target_properties(profile_stages PROPERTIES
                       RUNTIME_OUTPUT_DIRECTORY ${CMAKE_BINARY_DIR}/bin)
 
@@ -83,7 +84,7 @@ target_include_directories(profile_providers PRIVATE
                            ${CMAKE_SOURCE_DIR}/runtime/cudaq
                            ${CMAKE_SOURCE_DIR}/cudaq/include)
 target_link_libraries(profile_providers PRIVATE CUDAQTargetCatalog cudaq-logger
-                      cudaqMLIR)
+                      cudaq-common cudaqMLIR)
 set_target_properties(profile_providers PROPERTIES
                       RUNTIME_OUTPUT_DIRECTORY ${CMAKE_BINARY_DIR}/bin)
 

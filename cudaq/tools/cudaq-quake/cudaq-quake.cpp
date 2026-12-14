@@ -92,6 +92,15 @@ static cl::opt<bool> noSimplify(
     cl::desc("Disable passes to simplify the code after the bridge."),
     cl::init(false));
 
+// The bridge does not inline calls between kernels, so there is nothing to
+// disable here. The option is accepted so that `nvq++` can give every tool in
+// the pipeline the same flag.
+static cl::opt<bool> disableInlining(
+    "disable-inlining",
+    cl::desc("Accepted for compatibility with the other tools. The bridge "
+             "does not inline calls between kernels."),
+    cl::init(false));
+
 static cl::opt<int> quantumOptLevel(
     "quantum-opt-level",
     cl::desc(

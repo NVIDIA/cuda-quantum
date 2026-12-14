@@ -94,6 +94,10 @@ struct PythonAOTOptions : public PassPipelineOptions<PythonAOTOptions> {
   PassOptions::Option<std::size_t> codegenKind{
       *this, "codegen-kind", llvm::cl::desc("GKE launch codegen kind."),
       llvm::cl::init(0)};
+  PassOptions::Option<bool> disableInlining{
+      *this, "disable-inlining",
+      llvm::cl::desc("Do not inline calls between kernels."),
+      llvm::cl::init(false)};
 };
 struct TargetFinalizationJitPipelineOptions
     : public PassPipelineOptions<TargetFinalizationJitPipelineOptions> {
@@ -222,7 +226,7 @@ void cudaq::opt::addJITPrepPipeline(OpPassManager &pm,
   pm.addNestedPass<func::FuncOp>(cudaq::opt::createLoopInductionFusion());
   pm.addPass(cudaq::opt::createApplySpecialization(
       {.constantPropagation = options.applyConstProp}));
-  cudaq::opt::addAggressiveInlining(pm);
+  cudaq::opt::addKernelCallLowering(pm, !options.disableInlining);
   if (options.lowerGates)
     pm.addNestedPass<func::FuncOp>(cudaq::opt::createStatePreparation());
 }
@@ -477,7 +481,7 @@ void cudaq::opt::addJITFinalizePipeline(
     pm.addPass(createSymbolDCEPass());
     return;
   }
-  cudaq::opt::addAggressiveInlining(pm);
+  cudaq::opt::addKernelCallLowering(pm, !options.disableInlining);
   pm.addNestedPass<func::FuncOp>(cudaq::opt::createExpandControlNegations());
   cudaq::opt::createTargetFinalizePipeline(pm);
 }
@@ -528,7 +532,7 @@ static void createPythonAOTPipeline(OpPassManager &pm,
   pm.addPass(cudaq::opt::createGenerateKernelExecution(gkeOpts));
   if (options.autoGenRunStack)
     pm.addPass(cudaq::opt::createRunSemanticsHackery());
-  cudaq::opt::addAggressiveInlining(pm);
+  cudaq::opt::addKernelCallLowering(pm, !options.disableInlining);
   pm.addNestedPass<func::FuncOp>(cudaq::opt::createQuakeAddMetadata());
   pm.addNestedPass<func::FuncOp>(cudaq::opt::createConstantPropagation());
   pm.addNestedPass<func::FuncOp>(cudaq::opt::createLiftArrayAlloc());
@@ -544,9 +548,11 @@ static void createPythonAOTPipeline(OpPassManager &pm,
 }
 
 void cudaq::opt::createPythonAOTPipeline(OpPassManager &pm,
-                                         bool autoGenRunStack) {
+                                         bool autoGenRunStack,
+                                         bool disableInlining) {
   PythonAOTOptions opts;
   opts.autoGenRunStack = autoGenRunStack;
+  opts.disableInlining = disableInlining;
   ::createPythonAOTPipeline(pm, opts);
 }
 

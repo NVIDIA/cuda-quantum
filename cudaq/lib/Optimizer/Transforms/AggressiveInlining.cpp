@@ -339,33 +339,54 @@ public:
 
 static void defaultInlinerOptPipeline(OpPassManager &pm) {}
 
+/// Lower unwind control flow before creating call-site scopes, then convert
+/// calls between kernels to direct calls (on the QPU).
+void cudaq::opt::addDirectCallLowering(OpPassManager &pm) {
+  pm.addNestedPass<func::FuncOp>(cudaq::opt::createUnwindLowering());
+  pm.addPass(cudaq::opt::createConvertToDirectCalls());
+}
+
+/// Aggressively inline all calls. Optionally, detect if kernel inlining has
+/// failed and left behind calls to kernels. Such a failure is most likely a
+/// sign that there is a cycle in the call graph. [This check is a bad idea:
+/// this should be deferred to final codegen when translating the final Quake
+/// IR.]
+void cudaq::opt::addKernelInlining(OpPassManager &pm, bool fatalChecks) {
+  llvm::StringMap<OpPassManager> opPipelines;
+  pm.addPass(createInlinerPass(opPipelines, defaultInlinerOptPipeline));
+  if (fatalChecks)
+    pm.addNestedPass<func::FuncOp>(cudaq::opt::createCheckKernelCalls());
+}
+
+/// Cleanup after inlining. We want to remove any copies between buffers for
+/// the original called function returning a span to the calling function as
+/// they are now the same function.
+void cudaq::opt::addInliningCleanup(OpPassManager &pm) {
+  pm.addNestedPass<func::FuncOp>(createCanonicalizerPass());
+  pm.addNestedPass<LLVM::LLVMFuncOp>(createCanonicalizerPass());
+  pm.addNestedPass<func::FuncOp>(cudaq::opt::createEraseVectorCopyCtor());
+  pm.addNestedPass<func::FuncOp>(createCanonicalizerPass());
+}
+
 /// Run the passes in the correct order.
-/// 1) Lower unwind control flow before creating call-site scopes.
-/// 2) Convert calls between kernels to direct calls (on the QPU).
-/// 3) Aggressively inline all calls.
-/// 4) Detect if kernel inlining has failed and left behind calls to kernels.
-/// Such a failure is most likely a sign that there is a cycle in the call
-/// graph. [This check is a bad idea: this should be deferred to final codegen
-/// when translating the final Quake IR.]
 ///
 /// This bundle does not verify atomic quantum regions. That check is
 /// independent of inlining: it follows calls, so it holds whether or not the
 /// callee has been inlined. `VerifyAtomicQuantumRegions` is scheduled
 /// explicitly, once, where the whole module is first available.
 void cudaq::opt::addAggressiveInlining(OpPassManager &pm, bool fatalChecks) {
-  llvm::StringMap<OpPassManager> opPipelines;
-  pm.addNestedPass<func::FuncOp>(cudaq::opt::createUnwindLowering());
-  pm.addPass(cudaq::opt::createConvertToDirectCalls());
-  pm.addPass(createInlinerPass(opPipelines, defaultInlinerOptPipeline));
-  if (fatalChecks)
-    pm.addNestedPass<func::FuncOp>(cudaq::opt::createCheckKernelCalls());
-  // Cleanup after inlining. We want to remove any copies between buffers for
-  // the original called function returning a span to the calling function as
-  // they are now the same function.
-  pm.addNestedPass<func::FuncOp>(createCanonicalizerPass());
-  pm.addNestedPass<LLVM::LLVMFuncOp>(createCanonicalizerPass());
-  pm.addNestedPass<func::FuncOp>(cudaq::opt::createEraseVectorCopyCtor());
-  pm.addNestedPass<func::FuncOp>(createCanonicalizerPass());
+  addDirectCallLowering(pm);
+  addKernelInlining(pm, fatalChecks);
+  addInliningCleanup(pm);
+}
+
+void cudaq::opt::addKernelCallLowering(OpPassManager &pm, bool inlineCalls) {
+  if (inlineCalls) {
+    addAggressiveInlining(pm);
+  } else {
+    addDirectCallLowering(pm);
+    addInliningCleanup(pm);
+  }
 }
 
 namespace {
@@ -377,6 +398,10 @@ struct AggressiveInliningPipelineOptions
       *this, "fatal-check",
       llvm::cl::desc("run checker and produce fatal errors immediately"),
       llvm::cl::init(false)};
+  PassOptions::Option<bool> disableInlining{
+      *this, "disable-inlining",
+      llvm::cl::desc("do not inline calls between kernels"),
+      llvm::cl::init(false)};
 };
 } // namespace
 
@@ -385,6 +410,9 @@ void cudaq::opt::registerAggressiveInliningPipeline() {
       "aggressive-inlining",
       "Convert calls between kernels to direct calls and inline functions.",
       [](OpPassManager &pm, const AggressiveInliningPipelineOptions &opt) {
-        addAggressiveInlining(pm, opt.runFatalChecker);
+        if (opt.disableInlining)
+          addKernelCallLowering(pm, /*inlineCalls=*/false);
+        else
+          addAggressiveInlining(pm, opt.runFatalChecker);
       });
 }

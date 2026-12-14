@@ -23,10 +23,29 @@
 
 namespace cudaq::opt {
 
+/// Lower unwind control flow and convert calls between kernels to direct calls
+/// that do not go through the runtime layers. Does not inline anything.
+void addDirectCallLowering(mlir::OpPassManager &pm);
+
+/// Inline all calls between kernels. If \p fatalCheck is set, also detect if
+/// calls to kernels remain after inlining.
+void addKernelInlining(mlir::OpPassManager &pm, bool fatalCheck = false);
+
+/// Clean up after inlining. This is also safe to run when nothing was inlined.
+void addInliningCleanup(mlir::OpPassManager &pm);
+
 /// Add a pass pipeline to transform call between kernels to direct calls that
 /// do not go through the runtime layers, inline all calls, and detect if calls
-/// to kernels remain in the fully inlined into entry point kernel.
+/// to kernels remain in the fully inlined into entry point kernel. This is
+/// `addDirectCallLowering`, `addKernelInlining` and `addInliningCleanup` in
+/// that order. To keep calls between kernels, run the first and the last, and
+/// leave out the middle one.
 void addAggressiveInlining(mlir::OpPassManager &pm, bool fatalCheck = false);
+
+/// Make the calls between kernels direct calls, and inline them if
+/// \p inlineCalls is set. Otherwise, the calls are still made direct, but they
+/// are left in place.
+void addKernelCallLowering(mlir::OpPassManager &pm, bool inlineCalls);
 void registerAggressiveInliningPipeline();
 
 void registerUnrollingPipeline();
@@ -43,7 +62,8 @@ void registerConvertToLinearValuesPipeline();
 /// definition has been processed by the Python bridge. It converts the
 /// `ModuleOp` to a target agnostic form which is amenable to further lowering,
 /// etc. by the Python interpreter.
-void createPythonAOTPipeline(mlir::OpPassManager &pm, bool autoGenRunStack);
+void createPythonAOTPipeline(mlir::OpPassManager &pm, bool autoGenRunStack,
+                             bool disableInlining = false);
 
 /// Create and append the common target finalization pipeline. This pipeline is
 /// run just prior to code generation for all targets and for both AOT and JIT
@@ -149,6 +169,8 @@ struct JITPrepPipelineOptions {
   /// Optimize the classical code. A target turns this off when its stages
   /// normalize the kernel.
   bool normalize = true;
+  /// Leave calls between kernels in place instead of inlining them.
+  bool disableInlining = false;
 };
 /// Append the prep pipeline that every JIT target runs.
 void addJITPrepPipeline(mlir::OpPassManager &pm,
@@ -166,6 +188,8 @@ void addJITDeployPipeline(mlir::OpPassManager &pm,
 struct JITFinalizePipelineOptions {
   bool lowerDeviceCalls = true;
   bool normalize = true;
+  /// Leave calls between kernels in place instead of inlining them.
+  bool disableInlining = false;
 };
 /// Append the finalize pipeline that every JIT target runs.
 void addJITFinalizePipeline(mlir::OpPassManager &pm,

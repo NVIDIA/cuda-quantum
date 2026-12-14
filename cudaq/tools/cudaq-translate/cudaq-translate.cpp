@@ -88,6 +88,13 @@ static llvm::cl::opt<bool> disableQuantumOptimization(
                    "(quake-simplify, dqe) during QIR code generation."),
     llvm::cl::init(false));
 
+static llvm::cl::opt<bool> disableInlining(
+    "disable-inlining",
+    llvm::cl::desc("Do not inline calls between kernels, either when "
+                   "lowering Quake or when optimizing the LLVM IR. Calls are "
+                   "still converted to direct calls."),
+    llvm::cl::init(false));
+
 using namespace mlir;
 
 static void checkErrorCode(const std::error_code &ec) {
@@ -193,9 +200,10 @@ int main(int argc, char **argv) {
                    disableQuantumOptimization || anyFuncAtLevel0
                        ? cudaq::opt::CodegenMode::normalize
                        : cudaq::opt::CodegenMode::normalize_and_optimize;
-               cudaq::opt::addAggressiveInlining(pm);
+               cudaq::opt::addKernelCallLowering(pm, !disableInlining);
                cudaq::opt::createTargetFinalizePipeline(pm);
-               cudaq::opt::addAOTPipelineConvertToQIR(pm, convertValue, mode);
+               cudaq::opt::addAOTPipelineConvertToQIR(pm, convertValue, mode,
+                                                      disableInlining);
              })
       .Case("openqasm2",
             [&]() {
@@ -265,9 +273,10 @@ int main(int argc, char **argv) {
                                                   tmOrError.get().get());
 
   // Optionally run an optimization pipeline over the llvm module.
-  auto optPipeline =
-      cudaq::makeOptimizingTransformer(optLevel, sizeLevel,
-                                       /*targetMachine=*/nullptr);
+  auto optPipeline = cudaq::makeOptimizingTransformer(
+      optLevel, sizeLevel,
+      /*targetMachine=*/nullptr,
+      /*allowVectorization=*/false, disableInlining);
   if (auto err = optPipeline(llvmModule.get())) {
     llvm::errs() << "Failed to optimize LLVM IR " << err << '\n';
     std::exit(1);

@@ -8,6 +8,7 @@
 
 #include "cudaq_internal/compiler/RuntimeMLIR.h"
 #include "common/CodeGenConfig.h"
+#include "common/CommandLineOptions.h"
 #include "common/Environment.h"
 #include "common/Timing.h"
 #include "cudaq_internal/compiler/TracePassInstrumentation.h"
@@ -148,9 +149,13 @@ static bool setupTargetTriple(llvm::Module *llvmModule) {
 }
 
 static void optimizeLLVM(llvm::Module *module) {
+  // `-O` sets the optimization level. The default is the highest level.
+  const auto levels = cudaq::getLLVMOptimizationLevels().value_or(
+      cudaq::LLVMOptimizationLevels{/*optLevel=*/3, /*sizeLevel=*/0});
   auto optPipeline = cudaq::makeOptimizingTransformer(
-      /*optLevel=*/3, /*sizeLevel=*/0,
-      /*targetMachine=*/nullptr);
+      levels.optLevel, levels.sizeLevel,
+      /*targetMachine=*/nullptr, /*allowVectorization=*/false,
+      cudaq::isInliningDisabled());
   if (auto err = optPipeline(module))
     throw std::runtime_error("Failed to optimize LLVM IR ");
 
@@ -487,7 +492,8 @@ qirProfileTranslationFunction(const std::string &qirProfile, Operation *op,
     cudaq::opt::addWiresetToProfileQIRPipeline(pm, profileName);
   } else {
     profileName = qirProfile;
-    cudaq::opt::addAOTPipelineConvertToQIR(pm, profileName, codegenMode);
+    cudaq::opt::addAOTPipelineConvertToQIR(pm, profileName, codegenMode,
+                                           cudaq::isInliningDisabled());
   }
 
   if (!additionalPasses.empty() &&

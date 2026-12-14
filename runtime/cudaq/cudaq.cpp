@@ -9,6 +9,7 @@
 #include "cudaq.h"
 #define LLVM_DISABLE_ABI_BREAKING_CHECKS_ENFORCING 1
 
+#include "common/CommandLineOptions.h"
 #include "common/FmtCore.h"
 #include "common/ThunkInterface.h"
 #include "cudaq/Target/TargetConfigYaml.h"
@@ -245,6 +246,13 @@ bool globalFalse = false;
 
 YamlTargetConfigDisabler::YamlTargetConfigDisabler() {
   cudaq::config::disableYAMLTargetConfigParsing();
+}
+
+CommandLineOptionsSetter::CommandLineOptionsSetter(const int *table,
+                                                   unsigned long numEntries,
+                                                   const char *strings,
+                                                   unsigned long stringsSize) {
+  registerCommandLineOptions(table, numEntries, strings, stringsSize);
 }
 
 TargetSetter::TargetSetter(const char *backend) {

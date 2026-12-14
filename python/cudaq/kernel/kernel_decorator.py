@@ -27,13 +27,13 @@ from .analysis import FunctionDefVisitor
 from .kernel_signature import (CapturedLinkedKernel, CapturedVariable,
                                KernelSignature)
 from .ast_bridge import compile_to_mlir
-from .utils import (cudaqModuleName, emitFatalError, emitErrorIfInvalidPauli,
-                    get_function_source_or_raise, get_module_name,
-                    globalRegisteredTypes, isQuantumReferenceType,
-                    mlirTypeFromPyType, mlirTypeToPyType, nvqppPrefix,
-                    getMLIRContext, recover_func_op, recover_value_of,
-                    cudaq__unique_attr_name, set_optimization_level_attr,
-                    get_optimization_level_attr)
+from .utils import (aotPrepPipeline, cudaqModuleName, emitFatalError,
+                    emitErrorIfInvalidPauli, get_function_source_or_raise,
+                    get_module_name, globalRegisteredTypes,
+                    isQuantumReferenceType, mlirTypeFromPyType,
+                    mlirTypeToPyType, nvqppPrefix, getMLIRContext,
+                    recover_func_op, recover_value_of, cudaq__unique_attr_name,
+                    set_optimization_level_attr, get_optimization_level_attr)
 
 # This file implements the decorator mechanism needed to JIT compile CUDA-Q
 # kernels. It exposes the cudaq.kernel() decorator which hooks us into the JIT
@@ -845,7 +845,7 @@ def _kernel_from_quake(module):
                               context=ctx)
     module.operation.attributes['quake.mangled_name_map'] = DictAttr.get(
         {symbol: hostName}, context=ctx)
-    pm = PassManager.parse("builtin.module(aot-prep-pipeline)", context=ctx)
+    pm = PassManager.parse(aotPrepPipeline(), context=ctx)
     try:
         with trace.span("cudaq.pipeline.aot"):
             cudaq_runtime.runPassManager(pm, module)

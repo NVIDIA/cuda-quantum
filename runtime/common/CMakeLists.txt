@@ -16,6 +16,7 @@ set(COMMON_RUNTIME_SRC
   AnalogRydberg.cpp
   AnalysisScope.cpp
   CodeGenConfig.cpp
+  CommandLineOptions.cpp
   cudaq_json.cpp
   CustomOp.cpp
   DeviceCodeRegistry.cpp
