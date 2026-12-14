@@ -461,6 +461,24 @@ public:
         ptr, detail::deleteBuilder);
   }
 
+  kernel_builder(kernel_builder &&) = default;
+
+  kernel_builder &operator=(kernel_builder &&other) noexcept {
+    if (this != &other) {
+      arguments.clear();
+      jitEngine.reset();
+      opBuilder.reset();
+      context = std::move(other.context);
+      opBuilder = std::move(other.opBuilder);
+      jitEngine = std::move(other.jitEngine);
+      jitEngineToModuleHash = std::move(other.jitEngineToModuleHash);
+      kernelName = std::move(other.kernelName);
+      arguments = std::move(other.arguments);
+      stateVectorStorage = std::move(other.stateVectorStorage);
+    }
+    return *this;
+  }
+
   /// @brief Return the `QuakeValue` arguments
   auto &getArguments() { return arguments; }
 

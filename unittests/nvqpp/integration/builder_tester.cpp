@@ -1704,3 +1704,21 @@ CUDAQ_TEST(BuilderTester, checkQecDetectorsScalarRejected) {
   kernel.detectors(h0, h1);
   EXPECT_ANY_THROW({ kernel.to_quake(); });
 }
+
+CUDAQ_TEST(BuilderTester, checkMoveAssignment) {
+  static_assert(std::is_nothrow_move_assignable_v<cudaq::kernel_builder<>>);
+  auto a = cudaq::make_kernel();
+  auto qa = a.qalloc();
+  a.h(qa);
+  a.mz(qa);
+
+  auto b = cudaq::make_kernel();
+  auto qb = b.qalloc();
+  b.x(qb);
+  b.mz(qb);
+
+  a = std::move(b);
+  auto counts = cudaq::sample(10, a);
+  EXPECT_EQ(counts.size(), 1);
+  EXPECT_EQ(counts.count("1"), 10);
+}
