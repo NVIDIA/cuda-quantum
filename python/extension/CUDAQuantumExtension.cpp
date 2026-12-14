@@ -17,6 +17,7 @@
 #include "runtime/common/py_SampleResult.h"
 #include "runtime/cudaq/algorithms/py_draw.h"
 #include "runtime/cudaq/algorithms/py_evolve.h"
+#include "runtime/cudaq/algorithms/py_launch.h"
 #include "runtime/cudaq/algorithms/py_observe.h"
 #include "runtime/cudaq/algorithms/py_observe_async.h"
 #include "runtime/cudaq/algorithms/py_optimizer.h"
@@ -201,6 +202,7 @@ NB_MODULE(_quakeDialects, m) {
   bindPyUnitary(cudaqRuntime);
   bindPyRun(cudaqRuntime);
   bindPyRunAsync(cudaqRuntime);
+  bindPyLaunch(cudaqRuntime);
   bindPyTranslate(cudaqRuntime);
   bindCountResources(cudaqRuntime);
   bindDemFromKernel(cudaqRuntime);

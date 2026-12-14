@@ -999,6 +999,62 @@ class PyASTBridge(ast.NodeVisitor):
                 cc.SequenceType.get(self.getIntegerType(1)), value).result
         return value
 
+    def __recordedType(self, ty):
+        """Return the type in which `cudaq.record` publishes a value of type
+        `ty`, with measurement handles as Booleans, or None if a value of this
+        type cannot be recorded.
+        """
+        if quake.MeasureType.isinstance(ty):
+            return self.getIntegerType(1)
+        if (IntegerType.isinstance(ty) or F32Type.isinstance(ty) or
+                F64Type.isinstance(ty)):
+            return ty
+        if cc.SequenceType.isinstance(ty):
+            # Only sequences of scalars are supported so far.
+            eleTy = self.__recordedType(cc.SequenceType.getElementType(ty))
+            if eleTy is None or not (IntegerType.isinstance(eleTy) or
+                                     F32Type.isinstance(eleTy) or
+                                     F64Type.isinstance(eleTy)):
+                return None
+            return cc.SequenceType.get(eleTy)
+        if cc.StructType.isinstance(ty):
+            memberTys = cc.StructType.getTypes(ty)
+            recordedTys = [self.__recordedType(t) for t in memberTys]
+            if any(t is None for t in recordedTys):
+                return None
+            if recordedTys == list(memberTys):
+                return ty
+            return cc.StructType.getNamed(cc.StructType.getName(ty),
+                                          recordedTys)
+        return None
+
+    def __lowerRecord(self, node):
+        """Lower `cudaq.record(value[, label])` to an explicit record, a
+        `quake.evince` with the `record` attribute.
+        """
+        # Check the form of the call before visiting the value.
+        if node.keywords or not 1 <= len(node.args) <= 2:
+            self.emitFatalError(
+                'cudaq.record expects a value and an optional label', node)
+        label = None
+        if len(node.args) == 2:
+            labelNode = node.args[1]
+            if not (isinstance(labelNode, ast.Constant) and
+                    isinstance(labelNode.value, str)):
+                self.emitFatalError(
+                    'the label of cudaq.record must be a string literal', node)
+            label = StringAttr.get(labelNode.value)
+        value = self.__groupValues(node.args[:1], [1])
+        if self.isQuantumType(value.type):
+            self.emitFatalError(
+                'cannot record a qubit; measure it and record the result', node)
+        recordedTy = self.__recordedType(value.type)
+        if recordedTy is None:
+            self.emitFatalError('this type cannot be recorded', node)
+        if recordedTy != value.type:
+            value = self.changeOperandToType(recordedTy, value)
+        quake.EvinceOp([], [value], label=label, record=True)
+
     def __isUnitaryGate(self, id):
         return (self.__isSimpleGate(id) or self.__isRotationGate(id) or
                 self.__isAdjointSimpleGate(id) or
@@ -3898,6 +3954,10 @@ class PyASTBridge(ast.NodeVisitor):
                         resTy = cc.SequenceType.get(self.getIntegerType(1))
                         self.pushValue(
                             quake.DiscriminateOp(resTy, handle).result)
+                        return
+
+                    if node.func.attr == 'record':
+                        self.__lowerRecord(node)
                         return
 
                     if node.func.attr in ("detector", "logical_observable",

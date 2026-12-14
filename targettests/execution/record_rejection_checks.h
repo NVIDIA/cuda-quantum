@@ -35,3 +35,15 @@ bool rejectsRecord(Callable call) {
 inline void testRunRejectsRecord() {
   assert(rejectsRecord([] { (void)cudaq::run(2, records_and_returns); }));
 }
+
+// `launch` runs only on local simulators so far.
+inline void testLaunchNeedsLocalSimulator() {
+  bool rejected = false;
+  try {
+    (void)cudaq::launch(recordFromHelper);
+  } catch (const std::runtime_error &e) {
+    rejected = std::string(e.what()) ==
+               "cudaq::launch is only supported on local simulators.";
+  }
+  assert(rejected);
+}

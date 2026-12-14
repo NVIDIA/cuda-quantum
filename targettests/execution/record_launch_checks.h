@@ -334,31 +334,23 @@ template <typename Kernel, typename... Args>
 cudaq::launch_result launchAtOptimizationLevel(cudaq::OptimizationLevel level,
                                                Kernel kernel, Args... args) {
   constexpr std::size_t qpuId = 0;
-  auto &platform = cudaq::get_platform();
-  auto target = platform.getCompileTarget(qpuId);
-  target.overrideAOTCompilation = true;
-  target.fullySpecialize = true;
-  auto options = platform.getCompileOptions(cudaq::other_policies{},
-                                            cudaq::get_random_seed(), qpuId);
-  options.explicitOutput = true;
-  options.emitJit = true;
-  options.emitTargetCode = false;
-  options.optimizationLevel = level;
+  auto config =
+      cudaq::detail::getLaunchCompileConfig(cudaq::get_platform(), qpuId);
+  config.second.optimizationLevel = level;
   cudaq::CompiledModule compiled;
   cudaq::ExecutionContext ctx("launch");
   ctx.qpuId = qpuId;
   ctx.executeKernelApi = [&](const cudaq::AnyModule &module,
                              const cudaq::KernelArgs &kernelArgs) {
     compiled = cudaq_internal::compiler::compileModule(
-        target, options, std::get<cudaq::SourceModule>(module), kernelArgs,
-        /*isEntryPoint=*/true);
+        config.first, config.second, std::get<cudaq::SourceModule>(module),
+        kernelArgs, /*isEntryPoint=*/true);
   };
   cudaq::detail::with_policy_and_ctx(cudaq::other_policies{}, ctx, kernel,
                                      args...);
   assert(compiled.isFullySpecialized());
   assert(compiled.getMetadata().optimizationLevel == level);
-  cudaq::detail::OwnedKernelArgs ownedArgs;
-  return cudaq::detail::launchLocal(compiled, ownedArgs, qpuId,
+  return cudaq::detail::launchLocal(compiled, qpuId,
                                     cudaq::records::defaultAllocationBudget);
 }
 

@@ -7,40 +7,50 @@
  ******************************************************************************/
 
 #include "cudaq/algorithms/launch_local.h"
+#include "common/AnalysisScope.h"
 #include "common/ExecutionContext.h"
 #include "cudaq/platform.h"
 #include "cudaq/simulators.h"
 #include <exception>
+#include <functional>
+#include <memory>
+#include <stdexcept>
 
 using namespace cudaq;
 
-detail::OwnedKernelArgs::OwnedKernelArgs(const KernelArgs &args) {
-  if (auto p = args.getPacked()) {
-    hasPacked = true;
-    packed.assign(p->data.begin(), p->data.end());
-    resultOffset = p->resultOffset;
-  }
-  if (auto r = args.getTypeErased()) {
-    hasRaw = true;
-    raw.assign(r->begin(), r->end());
-  }
+void detail::checkLaunchSupported(quantum_platform &platform,
+                                  std::size_t qpu_id) {
+  if (platform.is_remote(qpu_id) || platform.is_emulated(qpu_id))
+    throw std::runtime_error(
+        "cudaq::launch is only supported on local simulators.");
+  if (AnalysisScope::is_active())
+    throw std::runtime_error(
+        "Invalid kernel launch within an active AnalysisScope");
 }
 
-KernelArgs detail::OwnedKernelArgs::view() {
-  if (hasPacked && hasRaw)
-    return KernelArgs{
-        KernelArgs::PackedArgs{packed.data(), packed.size(), resultOffset},
-        KernelArgs::TypeErasedArgs{raw}};
-  if (hasPacked)
-    return KernelArgs{
-        KernelArgs::PackedArgs{packed.data(), packed.size(), resultOffset}};
-  if (hasRaw)
-    return KernelArgs{KernelArgs::TypeErasedArgs{raw}};
-  return KernelArgs{};
+std::pair<CompileTarget, CompileOptions>
+detail::getLaunchCompileConfig(quantum_platform &platform, std::size_t qpu_id) {
+  auto target = platform.getCompileTarget(qpu_id);
+  // Compile the kernel's Quake from source, even if `nvq++` also produced
+  // native code for it: the native code has the implicit outputs of the other
+  // APIs.
+  // TEMPORARY(implicit-output): remove `explicitOutput` and this override when
+  // `sample`, `observe` and `run` move onto `launch`; see
+  // docs/design/record-and-launch.md.
+  target.overrideAOTCompilation = true;
+  // Build the argument values into the module, so the execution does not
+  // depend on the caller's argument storage.
+  target.fullySpecialize = true;
+  auto options = platform.getCompileOptions(other_policies{},
+                                            cudaq::get_random_seed(), qpu_id);
+  options.explicitOutput = true;
+  options.emitJit = true;
+  options.emitTargetCode = false;
+  return {std::move(target), std::move(options)};
 }
 
 launch_result detail::launchLocal(const CompiledModule &module,
-                                  OwnedKernelArgs &args, std::size_t qpu_id,
+                                  std::size_t qpu_id,
                                   std::size_t decodedRecordBudgetBytes) {
   launch_result result;
   auto &platform = get_platform();
@@ -56,7 +66,8 @@ launch_result detail::launchLocal(const CompiledModule &module,
   std::optional<std::string> failure;
   detail::setExecutionContext(&ctx);
   try {
-    [[maybe_unused]] auto r = executeCompiledModule(module, args.view());
+    // The arguments are built into the module.
+    [[maybe_unused]] auto r = executeCompiledModule(module, KernelArgs{});
   } catch (const std::exception &e) {
     failure = e.what();
   } catch (...) {
@@ -92,4 +103,30 @@ launch_result detail::launchLocal(const CompiledModule &module,
     result.status = launch_status::succeeded;
   }
   return result;
+}
+
+std::future<launch_result>
+detail::submitLaunch(CompiledModule module, std::size_t qpu_id,
+                     std::size_t decodedRecordBudgetBytes) {
+  auto promise = std::make_shared<std::promise<launch_result>>();
+  auto future = promise->get_future();
+  auto owned = std::make_shared<std::unique_ptr<CompiledModule>>(
+      std::make_unique<CompiledModule>(std::move(module)));
+  std::function<void()> task = [owned, promise, qpu_id,
+                                decodedRecordBudgetBytes]() {
+    std::optional<launch_result> result;
+    std::exception_ptr error;
+    try {
+      result = launchLocal(**owned, qpu_id, decodedRecordBudgetBytes);
+    } catch (...) {
+      error = std::current_exception();
+    }
+    owned->reset();
+    if (error)
+      promise->set_exception(error);
+    else
+      promise->set_value(std::move(*result));
+  };
+  get_platform().enqueueAsyncTask(qpu_id, task);
+  return future;
 }

@@ -8,37 +8,43 @@
 
 #pragma once
 
+#include "common/CompileOptions.h"
 #include "common/CompiledModule.h"
-#include "common/KernelArgs.h"
+#include "cudaq/Target/CompileTarget.h"
 #include "cudaq/algorithms/launch_result.h"
 #include <cstddef>
-#include <vector>
+#include <future>
+#include <utility>
+
+namespace cudaq {
+class quantum_platform;
+}
 
 namespace cudaq::detail {
 
-/// Kernel arguments that own the bytes of their packed representation and the
-/// vector of their type-erased pointers. The values the pointers refer to stay
-/// owned by the caller.
-class OwnedKernelArgs {
-public:
-  OwnedKernelArgs() = default;
-  explicit OwnedKernelArgs(const KernelArgs &args);
+// The steps of `launch` that the C++ template and the Python binding share.
 
-  /// A view of the owned arguments, valid while this object is alive.
-  KernelArgs view();
+/// Throw unless `launch` can run on QPU \p qpu_id of \p platform.
+void checkLaunchSupported(quantum_platform &platform, std::size_t qpu_id);
 
-private:
-  bool hasPacked = false;
-  bool hasRaw = false;
-  std::vector<std::byte> packed;
-  std::uint64_t resultOffset = 0;
-  std::vector<void *> raw;
-};
+/// The compile target and options for a kernel started with `launch` on QPU
+/// \p qpu_id. The compiled module has the argument values built in, so it runs
+/// without arguments.
+std::pair<CompileTarget, CompileOptions>
+getLaunchCompileConfig(quantum_platform &platform, std::size_t qpu_id);
 
-/// Execute one launch of \p module on the local simulator at \p qpu_id.
-/// Return its completion status and any records it produced.
-launch_result launchLocal(const CompiledModule &module, OwnedKernelArgs &args,
-                          std::size_t qpu_id,
+/// Execute one launch of \p module on the local simulator at \p qpu_id, on the
+/// calling thread. Return its completion status and any records it produced.
+launch_result launchLocal(const CompiledModule &module, std::size_t qpu_id,
                           std::size_t decodedRecordBudgetBytes);
+
+/// Run \p module once with `launchLocal` on the queue of QPU \p qpu_id and
+/// return the future of its result. The module is destroyed before the result
+/// is delivered: destroying a JIT-compiled module runs code generation for its
+/// destructors, which must not race with the caller receiving the result and
+/// the program exiting.
+std::future<launch_result> submitLaunch(CompiledModule module,
+                                        std::size_t qpu_id,
+                                        std::size_t decodedRecordBudgetBytes);
 
 } // namespace cudaq::detail

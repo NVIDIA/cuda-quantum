@@ -38,6 +38,7 @@ __qpu__ std::vector<bool> mz_test(int count) {
 int main() {
 #ifdef TEST_RECORD_REJECTION
   testRunRejectsRecord();
+  testLaunchNeedsLocalSimulator();
 #endif
   size_t shots = 20;
   int c = 0;
