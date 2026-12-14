@@ -231,6 +231,12 @@ latest
             -   [Controlling the Number of
                 Trajectories](../../using/examples/ptsbe.html#controlling-the-number-of-trajectories){.reference
                 .internal}
+            -   [Sampling the Qubits in
+                Batches](../../using/examples/ptsbe.html#sampling-the-qubits-in-batches){.reference
+                .internal}
+            -   [Non-Proportional
+                Sampling](../../using/examples/ptsbe.html#non-proportional-sampling){.reference
+                .internal}
             -   [Choosing a Trajectory Sampling
                 Strategy](../../using/examples/ptsbe.html#choosing-a-trajectory-sampling-strategy){.reference
                 .internal}
@@ -2074,14 +2080,14 @@ command line example would look like [`CUDAQ_MGPU_FUSE=4`{.docutils
 .notranslate}]{.pre}` `{.docutils .literal
 .notranslate}[`fp64,mgpu`{.docutils .literal .notranslate}]{.pre}
 
-![8f9f2244320f43b6b1e29333b04ce5b4](../../_images/gate-fuse.png)
+![0ffef1658ff74962b4011c1069b66890](../../_images/gate-fuse.png)
 
 The importance of gate fusion is system dependent, but can have a large
 influence on the performance of the simulation. See the example below
 for a 24 qubit VQE experiment where changing the fusion level resulted
 in significant performance boosts.
 
-![6d72e30442c1469fbb869ae43308eca9](../../_images/gatefusion.png)
+![07bc172d642e47d09df181aee0f55715](../../_images/gatefusion.png)
 :::
 :::
 :::

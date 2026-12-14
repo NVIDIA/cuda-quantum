@@ -215,6 +215,8 @@
 <li class="toctree-l3"><a class="reference internal" href="using/examples/ptsbe.html#quick-start">Quick Start</a></li>
 <li class="toctree-l3"><a class="reference internal" href="using/examples/ptsbe.html#usage-tutorial">Usage Tutorial</a><ul>
 <li class="toctree-l4"><a class="reference internal" href="using/examples/ptsbe.html#controlling-the-number-of-trajectories">Controlling the Number of Trajectories</a></li>
+<li class="toctree-l4"><a class="reference internal" href="using/examples/ptsbe.html#sampling-the-qubits-in-batches">Sampling the Qubits in Batches</a></li>
+<li class="toctree-l4"><a class="reference internal" href="using/examples/ptsbe.html#non-proportional-sampling">Non-Proportional Sampling</a></li>
 <li class="toctree-l4"><a class="reference internal" href="using/examples/ptsbe.html#choosing-a-trajectory-sampling-strategy">Choosing a Trajectory Sampling Strategy</a></li>
 <li class="toctree-l4"><a class="reference internal" href="using/examples/ptsbe.html#shot-allocation-strategies">Shot Allocation Strategies</a></li>
 <li class="toctree-l4"><a class="reference internal" href="using/examples/ptsbe.html#inspecting-execution-data">Inspecting Execution Data</a></li>
@@ -1838,6 +1840,8 @@
 </li>
       <li><a href="api/languages/cpp_api.html#_CPPv4N5cudaq15KrausTrajectory18measurement_countsE">cudaq::KrausTrajectory::measurement_counts (C++ member)</a>
 </li>
+      <li><a href="api/languages/cpp_api.html#_CPPv4N5cudaq15KrausTrajectory25measurement_probabilitiesE">cudaq::KrausTrajectory::measurement_probabilities (C++ member)</a>
+</li>
       <li><a href="api/languages/cpp_api.html#_CPPv4N5cudaq15KrausTrajectory12multiplicityE">cudaq::KrausTrajectory::multiplicity (C++ member)</a>
 </li>
       <li><a href="api/languages/cpp_api.html#_CPPv4N5cudaq15KrausTrajectory9num_shotsE">cudaq::KrausTrajectory::num_shots (C++ member)</a>
@@ -2204,11 +2208,21 @@
 </li>
       <li><a href="api/languages/cpp_api.html#_CPPv4N5cudaq5ptsbe12PTSBEOptions23include_sequential_dataE">cudaq::ptsbe::PTSBEOptions::include_sequential_data (C++ member)</a>
 </li>
+      <li><a href="api/languages/cpp_api.html#_CPPv4N5cudaq5ptsbe12PTSBEOptions21last_qubit_batch_sizeE">cudaq::ptsbe::PTSBEOptions::last_qubit_batch_size (C++ member)</a>
+</li>
+      <li><a href="api/languages/cpp_api.html#_CPPv4N5cudaq5ptsbe12PTSBEOptions26last_qubit_batch_thresholdE">cudaq::ptsbe::PTSBEOptions::last_qubit_batch_threshold (C++ member)</a>
+</li>
       <li><a href="api/languages/cpp_api.html#_CPPv4N5cudaq5ptsbe12PTSBEOptions16max_trajectoriesE">cudaq::ptsbe::PTSBEOptions::max_trajectories (C++ member)</a>
+</li>
+      <li><a href="api/languages/cpp_api.html#_CPPv4N5cudaq5ptsbe12PTSBEOptions12proportionalE">cudaq::ptsbe::PTSBEOptions::proportional (C++ member)</a>
+</li>
+      <li><a href="api/languages/cpp_api.html#_CPPv4N5cudaq5ptsbe12PTSBEOptions17qubit_batch_sizesE">cudaq::ptsbe::PTSBEOptions::qubit_batch_sizes (C++ member)</a>
 </li>
       <li><a href="api/languages/cpp_api.html#_CPPv4N5cudaq5ptsbe12PTSBEOptions21return_execution_dataE">cudaq::ptsbe::PTSBEOptions::return_execution_data (C++ member)</a>
 </li>
       <li><a href="api/languages/cpp_api.html#_CPPv4N5cudaq5ptsbe12PTSBEOptions15shot_allocationE">cudaq::ptsbe::PTSBEOptions::shot_allocation (C++ member)</a>
+</li>
+      <li><a href="api/languages/cpp_api.html#_CPPv4N5cudaq5ptsbe12PTSBEOptions21shots_per_qubit_batchE">cudaq::ptsbe::PTSBEOptions::shots_per_qubit_batch (C++ member)</a>
 </li>
       <li><a href="api/languages/cpp_api.html#_CPPv4N5cudaq5ptsbe12PTSBEOptions8strategyE">cudaq::ptsbe::PTSBEOptions::strategy (C++ member)</a>
 </li>
@@ -2382,8 +2396,6 @@
 </li>
       <li><a href="api/languages/cpp_api.html#_CPPv4N5cudaq16quantum_platform18get_codegen_configEv">cudaq::quantum_platform::get_codegen_config (C++ function)</a>
 </li>
-      <li><a href="api/languages/cpp_api.html#_CPPv4NK5cudaq16quantum_platform12get_exec_ctxEv">cudaq::quantum_platform::get_exec_ctx (C++ function)</a>
-</li>
       <li><a href="api/languages/cpp_api.html#_CPPv4N5cudaq16quantum_platform9get_noiseENSt6size_tE">cudaq::quantum_platform::get_noise (C++ function)</a>
 </li>
       <li><a href="api/languages/cpp_api.html#_CPPv4NK5cudaq16quantum_platform18get_runtime_targetEv">cudaq::quantum_platform::get_runtime_target (C++ function)</a>
@@ -2406,11 +2418,7 @@
 </li>
       <li><a href="api/languages/cpp_api.html#_CPPv4NK5cudaq16quantum_platform16prepareExecutionENSt6size_tE">cudaq::quantum_platform::prepareExecution (C++ function)</a>
 </li>
-      <li><a href="api/languages/cpp_api.html#_CPPv4N5cudaq16quantum_platform14reset_exec_ctxEv">cudaq::quantum_platform::reset_exec_ctx (C++ function)</a>
-</li>
       <li><a href="api/languages/cpp_api.html#_CPPv4N5cudaq16quantum_platform11reset_noiseENSt6size_tE">cudaq::quantum_platform::reset_noise (C++ function)</a>
-</li>
-      <li><a href="api/languages/cpp_api.html#_CPPv4N5cudaq16quantum_platform12set_exec_ctxEP16ExecutionContext">cudaq::quantum_platform::set_exec_ctx (C++ function)</a>
 </li>
       <li><a href="api/languages/cpp_api.html#_CPPv4N5cudaq16quantum_platform9set_noiseEPK11noise_modelNSt6size_tE">cudaq::quantum_platform::set_noise (C++ function)</a>
 </li>
@@ -3257,6 +3265,8 @@
       <li><a href="api/languages/python_api.html#cudaq.measure_handle">measure_handle (class in cudaq)</a>
 </li>
       <li><a href="api/languages/python_api.html#cudaq.ptsbe.KrausTrajectory.measurement_counts">measurement_counts (cudaq.ptsbe.KrausTrajectory property)</a>
+</li>
+      <li><a href="api/languages/python_api.html#cudaq.ptsbe.KrausTrajectory.measurement_probabilities">measurement_probabilities (cudaq.ptsbe.KrausTrajectory property)</a>
 </li>
       <li><a href="api/languages/python_api.html#cudaq.PyKernelDecorator.merge_kernel">merge_kernel() (cudaq.PyKernelDecorator method)</a>
 </li>

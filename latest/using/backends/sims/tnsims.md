@@ -231,6 +231,12 @@ latest
             -   [Controlling the Number of
                 Trajectories](../../examples/ptsbe.html#controlling-the-number-of-trajectories){.reference
                 .internal}
+            -   [Sampling the Qubits in
+                Batches](../../examples/ptsbe.html#sampling-the-qubits-in-batches){.reference
+                .internal}
+            -   [Non-Proportional
+                Sampling](../../examples/ptsbe.html#non-proportional-sampling){.reference
+                .internal}
             -   [Choosing a Trajectory Sampling
                 Strategy](../../examples/ptsbe.html#choosing-a-trajectory-sampling-strategy){.reference
                 .internal}
@@ -2230,25 +2236,22 @@ following of environment variables:
     [`CUDAQ_TENSORNET_OBSERVE_CONTRACT_PATH_REUSE`{.code .docutils
     .literal .notranslate}]{.pre}.
 
--   **\`CUDAQ_TENSORNET_PTSBE_SAMPLING_WINDOW=X\`**: For PTSBE sampling
-    ([`cudaq.ptsbe.sample`{.code .docutils .literal
+-   **\`CUDAQ_TENSORNET_PTSBE_OWN_SAMPLER_MIN_SHOTS=X\`**: For PTSBE
+    sampling ([`cudaq.ptsbe.sample`{.code .docutils .literal
     .notranslate}]{.pre}), the [`tensornet`{.code .docutils .literal
     .notranslate}]{.pre} backend finds the contraction path once and
-    reuses it for the trajectories with few shots. By default, each
-    trajectory is sampled with the [`cuTensorNet`{.code .docutils
-    .literal .notranslate}]{.pre} sampler. When this variable is set to
-    a positive number, the qubits are sampled X at a time instead. A
-    small value suits trajectories with few shots; a large value needs
-    fewer contractions when a trajectory has many shots. Default is 0
-    ([`cuTensorNet`{.code .docutils .literal .notranslate}]{.pre}
-    sampler).
-
--   **\`CUDAQ_TENSORNET_PTSBE_OWN_SAMPLER_MIN_SHOTS=X\`**: For PTSBE
-    sampling on the [`tensornet`{.code .docutils .literal
-    .notranslate}]{.pre} backend, a trajectory with X or more shots gets
-    its own sampler instead of the shared one. Default value is 16, or
-    24 when [`CUDAQ_TENSORNET_PTSBE_SAMPLING_WINDOW`{.code .docutils
-    .literal .notranslate}]{.pre} is set.
+    reuses it for the trajectories with few shots. For these
+    trajectories, each error is merged into the last operation on its
+    qubits when that is one gate that acts on all the qubits of the
+    error and has at most [`CUDAQ_TENSORNET_CONTROLLED_RANK`{.code
+    .docutils .literal .notranslate}]{.pre} control qubits. Otherwise
+    the error stays an operation of its own. A trajectory with X or more
+    shots gets its own sampler instead of the shared one. Default value
+    is 24 when the shared sampler draws the qubits in batches (22 or
+    more measured qubits, or the [`qubit_batch_sizes`{.code .docutils
+    .literal .notranslate}]{.pre} option of [`cudaq.ptsbe.sample`{.code
+    .docutils .literal .notranslate}]{.pre} is set and not 0), 16
+    otherwise.
 
 -   **\`CUDAQ_TENSORNET_NUM_HYPER_SAMPLES=X\`**: Specify the number of
     hyper samples used in the tensor network contraction path finder.

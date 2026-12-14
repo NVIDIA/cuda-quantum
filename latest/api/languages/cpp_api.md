@@ -235,6 +235,12 @@ latest
             -   [Controlling the Number of
                 Trajectories](../../using/examples/ptsbe.html#controlling-the-number-of-trajectories){.reference
                 .internal}
+            -   [Sampling the Qubits in
+                Batches](../../using/examples/ptsbe.html#sampling-the-qubits-in-batches){.reference
+                .internal}
+            -   [Non-Proportional
+                Sampling](../../using/examples/ptsbe.html#non-proportional-sampling){.reference
+                .internal}
             -   [Choosing a Trajectory Sampling
                 Strategy](../../using/examples/ptsbe.html#choosing-a-trajectory-sampling-strategy){.reference
                 .internal}
@@ -13363,30 +13369,6 @@ them they are erased before execution.
     <!-- -->
     ```
 
-    []{#classcudaq_1_1quantum__platform_1a8e84687c7e0c862db0a4ce489f566da6 .target}[[void]{.pre}]{.kt}[ ]{.w}[[[set_exec_ctx]{.pre}]{.n}]{.sig-name .descname}[(]{.sig-paren}[[[ExecutionContext]{.pre}]{.n}](#_CPPv4N5cudaq16ExecutionContextE "cudaq::ExecutionContext"){.reference .internal}[ ]{.w}[[\*]{.pre}]{.p}[[ctx]{.pre}]{.n .sig-param}[)]{.sig-paren}[¶](#_CPPv4N5cudaq16quantum_platform12set_exec_ctxEP16ExecutionContext "Permalink to this definition"){.headerlink}\
-
-    :   Specify the execution context for the current thread.
-
-    ```{=html}
-    <!-- -->
-    ```
-
-    []{#classcudaq_1_1quantum__platform_1a96f71234cc01a1def47d0093e1315e61 .target}[[inline]{.pre}]{.k}[ ]{.w}[[[ExecutionContext]{.pre}]{.n}](#_CPPv4N5cudaq16ExecutionContextE "cudaq::ExecutionContext"){.reference .internal}[ ]{.w}[[\*]{.pre}]{.p}[[[get_exec_ctx]{.pre}]{.n}]{.sig-name .descname}[(]{.sig-paren}[)]{.sig-paren}[ ]{.w}[[const]{.pre}]{.k}[¶](#_CPPv4NK5cudaq16quantum_platform12get_exec_ctxEv "Permalink to this definition"){.headerlink}\
-
-    :   Return the current execution context.
-
-    ```{=html}
-    <!-- -->
-    ```
-
-    []{#classcudaq_1_1quantum__platform_1a6be2f55e2b9a9902a3d5cd7113d6c61d .target}[[void]{.pre}]{.kt}[ ]{.w}[[[reset_exec_ctx]{.pre}]{.n}]{.sig-name .descname}[(]{.sig-paren}[)]{.sig-paren}[¶](#_CPPv4N5cudaq16quantum_platform14reset_exec_ctxEv "Permalink to this definition"){.headerlink}\
-
-    :   Reset the execution context for the current thread.
-
-    ```{=html}
-    <!-- -->
-    ```
-
     [[template]{.pre}]{.k}[[\<]{.pre}]{.p}[[typename]{.pre}]{.k}[ ]{.w}[[[Callable]{.pre}]{.n}]{.sig-name .descname}[[,]{.pre}]{.p}[ ]{.w}[[typename]{.pre}]{.k}[ ]{.w}[[\...]{.pre}]{.p}[[[Args]{.pre}]{.n}]{.sig-name .descname}[[\>]{.pre}]{.p}\
     []{#classcudaq_1_1quantum__platform_1a7fc28d8eec4a1988f77d8d0d67323b7d .target}[[inline]{.pre}]{.k}[ ]{.w}[[auto]{.pre}]{.kt}[ ]{.w}[[[with_execution_context]{.pre}]{.n}]{.sig-name .descname}[(]{.sig-paren}[[[ExecutionContext]{.pre}]{.n}](#_CPPv4N5cudaq16ExecutionContextE "cudaq::ExecutionContext"){.reference .internal}[ ]{.w}[[&]{.pre}]{.p}[[ctx]{.pre}]{.n .sig-param}, [[[Callable]{.pre}]{.n}](#_CPPv4I0DpEN5cudaq16quantum_platform22with_execution_contextEDaR16ExecutionContextRR8CallableDpRR4Args "cudaq::quantum_platform::with_execution_context::Callable"){.reference .internal}[ ]{.w}[[&]{.pre}]{.p}[[&]{.pre}]{.p}[[f]{.pre}]{.n .sig-param}, [[[Args]{.pre}]{.n}](#_CPPv4I0DpEN5cudaq16quantum_platform22with_execution_contextEDaR16ExecutionContextRR8CallableDpRR4Args "cudaq::quantum_platform::with_execution_context::Args"){.reference .internal}[[&]{.pre}]{.p}[[&]{.pre}]{.p}[[\...]{.pre}]{.p}[ ]{.w}[[args]{.pre}]{.n .sig-param}[)]{.sig-paren}[¶](#_CPPv4I0DpEN5cudaq16quantum_platform22with_execution_contextEDaR16ExecutionContextRR8CallableDpRR4Args "Permalink to this definition"){.headerlink}\
 
@@ -14733,6 +14715,59 @@ with Batch Execution
 
     :   Strategy for allocating shots across trajectories. Defaults to
         PROPORTIONAL.
+
+    ```{=html}
+    <!-- -->
+    ```
+
+    []{#structcudaq_1_1ptsbe_1_1PTSBEOptions_1a84df1939d40e04d0f1e9d2fb7cd37bfd .target}[[std]{.pre}]{.n}[[::]{.pre}]{.p}[[vector]{.pre}]{.n}[[\<]{.pre}]{.p}[[std]{.pre}]{.n}[[::]{.pre}]{.p}[[size_t]{.pre}]{.n}[[\>]{.pre}]{.p}[ ]{.w}[[[qubit_batch_sizes]{.pre}]{.n}]{.sig-name .descname}[¶](#_CPPv4N5cudaq5ptsbe12PTSBEOptions17qubit_batch_sizesE "Permalink to this definition"){.headerlink}\
+
+    :   Number of qubits sampled at a time ([`tensornet`{.docutils
+        .literal .notranslate}]{.pre} only). The last entry repeats.
+        When empty (default), the backend chooses:
+        [`tensornet`{.docutils .literal .notranslate}]{.pre} uses
+        batches of 12 for trajectories with few shots, from 22 measured
+        qubits. A single 0 turns the batches off.
+
+    ```{=html}
+    <!-- -->
+    ```
+
+    []{#structcudaq_1_1ptsbe_1_1PTSBEOptions_1a9f9fef6e0b616977e7cd889fe992e6be .target}[[std]{.pre}]{.n}[[::]{.pre}]{.p}[[optional]{.pre}]{.n}[[\<]{.pre}]{.p}[[std]{.pre}]{.n}[[::]{.pre}]{.p}[[size_t]{.pre}]{.n}[[\>]{.pre}]{.p}[ ]{.w}[[[last_qubit_batch_size]{.pre}]{.n}]{.sig-name .descname}[ ]{.w}[[=]{.pre}]{.p}[ ]{.w}[[std]{.pre}]{.n}[[::]{.pre}]{.p}[[nullopt]{.pre}]{.n}[¶](#_CPPv4N5cudaq5ptsbe12PTSBEOptions21last_qubit_batch_sizeE "Permalink to this definition"){.headerlink}\
+
+    :   Size of the last batch of qubits. Needs
+        [`qubit_batch_sizes`{.docutils .literal .notranslate}]{.pre}.
+
+    ```{=html}
+    <!-- -->
+    ```
+
+    []{#structcudaq_1_1ptsbe_1_1PTSBEOptions_1ab7af9ad226b753c45988bae8e9d606df .target}[[bool]{.pre}]{.kt}[ ]{.w}[[[proportional]{.pre}]{.n}]{.sig-name .descname}[ ]{.w}[[=]{.pre}]{.p}[ ]{.w}[[true]{.pre}]{.k}[¶](#_CPPv4N5cudaq5ptsbe12PTSBEOptions12proportionalE "Permalink to this definition"){.headerlink}\
+
+    :   When false ([`tensornet`{.docutils .literal .notranslate}]{.pre}
+        only), sample outcomes for data generation instead of counts
+        that follow the circuit's statistics.
+
+    ```{=html}
+    <!-- -->
+    ```
+
+    []{#structcudaq_1_1ptsbe_1_1PTSBEOptions_1a5daaf7fb8101e8c9c44a6479deb775f6 .target}[[std]{.pre}]{.n}[[::]{.pre}]{.p}[[optional]{.pre}]{.n}[[\<]{.pre}]{.p}[[std]{.pre}]{.n}[[::]{.pre}]{.p}[[size_t]{.pre}]{.n}[[\>]{.pre}]{.p}[ ]{.w}[[[shots_per_qubit_batch]{.pre}]{.n}]{.sig-name .descname}[ ]{.w}[[=]{.pre}]{.p}[ ]{.w}[[std]{.pre}]{.n}[[::]{.pre}]{.p}[[nullopt]{.pre}]{.n}[¶](#_CPPv4N5cudaq5ptsbe12PTSBEOptions21shots_per_qubit_batchE "Permalink to this definition"){.headerlink}\
+
+    :   Draws per batch of qubits, for each distinct outcome of the
+        batches before it, when [`proportional`{.docutils .literal
+        .notranslate}]{.pre} is false. Above 1, the run time can grow by
+        up to this factor with every batch. Default 1.
+
+    ```{=html}
+    <!-- -->
+    ```
+
+    []{#structcudaq_1_1ptsbe_1_1PTSBEOptions_1a9590328282614a2520b081b3f8d71d40 .target}[[std]{.pre}]{.n}[[::]{.pre}]{.p}[[optional]{.pre}]{.n}[[\<]{.pre}]{.p}[[double]{.pre}]{.kt}[[\>]{.pre}]{.p}[ ]{.w}[[[last_qubit_batch_threshold]{.pre}]{.n}]{.sig-name .descname}[ ]{.w}[[=]{.pre}]{.p}[ ]{.w}[[std]{.pre}]{.n}[[::]{.pre}]{.p}[[nullopt]{.pre}]{.n}[¶](#_CPPv4N5cudaq5ptsbe12PTSBEOptions26last_qubit_batch_thresholdE "Permalink to this definition"){.headerlink}\
+
+    :   When set, the last batch gives every outcome whose probability
+        within the batch is above it, instead of draws. Needs
+        [`proportional`{.docutils .literal .notranslate}]{.pre} false.
     :::
 :::
 
@@ -15679,6 +15714,15 @@ See [[Shot Allocation Strategies]{.std
     []{#structcudaq_1_1KrausTrajectory_1a80495fd692759be85aded4409da56b47 .target}[[CountsDictionary]{.pre}]{.n}[ ]{.w}[[[measurement_counts]{.pre}]{.n}]{.sig-name .descname}[¶](#_CPPv4N5cudaq15KrausTrajectory18measurement_countsE "Permalink to this definition"){.headerlink}\
 
     :   The measurement results for this specific trajectory.
+
+    ```{=html}
+    <!-- -->
+    ```
+
+    []{#structcudaq_1_1KrausTrajectory_1a916bcbd0c6ba843c5ce785cadd8ef212 .target}[[std]{.pre}]{.n}[[::]{.pre}]{.p}[[unordered_map]{.pre}]{.n}[[\<]{.pre}]{.p}[[std]{.pre}]{.n}[[::]{.pre}]{.p}[[string]{.pre}]{.n}[[,]{.pre}]{.p}[ ]{.w}[[double]{.pre}]{.kt}[[\>]{.pre}]{.p}[ ]{.w}[[[measurement_probabilities]{.pre}]{.n}]{.sig-name .descname}[¶](#_CPPv4N5cudaq15KrausTrajectory25measurement_probabilitiesE "Permalink to this definition"){.headerlink}\
+
+    :   Probability of each outcome, given this trajectory. Only filled
+        for non-proportional sampling.
     :::
 
     ::: {.breathe-sectiondef .docutils .container}

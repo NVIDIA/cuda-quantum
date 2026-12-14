@@ -235,6 +235,12 @@ latest
             -   [Controlling the Number of
                 Trajectories](../../using/examples/ptsbe.html#controlling-the-number-of-trajectories){.reference
                 .internal}
+            -   [Sampling the Qubits in
+                Batches](../../using/examples/ptsbe.html#sampling-the-qubits-in-batches){.reference
+                .internal}
+            -   [Non-Proportional
+                Sampling](../../using/examples/ptsbe.html#non-proportional-sampling){.reference
+                .internal}
             -   [Choosing a Trajectory Sampling
                 Strategy](../../using/examples/ptsbe.html#choosing-a-trajectory-sampling-strategy){.reference
                 .internal}
@@ -9264,7 +9270,7 @@ with Batch Execution
 ::: {#sampling-functions .section}
 ### Sampling Functions[¶](#sampling-functions "Permalink to this heading"){.headerlink}
 
-[[cudaq.ptsbe.]{.pre}]{.sig-prename .descclassname}[[sample]{.pre}]{.sig-name .descname}[(]{.sig-paren}*[[kernel]{.pre}]{.n}*, *[[\*]{.pre}]{.o}[[args]{.pre}]{.n}*, *[[shots_count]{.pre}]{.n}[[=]{.pre}]{.o}[[1000]{.pre}]{.default_value}*, *[[noise_model]{.pre}]{.n}[[=]{.pre}]{.o}[[None]{.pre}]{.default_value}*, *[[max_trajectories]{.pre}]{.n}[[=]{.pre}]{.o}[[None]{.pre}]{.default_value}*, *[[sampling_strategy]{.pre}]{.n}[[=]{.pre}]{.o}[[None]{.pre}]{.default_value}*, *[[shot_allocation]{.pre}]{.n}[[=]{.pre}]{.o}[[None]{.pre}]{.default_value}*, *[[return_execution_data]{.pre}]{.n}[[=]{.pre}]{.o}[[False]{.pre}]{.default_value}*, *[[include_sequential_data]{.pre}]{.n}[[=]{.pre}]{.o}[[False]{.pre}]{.default_value}*[)]{.sig-paren}[¶](#cudaq.ptsbe.sample "Permalink to this definition"){.headerlink}
+[[cudaq.ptsbe.]{.pre}]{.sig-prename .descclassname}[[sample]{.pre}]{.sig-name .descname}[(]{.sig-paren}*[[kernel]{.pre}]{.n}*, *[[\*]{.pre}]{.o}[[args]{.pre}]{.n}*, *[[shots_count]{.pre}]{.n}[[=]{.pre}]{.o}[[1000]{.pre}]{.default_value}*, *[[noise_model]{.pre}]{.n}[[=]{.pre}]{.o}[[None]{.pre}]{.default_value}*, *[[max_trajectories]{.pre}]{.n}[[=]{.pre}]{.o}[[None]{.pre}]{.default_value}*, *[[sampling_strategy]{.pre}]{.n}[[=]{.pre}]{.o}[[None]{.pre}]{.default_value}*, *[[shot_allocation]{.pre}]{.n}[[=]{.pre}]{.o}[[None]{.pre}]{.default_value}*, *[[return_execution_data]{.pre}]{.n}[[=]{.pre}]{.o}[[False]{.pre}]{.default_value}*, *[[include_sequential_data]{.pre}]{.n}[[=]{.pre}]{.o}[[False]{.pre}]{.default_value}*, *[[qubit_batch_sizes]{.pre}]{.n}[[=]{.pre}]{.o}[[None]{.pre}]{.default_value}*, *[[last_qubit_batch_size]{.pre}]{.n}[[=]{.pre}]{.o}[[None]{.pre}]{.default_value}*, *[[proportional]{.pre}]{.n}[[=]{.pre}]{.o}[[True]{.pre}]{.default_value}*, *[[shots_per_qubit_batch]{.pre}]{.n}[[=]{.pre}]{.o}[[None]{.pre}]{.default_value}*, *[[last_qubit_batch_threshold]{.pre}]{.n}[[=]{.pre}]{.o}[[None]{.pre}]{.default_value}*[)]{.sig-paren}[¶](#cudaq.ptsbe.sample "Permalink to this definition"){.headerlink}
 
 :   Sample using Pre-Trajectory Sampling with Batch Execution
     ([`PTSBE`{.code .docutils .literal .notranslate}]{.pre}).
@@ -9322,6 +9328,43 @@ with Batch Execution
             on the result. Defaults to [`False`{.docutils .literal
             .notranslate}]{.pre}.
 
+        -   **qubit_batch_sizes** (int, list of int or [`None`{.docutils
+            .literal .notranslate}]{.pre}) -- Number of qubits sampled
+            at a time on the [`tensornet`{.docutils .literal
+            .notranslate}]{.pre} target. In a list, the last entry
+            repeats. With [`None`{.docutils .literal
+            .notranslate}]{.pre}, only trajectories with few shots are
+            sampled in batches (of 12), from 22 measured qubits. With 0,
+            none are. Other targets ignore it.
+
+        -   **last_qubit_batch_size** (int or [`None`{.docutils .literal
+            .notranslate}]{.pre}) -- Size of the last batch of qubits.
+            Needs [`qubit_batch_sizes`{.docutils .literal
+            .notranslate}]{.pre}.
+
+        -   **proportional**
+            ([*bool*](https://docs.python.org/3/builtins/functions.html#bool "(in Python v3.15)"){.reference
+            .external}) -- When [`False`{.docutils .literal
+            .notranslate}]{.pre} ([`tensornet`{.docutils .literal
+            .notranslate}]{.pre} only), sample outcomes for data
+            generation instead of counts that follow the circuit's
+            statistics. Defaults to [`True`{.docutils .literal
+            .notranslate}]{.pre}.
+
+        -   **shots_per_qubit_batch** (int or [`None`{.docutils .literal
+            .notranslate}]{.pre}) -- Draws per batch of qubits, for each
+            distinct outcome of the batches before it, when
+            [`proportional=False`{.docutils .literal
+            .notranslate}]{.pre}. Above 1, the run time can grow by up
+            to this factor with every batch. Defaults to 1.
+
+        -   **last_qubit_batch_threshold** (float or [`None`{.docutils
+            .literal .notranslate}]{.pre}) -- When set, the last batch
+            gives every outcome whose probability within the batch is
+            above it, instead of draws. Needs
+            [`proportional=False`{.docutils .literal
+            .notranslate}]{.pre}.
+
     Returns[:]{.colon}
 
     :   
@@ -9343,7 +9386,7 @@ with Batch Execution
 <!-- -->
 ```
 
-[[cudaq.ptsbe.]{.pre}]{.sig-prename .descclassname}[[sample_async]{.pre}]{.sig-name .descname}[(]{.sig-paren}*[[kernel]{.pre}]{.n}*, *[[\*]{.pre}]{.o}[[args]{.pre}]{.n}*, *[[shots_count]{.pre}]{.n}[[=]{.pre}]{.o}[[1000]{.pre}]{.default_value}*, *[[noise_model]{.pre}]{.n}[[=]{.pre}]{.o}[[None]{.pre}]{.default_value}*, *[[max_trajectories]{.pre}]{.n}[[=]{.pre}]{.o}[[None]{.pre}]{.default_value}*, *[[sampling_strategy]{.pre}]{.n}[[=]{.pre}]{.o}[[None]{.pre}]{.default_value}*, *[[shot_allocation]{.pre}]{.n}[[=]{.pre}]{.o}[[None]{.pre}]{.default_value}*, *[[return_execution_data]{.pre}]{.n}[[=]{.pre}]{.o}[[False]{.pre}]{.default_value}*, *[[include_sequential_data]{.pre}]{.n}[[=]{.pre}]{.o}[[False]{.pre}]{.default_value}*[)]{.sig-paren}[¶](#cudaq.ptsbe.sample_async "Permalink to this definition"){.headerlink}
+[[cudaq.ptsbe.]{.pre}]{.sig-prename .descclassname}[[sample_async]{.pre}]{.sig-name .descname}[(]{.sig-paren}*[[kernel]{.pre}]{.n}*, *[[\*]{.pre}]{.o}[[args]{.pre}]{.n}*, *[[shots_count]{.pre}]{.n}[[=]{.pre}]{.o}[[1000]{.pre}]{.default_value}*, *[[noise_model]{.pre}]{.n}[[=]{.pre}]{.o}[[None]{.pre}]{.default_value}*, *[[max_trajectories]{.pre}]{.n}[[=]{.pre}]{.o}[[None]{.pre}]{.default_value}*, *[[sampling_strategy]{.pre}]{.n}[[=]{.pre}]{.o}[[None]{.pre}]{.default_value}*, *[[shot_allocation]{.pre}]{.n}[[=]{.pre}]{.o}[[None]{.pre}]{.default_value}*, *[[return_execution_data]{.pre}]{.n}[[=]{.pre}]{.o}[[False]{.pre}]{.default_value}*, *[[include_sequential_data]{.pre}]{.n}[[=]{.pre}]{.o}[[False]{.pre}]{.default_value}*, *[[qubit_batch_sizes]{.pre}]{.n}[[=]{.pre}]{.o}[[None]{.pre}]{.default_value}*, *[[last_qubit_batch_size]{.pre}]{.n}[[=]{.pre}]{.o}[[None]{.pre}]{.default_value}*, *[[proportional]{.pre}]{.n}[[=]{.pre}]{.o}[[True]{.pre}]{.default_value}*, *[[shots_per_qubit_batch]{.pre}]{.n}[[=]{.pre}]{.o}[[None]{.pre}]{.default_value}*, *[[last_qubit_batch_threshold]{.pre}]{.n}[[=]{.pre}]{.o}[[None]{.pre}]{.default_value}*[)]{.sig-paren}[¶](#cudaq.ptsbe.sample_async "Permalink to this definition"){.headerlink}
 
 :   Asynchronously sample using PTSBE. Returns a future whose result can
     be retrieved via [`.get()`{.docutils .literal .notranslate}]{.pre}.
@@ -9381,6 +9424,32 @@ with Batch Execution
         -   **include_sequential_data**
             ([*bool*](https://docs.python.org/3/builtins/functions.html#bool "(in Python v3.15)"){.reference
             .external}) -- Populate per-shot sequential data.
+
+        -   **qubit_batch_sizes** (int, list of int or [`None`{.docutils
+            .literal .notranslate}]{.pre}) -- Number of qubits sampled
+            at a time on the [`tensornet`{.docutils .literal
+            .notranslate}]{.pre} target. Same values as in
+            [`sample`{.docutils .literal .notranslate}]{.pre}:
+            [`None`{.docutils .literal .notranslate}]{.pre} for the
+            default, 0 for no batches.
+
+        -   **last_qubit_batch_size** (int or [`None`{.docutils .literal
+            .notranslate}]{.pre}) -- Size of the last batch of qubits.
+            Needs [`qubit_batch_sizes`{.docutils .literal
+            .notranslate}]{.pre}.
+
+        -   **proportional**
+            ([*bool*](https://docs.python.org/3/builtins/functions.html#bool "(in Python v3.15)"){.reference
+            .external}) -- Same as in [`sample`{.docutils .literal
+            .notranslate}]{.pre}.
+
+        -   **shots_per_qubit_batch** (int or [`None`{.docutils .literal
+            .notranslate}]{.pre}) -- Same as in [`sample`{.docutils
+            .literal .notranslate}]{.pre}.
+
+        -   **last_qubit_batch_threshold** (float or [`None`{.docutils
+            .literal .notranslate}]{.pre}) -- Same as in
+            [`sample`{.docutils .literal .notranslate}]{.pre}.
 
     Returns[:]{.colon}
 
@@ -9588,6 +9657,11 @@ with Batch Execution
     *[property]{.pre}[ ]{.w}*[[measurement_counts]{.pre}]{.sig-name .descname}[¶](#cudaq.ptsbe.KrausTrajectory.measurement_counts "Permalink to this definition"){.headerlink}
 
     :   (self) -\> dict\[str, int\]
+
+    *[property]{.pre}[ ]{.w}*[[measurement_probabilities]{.pre}]{.sig-name .descname}[¶](#cudaq.ptsbe.KrausTrajectory.measurement_probabilities "Permalink to this definition"){.headerlink}
+
+    :   Probability of each outcome, given this trajectory. Only filled
+        for non-proportional sampling.
 
     *[property]{.pre}[ ]{.w}*[[multiplicity]{.pre}]{.sig-name .descname}[¶](#cudaq.ptsbe.KrausTrajectory.multiplicity "Permalink to this definition"){.headerlink}
 

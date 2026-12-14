@@ -220,6 +220,8 @@
 <li class="toctree-l3"><a class="reference internal" href="../../using/examples/ptsbe.html#quick-start">Quick Start</a></li>
 <li class="toctree-l3"><a class="reference internal" href="../../using/examples/ptsbe.html#usage-tutorial">Usage Tutorial</a><ul>
 <li class="toctree-l4"><a class="reference internal" href="../../using/examples/ptsbe.html#controlling-the-number-of-trajectories">Controlling the Number of Trajectories</a></li>
+<li class="toctree-l4"><a class="reference internal" href="../../using/examples/ptsbe.html#sampling-the-qubits-in-batches">Sampling the Qubits in Batches</a></li>
+<li class="toctree-l4"><a class="reference internal" href="../../using/examples/ptsbe.html#non-proportional-sampling">Non-Proportional Sampling</a></li>
 <li class="toctree-l4"><a class="reference internal" href="../../using/examples/ptsbe.html#choosing-a-trajectory-sampling-strategy">Choosing a Trajectory Sampling Strategy</a></li>
 <li class="toctree-l4"><a class="reference internal" href="../../using/examples/ptsbe.html#shot-allocation-strategies">Shot Allocation Strategies</a></li>
 <li class="toctree-l4"><a class="reference internal" href="../../using/examples/ptsbe.html#inspecting-execution-data">Inspecting Execution Data</a></li>
@@ -8579,24 +8581,6 @@ declare observables <code class="docutils literal notranslate"><span class="pre"
 </dd></dl>
 
 <dl class="cpp function">
-<dt class="sig sig-object cpp" id="_CPPv4N5cudaq16quantum_platform12set_exec_ctxEP16ExecutionContext">
-<span class="target" id="classcudaq_1_1quantum__platform_1a8e84687c7e0c862db0a4ce489f566da6"></span><span class="kt"><span class="pre">void</span></span><span class="w"> </span><span class="sig-name descname"><span class="n"><span class="pre">set_exec_ctx</span></span></span><span class="sig-paren">(</span><a class="reference internal" href="#_CPPv4N5cudaq16ExecutionContextE" title="cudaq::ExecutionContext"><span class="n"><span class="pre">ExecutionContext</span></span></a><span class="w"> </span><span class="p"><span class="pre">*</span></span><span class="n sig-param"><span class="pre">ctx</span></span><span class="sig-paren">)</span><a class="headerlink" href="#_CPPv4N5cudaq16quantum_platform12set_exec_ctxEP16ExecutionContext" title="Permalink to this definition">¶</a><br /></dt>
-<dd><p>Specify the execution context for the current thread. </p>
-</dd></dl>
-
-<dl class="cpp function">
-<dt class="sig sig-object cpp" id="_CPPv4NK5cudaq16quantum_platform12get_exec_ctxEv">
-<span class="target" id="classcudaq_1_1quantum__platform_1a96f71234cc01a1def47d0093e1315e61"></span><span class="k"><span class="pre">inline</span></span><span class="w"> </span><a class="reference internal" href="#_CPPv4N5cudaq16ExecutionContextE" title="cudaq::ExecutionContext"><span class="n"><span class="pre">ExecutionContext</span></span></a><span class="w"> </span><span class="p"><span class="pre">*</span></span><span class="sig-name descname"><span class="n"><span class="pre">get_exec_ctx</span></span></span><span class="sig-paren">(</span><span class="sig-paren">)</span><span class="w"> </span><span class="k"><span class="pre">const</span></span><a class="headerlink" href="#_CPPv4NK5cudaq16quantum_platform12get_exec_ctxEv" title="Permalink to this definition">¶</a><br /></dt>
-<dd><p>Return the current execution context. </p>
-</dd></dl>
-
-<dl class="cpp function">
-<dt class="sig sig-object cpp" id="_CPPv4N5cudaq16quantum_platform14reset_exec_ctxEv">
-<span class="target" id="classcudaq_1_1quantum__platform_1a6be2f55e2b9a9902a3d5cd7113d6c61d"></span><span class="kt"><span class="pre">void</span></span><span class="w"> </span><span class="sig-name descname"><span class="n"><span class="pre">reset_exec_ctx</span></span></span><span class="sig-paren">(</span><span class="sig-paren">)</span><a class="headerlink" href="#_CPPv4N5cudaq16quantum_platform14reset_exec_ctxEv" title="Permalink to this definition">¶</a><br /></dt>
-<dd><p>Reset the execution context for the current thread. </p>
-</dd></dl>
-
-<dl class="cpp function">
 <dt class="sig sig-object cpp" id="_CPPv4I0DpEN5cudaq16quantum_platform22with_execution_contextEDaR16ExecutionContextRR8CallableDpRR4Args">
 <span class="k"><span class="pre">template</span></span><span class="p"><span class="pre">&lt;</span></span><span class="k"><span class="pre">typename</span></span><span class="w"> </span><span class="sig-name descname"><span class="n"><span class="pre">Callable</span></span></span><span class="p"><span class="pre">,</span></span><span class="w"> </span><span class="k"><span class="pre">typename</span></span><span class="w"> </span><span class="p"><span class="pre">...</span></span><span class="sig-name descname"><span class="n"><span class="pre">Args</span></span></span><span class="p"><span class="pre">&gt;</span></span><br /><span class="target" id="classcudaq_1_1quantum__platform_1a7fc28d8eec4a1988f77d8d0d67323b7d"></span><span class="k"><span class="pre">inline</span></span><span class="w"> </span><span class="kt"><span class="pre">auto</span></span><span class="w"> </span><span class="sig-name descname"><span class="n"><span class="pre">with_execution_context</span></span></span><span class="sig-paren">(</span><a class="reference internal" href="#_CPPv4N5cudaq16ExecutionContextE" title="cudaq::ExecutionContext"><span class="n"><span class="pre">ExecutionContext</span></span></a><span class="w"> </span><span class="p"><span class="pre">&amp;</span></span><span class="n sig-param"><span class="pre">ctx</span></span>, <a class="reference internal" href="#_CPPv4I0DpEN5cudaq16quantum_platform22with_execution_contextEDaR16ExecutionContextRR8CallableDpRR4Args" title="cudaq::quantum_platform::with_execution_context::Callable"><span class="n"><span class="pre">Callable</span></span></a><span class="w"> </span><span class="p"><span class="pre">&amp;</span></span><span class="p"><span class="pre">&amp;</span></span><span class="n sig-param"><span class="pre">f</span></span>, <a class="reference internal" href="#_CPPv4I0DpEN5cudaq16quantum_platform22with_execution_contextEDaR16ExecutionContextRR8CallableDpRR4Args" title="cudaq::quantum_platform::with_execution_context::Args"><span class="n"><span class="pre">Args</span></span></a><span class="p"><span class="pre">&amp;</span></span><span class="p"><span class="pre">&amp;</span></span><span class="p"><span class="pre">...</span></span><span class="w"> </span><span class="n sig-param"><span class="pre">args</span></span><span class="sig-paren">)</span><a class="headerlink" href="#_CPPv4I0DpEN5cudaq16quantum_platform22with_execution_contextEDaR16ExecutionContextRR8CallableDpRR4Args" title="Permalink to this definition">¶</a><br /></dt>
 <dd><p>Execute the given function within the given execution context. </p>
@@ -9401,6 +9385,36 @@ Execution (PTSBE). For a conceptual overview and usage tutorial see
 <dd><p>Strategy for allocating shots across trajectories. Defaults to PROPORTIONAL. </p>
 </dd></dl>
 
+<dl class="cpp var">
+<dt class="sig sig-object cpp" id="_CPPv4N5cudaq5ptsbe12PTSBEOptions17qubit_batch_sizesE">
+<span class="target" id="structcudaq_1_1ptsbe_1_1PTSBEOptions_1a84df1939d40e04d0f1e9d2fb7cd37bfd"></span><span class="n"><span class="pre">std</span></span><span class="p"><span class="pre">::</span></span><span class="n"><span class="pre">vector</span></span><span class="p"><span class="pre">&lt;</span></span><span class="n"><span class="pre">std</span></span><span class="p"><span class="pre">::</span></span><span class="n"><span class="pre">size_t</span></span><span class="p"><span class="pre">&gt;</span></span><span class="w"> </span><span class="sig-name descname"><span class="n"><span class="pre">qubit_batch_sizes</span></span></span><a class="headerlink" href="#_CPPv4N5cudaq5ptsbe12PTSBEOptions17qubit_batch_sizesE" title="Permalink to this definition">¶</a><br /></dt>
+<dd><p>Number of qubits sampled at a time (<code class="docutils literal notranslate"><span class="pre">tensornet</span></code> only). The last entry repeats. When empty (default), the backend chooses: <code class="docutils literal notranslate"><span class="pre">tensornet</span></code> uses batches of 12 for trajectories with few shots, from 22 measured qubits. A single 0 turns the batches off. </p>
+</dd></dl>
+
+<dl class="cpp var">
+<dt class="sig sig-object cpp" id="_CPPv4N5cudaq5ptsbe12PTSBEOptions21last_qubit_batch_sizeE">
+<span class="target" id="structcudaq_1_1ptsbe_1_1PTSBEOptions_1a9f9fef6e0b616977e7cd889fe992e6be"></span><span class="n"><span class="pre">std</span></span><span class="p"><span class="pre">::</span></span><span class="n"><span class="pre">optional</span></span><span class="p"><span class="pre">&lt;</span></span><span class="n"><span class="pre">std</span></span><span class="p"><span class="pre">::</span></span><span class="n"><span class="pre">size_t</span></span><span class="p"><span class="pre">&gt;</span></span><span class="w"> </span><span class="sig-name descname"><span class="n"><span class="pre">last_qubit_batch_size</span></span></span><span class="w"> </span><span class="p"><span class="pre">=</span></span><span class="w"> </span><span class="n"><span class="pre">std</span></span><span class="p"><span class="pre">::</span></span><span class="n"><span class="pre">nullopt</span></span><a class="headerlink" href="#_CPPv4N5cudaq5ptsbe12PTSBEOptions21last_qubit_batch_sizeE" title="Permalink to this definition">¶</a><br /></dt>
+<dd><p>Size of the last batch of qubits. Needs <code class="docutils literal notranslate"><span class="pre">qubit_batch_sizes</span></code>. </p>
+</dd></dl>
+
+<dl class="cpp var">
+<dt class="sig sig-object cpp" id="_CPPv4N5cudaq5ptsbe12PTSBEOptions12proportionalE">
+<span class="target" id="structcudaq_1_1ptsbe_1_1PTSBEOptions_1ab7af9ad226b753c45988bae8e9d606df"></span><span class="kt"><span class="pre">bool</span></span><span class="w"> </span><span class="sig-name descname"><span class="n"><span class="pre">proportional</span></span></span><span class="w"> </span><span class="p"><span class="pre">=</span></span><span class="w"> </span><span class="k"><span class="pre">true</span></span><a class="headerlink" href="#_CPPv4N5cudaq5ptsbe12PTSBEOptions12proportionalE" title="Permalink to this definition">¶</a><br /></dt>
+<dd><p>When false (<code class="docutils literal notranslate"><span class="pre">tensornet</span></code> only), sample outcomes for data generation instead of counts that follow the circuit’s statistics. </p>
+</dd></dl>
+
+<dl class="cpp var">
+<dt class="sig sig-object cpp" id="_CPPv4N5cudaq5ptsbe12PTSBEOptions21shots_per_qubit_batchE">
+<span class="target" id="structcudaq_1_1ptsbe_1_1PTSBEOptions_1a5daaf7fb8101e8c9c44a6479deb775f6"></span><span class="n"><span class="pre">std</span></span><span class="p"><span class="pre">::</span></span><span class="n"><span class="pre">optional</span></span><span class="p"><span class="pre">&lt;</span></span><span class="n"><span class="pre">std</span></span><span class="p"><span class="pre">::</span></span><span class="n"><span class="pre">size_t</span></span><span class="p"><span class="pre">&gt;</span></span><span class="w"> </span><span class="sig-name descname"><span class="n"><span class="pre">shots_per_qubit_batch</span></span></span><span class="w"> </span><span class="p"><span class="pre">=</span></span><span class="w"> </span><span class="n"><span class="pre">std</span></span><span class="p"><span class="pre">::</span></span><span class="n"><span class="pre">nullopt</span></span><a class="headerlink" href="#_CPPv4N5cudaq5ptsbe12PTSBEOptions21shots_per_qubit_batchE" title="Permalink to this definition">¶</a><br /></dt>
+<dd><p>Draws per batch of qubits, for each distinct outcome of the batches before it, when <code class="docutils literal notranslate"><span class="pre">proportional</span></code> is false. Above 1, the run time can grow by up to this factor with every batch. Default 1. </p>
+</dd></dl>
+
+<dl class="cpp var">
+<dt class="sig sig-object cpp" id="_CPPv4N5cudaq5ptsbe12PTSBEOptions26last_qubit_batch_thresholdE">
+<span class="target" id="structcudaq_1_1ptsbe_1_1PTSBEOptions_1a9590328282614a2520b081b3f8d71d40"></span><span class="n"><span class="pre">std</span></span><span class="p"><span class="pre">::</span></span><span class="n"><span class="pre">optional</span></span><span class="p"><span class="pre">&lt;</span></span><span class="kt"><span class="pre">double</span></span><span class="p"><span class="pre">&gt;</span></span><span class="w"> </span><span class="sig-name descname"><span class="n"><span class="pre">last_qubit_batch_threshold</span></span></span><span class="w"> </span><span class="p"><span class="pre">=</span></span><span class="w"> </span><span class="n"><span class="pre">std</span></span><span class="p"><span class="pre">::</span></span><span class="n"><span class="pre">nullopt</span></span><a class="headerlink" href="#_CPPv4N5cudaq5ptsbe12PTSBEOptions26last_qubit_batch_thresholdE" title="Permalink to this definition">¶</a><br /></dt>
+<dd><p>When set, the last batch gives every outcome whose probability within the batch is above it, instead of draws. Needs <code class="docutils literal notranslate"><span class="pre">proportional</span></code> false. </p>
+</dd></dl>
+
 </div>
 </dd></dl>
 
@@ -10147,6 +10161,12 @@ Algorithm:<ol class="lowerroman simple">
 <dt class="sig sig-object cpp" id="_CPPv4N5cudaq15KrausTrajectory18measurement_countsE">
 <span class="target" id="structcudaq_1_1KrausTrajectory_1a80495fd692759be85aded4409da56b47"></span><span class="n"><span class="pre">CountsDictionary</span></span><span class="w"> </span><span class="sig-name descname"><span class="n"><span class="pre">measurement_counts</span></span></span><a class="headerlink" href="#_CPPv4N5cudaq15KrausTrajectory18measurement_countsE" title="Permalink to this definition">¶</a><br /></dt>
 <dd><p>The measurement results for this specific trajectory. </p>
+</dd></dl>
+
+<dl class="cpp var">
+<dt class="sig sig-object cpp" id="_CPPv4N5cudaq15KrausTrajectory25measurement_probabilitiesE">
+<span class="target" id="structcudaq_1_1KrausTrajectory_1a916bcbd0c6ba843c5ce785cadd8ef212"></span><span class="n"><span class="pre">std</span></span><span class="p"><span class="pre">::</span></span><span class="n"><span class="pre">unordered_map</span></span><span class="p"><span class="pre">&lt;</span></span><span class="n"><span class="pre">std</span></span><span class="p"><span class="pre">::</span></span><span class="n"><span class="pre">string</span></span><span class="p"><span class="pre">,</span></span><span class="w"> </span><span class="kt"><span class="pre">double</span></span><span class="p"><span class="pre">&gt;</span></span><span class="w"> </span><span class="sig-name descname"><span class="n"><span class="pre">measurement_probabilities</span></span></span><a class="headerlink" href="#_CPPv4N5cudaq15KrausTrajectory25measurement_probabilitiesE" title="Permalink to this definition">¶</a><br /></dt>
+<dd><p>Probability of each outcome, given this trajectory. Only filled for non-proportional sampling. </p>
 </dd></dl>
 
 </div>

@@ -218,6 +218,8 @@
 <li class="toctree-l3"><a class="reference internal" href="#quick-start">Quick Start</a></li>
 <li class="toctree-l3"><a class="reference internal" href="#usage-tutorial">Usage Tutorial</a><ul>
 <li class="toctree-l4"><a class="reference internal" href="#controlling-the-number-of-trajectories">Controlling the Number of Trajectories</a></li>
+<li class="toctree-l4"><a class="reference internal" href="#sampling-the-qubits-in-batches">Sampling the Qubits in Batches</a></li>
+<li class="toctree-l4"><a class="reference internal" href="#non-proportional-sampling">Non-Proportional Sampling</a></li>
 <li class="toctree-l4"><a class="reference internal" href="#choosing-a-trajectory-sampling-strategy">Choosing a Trajectory Sampling Strategy</a></li>
 <li class="toctree-l4"><a class="reference internal" href="#shot-allocation-strategies">Shot Allocation Strategies</a></li>
 <li class="toctree-l4"><a class="reference internal" href="#inspecting-execution-data">Inspecting Execution Data</a></li>
@@ -1298,6 +1300,106 @@ and gain the batching benefit:</p>
 </div>
 </div>
 </section>
+<section id="sampling-the-qubits-in-batches">
+<h3>Sampling the Qubits in Batches<a class="headerlink" href="#sampling-the-qubits-in-batches" title="Permalink to this heading">¶</a></h3>
+<p>On the <code class="docutils literal notranslate"><span class="pre">tensornet</span></code> target, the measured qubits can be sampled a batch at a
+time. Shots that share the bits drawn so far share one contraction. Set the
+number of qubits per batch with <code class="docutils literal notranslate"><span class="pre">qubit_batch_sizes</span></code>. With a list, each batch
+gets its own size and the last entry repeats. <code class="docutils literal notranslate"><span class="pre">last_qubit_batch_size</span></code> sets
+the size of the last batch. A batch can hold at most 30 qubits. Small batches
+suit trajectories with few shots. Other targets ignore these options.</p>
+<p>By default, when 22 or more qubits are measured, the trajectories with few
+shots (fewer than 24) are sampled in batches of 12 qubits, and the others are
+not sampled in batches. Setting <code class="docutils literal notranslate"><span class="pre">qubit_batch_sizes</span></code> samples every trajectory
+in batches. Setting it to 0 samples none in batches.</p>
+<p>When MPI is initialized, the qubits are not sampled in batches and these
+options are ignored.</p>
+<div class="tab-set docutils">
+<input checked="True" class="tab-input" id="tab-set--2-input--1" name="tab-set--2" type="radio"><label class="tab-label" for="tab-set--2-input--1">Python</label><div class="tab-content docutils">
+<div class="highlight-python notranslate"><div class="highlight"><pre><span></span><span class="n">result</span> <span class="o">=</span> <span class="n">ptsbe</span><span class="o">.</span><span class="n">sample</span><span class="p">(</span>
+    <span class="n">kernel</span><span class="p">,</span>
+    <span class="n">shots_count</span><span class="o">=</span><span class="mi">10_000</span><span class="p">,</span>
+    <span class="n">noise_model</span><span class="o">=</span><span class="n">noise</span><span class="p">,</span>
+    <span class="n">qubit_batch_sizes</span><span class="o">=</span><span class="mi">10</span><span class="p">,</span>
+    <span class="n">last_qubit_batch_size</span><span class="o">=</span><span class="mi">20</span><span class="p">,</span>
+<span class="p">)</span>
+</pre></div>
+</div>
+</div>
+<input class="tab-input" id="tab-set--2-input--2" name="tab-set--2" type="radio"><label class="tab-label" for="tab-set--2-input--2">C++</label><div class="tab-content docutils">
+<div class="highlight-cpp notranslate"><div class="highlight"><pre><span></span><span class="n">cudaq</span><span class="o">::</span><span class="n">ptsbe</span><span class="o">::</span><span class="n">sample_options</span><span class="w"> </span><span class="n">opts</span><span class="p">;</span>
+<span class="n">opts</span><span class="p">.</span><span class="n">shots</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="mi">10'000</span><span class="p">;</span>
+<span class="n">opts</span><span class="p">.</span><span class="n">noise</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="n">noise</span><span class="p">;</span>
+<span class="n">opts</span><span class="p">.</span><span class="n">ptsbe</span><span class="p">.</span><span class="n">qubit_batch_sizes</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="p">{</span><span class="mi">10</span><span class="p">};</span>
+<span class="n">opts</span><span class="p">.</span><span class="n">ptsbe</span><span class="p">.</span><span class="n">last_qubit_batch_size</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="mi">20</span><span class="p">;</span>
+
+<span class="k">auto</span><span class="w"> </span><span class="n">result</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="n">cudaq</span><span class="o">::</span><span class="n">ptsbe</span><span class="o">::</span><span class="n">sample</span><span class="p">(</span><span class="n">opts</span><span class="p">,</span><span class="w"> </span><span class="n">kernel</span><span class="p">);</span>
+</pre></div>
+</div>
+</div>
+</div>
+</section>
+<section id="non-proportional-sampling">
+<h3>Non-Proportional Sampling<a class="headerlink" href="#non-proportional-sampling" title="Permalink to this heading">¶</a></h3>
+<p>By default, the counts follow the statistics of the noisy circuit. To collect
+as many outcomes as possible instead, for example as training data, set
+<code class="docutils literal notranslate"><span class="pre">proportional=False</span></code> on the <code class="docutils literal notranslate"><span class="pre">tensornet</span></code> target. Every trajectory with
+shots is then sampled in batches of qubits. The counts no longer follow the
+statistics, and their total is not the number of shots. The number of shots
+and the shot allocation still decide which trajectories are sampled.</p>
+<p>The qubits are always sampled in batches in this mode. Unless
+<code class="docutils literal notranslate"><span class="pre">qubit_batch_sizes</span></code> is set, a batch has 12 qubits, for any number of
+measured qubits.</p>
+<ul class="simple">
+<li><p><code class="docutils literal notranslate"><span class="pre">shots_per_qubit_batch</span></code> (default 1) is the number of draws in each batch,
+for each distinct outcome of the batches before it. Above 1, the number of
+distinct outcomes, and with it the run time, can grow by up to this factor
+with every batch. Keep it at 1 for circuits with many measured qubits.</p></li>
+<li><p><code class="docutils literal notranslate"><span class="pre">last_qubit_batch_threshold</span></code> makes the last batch give every outcome whose
+probability within the batch is above the threshold, once each, instead of
+draws. Outcomes below the numerical precision of the simulator are never
+given. If no outcome is above the threshold, a trajectory, or the whole
+result, can be empty.</p></li>
+</ul>
+<p>With <code class="docutils literal notranslate"><span class="pre">return_execution_data=True</span></code>, each trajectory lists the probability of
+its outcomes in <code class="docutils literal notranslate"><span class="pre">measurement_probabilities</span></code>. This is the probability given
+the trajectory.</p>
+<p>Other targets, and <code class="docutils literal notranslate"><span class="pre">tensornet</span></code> when MPI is initialized, raise an error.</p>
+<div class="tab-set docutils">
+<input checked="True" class="tab-input" id="tab-set--3-input--1" name="tab-set--3" type="radio"><label class="tab-label" for="tab-set--3-input--1">Python</label><div class="tab-content docutils">
+<div class="highlight-python notranslate"><div class="highlight"><pre><span></span><span class="n">result</span> <span class="o">=</span> <span class="n">ptsbe</span><span class="o">.</span><span class="n">sample</span><span class="p">(</span>
+    <span class="n">kernel</span><span class="p">,</span>
+    <span class="n">noise_model</span><span class="o">=</span><span class="n">noise</span><span class="p">,</span>
+    <span class="n">proportional</span><span class="o">=</span><span class="kc">False</span><span class="p">,</span>
+    <span class="n">qubit_batch_sizes</span><span class="o">=</span><span class="mi">10</span><span class="p">,</span>
+    <span class="n">last_qubit_batch_size</span><span class="o">=</span><span class="mi">20</span><span class="p">,</span>
+    <span class="n">last_qubit_batch_threshold</span><span class="o">=</span><span class="mf">1e-6</span><span class="p">,</span>
+    <span class="n">return_execution_data</span><span class="o">=</span><span class="kc">True</span><span class="p">,</span>
+<span class="p">)</span>
+<span class="k">for</span> <span class="n">trajectory</span> <span class="ow">in</span> <span class="n">result</span><span class="o">.</span><span class="n">ptsbe_execution_data</span><span class="o">.</span><span class="n">trajectories</span><span class="p">:</span>
+    <span class="k">for</span> <span class="n">bits</span><span class="p">,</span> <span class="n">p</span> <span class="ow">in</span> <span class="n">trajectory</span><span class="o">.</span><span class="n">measurement_probabilities</span><span class="o">.</span><span class="n">items</span><span class="p">():</span>
+        <span class="nb">print</span><span class="p">(</span><span class="n">bits</span><span class="p">,</span> <span class="n">p</span><span class="p">)</span>
+</pre></div>
+</div>
+</div>
+<input class="tab-input" id="tab-set--3-input--2" name="tab-set--3" type="radio"><label class="tab-label" for="tab-set--3-input--2">C++</label><div class="tab-content docutils">
+<div class="highlight-cpp notranslate"><div class="highlight"><pre><span></span><span class="n">cudaq</span><span class="o">::</span><span class="n">ptsbe</span><span class="o">::</span><span class="n">sample_options</span><span class="w"> </span><span class="n">opts</span><span class="p">;</span>
+<span class="n">opts</span><span class="p">.</span><span class="n">noise</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="n">noise</span><span class="p">;</span>
+<span class="n">opts</span><span class="p">.</span><span class="n">ptsbe</span><span class="p">.</span><span class="n">proportional</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="nb">false</span><span class="p">;</span>
+<span class="n">opts</span><span class="p">.</span><span class="n">ptsbe</span><span class="p">.</span><span class="n">qubit_batch_sizes</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="p">{</span><span class="mi">10</span><span class="p">};</span>
+<span class="n">opts</span><span class="p">.</span><span class="n">ptsbe</span><span class="p">.</span><span class="n">last_qubit_batch_size</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="mi">20</span><span class="p">;</span>
+<span class="n">opts</span><span class="p">.</span><span class="n">ptsbe</span><span class="p">.</span><span class="n">last_qubit_batch_threshold</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="mf">1e-6</span><span class="p">;</span>
+<span class="n">opts</span><span class="p">.</span><span class="n">ptsbe</span><span class="p">.</span><span class="n">return_execution_data</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="nb">true</span><span class="p">;</span>
+
+<span class="k">auto</span><span class="w"> </span><span class="n">result</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="n">cudaq</span><span class="o">::</span><span class="n">ptsbe</span><span class="o">::</span><span class="n">sample</span><span class="p">(</span><span class="n">opts</span><span class="p">,</span><span class="w"> </span><span class="n">kernel</span><span class="p">);</span>
+<span class="k">for</span><span class="w"> </span><span class="p">(</span><span class="k">const</span><span class="w"> </span><span class="k">auto</span><span class="w"> </span><span class="o">&amp;</span><span class="n">trajectory</span><span class="w"> </span><span class="o">:</span><span class="w"> </span><span class="n">result</span><span class="p">.</span><span class="n">execution_data</span><span class="p">().</span><span class="n">trajectories</span><span class="p">)</span>
+<span class="w">  </span><span class="k">for</span><span class="w"> </span><span class="p">(</span><span class="k">const</span><span class="w"> </span><span class="k">auto</span><span class="w"> </span><span class="o">&amp;</span><span class="p">[</span><span class="n">bits</span><span class="p">,</span><span class="w"> </span><span class="n">p</span><span class="p">]</span><span class="w"> </span><span class="o">:</span><span class="w"> </span><span class="n">trajectory</span><span class="p">.</span><span class="n">measurement_probabilities</span><span class="p">)</span>
+<span class="w">    </span><span class="n">printf</span><span class="p">(</span><span class="s">"%s %g</span><span class="se">\n</span><span class="s">"</span><span class="p">,</span><span class="w"> </span><span class="n">bits</span><span class="p">.</span><span class="n">c_str</span><span class="p">(),</span><span class="w"> </span><span class="n">p</span><span class="p">);</span>
+</pre></div>
+</div>
+</div>
+</div>
+</section>
 <section id="choosing-a-trajectory-sampling-strategy">
 <h3>Choosing a Trajectory Sampling Strategy<a class="headerlink" href="#choosing-a-trajectory-sampling-strategy" title="Permalink to this heading">¶</a></h3>
 <p>Four strategies control which trajectories are selected from the noise space.</p>
@@ -1308,7 +1410,7 @@ and gain the batching benefit:</p>
 <li><p><a class="reference internal" href="../../api/languages/cpp_api.html#_CPPv4N5cudaq5ptsbe27ConditionalSamplingStrategyE" title="cudaq::ptsbe::ConditionalSamplingStrategy"><code class="xref cpp cpp-class docutils literal notranslate"><span class="pre">cudaq::ptsbe::ConditionalSamplingStrategy</span></code></a></p></li>
 </ul>
 <div class="tab-set docutils">
-<input checked="True" class="tab-input" id="tab-set--2-input--1" name="tab-set--2" type="radio"><label class="tab-label" for="tab-set--2-input--1">Python</label><div class="tab-content docutils">
+<input checked="True" class="tab-input" id="tab-set--4-input--1" name="tab-set--4" type="radio"><label class="tab-label" for="tab-set--4-input--1">Python</label><div class="tab-content docutils">
 <div class="highlight-python notranslate"><div class="highlight"><pre><span></span><span class="kn">import</span><span class="w"> </span><span class="nn">cudaq</span>
 <span class="kn">from</span><span class="w"> </span><span class="nn">utils</span><span class="w"> </span><span class="kn">import</span> <span class="n">bell</span><span class="p">,</span> <span class="n">noise</span>
 
@@ -1333,7 +1435,7 @@ and gain the batching benefit:</p>
 </pre></div>
 </div>
 </div>
-<input class="tab-input" id="tab-set--2-input--2" name="tab-set--2" type="radio"><label class="tab-label" for="tab-set--2-input--2">C++</label><div class="tab-content docutils">
+<input class="tab-input" id="tab-set--4-input--2" name="tab-set--4" type="radio"><label class="tab-label" for="tab-set--4-input--2">C++</label><div class="tab-content docutils">
 <div class="highlight-cpp notranslate"><div class="highlight"><pre><span></span><span class="cp">#include</span><span class="w"> </span><span class="cpf">"utils.h"</span>
 <span class="cp">#include</span><span class="w"> </span><span class="cpf">"cudaq/ptsbe/PTSBESample.h"</span>
 <span class="cp">#include</span><span class="w"> </span><span class="cpf">"cudaq/ptsbe/strategies/OrderedSamplingStrategy.h"</span>
@@ -1419,7 +1521,7 @@ and gain the batching benefit:</p>
 </dd></dl>
 
 <div class="tab-set docutils">
-<input checked="True" class="tab-input" id="tab-set--3-input--1" name="tab-set--3" type="radio"><label class="tab-label" for="tab-set--3-input--1">Python</label><div class="tab-content docutils">
+<input checked="True" class="tab-input" id="tab-set--5-input--1" name="tab-set--5" type="radio"><label class="tab-label" for="tab-set--5-input--1">Python</label><div class="tab-content docutils">
 <div class="highlight-python notranslate"><div class="highlight"><pre><span></span><span class="kn">import</span><span class="w"> </span><span class="nn">cudaq</span>
 <span class="kn">from</span><span class="w"> </span><span class="nn">utils</span><span class="w"> </span><span class="kn">import</span> <span class="n">bell</span><span class="p">,</span> <span class="n">noise</span>
 
@@ -1436,7 +1538,7 @@ and gain the batching benefit:</p>
 </pre></div>
 </div>
 </div>
-<input class="tab-input" id="tab-set--3-input--2" name="tab-set--3" type="radio"><label class="tab-label" for="tab-set--3-input--2">C++</label><div class="tab-content docutils">
+<input class="tab-input" id="tab-set--5-input--2" name="tab-set--5" type="radio"><label class="tab-label" for="tab-set--5-input--2">C++</label><div class="tab-content docutils">
 <div class="highlight-cpp notranslate"><div class="highlight"><pre><span></span><span class="cp">#include</span><span class="w"> </span><span class="cpf">"utils.h"</span>
 <span class="cp">#include</span><span class="w"> </span><span class="cpf">"cudaq/ptsbe/PTSBESample.h"</span>
 <span class="cp">#include</span><span class="w"> </span><span class="cpf">"cudaq/ptsbe/ShotAllocationStrategy.h"</span>
@@ -1461,7 +1563,7 @@ and gain the batching benefit:</p>
 circuit instructions, sampled trajectories, and per-trajectory counts — to
 the result. This API is experimental and may be subject to change in future releases.</p>
 <div class="tab-set docutils">
-<input checked="True" class="tab-input" id="tab-set--4-input--1" name="tab-set--4" type="radio"><label class="tab-label" for="tab-set--4-input--1">Python</label><div class="tab-content docutils">
+<input checked="True" class="tab-input" id="tab-set--6-input--1" name="tab-set--6" type="radio"><label class="tab-label" for="tab-set--6-input--1">Python</label><div class="tab-content docutils">
 <div class="highlight-python notranslate"><div class="highlight"><pre><span></span><span class="kn">import</span><span class="w"> </span><span class="nn">cudaq</span>
 <span class="kn">from</span><span class="w"> </span><span class="nn">utils</span><span class="w"> </span><span class="kn">import</span> <span class="n">bell</span><span class="p">,</span> <span class="n">noise</span>
 
@@ -1493,7 +1595,7 @@ the result. This API is experimental and may be subject to change in future rele
 </pre></div>
 </div>
 </div>
-<input class="tab-input" id="tab-set--4-input--2" name="tab-set--4" type="radio"><label class="tab-label" for="tab-set--4-input--2">C++</label><div class="tab-content docutils">
+<input class="tab-input" id="tab-set--6-input--2" name="tab-set--6" type="radio"><label class="tab-label" for="tab-set--6-input--2">C++</label><div class="tab-content docutils">
 <div class="highlight-cpp notranslate"><div class="highlight"><pre><span></span><span class="cp">#include</span><span class="w"> </span><span class="cpf">"utils.h"</span>
 <span class="cp">#include</span><span class="w"> </span><span class="cpf">"cudaq/ptsbe/PTSBESample.h"</span>
 <span class="cp">#include</span><span class="w"> </span><span class="cpf">"cudaq/ptsbe/ShotAllocationStrategy.h"</span>
@@ -1575,7 +1677,7 @@ Handles thousands of qubits.</p></td>
 </table>
 <p>Set the target:</p>
 <div class="tab-set docutils">
-<input checked="True" class="tab-input" id="tab-set--5-input--1" name="tab-set--5" type="radio"><label class="tab-label" for="tab-set--5-input--1">Python</label><div class="tab-content docutils">
+<input checked="True" class="tab-input" id="tab-set--7-input--1" name="tab-set--7" type="radio"><label class="tab-label" for="tab-set--7-input--1">Python</label><div class="tab-content docutils">
 <div class="highlight-python notranslate"><div class="highlight"><pre><span></span><span class="c1"># Single GPU (most common for production)</span>
 <span class="n">cudaq</span><span class="o">.</span><span class="n">set_target</span><span class="p">(</span><span class="s2">"nvidia"</span><span class="p">)</span>
 
@@ -1590,7 +1692,7 @@ Handles thousands of qubits.</p></td>
 </pre></div>
 </div>
 </div>
-<input class="tab-input" id="tab-set--5-input--2" name="tab-set--5" type="radio"><label class="tab-label" for="tab-set--5-input--2">C++</label><div class="tab-content docutils">
+<input class="tab-input" id="tab-set--7-input--2" name="tab-set--7" type="radio"><label class="tab-label" for="tab-set--7-input--2">C++</label><div class="tab-content docutils">
 <div class="highlight-cpp notranslate"><div class="highlight"><pre><span></span><span class="c1">// Set via CMake target or the --target flag at runtime.</span>
 <span class="c1">// See backend documentation for available options.</span>
 </pre></div>

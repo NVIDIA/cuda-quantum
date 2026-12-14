@@ -222,6 +222,12 @@ latest
             -   [Controlling the Number of
                 Trajectories](../examples/ptsbe.html#controlling-the-number-of-trajectories){.reference
                 .internal}
+            -   [Sampling the Qubits in
+                Batches](../examples/ptsbe.html#sampling-the-qubits-in-batches){.reference
+                .internal}
+            -   [Non-Proportional
+                Sampling](../examples/ptsbe.html#non-proportional-sampling){.reference
+                .internal}
             -   [Choosing a Trajectory Sampling
                 Strategy](../examples/ptsbe.html#choosing-a-trajectory-sampling-strategy){.reference
                 .internal}

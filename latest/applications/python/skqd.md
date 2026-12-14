@@ -235,6 +235,12 @@ latest
             -   [Controlling the Number of
                 Trajectories](../../using/examples/ptsbe.html#controlling-the-number-of-trajectories){.reference
                 .internal}
+            -   [Sampling the Qubits in
+                Batches](../../using/examples/ptsbe.html#sampling-the-qubits-in-batches){.reference
+                .internal}
+            -   [Non-Proportional
+                Sampling](../../using/examples/ptsbe.html#non-proportional-sampling){.reference
+                .internal}
             -   [Choosing a Trajectory Sampling
                 Strategy](../../using/examples/ptsbe.html#choosing-a-trajectory-sampling-strategy){.reference
                 .internal}
@@ -2587,7 +2593,7 @@ scales exponentially with k. For higher k values, GPU acceleration
 transforms previously intractable postprocessing into feasible
 computation times.
 
-![e60ed77cd1f54919993ed62c61c72d93](../../_images/speedup.png){.no-scaled-link
+![9a5308b458ad403a99c69301ce2c9504](../../_images/speedup.png){.no-scaled-link
 style="width: 500px;"}
 :::
 
@@ -2601,9 +2607,9 @@ behavior on a problem with a much larger computational subspace than the
 22-qubit demo above.
 
 ::: {style="display: flex; gap: 10px;"}
-![f579833799de4ca29353cd21cfbcc454](../../_images/strong_scaling_timing.jpeg){.no-scaled-link
+![8ddd347c4ead438983fd6bd234aaaacb](../../_images/strong_scaling_timing.jpeg){.no-scaled-link
 style="width: 450px;"}
-![defcc2b37b4f402f893f4a0ff97b386d](../../_images/efficiency.jpeg){.no-scaled-link
+![8ec7b282353441b298f48a6ce161a488](../../_images/efficiency.jpeg){.no-scaled-link
 style="width: 450px;"}
 :::
 
