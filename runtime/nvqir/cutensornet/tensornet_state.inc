@@ -337,6 +337,8 @@ TensorNetState<ScalarType>::prepareSample(
   std::int64_t worksize = prepare(scratchPad.scratchSize);
   if (worksize == 0) {
     // The scratch pad is too small: this sampler gets its own workspace.
+    // cuTensorNet has no specific status for this case (it returns
+    // INTERNAL_ERROR or INVALID_VALUE), so any failure is tried again.
     std::size_t freeSize{0}, totalSize{0};
     HANDLE_CUDA_ERROR(cudaMemGetInfo(&freeSize, &totalSize));
     const std::size_t sizeLimit =
@@ -345,17 +347,24 @@ TensorNetState<ScalarType>::prepareSample(
     if (sizeLimit > scratchPad.scratchSize)
       worksize = prepare(sizeLimit);
     if (worksize == 0 || cudaMalloc(&d_own, worksize) != cudaSuccess) {
+      // A failed prepare is reported with its status: the cause may not be
+      // the memory.
       const std::string reason =
           status != CUTENSORNET_STATUS_SUCCESS
-              ? std::string(cutensornetGetErrorString(status))
-              : cudaq_fmt::format("{} bytes needed", worksize);
+              ? cudaq_fmt::format("Failed to prepare the cuTensorNet sampler "
+                                  "for {} qubits ({}), possibly for lack of "
+                                  "GPU memory.",
+                                  measuredBitIds.size(),
+                                  cutensornetGetErrorString(status))
+              : cudaq_fmt::format("Insufficient GPU memory to sample {} "
+                                  "qubits ({} bytes needed).",
+                                  measuredBitIds.size(), worksize);
       HANDLE_CUTN_ERROR(cutensornetDestroyWorkspaceDescriptor(workDesc));
       HANDLE_CUTN_ERROR(cutensornetDestroySampler(sampler));
       throw std::runtime_error(cudaq_fmt::format(
-          "Insufficient GPU memory to sample {} qubits ({}). The scratch "
-          "memory of the simulator is {} bytes, and {} bytes are free on the "
-          "device.",
-          measuredBitIds.size(), reason, scratchPad.scratchSize, freeSize));
+          "{} The scratch memory of the simulator is {} bytes, and {} bytes "
+          "are free on the device.",
+          reason, scratchPad.scratchSize, freeSize));
     }
     CUDAQ_INFO("Sampler workspace of {} bytes allocated: the scratch memory "
                "({} bytes) is too small.",

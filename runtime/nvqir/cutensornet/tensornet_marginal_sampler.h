@@ -107,14 +107,16 @@ public:
           const auto status = cutensornetMarginalPrepare(
               m_cutnHandle, window.marginal, scratchPad.scratchSize,
               window.workDesc, /*cudaStream*/ 0);
-          // Fails if the scratch memory is too small.
+          // Fails if the scratch memory is too small, with no specific
+          // status.
           if (status != CUTENSORNET_STATUS_SUCCESS)
             throw std::runtime_error(
-                "Insufficient GPU memory to sample a batch of " +
+                "Failed to prepare the sampling of a batch of " +
                 std::to_string(window.qubits.size()) + " qubits (" +
                 cutensornetGetErrorString(status) +
-                "). The scratch memory of the simulator is " +
-                std::to_string(scratchPad.scratchSize) + " bytes.");
+                "). The scratch memory of the simulator (" +
+                std::to_string(scratchPad.scratchSize) +
+                " bytes) may be too small.");
         }
         std::int64_t worksize{0};
         HANDLE_CUTN_ERROR(cutensornetWorkspaceGetMemorySize(
