@@ -1752,3 +1752,27 @@ CUDAQ_TEST(BuilderTester, checkMoveWithStateVector) {
   EXPECT_EQ(counts2.size(), 1);
   EXPECT_EQ(counts2.count("1"), 10);
 }
+#endif
+
+CUDAQ_TEST(BuilderTester, checkJitCodeLookupFailure) {
+  std::unique_ptr<mlir::MLIRContext, void (*)(mlir::MLIRContext *)> context(
+      cudaq::detail::initializeContext(), cudaq::detail::deleteContext);
+  std::vector<cudaq::detail::KernelBuilderType> types;
+  std::vector<cudaq::QuakeValue> arguments;
+  std::string kernelName = "__nvqpp__mlirgen____nvqppBuilderKernel";
+  auto [builderPtr, modulePtr] = cudaq::detail::initializeBuilder(
+      context.get(), types, arguments, kernelName);
+  std::unique_ptr<mlir::Operation, void (*)(mlir::Operation *)> moduleOp(
+      modulePtr, cudaq::detail::deleteModule);
+  std::unique_ptr<mlir::ImplicitLocOpBuilder,
+                  void (*)(mlir::ImplicitLocOpBuilder *)>
+      opBuilder(builderPtr, cudaq::detail::deleteBuilder);
+
+  std::unordered_map<mlir::ExecutionEngine *, std::size_t> jitHash;
+  cudaq::detail::StateVectorStorage storage;
+  EXPECT_THROW(cudaq::detail::jitCode(*opBuilder, /*jit=*/nullptr, jitHash,
+                                      "__nvqpp__mlirgen____nonexistent", {},
+                                      storage),
+               std::runtime_error);
+  EXPECT_TRUE(jitHash.empty());
+}

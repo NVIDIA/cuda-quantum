@@ -1076,8 +1076,9 @@ jitCode(ImplicitLocOpBuilder &builder, ExecutionEngine *jit,
   auto kernelInitFunc = properName + ".init_func";
   auto initFuncPtr = uniqueJit->lookup(kernelInitFunc);
   if (!initFuncPtr) {
+    auto errMsg = llvm::toString(initFuncPtr.takeError());
     throw std::runtime_error(
-        "cudaq::builder failed to get kernelReg function.");
+        "cudaq::builder failed to get kernelReg function: " + errMsg);
   }
   auto kernelInit = reinterpret_cast<void (*)()>(*initFuncPtr);
   kernelInit();
@@ -1086,8 +1087,9 @@ jitCode(ImplicitLocOpBuilder &builder, ExecutionEngine *jit,
   auto kernelRegFunc = properName + ".kernelRegFunc";
   auto regFuncPtr = uniqueJit->lookup(kernelRegFunc);
   if (!regFuncPtr) {
+    auto errMsg = llvm::toString(regFuncPtr.takeError());
     throw std::runtime_error(
-        "cudaq::builder failed to get kernelReg function.");
+        "cudaq::builder failed to get kernelReg function: " + errMsg);
   }
   auto kernelReg = reinterpret_cast<void (*)()>(*regFuncPtr);
   kernelReg();
