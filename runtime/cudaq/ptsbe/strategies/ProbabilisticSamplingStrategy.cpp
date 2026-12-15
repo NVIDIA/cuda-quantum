@@ -8,6 +8,8 @@
 
 #include "ProbabilisticSamplingStrategy.h"
 #include <map>
+#include <stdexcept>
+#include <string>
 
 static constexpr std::size_t ATTEMPT_MULTIPLIER = 10;
 
@@ -35,6 +37,12 @@ cudaq::ptsbe::ProbabilisticSamplingStrategy::generateTrajectories(
   for (const auto &np : noise_points) {
     // The residual token, when present, is the last entry.
     std::vector<double> weights = np.tokenProbabilities();
+    if (weights.size() != np.channel.size())
+      throw std::invalid_argument(
+          "Probabilistic sampling strategy: the noise channel after '" +
+          np.op_name + "' at circuit location " +
+          std::to_string(np.circuit_location) +
+          " is not a unitary mixture and has no lower-bound probabilities.");
     if (np.hasResidual())
       weights.push_back(np.residual_probability);
     distributions.emplace_back(weights.begin(), weights.end());
@@ -61,8 +69,10 @@ cudaq::ptsbe::ProbabilisticSamplingStrategy::generateTrajectories(
       std::size_t idx = distributions[i](rng_);
       pattern[i] = idx;
       const auto &tokens = noise_points[i].tokenProbabilities();
-      probability *= idx < tokens.size() ? tokens[idx]
-                                         : noise_points[i].residual_probability;
+      const bool residual =
+          noise_points[i].hasResidual() && idx == tokens.size();
+      probability *=
+          residual ? noise_points[i].residual_probability : tokens[idx];
     }
 
     auto it = pattern_to_index.find(pattern);
@@ -73,7 +83,7 @@ cudaq::ptsbe::ProbabilisticSamplingStrategy::generateTrajectories(
       selections.reserve(noise_points.size());
       for (std::size_t i = 0; i < noise_points.size(); ++i) {
         const auto &np = noise_points[i];
-        if (pattern[i] == np.tokenProbabilities().size()) {
+        if (np.hasResidual() && pattern[i] == np.tokenProbabilities().size()) {
           KrausSelection residual{np.circuit_location, np.qubits, np.op_name, 0,
                                   true};
           residual.is_residual = true;

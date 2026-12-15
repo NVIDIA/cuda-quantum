@@ -241,6 +241,28 @@ TEST(ProbabilisticSamplingStrategyTest, DrawsResidualTokens) {
   EXPECT_NEAR(static_cast<double>(residual_draws) / draws, gamma, 0.015);
 }
 
+TEST(ProbabilisticSamplingStrategyTest, RejectsMissingLowerBounds) {
+  auto noise_points = createResidualNoisePoints(0.2);
+  noise_points[1].lower_bound_probabilities.clear();
+  noise_points[1].residual_probability = 0.0;
+  ProbabilisticSamplingStrategy strategy(42);
+  EXPECT_THROW((void)strategy.generateTrajectories(noise_points, 10),
+               std::invalid_argument);
+}
+
+TEST(ProbabilisticSamplingStrategyTest, NoResidualTokenWhenResidualIsZero) {
+  auto noise_points = createResidualNoisePoints(0.2);
+  noise_points[1].lower_bound_probabilities = {0.7, 0.3};
+  noise_points[1].residual_probability = 0.0;
+  ProbabilisticSamplingStrategy strategy(42, 2000);
+  auto trajectories = strategy.generateTrajectories(noise_points, 100);
+
+  EXPECT_EQ(trajectories.size(), 4);
+  for (const auto &traj : trajectories)
+    for (const auto &sel : traj.kraus_selections)
+      EXPECT_FALSE(sel.is_residual);
+}
+
 TEST(ProbabilisticSamplingStrategyTest, ResidualAndBaseTrajectoriesDiffer) {
   auto noise_points = createResidualNoisePoints(0.2);
   ProbabilisticSamplingStrategy strategy(7, 5000);
@@ -253,10 +275,16 @@ TEST(ProbabilisticSamplingStrategyTest, ResidualAndBaseTrajectoriesDiffer) {
                    trajectories[b].kraus_selections);
 }
 
-// The other three strategies reject a location with a residual token.
+// The other three strategies reject a channel that is not a unitary mixture,
+// with or without the residual fields set.
 template <typename Strategy>
 static void expectResidualRejected(const Strategy &strategy) {
   auto noise_points = createResidualNoisePoints(0.2);
+  auto unset = noise_points;
+  unset[1].lower_bound_probabilities.clear();
+  unset[1].residual_probability = 0.0;
+  EXPECT_THROW((void)strategy.generateTrajectories(unset, 10),
+               std::invalid_argument);
   try {
     (void)strategy.generateTrajectories(noise_points, 10);
     FAIL() << "expected std::invalid_argument";

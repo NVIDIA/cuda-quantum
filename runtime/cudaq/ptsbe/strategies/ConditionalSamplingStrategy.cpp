@@ -22,7 +22,7 @@ cudaq::ptsbe::ConditionalSamplingStrategy::generateTrajectories(
     std::span<const cudaq::ptsbe::detail::NoisePoint> noise_points,
     std::size_t max_trajectories) const {
 
-  detail::requireNoResidual(noise_points, name());
+  detail::requireUnitaryMixture(noise_points, name());
 
   std::vector<cudaq::KrausTrajectory> results;
   results.reserve(max_trajectories);

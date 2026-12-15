@@ -86,12 +86,12 @@ computeTotalTrajectories(std::span<const NoisePoint> noise_points) {
   return total;
 }
 
-/// @brief Throw if any noise point has a residual token. For strategies that
-/// only support unitary mixture channels.
-inline void requireNoResidual(std::span<const NoisePoint> noise_points,
-                              const char *strategy_name) {
+/// @brief Throw if any noise point is not a unitary mixture. For strategies
+/// that only support unitary mixture channels.
+inline void requireUnitaryMixture(std::span<const NoisePoint> noise_points,
+                                  const char *strategy_name) {
   for (const auto &np : noise_points)
-    if (np.hasResidual())
+    if (!np.channel.empty() && !np.channel.is_unitary_mixture())
       throw std::invalid_argument(
           std::string(strategy_name) +
           " sampling strategy does not support the noise channel after '" +
