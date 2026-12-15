@@ -90,7 +90,7 @@ quantum error correction (QEC) decoders [Patti2025]_.
 
 PTSBE requires:
 
-- A static circuit — no mid-circuit measurements or
+- A static circuit — no mid-circuit measurements, no ``reset``, and no
   measurement-dependent conditional logic.
 - A local simulator backend.
 
