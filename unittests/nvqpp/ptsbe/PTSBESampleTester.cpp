@@ -671,9 +671,31 @@ CUDAQ_TEST(PTSBESampleTest, NoiseCheckSimple) {
   EXPECT_EQ(result.get_total_shots(), 500);
   EXPECT_EQ(result.size(), 2);
 
+  // No noise location: the noise-free result.
   cudaq::noise_model emptyNoise;
   result = sample(emptyNoise, 500, xOp{});
-  EXPECT_EQ(result.size(), 0);
+  EXPECT_EQ(result.size(), 1);
+  EXPECT_EQ(result.count("1"), 500);
+}
+
+// A kernel with no noise location gives the noise-free counts.
+CUDAQ_TEST(PTSBESampleTest, NoNoiseLocationsGivesNoiseFreeResult) {
+  cudaq::set_random_seed(13);
+
+  cudaq::noise_model emptyNoise;
+  auto result = sample(emptyNoise, 1000, bellKernel);
+  EXPECT_EQ(result.get_total_shots(), 1000);
+  EXPECT_EQ(result.size(), 2);
+  EXPECT_EQ(result.count("00") + result.count("11"), 1000);
+  EXPECT_GT(result.count("00"), 400);
+  EXPECT_GT(result.count("11"), 400);
+
+  // A noise model that matches no gate of the kernel.
+  cudaq::noise_model noMatch;
+  noMatch.add_all_qubit_channel("z", cudaq::bit_flip_channel(0.5));
+  result = sample(noMatch, 1000, bellKernel);
+  EXPECT_EQ(result.get_total_shots(), 1000);
+  EXPECT_EQ(result.count("00") + result.count("11"), 1000);
 }
 
 // ============================================================================

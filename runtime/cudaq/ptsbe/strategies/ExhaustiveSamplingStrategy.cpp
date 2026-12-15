@@ -68,6 +68,7 @@ std::vector<cudaq::KrausTrajectory>
 cudaq::ptsbe::ExhaustiveSamplingStrategy::generateTrajectories(
     std::span<const cudaq::ptsbe::detail::NoisePoint> noise_points,
     std::size_t max_trajectories) const {
+  detail::requireUnitaryMixture(noise_points, name());
   std::size_t total = detail::computeTotalTrajectories(noise_points);
   return detail::enumerateLexicographic(noise_points,
                                         std::min(total, max_trajectories), {});

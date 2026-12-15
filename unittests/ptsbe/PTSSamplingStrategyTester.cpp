@@ -12,8 +12,10 @@
 #include "cudaq/ptsbe/strategies/ExhaustiveSamplingStrategy.h"
 #include "cudaq/ptsbe/strategies/OrderedSamplingStrategy.h"
 #include "cudaq/ptsbe/strategies/ProbabilisticSamplingStrategy.h"
+#include <algorithm>
 #include <cmath>
 #include <gtest/gtest.h>
+#include <random>
 #include <set>
 
 using namespace cudaq::ptsbe;
@@ -134,6 +136,177 @@ TEST(ProbabilisticSamplingStrategyTest, Reproducibility) {
                 trajectories2[i].kraus_selections[j].kraus_operator_index);
     }
   }
+}
+
+// Same seed must give the same draws as a plain loop over
+// `channel.probabilities`, which is what the strategy did before residuals.
+TEST(ProbabilisticSamplingStrategyTest, UnitaryMixtureDrawsUnchanged) {
+  auto noise_points = createSimpleNoisePoints();
+  const std::size_t draws = 200;
+
+  std::mt19937_64 rng(123);
+  std::vector<std::discrete_distribution<std::size_t>> distributions;
+  for (const auto &np : noise_points)
+    distributions.emplace_back(np.channel.probabilities.begin(),
+                               np.channel.probabilities.end());
+  std::vector<std::vector<std::size_t>> expected_patterns;
+  std::vector<std::size_t> expected_multiplicities;
+  for (std::size_t sample = 0; sample < draws; ++sample) {
+    std::vector<std::size_t> pattern;
+    for (auto &dist : distributions)
+      pattern.push_back(dist(rng));
+    auto it = std::ranges::find(expected_patterns, pattern);
+    if (it == expected_patterns.end()) {
+      expected_patterns.push_back(pattern);
+      expected_multiplicities.push_back(1);
+    } else {
+      expected_multiplicities[it - expected_patterns.begin()]++;
+    }
+  }
+
+  ProbabilisticSamplingStrategy strategy(123, draws);
+  auto trajectories = strategy.generateTrajectories(noise_points, 100);
+
+  ASSERT_EQ(trajectories.size(), expected_patterns.size());
+  for (std::size_t t = 0; t < trajectories.size(); ++t) {
+    EXPECT_EQ(trajectories[t].multiplicity, expected_multiplicities[t]);
+    ASSERT_EQ(trajectories[t].kraus_selections.size(), noise_points.size());
+    for (std::size_t i = 0; i < noise_points.size(); ++i) {
+      const auto &sel = trajectories[t].kraus_selections[i];
+      EXPECT_EQ(sel.kraus_operator_index, expected_patterns[t][i]);
+      EXPECT_FALSE(sel.is_residual);
+    }
+  }
+}
+
+// One bit-flip location and one amplitude-damping location with a residual.
+static std::vector<NoisePoint> createResidualNoisePoints(double gamma) {
+  NoisePoint np_flip;
+  np_flip.circuit_location = 0;
+  np_flip.qubits = {0};
+  np_flip.op_name = "h";
+  np_flip.channel = cudaq::bit_flip_channel(0.1);
+
+  NoisePoint np_damp;
+  np_damp.circuit_location = 1;
+  np_damp.qubits = {0};
+  np_damp.op_name = "x";
+  np_damp.channel = cudaq::amplitude_damping_channel(gamma);
+  np_damp.lower_bound_probabilities = {1.0 - gamma, 0.0};
+  np_damp.residual_probability = gamma;
+
+  return {np_flip, np_damp};
+}
+
+TEST(ProbabilisticSamplingStrategyTest, DrawsResidualTokens) {
+  const double gamma = 0.2;
+  const std::size_t draws = 20000;
+  auto noise_points = createResidualNoisePoints(gamma);
+
+  ProbabilisticSamplingStrategy strategy(42, draws);
+  auto trajectories = strategy.generateTrajectories(noise_points, 100);
+
+  // Bit-flip has 2 tokens; damping has operator 0 and the residual
+  // (operator 1 has lower bound 0 and is never drawn).
+  EXPECT_EQ(trajectories.size(), 4);
+
+  std::size_t total = 0;
+  std::size_t residual_draws = 0;
+  for (const auto &traj : trajectories) {
+    ASSERT_EQ(traj.kraus_selections.size(), 2);
+    const auto &flip = traj.kraus_selections[0];
+    const auto &damp = traj.kraus_selections[1];
+    EXPECT_FALSE(flip.is_residual);
+
+    double expected =
+        noise_points[0].channel.probabilities.at(flip.kraus_operator_index);
+    if (damp.is_residual) {
+      EXPECT_EQ(damp.kraus_operator_index, 0);
+      EXPECT_TRUE(damp.is_error);
+      EXPECT_EQ(damp.circuit_location, 1);
+      EXPECT_EQ(damp.op_name, "x");
+      expected *= gamma;
+      residual_draws += traj.multiplicity;
+    } else {
+      EXPECT_EQ(damp.kraus_operator_index, 0);
+      expected *= 1.0 - gamma;
+    }
+    EXPECT_NEAR(traj.probability, expected, 1e-12);
+    EXPECT_EQ(traj.weight, static_cast<double>(traj.multiplicity));
+    total += traj.multiplicity;
+  }
+
+  EXPECT_EQ(total, draws);
+  // Standard deviation of the frequency is about 0.003.
+  EXPECT_NEAR(static_cast<double>(residual_draws) / draws, gamma, 0.015);
+}
+
+TEST(ProbabilisticSamplingStrategyTest, RejectsMissingLowerBounds) {
+  auto noise_points = createResidualNoisePoints(0.2);
+  noise_points[1].lower_bound_probabilities.clear();
+  noise_points[1].residual_probability = 0.0;
+  ProbabilisticSamplingStrategy strategy(42);
+  EXPECT_THROW((void)strategy.generateTrajectories(noise_points, 10),
+               std::invalid_argument);
+}
+
+TEST(ProbabilisticSamplingStrategyTest, NoResidualTokenWhenResidualIsZero) {
+  auto noise_points = createResidualNoisePoints(0.2);
+  noise_points[1].lower_bound_probabilities = {0.7, 0.3};
+  noise_points[1].residual_probability = 0.0;
+  ProbabilisticSamplingStrategy strategy(42, 2000);
+  auto trajectories = strategy.generateTrajectories(noise_points, 100);
+
+  EXPECT_EQ(trajectories.size(), 4);
+  for (const auto &traj : trajectories)
+    for (const auto &sel : traj.kraus_selections)
+      EXPECT_FALSE(sel.is_residual);
+}
+
+TEST(ProbabilisticSamplingStrategyTest, ResidualAndBaseTrajectoriesDiffer) {
+  auto noise_points = createResidualNoisePoints(0.2);
+  ProbabilisticSamplingStrategy strategy(7, 5000);
+  auto trajectories = strategy.generateTrajectories(noise_points, 100);
+
+  // No two trajectories share the same selections.
+  for (std::size_t a = 0; a < trajectories.size(); ++a)
+    for (std::size_t b = a + 1; b < trajectories.size(); ++b)
+      EXPECT_FALSE(trajectories[a].kraus_selections ==
+                   trajectories[b].kraus_selections);
+}
+
+// The other three strategies reject a channel that is not a unitary mixture,
+// with or without the residual fields set.
+template <typename Strategy>
+static void expectResidualRejected(const Strategy &strategy) {
+  auto noise_points = createResidualNoisePoints(0.2);
+  auto unset = noise_points;
+  unset[1].lower_bound_probabilities.clear();
+  unset[1].residual_probability = 0.0;
+  EXPECT_THROW((void)strategy.generateTrajectories(unset, 10),
+               std::invalid_argument);
+  try {
+    (void)strategy.generateTrajectories(noise_points, 10);
+    FAIL() << "expected std::invalid_argument";
+  } catch (const std::invalid_argument &e) {
+    const std::string msg = e.what();
+    EXPECT_NE(msg.find(strategy.name()), std::string::npos) << msg;
+    EXPECT_NE(msg.find("circuit location 1"), std::string::npos) << msg;
+    EXPECT_NE(msg.find("'x'"), std::string::npos) << msg;
+  }
+}
+
+TEST(ExhaustiveSamplingStrategyTest, RejectsResidual) {
+  expectResidualRejected(ExhaustiveSamplingStrategy());
+}
+
+TEST(OrderedSamplingStrategyTest, RejectsResidual) {
+  expectResidualRejected(OrderedSamplingStrategy());
+}
+
+TEST(ConditionalSamplingStrategyTest, RejectsResidual) {
+  auto predicate = [](const cudaq::KrausTrajectory &) { return true; };
+  expectResidualRejected(ConditionalSamplingStrategy(predicate, /*seed=*/42));
 }
 
 TEST(ProbabilisticSamplingStrategyTest, EmptyNoisePoints) {
@@ -809,6 +982,62 @@ TEST(PTSSamplingStrategyTest, ComputeTotalTrajectoriesSkipsEmptyChannel) {
 
   std::vector<NoisePoint> noise_points = {np_empty, np_real};
   EXPECT_EQ(computeTotalTrajectories(noise_points), 2u);
+}
+
+TEST(NoisePointTest, TokenProbabilitiesUnitaryMixture) {
+  NoisePoint np;
+  np.circuit_location = 0;
+  np.qubits = {0};
+  np.op_name = "h";
+  np.channel = cudaq::bit_flip_channel(0.1);
+
+  EXPECT_FALSE(np.hasResidual());
+  EXPECT_EQ(np.residual_probability, 0.0);
+  ASSERT_EQ(np.tokenProbabilities().size(), 2);
+  EXPECT_EQ(&np.tokenProbabilities(), &np.channel.probabilities);
+  EXPECT_NEAR(np.tokenProbabilities()[0], 0.9, 1e-12);
+  EXPECT_NEAR(np.tokenProbabilities()[1], 0.1, 1e-12);
+}
+
+TEST(NoisePointTest, TokenProbabilitiesWithResidual) {
+  const double gamma = 0.2;
+  NoisePoint np;
+  np.circuit_location = 0;
+  np.qubits = {0};
+  np.op_name = "h";
+  np.channel = cudaq::amplitude_damping_channel(gamma);
+  ASSERT_FALSE(np.channel.is_unitary_mixture());
+
+  // Without the new fields there is nothing to draw from.
+  EXPECT_FALSE(np.hasResidual());
+  EXPECT_TRUE(np.tokenProbabilities().empty());
+
+  np.lower_bound_probabilities = {1.0 - gamma, 0.0};
+  np.residual_probability = gamma;
+  EXPECT_TRUE(np.hasResidual());
+  ASSERT_EQ(np.tokenProbabilities().size(), 2);
+  EXPECT_EQ(np.tokenProbabilities()[0], 1.0 - gamma);
+  EXPECT_EQ(np.tokenProbabilities()[1], 0.0);
+}
+
+TEST(PTSSamplingStrategyTest, ComputeTotalTrajectoriesCountsResidual) {
+  NoisePoint np_flip;
+  np_flip.circuit_location = 0;
+  np_flip.qubits = {0};
+  np_flip.op_name = "h";
+  np_flip.channel = cudaq::bit_flip_channel(0.1);
+
+  NoisePoint np_damp;
+  np_damp.circuit_location = 1;
+  np_damp.qubits = {0};
+  np_damp.op_name = "x";
+  np_damp.channel = cudaq::amplitude_damping_channel(0.2);
+  np_damp.lower_bound_probabilities = {0.8, 0.0};
+  np_damp.residual_probability = 0.2;
+
+  // 2 operators, then 2 operators plus the residual token.
+  std::vector<NoisePoint> noise_points = {np_flip, np_damp};
+  EXPECT_EQ(computeTotalTrajectories(noise_points), 6);
 }
 
 TEST(NoisePointTest, IsUnitaryMixture) {
