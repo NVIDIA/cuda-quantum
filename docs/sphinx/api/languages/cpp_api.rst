@@ -533,6 +533,9 @@ Options
 .. doxygenstruct:: cudaq::ptsbe::sample_options
     :members:
 
+.. doxygenstruct:: cudaq::ptsbe::KrausRemixingOptions
+    :members:
+
 .. doxygenstruct:: cudaq::ptsbe::PTSBEOptions
     :members:
 
