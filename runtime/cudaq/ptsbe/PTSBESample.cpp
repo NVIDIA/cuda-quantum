@@ -288,7 +288,7 @@ PTSBatch buildPTSBatchFromTrace(PTSBETrace &&trace, const PTSBEOptions &options,
 
   batch.trace = std::move(trace);
   batch.measureQubits = extractMeasureQubits(batch.trace);
-  auto noiseResult = extractNoiseSites(batch.trace);
+  auto noiseResult = extractNoiseSites(batch.trace, options.kraus_remixing);
   cudaq::info("[ptsbe] Extracted {} noise sites from {} total instructions",
               noiseResult.noise_sites.size(), noiseResult.total_instructions);
 
