@@ -302,11 +302,12 @@ TensorNetState<ScalarType>::prepareSample(
         &rndSeed, sizeof(rndSeed)));
   }
 
-  // Prepare the quantum circuit sampler. Returns the workspace size, or 0 if
-  // it does not fit in `sizeLimit`.
+  // Prepare the quantum circuit sampler. Sets the workspace size it needs,
+  // and returns whether it fits in `sizeLimit`.
   cutensornetWorkspaceDescriptor_t workDesc = nullptr;
   cutensornetStatus_t status = CUTENSORNET_STATUS_SUCCESS;
-  const auto prepare = [&](std::size_t sizeLimit) -> std::int64_t {
+  std::int64_t worksize{0};
+  const auto prepare = [&](std::size_t sizeLimit) {
     if (workDesc)
       HANDLE_CUTN_ERROR(cutensornetDestroyWorkspaceDescriptor(workDesc));
     workDesc = nullptr;
@@ -318,9 +319,9 @@ TensorNetState<ScalarType>::prepareSample(
       status = cutensornetSamplerPrepare(m_cutnHandle, sampler, sizeLimit,
                                          workDesc, /*cudaStream*/ 0);
     }
+    worksize = 0;
     if (status != CUTENSORNET_STATUS_SUCCESS)
-      return 0;
-    std::int64_t worksize{0};
+      return false;
     HANDLE_CUTN_ERROR(cutensornetWorkspaceGetMemorySize(
         m_cutnHandle, workDesc, CUTENSORNET_WORKSIZE_PREF_RECOMMENDED,
         CUTENSORNET_MEMSPACE_DEVICE, CUTENSORNET_WORKSPACE_SCRATCH, &worksize));
@@ -329,13 +330,13 @@ TensorNetState<ScalarType>::prepareSample(
     if (worksize <= 0)
       throw std::runtime_error(
           "INTERNAL ERROR: Invalid workspace size encountered.");
-    return static_cast<std::size_t>(worksize) <= sizeLimit ? worksize : 0;
+    return static_cast<std::size_t>(worksize) <= sizeLimit;
   };
 
   // Attach the workspace buffer
   void *d_workspace = scratchPad.d_scratch;
-  std::int64_t worksize = prepare(scratchPad.scratchSize);
-  if (worksize == 0) {
+  bool fits = prepare(scratchPad.scratchSize);
+  if (!fits) {
     // The scratch pad is too small: this sampler gets its own workspace.
     // cuTensorNet has no specific status for this case (it returns
     // INTERNAL_ERROR or INVALID_VALUE), so any failure is tried again.
@@ -345,8 +346,8 @@ TensorNetState<ScalarType>::prepareSample(
         size_t(freeSize * 0.9) - (size_t(freeSize * 0.9) % 4096);
     void *d_own = nullptr;
     if (sizeLimit > scratchPad.scratchSize)
-      worksize = prepare(sizeLimit);
-    if (worksize == 0 || cudaMalloc(&d_own, worksize) != cudaSuccess) {
+      fits = prepare(sizeLimit);
+    if (!fits || cudaMalloc(&d_own, worksize) != cudaSuccess) {
       // A failed prepare is reported with its status: the cause may not be
       // the memory.
       const std::string reason =
