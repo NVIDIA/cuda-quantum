@@ -76,7 +76,7 @@ file(MAKE_DIRECTORY ${WORK_DIR})
 file(WRITE ${WORK_DIR}/main.cpp "int main() {}\n")
 get_filename_component(runtime_dir ${RUNTIME} DIRECTORY)
 set(link_flags -L${runtime_dir} -lcudaq -lcudaq-common -lcudaq-operator
-               -Wl,-rpath,${runtime_dir})
+               -lcudaq-logger -Wl,-rpath,${runtime_dir})
 if(APPLE)
   set(archive -Wl,-force_load,${CAPI_STATIC})
   execute_process(COMMAND xcrun --show-sdk-path OUTPUT_VARIABLE sdk
@@ -95,7 +95,7 @@ foreach(variant jit nojit)
   if(variant STREQUAL "jit")
     set(compiler ${jit_flags})
   else()
-    set(compiler ${NOJIT_STATIC} -lcudaq-logger)
+    set(compiler ${NOJIT_STATIC})
   endif()
   execute_process(
     COMMAND ${CXX} ${WORK_DIR}/main.cpp ${archive} ${compiler}

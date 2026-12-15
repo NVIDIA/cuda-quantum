@@ -29,12 +29,13 @@ set_target_properties(cudaq-nvqpp-capi-obj PROPERTIES
   POSITION_INDEPENDENT_CODE ON
   CXX_VISIBILITY_PRESET hidden)
 target_link_libraries(cudaq-nvqpp-capi-obj PRIVATE cudaq cudaq-common
-  cudaq-operator)
+  cudaq-operator cudaq-logger)
 
-# Shared library, for the Python frontend.
+# Shared library, for the Python frontend. Don't link in MLIR (provided by the
+# Python extension directly), so use the nojit stub instead.
 add_library(cudaq-nvqpp-capi SHARED $<TARGET_OBJECTS:cudaq-nvqpp-capi-obj>)
 target_link_libraries(cudaq-nvqpp-capi PRIVATE cudaq cudaq-common
-  cudaq-operator cudaq-mlir-runtime)
+  cudaq-operator cudaq-logger cudaq-nvqpp-nojit)
 cudaq_export_only_symbols(cudaq-nvqpp-capi ${CAPI_SYMBOLS})
 if(NOT APPLE)
   target_link_options(cudaq-nvqpp-capi PRIVATE "LINKER:--no-undefined")
@@ -48,7 +49,8 @@ add_library(cudaq-nvqpp-capi-static STATIC
 set_target_properties(cudaq-nvqpp-capi-static PROPERTIES
   OUTPUT_NAME cudaq-nvqpp-capi
   ARCHIVE_OUTPUT_DIRECTORY ${CMAKE_BINARY_DIR}/lib)
-target_link_libraries(cudaq-nvqpp-capi-static INTERFACE cudaq cudaq-common)
+target_link_libraries(cudaq-nvqpp-capi-static INTERFACE cudaq cudaq-common
+  cudaq-logger)
 
 # Umbrella target: everything that nvq++-compiled code needs at link time.
 add_library(cudaq-nvqpp INTERFACE)

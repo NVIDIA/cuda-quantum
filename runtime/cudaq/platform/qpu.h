@@ -174,10 +174,12 @@ public:
   launchKernel(const ptsbe::sample_policy &policy, const CompiledModule &module,
                KernelArgs args);
 
+  /// \cond
   /// Launch a compiled \p module outside of a launch policy.
   [[nodiscard]] virtual KernelThunkResultType
   launchKernel(const other_policies &policy, const CompiledModule &module,
                KernelArgs args);
+  /// \endcond
 
   /// Create the default compile target of this QPU.
   [[nodiscard]] virtual CompileTarget

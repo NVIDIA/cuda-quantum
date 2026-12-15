@@ -7,6 +7,7 @@
  ******************************************************************************/
 
 #include "kernel_builder.h"
+#include "common/CompiledModule.h"
 #include "common/Environment.h"
 #include "common/FmtCore.h"
 #include "cudaq_internal/compiler/Compiler.h"
@@ -1115,9 +1116,13 @@ void invokeCode(ImplicitLocOpBuilder &builder, ExecutionEngine *jit,
 
   const auto ctx = cudaq::claimInvocationContext();
   KernelArgs kernelArgs = KernelArgs::PackedArgs{rawArgs, size, resultOffset};
-  auto compiled = cudaq_internal::compiler::compileModule(
-      ctx.target, ctx.compileOptions, SourceModule{properName, thunk},
-      kernelArgs);
+  auto src = SourceModule{properName, thunk};
+  CompiledModule compiled;
+  if (ctx.target.overrideAOTCompilation)
+    compiled = cudaq_internal::compiler::compileModule(
+        ctx.target, ctx.compileOptions, src, kernelArgs);
+  else
+    compiled = CompiledModule{std::move(src)};
   [[maybe_unused]] auto uncheckedResult = cudaq::launchKernel(
       compiled, kernelArgs, ctx.launchOptions, *ctx.endpoint);
   std::free(rawArgs);
