@@ -811,6 +811,62 @@ TEST(PTSSamplingStrategyTest, ComputeTotalTrajectoriesSkipsEmptyChannel) {
   EXPECT_EQ(computeTotalTrajectories(noise_points), 2u);
 }
 
+TEST(NoisePointTest, TokenProbabilitiesUnitaryMixture) {
+  NoisePoint np;
+  np.circuit_location = 0;
+  np.qubits = {0};
+  np.op_name = "h";
+  np.channel = cudaq::bit_flip_channel(0.1);
+
+  EXPECT_FALSE(np.hasResidual());
+  EXPECT_EQ(np.residual_probability, 0.0);
+  ASSERT_EQ(np.tokenProbabilities().size(), 2);
+  EXPECT_EQ(&np.tokenProbabilities(), &np.channel.probabilities);
+  EXPECT_NEAR(np.tokenProbabilities()[0], 0.9, 1e-12);
+  EXPECT_NEAR(np.tokenProbabilities()[1], 0.1, 1e-12);
+}
+
+TEST(NoisePointTest, TokenProbabilitiesWithResidual) {
+  const double gamma = 0.2;
+  NoisePoint np;
+  np.circuit_location = 0;
+  np.qubits = {0};
+  np.op_name = "h";
+  np.channel = cudaq::amplitude_damping_channel(gamma);
+  ASSERT_FALSE(np.channel.is_unitary_mixture());
+
+  // Without the new fields there is nothing to draw from.
+  EXPECT_FALSE(np.hasResidual());
+  EXPECT_TRUE(np.tokenProbabilities().empty());
+
+  np.lower_bound_probabilities = {1.0 - gamma, 0.0};
+  np.residual_probability = gamma;
+  EXPECT_TRUE(np.hasResidual());
+  ASSERT_EQ(np.tokenProbabilities().size(), 2);
+  EXPECT_EQ(np.tokenProbabilities()[0], 1.0 - gamma);
+  EXPECT_EQ(np.tokenProbabilities()[1], 0.0);
+}
+
+TEST(PTSSamplingStrategyTest, ComputeTotalTrajectoriesCountsResidual) {
+  NoisePoint np_flip;
+  np_flip.circuit_location = 0;
+  np_flip.qubits = {0};
+  np_flip.op_name = "h";
+  np_flip.channel = cudaq::bit_flip_channel(0.1);
+
+  NoisePoint np_damp;
+  np_damp.circuit_location = 1;
+  np_damp.qubits = {0};
+  np_damp.op_name = "x";
+  np_damp.channel = cudaq::amplitude_damping_channel(0.2);
+  np_damp.lower_bound_probabilities = {0.8, 0.0};
+  np_damp.residual_probability = 0.2;
+
+  // 2 operators, then 2 operators plus the residual token.
+  std::vector<NoisePoint> noise_points = {np_flip, np_damp};
+  EXPECT_EQ(computeTotalTrajectories(noise_points), 6);
+}
+
 TEST(NoisePointTest, IsUnitaryMixture) {
   NoisePoint np;
   np.channel = makeIXYChannel(0.7, 0.2, 0.1);
