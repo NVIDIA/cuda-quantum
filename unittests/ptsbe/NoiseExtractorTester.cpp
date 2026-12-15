@@ -13,6 +13,7 @@
 #include "cudaq/qis/execution_manager.h"
 #include <gtest/gtest.h>
 #include <limits>
+#include <utility>
 
 using namespace cudaq::ptsbe;
 
@@ -146,21 +147,20 @@ TEST(NoiseExtractorTest, PhaseFlipChannelIsUnitaryMixture) {
 
 // TODO: Convert this rejection test to a check of amplitude damping
 // statistics once general-noise trajectory execution is available.
-#ifdef CUDAQ_PTSBE_UNITARY_ONLY
 TEST(NoiseExtractorTest, AmplitudeDampingIsNotUnitaryMixture) {
   auto trace = createSimpleCircuit();
   cudaq::noise_model noise_model;
 
   noise_model.add_channel("h", {0}, cudaq::amplitude_damping_channel(0.1));
 
+  auto ptsbe = detail::buildPTSBETrace(trace, noise_model);
   try {
-    auto result = buildAndExtract(trace, noise_model);
+    auto result = detail::buildPTSBatchFromTrace(std::move(ptsbe), {}, 1);
     (void)result;
     FAIL() << "Expected an exception for non-unitary-mixture channel";
   } catch (...) {
   }
 }
-#endif
 
 TEST(NoiseExtractorTest, PreservesInstructionOrder) {
   cudaq::Trace trace;
@@ -312,21 +312,21 @@ TEST(NoiseExtractorTest, KrausConversion) {
 
 // TODO: Convert this rejection test to a check of amplitude damping
 // statistics once general-noise trajectory execution is available.
-#ifdef CUDAQ_PTSBE_UNITARY_ONLY
 TEST(NoiseExtractorTest, ValidationErrorMessages) {
   auto trace = createSimpleCircuit();
   cudaq::noise_model noise_model;
 
-  noise_model.add_channel("h", {0}, cudaq::amplitude_damping_channel(0.1));
+  // Rounding the residual to zero does not provide unitary operators.
+  noise_model.add_channel("h", {0}, cudaq::amplitude_damping_channel(5e-10));
 
+  auto ptsbe = detail::buildPTSBETrace(trace, noise_model);
   try {
-    auto result = buildAndExtract(trace, noise_model);
+    auto result = detail::buildPTSBatchFromTrace(std::move(ptsbe), {}, 1);
     (void)result;
     FAIL() << "Should have thrown for non-unitary-mixture channel";
   } catch (...) {
   }
 }
-#endif
 
 TEST(NoiseExtractorTest, Integration_MultipleChannelsSameInstruction) {
   cudaq::Trace trace;
@@ -497,13 +497,17 @@ TEST(NoiseExtractorTest, RemixingLeavesAmplitudeDampingUnchanged) {
   }
 }
 
-TEST(NoiseExtractorTest, AcceptsSinglePrecisionAmplitudeDamping) {
-  // Round the Kraus entries to FP32 even in a double-precision build.
+// Round the Kraus entries to FP32 even in a double-precision build.
+static cudaq::kraus_channel singlePrecisionDamping(float gamma) {
   using Matrix = std::vector<std::complex<float>>;
-  const float gamma = 0.001f;
-  cudaq::kraus_channel channel(
+  return cudaq::kraus_channel(
       std::vector<cudaq::kraus_op>{Matrix{1, 0, 0, std::sqrt(1 - gamma)},
                                    Matrix{0, std::sqrt(gamma), 0, 0}});
+}
+
+TEST(NoiseExtractorTest, AcceptsSinglePrecisionAmplitudeDamping) {
+  const float gamma = 0.001f;
+  auto channel = singlePrecisionDamping(gamma);
   const auto result = extractChannel(channel);
   const auto &site = result.noise_sites.at(0);
   EXPECT_NEAR(site.residual_probability, gamma,
@@ -515,6 +519,48 @@ TEST(NoiseExtractorTest, AcceptsSinglePrecisionAmplitudeDamping) {
   const double jumpProbability = std::norm(channel[1].data[1]);
   EXPECT_DOUBLE_EQ(povm[1].data[3].real(),
                    jumpProbability / site.residual_probability);
+}
+
+TEST(NoiseExtractorTest, NormalizesSmallSinglePrecisionResidual) {
+  const float gamma = 1e-5f;
+  const auto result = extractChannel(singlePrecisionDamping(gamma));
+  const auto &site = result.noise_sites.at(0);
+  EXPECT_NEAR(site.residual_probability, gamma,
+              std::numeric_limits<float>::epsilon());
+  ASSERT_TRUE(site.residual_operators);
+  const auto &povm = *site.residual_operators;
+  ASSERT_EQ(povm.size(), 2);
+  for (int i = 0; i < 2; ++i)
+    for (int j = 0; j < 4; ++j) {
+      EXPECT_DOUBLE_EQ(povm[i].data[j].real(), j == 3 * i ? 1.0 : 0.0);
+      EXPECT_DOUBLE_EQ(povm[i].data[j].imag(), 0.0);
+    }
+}
+
+TEST(NoiseExtractorTest, RejectsResidualErrorBeyondSinglePrecisionRoundoff) {
+  auto channel = singlePrecisionDamping(1e-5f);
+  // Squaring this entry makes the completeness error exceed one FP32 epsilon.
+  channel[0].data[0] = 1.0f + std::numeric_limits<float>::epsilon();
+  EXPECT_ANY_THROW((void)extractChannel(channel));
+}
+
+TEST(NoiseExtractorTest, BatchUsesRemixedChannelForReplay) {
+  cudaq::noise_model noise;
+  noise.add_channel("h", {0}, cudaq::phase_damping(1e-6));
+  auto trace = detail::buildPTSBETrace(createSimpleCircuit(), noise);
+  PTSBEOptions options;
+  options.kraus_remixing = KrausRemixingOptions{};
+  const auto result = detail::extractNoiseSites(trace, options.kraus_remixing);
+  const auto &site = result.noise_sites.at(0);
+  ASSERT_FALSE(trace.at(site.circuit_location).channel->is_unitary_mixture());
+  ASSERT_TRUE(site.channel.is_unitary_mixture());
+
+  const auto batch =
+      detail::buildPTSBatchFromTrace(std::move(trace), options, 1);
+  ASSERT_FALSE(batch.trajectories.empty());
+  const auto &replay = batch.trace.at(site.circuit_location).channel.value();
+  EXPECT_EQ(replay.unitary_ops, site.channel.unitary_ops);
+  EXPECT_EQ(replay.probabilities, site.channel.probabilities);
 }
 
 TEST(NoiseExtractorTest, PhaseDampingRemixingIsOptIn) {

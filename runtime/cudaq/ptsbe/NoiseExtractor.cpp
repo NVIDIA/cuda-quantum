@@ -13,6 +13,7 @@
 #include <algorithm>
 #include <bit>
 #include <cmath>
+#include <limits>
 #include <map>
 #include <numbers>
 #include <numeric>
@@ -163,6 +164,25 @@ struct ChannelData {
   std::optional<kraus_channel> remixed;
 };
 
+// Dividing by a small residual can amplify FP32 rounding enough that the
+// residual POVM fails its completeness check. For S = sum_i R_i, replacing
+// each R_i with S^(-1/2) R_i S^(-1/2) preserves positivity and restores a
+// unit sum without changing the supplied Kraus operators or lower bounds.
+bool normalizeResidual(std::vector<kraus_op> &povm, const Matrix &sum) {
+  const Eigen::SelfAdjointEigenSolver<Matrix> solver(sum);
+  if (solver.info() != Eigen::Success || solver.eigenvalues().minCoeff() <= 0)
+    return false;
+
+  const Matrix inverseRoot = solver.operatorInverseSqrt();
+  Matrix error = -Matrix::Identity(sum.rows(), sum.cols());
+  for (auto &op : povm) {
+    Eigen::Map<Matrix> r(op.data.data(), op.nRows, op.nCols);
+    r = (inverseRoot * r * inverseRoot).eval();
+    error += r;
+  }
+  return error.allFinite() && error.operatorNorm() <= residualTolerance;
+}
+
 // Split each Kraus outcome probability into a state-independent lower bound
 // and a state-dependent remainder. Return nullopt if the residual operators
 // fail the completeness check.
@@ -193,8 +213,19 @@ std::optional<ChannelData> decompose(const Matrix &ops, int dim,
     povm->emplace_back(
         std::vector<kraus_op::value_type>(r.data(), r.data() + r.size()));
   }
-  if (!error.allFinite() || !(error.operatorNorm() <= residualTolerance))
+  if (!error.allFinite())
     return std::nullopt;
+  const double norm = error.operatorNorm();
+  if (!(norm <= residualTolerance)) {
+    // kraus_op stores both FP32 and FP64 inputs as doubles. Only correct
+    // FP32-representable inputs whose original completeness error, before
+    // division by the residual, is within one FP32 epsilon.
+    if (!(norm * residual <= std::numeric_limits<float>::epsilon()) ||
+        ops != ops.cast<std::complex<float>>().cast<std::complex<double>>())
+      return std::nullopt;
+    if (!normalizeResidual(*povm, error + Matrix::Identity(dim, dim)))
+      return std::nullopt;
+  }
   return ChannelData{std::move(bounds), residual, std::move(povm),
                      std::nullopt};
 }
