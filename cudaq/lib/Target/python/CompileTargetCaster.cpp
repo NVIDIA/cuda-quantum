@@ -207,7 +207,7 @@ struct type_caster<cudaq::config::Codegen>
   }
 };
 
-/// Cast Python callable to custom std::function object
+/// Cast Python callable to custom C++ function object
 template <>
 struct type_caster<cudaq::config::U3SynthesisFn> {
   NB_TYPE_CASTER(cudaq::config::U3SynthesisFn,
