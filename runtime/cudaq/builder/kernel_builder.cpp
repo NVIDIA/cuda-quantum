@@ -140,17 +140,17 @@ MLIRContext *initializeContext() {
 void deleteContext(MLIRContext *context) { delete context; }
 void deleteJitEngine(ExecutionEngine *jit) { delete jit; }
 
-ImplicitLocOpBuilder *
+std::pair<ImplicitLocOpBuilder *, Operation *>
 initializeBuilder(MLIRContext *context,
                   std::vector<KernelBuilderType> &inputTypes,
                   std::vector<QuakeValue> &arguments, std::string &kernelName) {
   CUDAQ_INFO("Creating the MLIR ImplicitOpBuilder.");
 
   auto location = FileLineColLoc::get(context, "<builder>", 1, 1);
-  auto *opBuilder = new ImplicitLocOpBuilder(location, context);
+  auto opBuilder = std::make_unique<ImplicitLocOpBuilder>(location, context);
 
-  auto moduleOp = opBuilder->create<ModuleOp>();
-  opBuilder->setInsertionPointToEnd(moduleOp.getBody());
+  OwningOpRef<ModuleOp> moduleOp(opBuilder->create<ModuleOp>());
+  opBuilder->setInsertionPointToEnd(moduleOp->getBody());
 
   // Convert our cudaq builder Types into mlir::Types
   std::vector<Type> types;
@@ -182,22 +182,13 @@ initializeBuilder(MLIRContext *context,
   opBuilder->setInsertionPointToStart(entryBlock);
   auto terminator = opBuilder->create<func::ReturnOp>();
   opBuilder->setInsertionPoint(terminator);
-  return opBuilder;
+  return {opBuilder.release(), moduleOp.release().getOperation()};
 }
-void deleteBuilder(ImplicitLocOpBuilder *builder) {
-  if (builder) {
-    if (auto *block = builder->getInsertionBlock()) {
-      if (auto *parentOp = block->getParentOp()) {
-        auto module = llvm::dyn_cast<ModuleOp>(parentOp);
-        if (!module)
-          module = parentOp->getParentOfType<ModuleOp>();
-        if (module)
-          module.erase();
-      }
-    }
-    delete builder;
-  }
+void deleteModule(Operation *module) {
+  if (module)
+    module->erase();
 }
+void deleteBuilder(ImplicitLocOpBuilder *builder) { delete builder; }
 
 bool isArgSequence(std::vector<QuakeValue> &args, std::size_t idx) {
   return args[idx].isSequence();

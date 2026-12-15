@@ -33,6 +33,7 @@ class MLIRContext;
 class DialectRegistry;
 class Value;
 class ExecutionEngine;
+class Operation;
 class PassManager;
 } // namespace mlir
 
@@ -154,12 +155,15 @@ mlir::MLIRContext *initializeContext();
 /// `unique_ptr`
 void deleteContext(mlir::MLIRContext *);
 
-/// @brief Initialize the `OpBuilder`, return the raw pointer which we'll wrap
-/// in an `unique_ptr`.
-mlir::ImplicitLocOpBuilder *initializeBuilder(mlir::MLIRContext *,
-                                              std::vector<KernelBuilderType> &,
-                                              std::vector<QuakeValue> &,
-                                              std::string &kernelName);
+/// @brief Initialize the `OpBuilder` and owning `ModuleOp`, returning raw
+/// pointers which we'll wrap in `unique_ptr`s.
+std::pair<mlir::ImplicitLocOpBuilder *, mlir::Operation *>
+initializeBuilder(mlir::MLIRContext *, std::vector<KernelBuilderType> &,
+                  std::vector<QuakeValue> &, std::string &kernelName);
+
+/// @brief Delete function for the `ModuleOp` pointer, also given to the
+/// `unique_ptr`
+void deleteModule(mlir::Operation *module);
 
 /// @brief Delete function for the builder pointer, also given to the
 /// `unique_ptr`
@@ -413,6 +417,9 @@ private:
   /// implementation details out of CUDA-Q code
   std::unique_ptr<mlir::MLIRContext, void (*)(mlir::MLIRContext *)> context;
 
+  /// @brief Handle to the owning MLIR `ModuleOp`, destroyed before `context`
+  std::unique_ptr<mlir::Operation, void (*)(mlir::Operation *)> moduleOp;
+
   /// @brief Handle to the MLIR `OpBuilder`, stored as a pointer here to keep
   /// implementation details out of CUDA-Q code
   std::unique_ptr<mlir::ImplicitLocOpBuilder,
@@ -452,29 +459,22 @@ public:
   /// used to create the MLIR function type
   kernel_builder(std::vector<detail::KernelBuilderType> &types)
       : context(detail::initializeContext(), detail::deleteContext),
-        opBuilder(nullptr, [](mlir::ImplicitLocOpBuilder *) {}),
-        jitEngine(nullptr, [](mlir::ExecutionEngine *) {}) {
-    auto *ptr =
+        moduleOp(nullptr, detail::deleteModule),
+        opBuilder(nullptr, detail::deleteBuilder),
+        jitEngine(nullptr, detail::deleteJitEngine) {
+    auto [builderPtr, modulePtr] =
         detail::initializeBuilder(context.get(), types, arguments, kernelName);
-    opBuilder = std::unique_ptr<mlir::ImplicitLocOpBuilder,
-                                void (*)(mlir::ImplicitLocOpBuilder *)>(
-        ptr, detail::deleteBuilder);
+    moduleOp.reset(modulePtr);
+    opBuilder.reset(builderPtr);
   }
 
   kernel_builder(kernel_builder &&) = default;
 
   kernel_builder &operator=(kernel_builder &&other) noexcept {
+    static_assert(std::is_nothrow_move_constructible_v<kernel_builder>);
     if (this != &other) {
-      arguments.clear();
-      jitEngine.reset();
-      opBuilder.reset();
-      context = std::move(other.context);
-      opBuilder = std::move(other.opBuilder);
-      jitEngine = std::move(other.jitEngine);
-      jitEngineToModuleHash = std::move(other.jitEngineToModuleHash);
-      kernelName = std::move(other.kernelName);
-      arguments = std::move(other.arguments);
-      stateVectorStorage = std::move(other.stateVectorStorage);
+      this->~kernel_builder();
+      ::new (static_cast<void *>(this)) kernel_builder(std::move(other));
     }
     return *this;
   }

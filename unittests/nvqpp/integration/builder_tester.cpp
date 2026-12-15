@@ -1706,11 +1706,12 @@ CUDAQ_TEST(BuilderTester, checkQecDetectorsScalarRejected) {
 }
 
 CUDAQ_TEST(BuilderTester, checkMoveAssignment) {
-  static_assert(std::is_nothrow_move_assignable_v<cudaq::kernel_builder<>>);
+  static_assert(std::is_nothrow_move_constructible_v<cudaq::kernel_builder<>>);
   auto a = cudaq::make_kernel();
   auto qa = a.qalloc();
   a.h(qa);
   a.mz(qa);
+  (void)cudaq::sample(10, a);
 
   auto b = cudaq::make_kernel();
   auto qb = b.qalloc();
