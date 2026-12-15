@@ -181,3 +181,32 @@ def test_execution_data_includes_apply_noise(kernel_with_apply_noise):
         if instruction.type == Noise
     ]
     assert len(noises) >= 1
+
+
+def test_trace_instruction_type_has_reset():
+    types = cudaq.ptsbe.TraceInstructionType
+    assert types.Reset not in (types.Gate, types.Noise, types.Measurement)
+
+
+def test_mx_my_recorded_as_basis_change_and_mz():
+
+    @cudaq.kernel
+    def basis_measure():
+        q = cudaq.qvector(3)
+        x(q[0])
+        mx(q[0])
+        my(q[1])
+        mz(q[2])
+
+    noise = cudaq.NoiseModel()
+    noise.add_all_qubit_channel("mz", cudaq.BitFlipChannel(0.1))
+    result = cudaq.ptsbe.sample(basis_measure,
+                                noise_model=noise,
+                                shots_count=10,
+                                return_execution_data=True)
+    names = [
+        (i.name, i.targets[0]) for i in result.ptsbe_execution_data.instructions
+    ]
+    assert names == [("x", 0), ("h", 0), ("mz", 0), ("bit_flip_channel", 0),
+                     ("sdg", 1), ("h", 1), ("mz", 1), ("bit_flip_channel", 1),
+                     ("mz", 2), ("bit_flip_channel", 2)]

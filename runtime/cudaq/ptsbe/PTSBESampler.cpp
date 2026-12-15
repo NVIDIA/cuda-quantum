@@ -103,9 +103,7 @@ convertTrace(std::span<const TraceInstruction> ptsbeTrace) {
   std::vector<GateTask<ScalarType>> tasks;
   tasks.reserve(ptsbeTrace.size());
   for (const auto &inst : ptsbeTrace) {
-    if (inst.type == TraceInstructionType::Noise)
-      continue;
-    if (inst.type == TraceInstructionType::Measurement)
+    if (inst.type != TraceInstructionType::Gate)
       continue;
     tasks.push_back(convertToSimulatorTask<ScalarType>(inst));
   }

@@ -138,6 +138,10 @@ inline complex_matrix unitary_from_trace(const Trace &trace) {
   complex_matrix U = complex_matrix::identity(dim);
 
   for (const auto &inst : trace) {
+    // Measurement, reset and noise have no unitary.
+    if (inst.type != TraceInstructionType::Gate)
+      throw std::runtime_error("get_unitary does not support `" + inst.name +
+                               "`: the kernel must contain only gates.");
     auto gate_name = nvqir::getGateNameFromString(inst.name);
     auto gate_vec = nvqir::getGateByName<double>(gate_name, inst.params);
     std::size_t gate_dim = static_cast<std::size_t>(std::sqrt(gate_vec.size()));

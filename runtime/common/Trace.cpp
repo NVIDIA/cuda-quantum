@@ -73,3 +73,11 @@ void cudaq::Trace::appendMeasurement(std::string_view name,
                             std::nullopt, TraceInstructionType::Measurement,
                             std::move(register_name));
 }
+
+void cudaq::Trace::appendReset(const QuditInfo &target) {
+  numQudits = std::max(numQudits, target.id + 1);
+  instructions.emplace_back("reset", std::vector<double>{},
+                            std::vector<QuditInfo>{},
+                            std::vector<QuditInfo>{target}, std::nullopt,
+                            TraceInstructionType::Reset);
+}

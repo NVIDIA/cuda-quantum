@@ -69,7 +69,7 @@ namespace cudaq::ptsbe::detail {
 /// @brief Walk the PTSBE trace and the Kraus selections of a trajectory in
 /// circuit order. Calls `onGate(instruction)` for each Gate entry and
 /// `onSelection(selection, instruction)` for each selection, with the trace
-/// entry at its `circuit_location`. Measurement entries are skipped.
+/// entry at its `circuit_location`. Measurement and Reset entries are skipped.
 /// @throws std::runtime_error if a selection has an invalid
 /// `circuit_location`.
 template <typename GateFn, typename SelectionFn>
@@ -100,7 +100,7 @@ template <typename ScalarType>
 GateTask<ScalarType> convertToSimulatorTask(const TraceInstruction &inst);
 
 /// @brief Convert a PTSBE trace to a simulator task list, keeping only Gate
-/// entries (Noise and Measurement entries are skipped).
+/// entries (Noise, Measurement and Reset entries are skipped).
 template <typename ScalarType>
 std::vector<GateTask<ScalarType>>
 convertTrace(std::span<const TraceInstruction> ptsbeTrace);
