@@ -250,6 +250,7 @@ void cudaq::bindSamplePTSBE(nanobind::module_ &mod) {
       .value("Gate", ptsbe::TraceInstructionType::Gate)
       .value("Noise", ptsbe::TraceInstructionType::Noise)
       .value("Measurement", ptsbe::TraceInstructionType::Measurement)
+      .value("Reset", ptsbe::TraceInstructionType::Reset)
       .export_values();
 
   // Trace instruction
