@@ -40,7 +40,8 @@ struct KrausTrajectory {
   std::vector<KrausSelection> kraus_selections;
 
   /// @brief Computed probability of this trajectory occurring
-  /// This is the product of individual Kraus operator probabilities
+  /// This is the product of the probabilities of its selections (the residual
+  /// probability for a residual token).
   double probability = 0.0;
 
   /// @brief Number of measurement shots allocated to this trajectory
