@@ -10,6 +10,7 @@
 #include "common/FmtCore.h"
 #include "nvqir/CircuitSimulator.h"
 #include "nvqir/Gates.h"
+#include "cudaq/ptsbe/PTSBESamplerImpl.h"
 #include <algorithm>
 #include <bit>
 #include <cmath>
@@ -231,7 +232,8 @@ sampleBasisStates(const std::complex<double> *state, std::size_t dimension,
 /// base class to provide a simulator delegating to the Q++ library from
 /// https://github.com/softwareqinc/qpp.
 template <typename StateType>
-class QppCircuitSimulator : public nvqir::CircuitSimulatorBase<double> {
+class QppCircuitSimulator : public nvqir::CircuitSimulatorBase<double>,
+                            public cudaq::ptsbe::WalkerSimulator {
 protected:
   /// The QPP state representation (qpp::ket or qpp::cmat)
   StateType state;
@@ -548,6 +550,134 @@ public:
 
   std::string name() const override { return "qpp"; }
   NVQIR_SIMULATOR_CLONE_IMPL(QppCircuitSimulator<StateType>)
+
+  // `cudaq::ptsbe::WalkerSimulator`. In the state index, bit q is qubit q.
+
+  void applyOperator(const std::vector<std::complex<double>> &matrix,
+                     const std::vector<std::size_t> &targets) override {
+    flushGateQueue();
+    // Q++ takes matrices with targets[0] as the most significant bit.
+    applyGate(GateApplicationTask("operator", matrix, {}, targets, {}));
+  }
+
+  std::vector<double>
+  expectations(const std::vector<std::vector<std::complex<double>>> &matrices,
+               const std::vector<std::size_t> &targets) override {
+    flushGateQueue();
+    const std::size_t numTargets = targets.size();
+    const std::size_t dim = std::size_t{1} << numTargets;
+    for (const auto &matrix : matrices)
+      if (matrix.size() != dim * dim)
+        throw std::invalid_argument(
+            "[qpp] expectation matrix does not match its targets.");
+
+    // State index offset of each matrix index; targets[0] is its top bit.
+    std::vector<std::size_t> offsets(dim, 0);
+    std::size_t mask = 0;
+    for (std::size_t j = 0; j < numTargets; ++j) {
+      checkQubit(targets[j]);
+      const std::size_t bit = std::size_t{1} << targets[j];
+      mask |= bit;
+      for (std::size_t m = 0; m < dim; ++m)
+        if ((m >> (numTargets - 1 - j)) & 1)
+          offsets[m] |= bit;
+    }
+
+    std::vector<std::complex<double>> sums(matrices.size());
+    std::vector<std::complex<double>> local(dim);
+    for (std::size_t base = 0; base < numStates(); ++base) {
+      if (base & mask)
+        continue;
+      for (std::size_t k = 0; k < matrices.size(); ++k) {
+        const auto &matrix = matrices[k];
+        if constexpr (std::is_same_v<StateType, qpp::ket>) {
+          // <v|A|v> for the amplitudes v of this block.
+          for (std::size_t m = 0; m < dim; ++m)
+            local[m] = state(base | offsets[m]);
+          for (std::size_t r = 0; r < dim; ++r)
+            for (std::size_t c = 0; c < dim; ++c)
+              sums[k] += std::conj(local[r]) * matrix[r * dim + c] * local[c];
+        } else {
+          // Tr(A rho) over this block.
+          for (std::size_t r = 0; r < dim; ++r)
+            for (std::size_t c = 0; c < dim; ++c)
+              sums[k] += matrix[r * dim + c] *
+                         state(base | offsets[c], base | offsets[r]);
+        }
+      }
+    }
+
+    const double norm = squaredNorm();
+    std::vector<double> result;
+    result.reserve(sums.size());
+    for (const auto &sum : sums)
+      result.push_back(sum.real() / norm);
+    return result;
+  }
+
+  double project(std::size_t qubit, bool outcome) override {
+    flushGateQueue();
+    checkQubit(qubit);
+    const std::size_t bit = std::size_t{1} << qubit;
+    const auto keeps = [&](std::size_t index) {
+      return ((index & bit) != 0) == outcome;
+    };
+
+    double kept = 0.;
+    for (std::size_t i = 0; i < numStates(); ++i)
+      if (keeps(i))
+        kept += weight(i);
+    if (kept <= 0.)
+      throw std::runtime_error("[qpp] cannot project qubit " +
+                               std::to_string(qubit) +
+                               " onto an outcome of probability 0.");
+    const double probability = kept / squaredNorm();
+
+    if constexpr (std::is_same_v<StateType, qpp::ket>) {
+      const double scale = 1. / std::sqrt(kept);
+      for (std::size_t i = 0; i < numStates(); ++i)
+        state(i) = keeps(i) ? state(i) * scale : 0.;
+    } else {
+      for (std::size_t c = 0; c < numStates(); ++c)
+        for (std::size_t r = 0; r < numStates(); ++r)
+          state(r, c) = keeps(r) && keeps(c) ? state(r, c) / kept : 0.;
+    }
+    return probability;
+  }
+
+  void normalize() override {
+    flushGateQueue();
+    if constexpr (std::is_same_v<StateType, qpp::ket>)
+      state /= std::sqrt(squaredNorm());
+    else
+      state /= squaredNorm();
+  }
+
+private:
+  /// Number of basis states.
+  std::size_t numStates() const { return state.rows(); }
+
+  /// <psi|psi> for a state vector, Tr(rho) for a density matrix.
+  double squaredNorm() const {
+    if constexpr (std::is_same_v<StateType, qpp::ket>)
+      return state.squaredNorm();
+    else
+      return state.trace().real();
+  }
+
+  /// Weight of basis state `index`: |psi_i|^2 or rho_ii.
+  double weight(std::size_t index) const {
+    if constexpr (std::is_same_v<StateType, qpp::ket>)
+      return std::norm(state(index));
+    else
+      return state(index, index).real();
+  }
+
+  void checkQubit(std::size_t qubit) const {
+    if ((std::size_t{1} << qubit) >= numStates())
+      throw std::invalid_argument("[qpp] qubit " + std::to_string(qubit) +
+                                  " is not allocated.");
+  }
 };
 
 } // namespace nvqir
