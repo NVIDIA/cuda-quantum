@@ -288,7 +288,23 @@ PTSBatch buildPTSBatchFromTrace(PTSBETrace &&trace, const PTSBEOptions &options,
 
   batch.trace = std::move(trace);
   batch.measureQubits = extractMeasureQubits(batch.trace);
-  auto noiseResult = extractNoiseSites(batch.trace);
+  auto noiseResult = extractNoiseSites(batch.trace, options.kraus_remixing);
+  for (const auto &site : noiseResult.noise_sites) {
+    // TODO: Remove this check once sampling and execution support general
+    // channels. Even a rounded zero residual can leave unitary_ops empty.
+    if (!site.channel.is_unitary_mixture())
+      throw std::invalid_argument(
+          "Noise channel '" + site.op_name + "' at trace index " +
+          std::to_string(site.circuit_location) +
+          " is not a valid unitary mixture. PTSBE requires all channels to "
+          "be unitary mixtures.");
+
+    // Replay looks up the sampled Kraus index in the trace. If remixing
+    // produced a unitary mixture, use the same representation there.
+    auto &channel = *batch.trace[site.circuit_location].channel;
+    if (!channel.is_unitary_mixture())
+      channel = site.channel;
+  }
   cudaq::info("[ptsbe] Extracted {} noise sites from {} total instructions",
               noiseResult.noise_sites.size(), noiseResult.total_instructions);
 
