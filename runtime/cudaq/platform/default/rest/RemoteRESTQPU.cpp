@@ -80,8 +80,8 @@ RemoteRESTQPU::launchKernel(const async_observe_policy &policy,
 }
 
 KernelThunkResultType RemoteRESTQPU::launchKernel(const other_policies &policy,
-                                                 const CompiledModule &module,
-                                                 KernelArgs args) {
+                                                  const CompiledModule &module,
+                                                  KernelArgs args) {
   CUDAQ_INFO("launching remote rest kernel ({})", module.getName());
 
   auto codes = getKernelExecutions(module, /*requireTargetCode=*/false);

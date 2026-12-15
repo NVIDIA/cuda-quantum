@@ -832,8 +832,8 @@ pyLaunchModule(const std::string &name, ModuleOp mod,
 
   // Compilation is shared; execution is not. Every producer, follower, and
   // ready reader launches the immutable artifact for its own runtime arguments.
-  return cudaq::launchKernel(*result.module, {rawArgs},
-                             launchCtx.launchOptions, *launchCtx.endpoint);
+  return cudaq::launchKernel(*result.module, {rawArgs}, launchCtx.launchOptions,
+                             *launchCtx.endpoint);
 }
 
 static bool isCurrentTargetFullQIR() {

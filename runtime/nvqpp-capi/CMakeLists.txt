@@ -31,10 +31,11 @@ set_target_properties(cudaq-nvqpp-capi-obj PROPERTIES
 target_link_libraries(cudaq-nvqpp-capi-obj PRIVATE cudaq cudaq-common
   cudaq-operator)
 
-# Shared library, for the Python frontend.
+# Shared library, for the Python frontend. Don't link in MLIR (provided by the
+# Python extension directly), so use the nojit stub instead.
 add_library(cudaq-nvqpp-capi SHARED $<TARGET_OBJECTS:cudaq-nvqpp-capi-obj>)
 target_link_libraries(cudaq-nvqpp-capi PRIVATE cudaq cudaq-common
-  cudaq-operator cudaq-mlir-runtime)
+  cudaq-operator cudaq-nvqpp-nojit)
 cudaq_export_only_symbols(cudaq-nvqpp-capi ${CAPI_SYMBOLS})
 if(NOT APPLE)
   target_link_options(cudaq-nvqpp-capi PRIVATE "LINKER:--no-undefined")
