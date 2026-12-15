@@ -231,3 +231,105 @@ CUDAQ_TEST(TraceConversionTest, ConvertTraceSkipsReset) {
   EXPECT_EQ(tasks[0].operationName, "h");
   EXPECT_EQ(tasks[1].operationName, "x");
 }
+
+namespace {
+/// PTSBE trace of a kernel, with `mz` noise.
+template <typename Kernel>
+std::vector<ptsbe::TraceInstruction> ptsbeTraceOf(Kernel &&kernel) {
+  const auto trace =
+      cudaq::contrib::traceFromKernel(kernel, cudaq::get_platform());
+  cudaq::noise_model noise;
+  noise.add_all_qubit_channel("mz", cudaq::bit_flip_channel(0.1));
+  return cudaq::ptsbe::detail::buildPTSBETrace(trace, noise);
+}
+
+/// Name and first target of each given entry.
+std::vector<std::pair<std::string, std::size_t>>
+describe(std::span<const ptsbe::TraceInstruction> trace,
+         const std::vector<std::size_t> &indices) {
+  std::vector<std::pair<std::string, std::size_t>> out;
+  for (auto i : indices)
+    out.emplace_back(trace[i].name, trace[i].targets.front());
+  return out;
+}
+} // namespace
+
+/// Final measurements are not mid-circuit, even with `mz` noise after them.
+CUDAQ_TEST(TraceConversionTest, FinalMeasurementsAreNotMidCircuit) {
+  const auto trace = ptsbeTraceOf([]() {
+    cudaq::qvector q(2);
+    h(q[0]);
+    x(q[1]);
+    mz(q);
+  });
+  ASSERT_EQ(ptsbe::countInstructions(trace, ptsbe::TraceInstructionType::Noise),
+            2);
+  EXPECT_TRUE(cudaq::ptsbe::detail::findMidCircuitMeasurements(trace).empty());
+}
+
+/// Measure, then a gate on the same qubit.
+CUDAQ_TEST(TraceConversionTest, MeasureThenGateIsMidCircuit) {
+  const auto trace = ptsbeTraceOf([]() {
+    cudaq::qvector q(2);
+    h(q[0]);
+    mz(q[0]);
+    mz(q[1]);
+    h(q[0]);
+    mz(q[0]);
+  });
+  const auto mid = cudaq::ptsbe::detail::findMidCircuitMeasurements(trace);
+  using Entries = std::vector<std::pair<std::string, std::size_t>>;
+  EXPECT_EQ(describe(trace, mid), (Entries{{"mz", 0}}));
+}
+
+/// Measure, then use the qubit as a control.
+CUDAQ_TEST(TraceConversionTest, MeasureThenControlIsMidCircuit) {
+  const auto trace = ptsbeTraceOf([]() {
+    cudaq::qvector q(2);
+    h(q[0]);
+    mz(q[0]);
+    x<cudaq::ctrl>(q[0], q[1]);
+    mz(q);
+  });
+  const auto mid = cudaq::ptsbe::detail::findMidCircuitMeasurements(trace);
+  using Entries = std::vector<std::pair<std::string, std::size_t>>;
+  EXPECT_EQ(describe(trace, mid), (Entries{{"mz", 0}}));
+}
+
+/// Measure, then reset.
+CUDAQ_TEST(TraceConversionTest, MeasureThenResetIsMidCircuit) {
+  const auto trace = ptsbeTraceOf([]() {
+    cudaq::qvector q(2);
+    h(q[0]);
+    mz(q[0]);
+    reset(q[0]);
+    mz(q[1]);
+  });
+  const auto mid = cudaq::ptsbe::detail::findMidCircuitMeasurements(trace);
+  using Entries = std::vector<std::pair<std::string, std::size_t>>;
+  EXPECT_EQ(describe(trace, mid), (Entries{{"mz", 0}}));
+}
+
+/// Measure and reset an ancilla in a loop.
+CUDAQ_TEST(TraceConversionTest, LoopWithMeasurementIsMidCircuit) {
+  const auto trace = ptsbeTraceOf([]() {
+    cudaq::qvector data(2);
+    cudaq::qubit ancilla;
+    h(data[0]);
+    for (int round = 0; round < 3; ++round) {
+      x<cudaq::ctrl>(data[0], ancilla);
+      x<cudaq::ctrl>(data[1], ancilla);
+      mz(ancilla);
+      reset(ancilla);
+    }
+    mz(data);
+    mz(data[1]);
+  });
+  const auto mid = cudaq::ptsbe::detail::findMidCircuitMeasurements(trace);
+  using Entries = std::vector<std::pair<std::string, std::size_t>>;
+  // Ancilla (qubit 2) every round, and the first of the two mz(data[1]).
+  EXPECT_EQ(describe(trace, mid),
+            (Entries{{"mz", 2}, {"mz", 2}, {"mz", 2}, {"mz", 1}}));
+  for (auto i : mid)
+    EXPECT_EQ(trace[i].type, ptsbe::TraceInstructionType::Measurement);
+}

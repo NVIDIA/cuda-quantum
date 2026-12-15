@@ -93,6 +93,16 @@ void validatePTSBEOptions(const PTSBEOptions &options);
 std::vector<std::size_t>
 extractMeasureQubits(std::span<const TraceInstruction> trace);
 
+/// @brief Find the mid-circuit measurements in a PTSBE trace
+///
+/// A measurement is mid-circuit when a later gate, reset or measurement acts
+/// on one of its qubits. Noise entries are ignored.
+///
+/// @param trace PTSBE trace
+/// @return Trace indices of the mid-circuit measurements, in order
+std::vector<std::size_t>
+findMidCircuitMeasurements(std::span<const TraceInstruction> trace);
+
 /// @brief Deallocate qubit IDs leaked by the tracer context on the simulator
 ///
 /// In the MLIR/JIT path, qubit allocation

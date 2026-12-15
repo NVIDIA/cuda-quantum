@@ -18,6 +18,7 @@
 #include <numeric>
 #include <span>
 #include <unordered_map>
+#include <unordered_set>
 
 namespace cudaq::ptsbe::detail {
 
@@ -75,6 +76,33 @@ extractMeasureQubits(std::span<const TraceInstruction> trace) {
     }
   }
   return qubits;
+}
+
+std::vector<std::size_t>
+findMidCircuitMeasurements(std::span<const TraceInstruction> trace) {
+  // Walk backwards, tracking qubits used later.
+  std::unordered_set<std::size_t> usedLater;
+  std::vector<std::size_t> midCircuit;
+  for (std::size_t i = trace.size(); i-- > 0;) {
+    const auto &inst = trace[i];
+    switch (inst.type) {
+    case TraceInstructionType::Noise:
+      break;
+    case TraceInstructionType::Measurement:
+      if (std::ranges::any_of(inst.targets,
+                              [&](auto q) { return usedLater.contains(q); }))
+        midCircuit.push_back(i);
+      usedLater.insert(inst.targets.begin(), inst.targets.end());
+      break;
+    case TraceInstructionType::Gate:
+    case TraceInstructionType::Reset:
+      usedLater.insert(inst.targets.begin(), inst.targets.end());
+      usedLater.insert(inst.controls.begin(), inst.controls.end());
+      break;
+    }
+  }
+  std::ranges::reverse(midCircuit);
+  return midCircuit;
 }
 
 void cleanupTracerQubits(const Trace &kernelTrace) {
