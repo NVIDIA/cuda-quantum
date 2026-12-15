@@ -470,12 +470,19 @@ TensorNetState<ScalarType>::sample(const std::vector<std::int32_t> &measuredBitI
   auto [sampler, workDesc] = prepareSample(measuredBitIds);
   std::unordered_map<std::string, size_t> counts = executeSample(
       sampler, workDesc, measuredBitIds, shots, enableCacheWorkspace);
+  releaseSample(sampler, workDesc);
+  return counts;
+}
+
+template <typename ScalarType>
+void TensorNetState<ScalarType>::releaseSample(
+    cutensornetStateSampler_t sampler,
+    cutensornetWorkspaceDescriptor_t workDesc) {
   // Destroy the workspace descriptor
   HANDLE_CUTN_ERROR(cutensornetDestroyWorkspaceDescriptor(workDesc));
   // Destroy the quantum circuit sampler
   HANDLE_CUTN_ERROR(cutensornetDestroySampler(sampler));
   m_samplerWorkspaces.erase(workDesc);
-  return counts;
 }
 
 template <typename ScalarType>

@@ -332,6 +332,10 @@ private:
   std::pair<cutensornetStateSampler_t, cutensornetWorkspaceDescriptor_t>
   prepareSample(const std::vector<std::int32_t> &measuredBitIds);
 
+  /// Destroy a sampler from `prepareSample`, and release its workspace.
+  void releaseSample(cutensornetStateSampler_t sampler,
+                     cutensornetWorkspaceDescriptor_t workDesc);
+
   /// Allocate the cache workspace of a prepared sampler. Returns the device
   /// memory (to be released by the caller with `cudaFree`), or null if the
   /// allocation failed.
