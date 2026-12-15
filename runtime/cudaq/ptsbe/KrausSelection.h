@@ -36,6 +36,9 @@ struct KrausSelection {
   /// Set at trajectory generation time where the noise channel is available.
   bool is_error = false;
 
+  /// @brief Whether this is a residual token (operator chosen at run time).
+  bool is_residual = false;
+
   /// @brief Default constructor
   KrausSelection() = default;
 
@@ -57,7 +60,7 @@ struct KrausSelection {
     return circuit_location == other.circuit_location &&
            qubits == other.qubits && op_name == other.op_name &&
            kraus_operator_index == other.kraus_operator_index &&
-           is_error == other.is_error;
+           is_error == other.is_error && is_residual == other.is_residual;
   }
 };
 
