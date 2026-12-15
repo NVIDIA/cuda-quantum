@@ -91,7 +91,11 @@ void createClassicalOptimizationPipeline(
 
 std::unique_ptr<mlir::Pass> createExpandMeasurementsPass();
 void addLowerToCFG(mlir::OpPassManager &pm);
-std::unique_ptr<mlir::Pass> createObserveAnsatzPass(const std::vector<bool> &);
+std::unique_ptr<mlir::Pass>
+createSplitSpinTermsPass(const std::vector<std::string> &terms);
+/// The name of the clone of entry point \p kernel that `split-spin-terms` makes
+/// for the \p i-th term.
+std::string getSpinTermName(llvm::StringRef kernel, std::size_t i);
 std::unique_ptr<mlir::Pass> createQuakeAddMetadata();
 std::unique_ptr<mlir::Pass> createQuakeSynthesizer();
 std::unique_ptr<mlir::Pass>

@@ -372,20 +372,20 @@ void test_invalid_custom_pipeline() {
 }
 // CHECK: FAILED: compile target stage 2: invalid custom pipeline 'no-such-pass'
 
-// Custom text that requests `combine-measurements` runs it in the pipeline,
-// unless the compile emulates or measures an observable: then the pipeline
-// leaves it out and defers it until after the JIT code is built. The
-// top-level `*-gate-set-mapping` passes are kept for observe.
+// Infer pipelines that require term splitting. Terms must be split as soon as
+// a non-trivial observable is provided. Furthermore, `combine-measurements`
+// must get deferred when splitting.
 void test_custom_pipeline_records() {
   cudaq::CompileTarget target;
+  target.supportObservableMeasurements = false;
   target.stages.push_back(customStage(
       "", "iqm-gate-set-mapping,func.func(cse,combine-measurements)", ""));
-  cudaq::CompileOptions hardware;
+  cudaq::CompileOptions noSpin;
   cudaq::CompileOptions observe;
   observe.measureObservable = cudaq::spin_op::z(0);
   cudaq::CompileOptions emulated;
   emulated.emulate = true;
-  for (const auto &[label, options] : {std::pair{"hardware", &hardware},
+  for (const auto &[label, options] : {std::pair{"no-spin", &noSpin},
                                        {"observe", &observe},
                                        {"emulated", &emulated}}) {
     std::string diagnostic;
@@ -395,19 +395,27 @@ void test_custom_pipeline_records() {
       continue;
     }
     std::cout << label << ": defer=" << pipeline->deferCombineMeasurements
-              << " gate-set-mapping="
-              << pipelineText(pipeline->gateSetMappingPasses)
               << " pipeline=" << pipelineText(pipeline->passes) << "\n";
   }
 }
 // clang-format off
-// CHECK: hardware: defer=0 gate-set-mapping=basis-conversion{basis={phased_rx,z(1)} } pipeline={{.*}}func.func(cse,combine-measurements)
-// CHECK: observe: defer=1 gate-set-mapping=basis-conversion{basis={phased_rx,z(1)} } pipeline=
+// CHECK: no-spin: defer=0 pipeline=
+// CHECK-NOT: add-measurements
+// CHECK-SAME: func.func(cse,combine-measurements)
+// CHECK-NOT: split-spin-terms
+// CHECK-SAME: {{$}}
+
+// CHECK: observe: defer=1 pipeline=func.func(add-measurements{use-evince=true})
 // CHECK-NOT: combine-measurements
 // CHECK-SAME: func.func(cse)
-// CHECK: emulated: defer=1 gate-set-mapping=basis-conversion{basis={phased_rx,z(1)} } pipeline=
+// CHECK-SAME: ,cse,split-spin-terms{terms={Z}},basis-conversion{basis={phased_rx,z(1)} }{{$}}
+
+// CHECK: emulated: defer=1 pipeline=
+// CHECK-NOT: add-measurements
 // CHECK-NOT: combine-measurements
 // CHECK-SAME: func.func(cse)
+// CHECK-NOT: split-spin-terms
+// CHECK-SAME: {{$}}
 // clang-format on
 
 int main() {

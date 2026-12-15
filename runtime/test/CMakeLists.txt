@@ -83,7 +83,7 @@ target_include_directories(profile_providers PRIVATE
                            ${CMAKE_SOURCE_DIR}/runtime/cudaq
                            ${CMAKE_SOURCE_DIR}/cudaq/include)
 target_link_libraries(profile_providers PRIVATE CUDAQTargetCatalog cudaq-logger
-                      cudaqMLIR)
+                      cudaqMLIR cudaq-operator)
 set_target_properties(profile_providers PROPERTIES
                       RUNTIME_OUTPUT_DIRECTORY ${CMAKE_BINARY_DIR}/bin)
 

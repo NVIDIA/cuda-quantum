@@ -22,12 +22,15 @@ std::string backendStringTemplate =
     "qbraid;emulate;false;url;http://localhost:{}";
 
 bool isValidExpVal(double value) {
-  // The qbraid mock server doesn't simulate quantum mechanics - X0X1 counts
-  // are uniform random per 1000-shot sample (std dev ~0.03), so the
-  // expectation value for this VQE Hamiltonian fluctuates around -2.14 by
-  // a few hundredths per run. The band below is wide enough (~10 sigma) to
-  // be stable across test runs while still catching corrupt / NaN results.
-  return value < -1.0 && value > -3.0;
+  // The qbraid mock server doesn't simulate quantum mechanics: a qubit that
+  // gets an `h` gate is uniformly random, and every other qubit reads 0. The
+  // X0X1 and Y0Y1 terms both change basis with `h`, so their counts are
+  // uniform random per 1000-shot sample (std dev ~0.03), and Z0 and Z1 are
+  // always +1. The expectation value for this VQE Hamiltonian then fluctuates
+  // around 5.907 + 0.21829 - 6.125 ~ 0 by about 0.1 per run. The band below is
+  // wide enough (~10 sigma) to be stable across test runs while still catching
+  // corrupt / NaN results.
+  return value < 1.0 && value > -1.0;
 }
 
 CUDAQ_TEST(QbraidTester, checkSampleSync) {

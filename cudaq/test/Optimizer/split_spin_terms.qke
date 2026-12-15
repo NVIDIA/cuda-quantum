@@ -1,0 +1,187 @@
+// ========================================================================== //
+// Copyright (c) 2022 - 2026 NVIDIA Corporation & Affiliates.                 //
+// All rights reserved.                                                       //
+//                                                                            //
+// This source code and the accompanying materials are made available under   //
+// the terms of the Apache License 2.0 which accompanies this distribution.   //
+// ========================================================================== //
+
+// clang-format off
+// Observing for SpinOp = "x(0)*y(1)*z(2)"
+// RUN: cudaq-opt --split-spin-terms=terms=XYZ %s | FileCheck --check-prefixes=CHECK,ONE %s
+
+// Observing for SpinOp = "x(0)*y(1)*z(2)" and "z(0)*x(2)"
+// RUN: cudaq-opt --split-spin-terms=terms=XYZ,ZIX %s | FileCheck --check-prefixes=CHECK,TWO %s
+
+// A term must be a Pauli word
+// RUN: not cudaq-opt --split-spin-terms=terms=XQ %s 2>&1 | FileCheck --check-prefix=ERR %s
+// ERR: observe term 'XQ' is not a Pauli word
+// clang-format on
+
+// A register measured by one placeholder.
+func.func @__nvqpp__mlirgen__veq(%arg0: f64) attributes {"cudaq-entrypoint"} {
+  %0 = quake.alloca !quake.veq<3>
+  %1 = quake.extract_ref %0[1] : (!quake.veq<3>) -> !quake.ref
+  quake.ry (%arg0) %1 : (f64, !quake.ref) -> ()
+  %2 = quake.mz %0 : (!quake.veq<3>) -> !cc.sequence<!quake.measure>
+  return
+}
+
+// The original entry point is kept and ONE & TWO introduce 1, resp. 2 new kernels
+// CHECK-LABEL:   func.func @__nvqpp__mlirgen__veq(
+// CHECK:           quake.mz %{{.*}} : (!quake.veq<3>) -> !cc.sequence<!quake.measure>
+// CHECK-LABEL:   func.func @__nvqpp__mlirgen__veq.term0(
+// CHECK:           %[[VAL_0:.*]] = quake.alloca !quake.veq<3>
+// CHECK:           quake.ry
+// CHECK:           %[[VAL_1:.*]] = quake.extract_ref %[[VAL_0]][0] : (!quake.veq<3>) -> !quake.ref
+// CHECK:           quake.h %[[VAL_1]] : (!quake.ref) -> ()
+// CHECK:           quake.mz %[[VAL_1]] name "r00000" : (!quake.ref) -> !quake.measure
+// CHECK:           %[[VAL_2:.*]] = quake.extract_ref %[[VAL_0]][1] : (!quake.veq<3>) -> !quake.ref
+// CHECK:           quake.s<adj> %[[VAL_2]] : (!quake.ref) -> ()
+// CHECK:           quake.h %[[VAL_2]] : (!quake.ref) -> ()
+// CHECK:           quake.mz %[[VAL_2]] name "r00001" : (!quake.ref) -> !quake.measure
+// CHECK:           %[[VAL_3:.*]] = quake.extract_ref %[[VAL_0]][2] : (!quake.veq<3>) -> !quake.ref
+// CHECK-NOT:       quake.h
+// CHECK:           quake.mz %[[VAL_3]] name "r00002" : (!quake.ref) -> !quake.measure
+// CHECK-NOT:       quake.mz
+// CHECK:           return
+// ONE-NOT:       .term1
+
+// TWO-LABEL:     func.func @__nvqpp__mlirgen__veq.term1(
+// TWO:             %[[VAL_0:.*]] = quake.alloca !quake.veq<3>
+// TWO:             quake.ry
+// TWO:             %[[VAL_1:.*]] = quake.extract_ref %[[VAL_0]][0] : (!quake.veq<3>) -> !quake.ref
+// TWO-NOT:         quake.h
+// TWO:             quake.mz %[[VAL_1]] name "r00000" : (!quake.ref) -> !quake.measure
+// TWO:             %[[VAL_3:.*]] = quake.extract_ref %[[VAL_0]][2] : (!quake.veq<3>) -> !quake.ref
+// TWO:             quake.h %[[VAL_3]] : (!quake.ref) -> ()
+// TWO:             quake.mz %[[VAL_3]] name "r00001" : (!quake.ref) -> !quake.measure
+// TWO-NOT:         quake.mz
+// TWO:             return
+
+// The fourth placeholder measurement is not used, so it's erased.
+func.func @__nvqpp__mlirgen__refs() attributes {"cudaq-entrypoint"} {
+  %0 = quake.alloca !quake.ref
+  %1 = quake.alloca !quake.ref
+  %2 = quake.alloca !quake.ref
+  %3 = quake.alloca !quake.ref
+  quake.x [%0] %3 : (!quake.ref, !quake.ref) -> ()
+  %4 = quake.mz %0 : (!quake.ref) -> !quake.measure
+  %5 = quake.mz %1 : (!quake.ref) -> !quake.measure
+  %6 = quake.mz %2 : (!quake.ref) -> !quake.measure
+  %7 = quake.mz %3 : (!quake.ref) -> !quake.measure
+  return
+}
+
+// CHECK-LABEL:   func.func @__nvqpp__mlirgen__refs.term0()
+// CHECK:           %[[VAL_0:.*]] = quake.alloca !quake.ref
+// CHECK:           %[[VAL_1:.*]] = quake.alloca !quake.ref
+// CHECK:           %[[VAL_2:.*]] = quake.alloca !quake.ref
+// CHECK:           %[[VAL_3:.*]] = quake.alloca !quake.ref
+// CHECK:           quake.x [%[[VAL_0]]] %[[VAL_3]]
+// CHECK:           quake.h %[[VAL_0]] : (!quake.ref) -> ()
+// CHECK:           quake.mz %[[VAL_0]] name "r00000"
+// CHECK:           quake.s<adj> %[[VAL_1]]
+// CHECK:           quake.h %[[VAL_1]]
+// CHECK:           quake.mz %[[VAL_1]] name "r00001"
+// CHECK:           quake.mz %[[VAL_2]] name "r00002"
+// CHECK-NOT:       quake.mz
+// CHECK:           return
+// ONE-NOT:       .term1
+
+// TWO-LABEL:     func.func @__nvqpp__mlirgen__refs.term1()
+// TWO:             %[[VAL_0:.*]] = quake.alloca !quake.ref
+// TWO:             quake.alloca !quake.ref
+// TWO:             %[[VAL_2:.*]] = quake.alloca !quake.ref
+// TWO:             quake.x
+// TWO-NOT:         quake.h
+// TWO:             quake.mz %[[VAL_0]] name "r00000"
+// TWO:             quake.h %[[VAL_2]]
+// TWO:             quake.mz %[[VAL_2]] name "r00001"
+// TWO-NOT:         quake.mz
+// TWO:             return
+
+// Wires, as a stage leaves them: qubit 0 runs through a loop, qubit 2 is idle
+// and its placeholder feeds the implicit output, and qubit 3 is in no term.
+func.func @__nvqpp__mlirgen__wires() attributes {"cudaq-entrypoint"} {
+  %c0 = arith.constant 0 : i64
+  %c1 = arith.constant 1 : i64
+  %c3 = arith.constant 3 : i64
+  %w0 = quake.null_wire
+  %w1 = quake.null_wire
+  %w2 = quake.null_wire
+  %w3 = quake.null_wire
+  %l:2 = cc.loop while ((%i = %c0, %a = %w0) -> (i64, !quake.wire)) {
+    %b = arith.cmpi slt, %i, %c3 : i64
+    cc.condition %b(%i, %a : i64, !quake.wire)
+  } do {
+  ^bb0(%i: i64, %a: !quake.wire):
+    %h = quake.h %a : (!quake.wire) -> !quake.wire
+    cc.continue %i, %h : i64, !quake.wire
+  } step {
+  ^bb0(%i: i64, %a: !quake.wire):
+    %n = arith.addi %i, %c1 : i64
+    cc.continue %n, %a : i64, !quake.wire
+  }
+  %x:2 = quake.x [%w1] %w3 : (!quake.wire, !quake.wire) -> (!quake.wire, !quake.wire)
+  %m0, %v0 = quake.mz %l#1 : (!quake.wire) -> (!quake.measure, !quake.wire)
+  %m1, %v1 = quake.mz %x#0 : (!quake.wire) -> (!quake.measure, !quake.wire)
+  %m2, %v2 = quake.mz %w2 : (!quake.wire) -> (!quake.measure, !quake.wire)
+  %m3, %v3 = quake.mz %x#1 : (!quake.wire) -> (!quake.measure, !quake.wire)
+  %e = quake.evince %v2 : (!quake.wire) -> !quake.wire {compilerGenerated}
+  quake.sink %v0 : !quake.wire
+  quake.sink %v1 : !quake.wire
+  quake.sink %e : !quake.wire
+  quake.sink %v3 : !quake.wire
+  return
+}
+
+// CHECK-LABEL:   func.func @__nvqpp__mlirgen__wires.term0()
+// CHECK:           quake.null_wire
+// CHECK:           quake.null_wire
+// CHECK:           %[[VAL_2:.*]] = quake.null_wire
+// CHECK:           %[[LOOP:.*]]:2 = cc.loop
+// CHECK-NOT:         quake.mz
+// CHECK:           %[[X:.*]]:2 = quake.x
+// CHECK:           %[[H:.*]] = quake.h %[[LOOP]]#1 : (!quake.wire) -> !quake.wire
+// CHECK:           %{{.*}}, %[[M0:.*]] = quake.mz %[[H]] name "r00000" : (!quake.wire) -> (!quake.measure, !quake.wire)
+// CHECK:           %[[S:.*]] = quake.s<adj> %[[X]]#0 : (!quake.wire) -> !quake.wire
+// CHECK:           %[[H1:.*]] = quake.h %[[S]] : (!quake.wire) -> !quake.wire
+// CHECK:           %{{.*}}, %[[M1:.*]] = quake.mz %[[H1]] name "r00001" : (!quake.wire) -> (!quake.measure, !quake.wire)
+// CHECK:           %{{.*}}, %[[M2:.*]] = quake.mz %[[VAL_2]] name "r00002" : (!quake.wire) -> (!quake.measure, !quake.wire)
+// CHECK-NOT:       quake.mz
+// CHECK:           %[[E:.*]] = quake.evince %[[M2]] : (!quake.wire) -> !quake.wire {compilerGenerated}
+// CHECK:           quake.sink %[[M0]] : !quake.wire
+// CHECK:           quake.sink %[[M1]] : !quake.wire
+// CHECK:           quake.sink %[[E]] : !quake.wire
+// CHECK:           quake.sink %[[X]]#1 : !quake.wire
+// CHECK:           return
+// ONE-NOT:       .term1
+
+// TWO-LABEL:     func.func @__nvqpp__mlirgen__wires.term1()
+// TWO:             quake.null_wire
+// TWO:             quake.null_wire
+// TWO:             %[[VAL_2:.*]] = quake.null_wire
+// TWO:             %[[LOOP:.*]]:2 = cc.loop
+// TWO:             %[[X:.*]]:2 = quake.x
+// TWO:             %{{.*}}, %[[M0:.*]] = quake.mz %[[LOOP]]#1 name "r00000" : (!quake.wire) -> (!quake.measure, !quake.wire)
+// TWO:             %[[H:.*]] = quake.h %[[VAL_2]] : (!quake.wire) -> !quake.wire
+// TWO:             %{{.*}}, %[[M2:.*]] = quake.mz %[[H]] name "r00001" : (!quake.wire) -> (!quake.measure, !quake.wire)
+// TWO-NOT:         quake.mz
+// TWO:             %[[E:.*]] = quake.evince %[[M2]] : (!quake.wire) -> !quake.wire {compilerGenerated}
+// TWO:             quake.sink %[[M0]] : !quake.wire
+// TWO:             quake.sink %[[X]]#0 : !quake.wire
+// TWO:             quake.sink %[[E]] : !quake.wire
+// TWO:             quake.sink %[[X]]#1 : !quake.wire
+// TWO:             return
+
+// Functions that are not entry points are left untouched, and get no clone.
+func.func @callee(%arg0: !quake.ref) {
+  %0 = quake.mz %arg0 : (!quake.ref) -> !quake.measure
+  return
+}
+
+// CHECK-LABEL:   func.func @callee(
+// CHECK-NEXT:      quake.mz %{{.*}} : (!quake.ref) -> !quake.measure
+// CHECK-NEXT:      return
+// CHECK-NOT:     func.func
