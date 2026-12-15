@@ -253,6 +253,34 @@ TEST(ProbabilisticSamplingStrategyTest, ResidualAndBaseTrajectoriesDiffer) {
                    trajectories[b].kraus_selections);
 }
 
+// The other three strategies reject a location with a residual token.
+template <typename Strategy>
+static void expectResidualRejected(const Strategy &strategy) {
+  auto noise_points = createResidualNoisePoints(0.2);
+  try {
+    (void)strategy.generateTrajectories(noise_points, 10);
+    FAIL() << "expected std::invalid_argument";
+  } catch (const std::invalid_argument &e) {
+    const std::string msg = e.what();
+    EXPECT_NE(msg.find(strategy.name()), std::string::npos) << msg;
+    EXPECT_NE(msg.find("circuit location 1"), std::string::npos) << msg;
+    EXPECT_NE(msg.find("'x'"), std::string::npos) << msg;
+  }
+}
+
+TEST(ExhaustiveSamplingStrategyTest, RejectsResidual) {
+  expectResidualRejected(ExhaustiveSamplingStrategy());
+}
+
+TEST(OrderedSamplingStrategyTest, RejectsResidual) {
+  expectResidualRejected(OrderedSamplingStrategy());
+}
+
+TEST(ConditionalSamplingStrategyTest, RejectsResidual) {
+  auto predicate = [](const cudaq::KrausTrajectory &) { return true; };
+  expectResidualRejected(ConditionalSamplingStrategy(predicate, /*seed=*/42));
+}
+
 TEST(ProbabilisticSamplingStrategyTest, EmptyNoisePoints) {
   std::vector<NoisePoint> empty_noise_points;
   ProbabilisticSamplingStrategy strategy(42);

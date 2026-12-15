@@ -14,6 +14,7 @@
 #include <cstddef>
 #include <memory>
 #include <span>
+#include <stdexcept>
 #include <string>
 #include <vector>
 
@@ -83,6 +84,20 @@ computeTotalTrajectories(std::span<const NoisePoint> noise_points) {
   }
 
   return total;
+}
+
+/// @brief Throw if any noise point has a residual token. For strategies that
+/// only support unitary mixture channels.
+inline void requireNoResidual(std::span<const NoisePoint> noise_points,
+                              const char *strategy_name) {
+  for (const auto &np : noise_points)
+    if (np.hasResidual())
+      throw std::invalid_argument(
+          std::string(strategy_name) +
+          " sampling strategy does not support the noise channel after '" +
+          np.op_name + "' at circuit location " +
+          std::to_string(np.circuit_location) +
+          ": it is not a unitary mixture. Use the Probabilistic strategy.");
 }
 
 } // namespace cudaq::ptsbe::detail
