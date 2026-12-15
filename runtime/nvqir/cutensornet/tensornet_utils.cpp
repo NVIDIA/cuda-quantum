@@ -26,6 +26,13 @@ std::vector<double> randomValues(std::uint64_t num_samples, double max_value,
   return rs;
 }
 
+std::size_t usableFreeDeviceMemory() {
+  std::size_t freeSize{0}, totalSize{0};
+  HANDLE_CUDA_ERROR(cudaMemGetInfo(&freeSize, &totalSize));
+  const auto usable = static_cast<std::size_t>(freeSize * 0.9);
+  return usable - (usable % 4096);
+}
+
 ScratchDeviceMem::ScratchDeviceMem() {
   if (auto *scratchSizePercent =
           std::getenv("CUDAQ_TENSORNET_SCRATCH_SIZE_PERCENTAGE")) {

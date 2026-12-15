@@ -340,10 +340,7 @@ TensorNetState<ScalarType>::prepareSample(
     // The scratch pad is too small: this sampler gets its own workspace.
     // cuTensorNet has no specific status for this case (it returns
     // INTERNAL_ERROR or INVALID_VALUE), so any failure is tried again.
-    std::size_t freeSize{0}, totalSize{0};
-    HANDLE_CUDA_ERROR(cudaMemGetInfo(&freeSize, &totalSize));
-    const std::size_t sizeLimit =
-        size_t(freeSize * 0.9) - (size_t(freeSize * 0.9) % 4096);
+    const std::size_t sizeLimit = usableFreeDeviceMemory();
     void *d_own = nullptr;
     if (sizeLimit > scratchPad.scratchSize)
       fits = prepare(sizeLimit);
@@ -364,8 +361,8 @@ TensorNetState<ScalarType>::prepareSample(
       HANDLE_CUTN_ERROR(cutensornetDestroySampler(sampler));
       throw std::runtime_error(cudaq_fmt::format(
           "{} The scratch memory of the simulator is {} bytes, and {} bytes "
-          "are free on the device.",
-          reason, scratchPad.scratchSize, freeSize));
+          "can be allocated on the device.",
+          reason, scratchPad.scratchSize, sizeLimit));
     }
     CUDAQ_INFO("Sampler workspace of {} bytes allocated: the scratch memory "
                "({} bytes) is too small.",
@@ -391,14 +388,10 @@ void *TensorNetState<ScalarType>::attachCacheWorkspace(
       m_cutnHandle, workDesc, CUTENSORNET_WORKSIZE_PREF_RECOMMENDED,
       CUTENSORNET_MEMSPACE_DEVICE, CUTENSORNET_WORKSPACE_CACHE, &reqCacheSize));
 
-  // Query the GPU memory capacity
-  std::size_t freeSize{0}, totalSize{0};
-  HANDLE_CUDA_ERROR(cudaMemGetInfo(&freeSize, &totalSize));
   // Compute the minimum of [required size, or 90% of the free memory (to
   // avoid oversubscribing)] (see cutensornet examples)
   const std::size_t cacheSizeAvailable =
-      std::min(static_cast<size_t>(reqCacheSize),
-               size_t(freeSize * 0.9) - (size_t(freeSize * 0.9) % 4096));
+      std::min(static_cast<size_t>(reqCacheSize), usableFreeDeviceMemory());
   CUDAQ_INFO("Cache size = {} bytes", cacheSizeAvailable);
   const auto errCode = cudaMalloc(&d_cache, cacheSizeAvailable);
   if (errCode == cudaSuccess) {
