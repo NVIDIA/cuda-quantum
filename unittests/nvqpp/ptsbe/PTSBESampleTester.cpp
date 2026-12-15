@@ -83,6 +83,14 @@ auto resetKernel = []() __qpu__ {
   mz(q);
 };
 
+auto measureTwiceKernel = []() __qpu__ {
+  cudaq::qubit q;
+  h(q);
+  mz(q);
+  h(q);
+  mz(q);
+};
+
 } // namespace ptsbe_sample_tester
 
 using namespace ptsbe_sample_tester;
@@ -165,6 +173,71 @@ CUDAQ_TEST(PTSBESampleTest, ValidateKernelThrowsForMCMContext) {
     FAIL() << "Expected an exception for MCM context";
   } catch (...) {
   }
+}
+
+CUDAQ_TEST(PTSBESampleTest, ValidateTraceAcceptsFinalMeasurements) {
+  const std::vector<TraceInstruction> trace{
+      {TraceInstructionType::Gate, "h", {0}, {}, {}},
+      {TraceInstructionType::Measurement, "mz", {0}, {}, {}},
+      {TraceInstructionType::Measurement, "mz", {1}, {}, {}}};
+  EXPECT_NO_THROW(detail::validatePTSBETrace("testKernel", trace));
+}
+
+CUDAQ_TEST(PTSBESampleTest, ValidateTraceRejectsReset) {
+  const std::vector<TraceInstruction> trace{
+      {TraceInstructionType::Gate, "h", {1}, {}, {}},
+      {TraceInstructionType::Reset, "reset", {1}, {}, {}},
+      {TraceInstructionType::Measurement, "mz", {1}, {}, {}}};
+  try {
+    detail::validatePTSBETrace("testKernel", trace);
+    FAIL() << "Expected an exception for reset";
+  } catch (const std::runtime_error &e) {
+    EXPECT_EQ(std::string(e.what()), "PTSBE does not support `reset` yet. "
+                                     "Kernel 'testKernel' resets qubit 1.");
+  }
+}
+
+CUDAQ_TEST(PTSBESampleTest, ValidateTraceRejectsMidCircuitMeasurement) {
+  const std::vector<TraceInstruction> trace{
+      {TraceInstructionType::Measurement, "mz", {0}, {}, {}},
+      {TraceInstructionType::Gate, "h", {0}, {}, {}},
+      {TraceInstructionType::Measurement, "mz", {0}, {}, {}}};
+  try {
+    detail::validatePTSBETrace("testKernel", trace);
+    FAIL() << "Expected an exception for a mid-circuit measurement";
+  } catch (const std::runtime_error &e) {
+    EXPECT_NE(std::string(e.what()).find(
+                  "PTSBE does not support mid-circuit measurements yet. "
+                  "Kernel 'testKernel' measures qubit 0"),
+              std::string::npos)
+        << e.what();
+  }
+}
+
+CUDAQ_TEST(PTSBESampleTest, SampleRejectsReset) {
+  cudaq::noise_model noise;
+  noise.add_all_qubit_channel("h", cudaq::depolarization_channel(0.01));
+  EXPECT_THROW(sample(noise, 10, resetKernel), std::runtime_error);
+}
+
+CUDAQ_TEST(PTSBESampleTest, SampleRejectsMidCircuitMeasurement) {
+  cudaq::noise_model noise;
+  noise.add_all_qubit_channel("h", cudaq::depolarization_channel(0.01));
+  EXPECT_THROW(sample(noise, 10, measureTwiceKernel), std::runtime_error);
+}
+
+CUDAQ_TEST(PTSBESampleTest, SampleAsyncRejectsReset) {
+  cudaq::noise_model noise;
+  noise.add_all_qubit_channel("h", cudaq::depolarization_channel(0.01));
+  auto future = sample_async(noise, 10, resetKernel);
+  EXPECT_THROW(future.get(), std::runtime_error);
+}
+
+CUDAQ_TEST(PTSBESampleTest, SampleAsyncRejectsMidCircuitMeasurement) {
+  cudaq::noise_model noise;
+  noise.add_all_qubit_channel("h", cudaq::depolarization_channel(0.01));
+  auto future = sample_async(noise, 10, measureTwiceKernel);
+  EXPECT_THROW(future.get(), std::runtime_error);
 }
 
 CUDAQ_TEST(PTSBESampleTest, ValidateKernelNoThrowForValidContext) {

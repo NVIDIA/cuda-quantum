@@ -26,12 +26,31 @@ void validatePTSBEKernel(const std::string &kernelName,
                          const ExecutionContext &ctx) {
   if (cudaq::detail::hasConditionalFeedback(kernelName, &ctx)) {
     throw std::runtime_error(
-        "PTSBE does not support mid-circuit measurements or dynamic circuits. "
-        "Kernel '" +
+        "PTSBE does not support operations that depend on a measurement "
+        "result. Kernel '" +
         kernelName +
         "' contains conditional logic based on measurement outcomes. "
         "The gate sequence must be deterministic for pre-trajectory sampling.");
   }
+}
+
+void validatePTSBETrace(const std::string &kernelName,
+                        std::span<const TraceInstruction> trace) {
+  // TODO remove once the walker supports reset and mid-circuit measurement.
+  for (const auto &inst : trace)
+    if (inst.type == TraceInstructionType::Reset)
+      throw std::runtime_error("PTSBE does not support `reset` yet. Kernel '" +
+                               kernelName + "' resets qubit " +
+                               std::to_string(inst.targets.front()) + ".");
+
+  const auto midCircuit = findMidCircuitMeasurements(trace);
+  if (!midCircuit.empty())
+    throw std::runtime_error(
+        "PTSBE does not support mid-circuit measurements yet. Kernel '" +
+        kernelName + "' measures qubit " +
+        std::to_string(trace[midCircuit.front()].targets.front()) +
+        " and then uses it again. Use `cudaq::run` (`cudaq.run` in Python) "
+        "for this kernel.");
 }
 
 bool warnNamedRegisters(const std::string &kernelName, ExecutionContext &ctx) {
