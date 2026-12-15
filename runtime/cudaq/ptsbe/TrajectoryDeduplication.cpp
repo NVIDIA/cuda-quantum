@@ -25,6 +25,7 @@ std::size_t hashKrausSelection(const cudaq::KrausSelection &sel) {
   detail::hashCombine(h, sel.op_name);
   detail::hashCombine(h, sel.kraus_operator_index);
   detail::hashCombine(h, sel.is_error);
+  detail::hashCombine(h, sel.is_residual);
   return h;
 }
 

@@ -40,6 +40,40 @@ TEST(TrajectoryDeduplicationTest, HashDifferentContentDifferent) {
   EXPECT_NE(ptsbe::hashTrajectoryContent(a), ptsbe::hashTrajectoryContent(b));
 }
 
+static KrausSelection residualSelection(std::size_t location) {
+  KrausSelection sel(location, {0}, "h", 0, /*is_error=*/true);
+  sel.is_residual = true;
+  return sel;
+}
+
+TEST(TrajectoryDeduplicationTest, ResidualAndBaseTokenKeptApart) {
+  KrausTrajectory base = createTrajectoryWithSelections(
+      0, {KrausSelection(0, {0}, "h", 0, /*is_error=*/true)}, 0.5);
+  KrausTrajectory residual =
+      createTrajectoryWithSelections(1, {residualSelection(0)}, 0.5);
+
+  EXPECT_NE(ptsbe::hashTrajectoryContent(base),
+            ptsbe::hashTrajectoryContent(residual));
+  std::vector<KrausTrajectory> input = {base, residual};
+  EXPECT_EQ(ptsbe::deduplicateTrajectories(input).size(), 2);
+}
+
+TEST(TrajectoryDeduplicationTest, EqualResidualTrajectoriesMerge) {
+  KrausTrajectory a =
+      createTrajectoryWithSelections(0, {residualSelection(0)}, 0.2);
+  KrausTrajectory b =
+      createTrajectoryWithSelections(1, {residualSelection(0)}, 0.2);
+  a.multiplicity = 2;
+  b.multiplicity = 3;
+
+  EXPECT_EQ(ptsbe::hashTrajectoryContent(a), ptsbe::hashTrajectoryContent(b));
+  std::vector<KrausTrajectory> input = {a, b};
+  auto result = ptsbe::deduplicateTrajectories(input);
+  ASSERT_EQ(result.size(), 1);
+  EXPECT_EQ(result[0].multiplicity, 5);
+  EXPECT_TRUE(result[0].kraus_selections[0].is_residual);
+}
+
 TEST(TrajectoryDeduplicationTest, EmptyInput) {
   std::vector<KrausTrajectory> empty;
   auto result = ptsbe::deduplicateTrajectories(empty);
