@@ -67,8 +67,9 @@ TEST(FilterSpecificCodePatterns, indirectCallCannotBeFollowed) {
     cudaq::CodeGenConfig config;
     config.*select = true;
     try {
-      cudaq_internal::compiler::filterSpecificCodePatterns(module.get(),
-                                                           config);
+      [[maybe_unused]] auto unused =
+          cudaq_internal::compiler::filterSpecificCodePatterns(module.get(),
+                                                               config);
       FAIL() << "expected an exception";
     } catch (const std::runtime_error &e) {
       EXPECT_NE(std::string(e.what()).find("indirect call"), std::string::npos)
