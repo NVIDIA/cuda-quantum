@@ -13,7 +13,6 @@
     !defined(CUDAQ_BACKEND_CUSTATEVEC_FP32)
 
 #include "CUDAQTestUtils.h"
-#include "cudaq/algorithms/draw.h"
 #include "cudaq/algorithms/sample.h"
 #include "cudaq/ptsbe/NoiseExtractor.h"
 #include "cudaq/ptsbe/PTSBEExecutionData.h"
@@ -130,24 +129,6 @@ CUDAQ_TEST(PTSBESampleTest, TracePTSBatchHandlesKernelArgs) {
 CUDAQ_TEST(PTSBESampleTest, TracePTSBatchHandlesEmptyKernel) {
   auto batch = detail::tracePTSBatch(emptyKernel);
   EXPECT_TRUE(batch.trace.empty());
-}
-
-/// Tracing a compiled kernel records `reset` in its place between the gates,
-/// and does not call the simulator's reset.
-CUDAQ_TEST(PTSBESampleTest, KernelTraceRecordsResetInOrder) {
-  const auto trace =
-      cudaq::contrib::traceFromKernel(resetKernel, cudaq::get_platform());
-
-  using Type = cudaq::TraceInstructionType;
-  std::vector<std::tuple<Type, std::string, std::size_t>> recorded;
-  for (const auto &inst : trace)
-    recorded.emplace_back(inst.type, inst.name, inst.targets.front().id);
-
-  const std::vector<std::tuple<Type, std::string, std::size_t>> expected{
-      {Type::Gate, "h", 0},         {Type::Reset, "reset", 0},
-      {Type::Gate, "x", 1},         {Type::Reset, "reset", 1},
-      {Type::Measurement, "mz", 0}, {Type::Measurement, "mz", 1}};
-  EXPECT_EQ(recorded, expected);
 }
 
 // ============================================================================

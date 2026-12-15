@@ -376,3 +376,21 @@ CUDAQ_TEST(TraceConversionTest, ApplyNoiseAfterMidCircuitMeasurementStays) {
       "bit_flip_channel"};
   EXPECT_EQ(names, expected);
 }
+
+/// `mx` and `my` reach the trace as a basis change and `mz`.
+CUDAQ_TEST(TraceConversionTest, MxMyAreBasisChangeAndMz) {
+  const auto trace = ptsbeTraceOf([]() {
+    cudaq::qvector q(2);
+    mx(q[0]);
+    my(q[1]);
+  });
+
+  std::vector<std::string> names;
+  for (const auto &inst : trace)
+    names.push_back(inst.name + std::to_string(inst.targets.front()));
+  const std::vector<std::string> expected{
+      "h0", "mz0", "bit_flip_channel0", "r11",
+      "h1", "mz1", "bit_flip_channel1"};
+  EXPECT_EQ(names, expected);
+  EXPECT_DOUBLE_EQ(trace[3].params.at(0), -M_PI_2);
+}
