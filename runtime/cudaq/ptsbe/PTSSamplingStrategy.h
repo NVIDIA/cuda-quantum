@@ -23,8 +23,8 @@ namespace cudaq::ptsbe::detail {
 /// @brief Noise point information extracted from circuit analysis
 ///
 /// Represents a single location in the circuit where noise can be applied.
-/// Stores the validated kraus_channel which contains the Kraus operators and
-/// their probabilities for that noise channel.
+/// Stores the validated kraus_channel along with its sampling probabilities
+/// and any residual measurement operators.
 struct NoisePoint {
   /// @brief Index into a noise location in the PTSBE instruction sequence.
   /// Valid for both gate and measurement noise.
@@ -36,16 +36,22 @@ struct NoisePoint {
   /// @brief Gate operation name ("h", `"cx"`)
   std::string op_name;
 
-  /// @brief Validated noise channel containing Kraus operators and
-  /// probabilities
+  /// @brief Validated noise channel containing the selected Kraus operators
   cudaq::kraus_channel channel;
 
   /// @brief Lower-bound probability of each Kraus operator. Used only when the
   /// channel is not a unitary mixture.
+  /// Each entry is the squared smallest singular value of its Kraus operator,
+  /// renormalized if a negligible residual was dropped.
   std::vector<double> lower_bound_probabilities;
 
   /// @brief Probability of the residual token (0 for a unitary mixture).
   double residual_probability = 0.0;
+
+  /// @brief Residual measurement operators in Kraus operator order
+  /// On the residual branch, the expectation value of operator i gives the
+  /// probability of outcome i. Null when residual_probability is zero.
+  std::shared_ptr<const std::vector<cudaq::kraus_op>> residual_operators;
 
   /// @brief Probabilities the strategies draw from, one per Kraus operator.
   const std::vector<double> &tokenProbabilities() const {
