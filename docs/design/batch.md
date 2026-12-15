@@ -124,7 +124,6 @@ which implements the first step on top of `main` at `de67914e4b`.
 | `runtime/nvqir/CircuitSimulator.h`, `sample` | Every simulator implements `sample(qubits, shots, includeSequentialData)`, which draws outcomes from the current state and can return each shot's bitstring. For `sample`, the base class already defers measurements and tracks gates on measured qubits with `operatesOnMeasuredQubit`. |
 | `runtime/nvqir/stim/StimCircuitSimulator.h` | `getBatchSize` uses the shot count as the frame simulator's batch size only for `sample` without measurement-dependent conditionals. In a one-pass run the kernel executes once; `measureQubit` returns shot 0's result, and the frame simulator's record table holds every shot's bits. |
 | `cudaq/lib/Optimizer/Transforms/AddMetadata.cpp`, `QuakePropagateMetadata.cpp` | Set `qubitMeasurementFeedback` on a function when a value derived from a measurement reaches a branch, a loop condition, a quantum operation, or a call, or when a measured qubit is reset, and copy it to callers. It errs toward reporting feedback. `CompiledModule` metadata only exposes a module-wide summary. |
-| `cudaq/lib/Optimizer/Transforms/GenKernelExecution.cpp`, `genRunStack` | Generates the `.run` wrapper that publishes a kernel's returned value. The `run` entry kernel over `batch` is generated beside it. |
 | `runtime/cudaq/algorithms/run.h` | On local simulators, `run` launches the kernel once per shot and concatenates the logs. Unchanged in this step. |
 
 ## Design
@@ -252,22 +251,6 @@ A kernel that runs a `batch` or `frequencies` is run once per execution, and
 the inner operation makes its own choice, so a probe or replay never contains
 another one.
 
-### The `run` entry kernel
-
-For a kernel `k` that returns a value, the compiler generates a wrapper that
-records it and an entry kernel that runs the wrapper:
-
-```cpp
-__qpu__ void k_recorded(double theta) { cudaq::record(k(theta)); }
-__qpu__ void k_run_entry(std::size_t shots, double theta) {
-  cudaq::batch(k_recorded, shots, theta);
-}
-```
-
-`run` does not use it yet; a later step moves `run` onto it and `launch`. Tests
-launch the entry kernel directly and compare its shots with what `run` returns
-for the same kernel.
-
 ## Implementation steps and acceptance checks
 
 1. **Decoder and result.** Batch frames and shots in `RecordDecoder`, and the
@@ -307,9 +290,6 @@ for the same kernel.
    | Measurement feedback | every execution | every execution | every execution |
    | Runs a `batch` or `frequencies` | every execution | every execution | every execution |
 
-8. **`run` entry kernel.** Done when launching it gives one shot per execution
-   holding the returned value, matching `run` on the same kernel.
-
 Steps 1 to 3 give the first usable slice. Steps 4 and 6 can proceed in parallel
 after step 3, and step 7 starts once step 6 succeeds. If replay is not
 feasible, one pass is limited to kernels whose records are all raw measurement
@@ -327,8 +307,6 @@ under `unittests/output_record`, and the C++ execution tests under
   in execution order, including for nested batches and failed executions.
 - Stim runs eligible batches in one pass, and the other simulators follow the
   one-pass table above.
-- The generated `run` entry kernel, started with `launch`, records each
-  execution's returned value in its shot.
 - The tests of the first step and the existing `sample`, `observe`, and `run`
   regression suites pass.
 
@@ -341,8 +319,11 @@ under `unittests/output_record`, and the C++ execution tests under
   `cudaq::qkernel` parameter.
 - Providers implement `batch` by submitting one execution with the shot count
   and writing each provider shot's output as a shot.
-- `run` moves onto its entry kernel and `launch`, which replaces its host loop
-  on local simulators and gives kernels without feedback the one-pass path.
+- `run` moves onto `batch` when the convenience methods are updated. For a
+  kernel `k` that returns a value, `run` then launches a generated kernel that
+  runs, with `batch`, a wrapper recording `k`'s returned value. That replaces
+  its host loop on local simulators and gives kernels without feedback the
+  one-pass path.
 
 ## Feedback wanted
 
