@@ -11,6 +11,8 @@
 #include "cudaq/ptsbe/PTSBESample.h"
 #include "cudaq/ptsbe/PTSBESamplerImpl.h"
 #include <cmath>
+#include <cudaq.h>
+#include <cudaq/algorithms/draw.h>
 
 using namespace cudaq;
 
@@ -131,4 +133,45 @@ CUDAQ_TEST(TraceConversionTest, MixedControlsKeepOrder) {
   EXPECT_EQ(converted[2].targets, (std::vector<std::size_t>{1, 4}));
   EXPECT_EQ(converted[3].targets, (std::vector<std::size_t>{2}));
   EXPECT_EQ(converted[4].targets, (std::vector<std::size_t>{3}));
+}
+
+/// A reset is its own instruction type, with one target and no register.
+CUDAQ_TEST(TraceConversionTest, AppendResetRecordsResetInstruction) {
+  cudaq::Trace trace;
+  trace.appendReset({2, 3});
+
+  EXPECT_EQ(trace.getNumQudits(), 4);
+  ASSERT_EQ(trace.getNumInstructions(), 1);
+  const auto &inst = *trace.begin();
+  EXPECT_EQ(inst.type, cudaq::TraceInstructionType::Reset);
+  EXPECT_EQ(inst.name, "reset");
+  ASSERT_EQ(inst.targets.size(), 1);
+  EXPECT_EQ(inst.targets[0].id, 3);
+  EXPECT_TRUE(inst.controls.empty());
+  EXPECT_FALSE(inst.register_name.has_value());
+}
+
+/// Tracing a kernel records `reset` in its place between the gates.
+CUDAQ_TEST(TraceConversionTest, KernelResetIsRecordedInOrder) {
+  auto kernel = []() {
+    cudaq::qvector q(2);
+    h(q[0]);
+    reset(q[0]);
+    x(q[1]);
+    reset(q[1]);
+    mz(q);
+  };
+  const auto trace =
+      cudaq::contrib::traceFromKernel(kernel, cudaq::get_platform());
+
+  using Type = cudaq::TraceInstructionType;
+  std::vector<std::tuple<Type, std::string, std::size_t>> recorded;
+  for (const auto &inst : trace)
+    recorded.emplace_back(inst.type, inst.name, inst.targets.front().id);
+
+  const std::vector<std::tuple<Type, std::string, std::size_t>> expected{
+      {Type::Gate, "h", 0},         {Type::Reset, "reset", 0},
+      {Type::Gate, "x", 1},         {Type::Reset, "reset", 1},
+      {Type::Measurement, "mz", 0}, {Type::Measurement, "mz", 1}};
+  EXPECT_EQ(recorded, expected);
 }
