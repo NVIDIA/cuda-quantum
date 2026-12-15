@@ -18,7 +18,7 @@
 /// `cudaq::sample_result`) which may optionally carry execution data.
 ///
 /// Limitations:
-/// - PTSBE does not support mid-circuit measurements (MCM)
+/// - PTSBE does not support mid-circuit measurements (MCM) or `reset`
 /// - Dynamic circuits with conditional logic are rejected
 /// - Supports only unitary mixture noise
 ///
@@ -48,15 +48,21 @@ namespace cudaq::ptsbe::detail {
 
 /// @brief Validate kernel eligibility for PTSBE execution
 ///
-/// Checks all constraints required for PTSBE trajectory-based simulation:
-/// - No conditional feedback on measurement results (dynamic circuits) or
-/// mid-circuit measurements
+/// Rejects operations that depend on a measurement result.
 ///
 /// @param kernelName Name of the kernel being validated
 /// @param ctx ExecutionContext populated after kernel tracing
 /// @throws std::runtime_error if kernel is not eligible for PTSBE
 void validatePTSBEKernel(const std::string &kernelName,
                          const ExecutionContext &ctx);
+
+/// @brief Reject a PTSBE trace with a reset or a mid-circuit measurement
+///
+/// @param kernelName Name of the kernel, for the error message
+/// @param trace PTSBE trace of the kernel
+/// @throws std::runtime_error if the trace has either
+void validatePTSBETrace(const std::string &kernelName,
+                        std::span<const TraceInstruction> trace);
 
 /// @brief Warn if kernel uses named measurement registers.
 /// @param kernelName Name of the kernel being validated
@@ -75,7 +81,10 @@ void validatePTSBEOptions(const PTSBEOptions &options);
 
 /// @brief Build the PTSBE instruction sequence from a raw cudaq::Trace.
 ///
-/// @param trace Raw circuit trace (may contain Gate, Noise, and Measurement)
+/// `mz` noise follows a final measurement and precedes a mid-circuit one, as
+/// in the simulators, so that it can change the measured bit.
+///
+/// @param trace Raw circuit trace
 /// @param noise_model Noise model used to resolve inline apply_noise channels
 /// @return PTSBETrace with resolved channels for Noise entries
 [[nodiscard]] PTSBETrace buildPTSBETrace(const cudaq::Trace &trace,
@@ -92,6 +101,16 @@ void validatePTSBEOptions(const PTSBEOptions &options);
 /// @return Ordered, de-duplicated vector of measured qubit indices
 std::vector<std::size_t>
 extractMeasureQubits(std::span<const TraceInstruction> trace);
+
+/// @brief Find the mid-circuit measurements in a PTSBE trace
+///
+/// A measurement is mid-circuit when a later gate, reset or measurement acts
+/// on one of its qubits. Noise entries are ignored.
+///
+/// @param trace PTSBE trace
+/// @return Trace indices of the mid-circuit measurements, in order
+std::vector<std::size_t>
+findMidCircuitMeasurements(std::span<const TraceInstruction> trace);
 
 /// @brief Deallocate qubit IDs leaked by the tracer context on the simulator
 ///
@@ -166,7 +185,8 @@ PTSBatch buildPTSBatchFromTrace(PTSBETrace &&trace, const PTSBEOptions &options,
 /// @param options PTSBE configuration options
 /// @return ptsbe::sample_result with optional execution data
 /// @throws std::runtime_error if platform is not a simulator, noise model is
-///         missing, or dynamic circuit detected
+///         missing, or the kernel has feedback, a reset or a mid-circuit
+///         measurement
 template <typename KernelFunctor>
 sample_result runSamplingPTSBE(KernelFunctor &&wrappedKernel,
                                quantum_platform &platform,
@@ -201,6 +221,7 @@ sample_result runSamplingPTSBE(KernelFunctor &&wrappedKernel,
 
   // Stage 2: build the PTSBE trace once, shared between execution data + batch
   auto ptsbeTrace = buildPTSBETrace(traceCtx.kernelTrace, noiseModel);
+  validatePTSBETrace(kernelName, ptsbeTrace);
 
   // Stage 3: build the PTSBatch (trajectory generation + shot allocation)
   auto batch = buildPTSBatchFromTrace(std::move(ptsbeTrace), options, shots);

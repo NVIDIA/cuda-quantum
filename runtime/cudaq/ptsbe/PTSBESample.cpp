@@ -18,6 +18,7 @@
 #include <numeric>
 #include <span>
 #include <unordered_map>
+#include <unordered_set>
 
 namespace cudaq::ptsbe::detail {
 
@@ -25,12 +26,31 @@ void validatePTSBEKernel(const std::string &kernelName,
                          const ExecutionContext &ctx) {
   if (cudaq::detail::hasConditionalFeedback(kernelName, &ctx)) {
     throw std::runtime_error(
-        "PTSBE does not support mid-circuit measurements or dynamic circuits. "
-        "Kernel '" +
+        "PTSBE does not support operations that depend on a measurement "
+        "result. Kernel '" +
         kernelName +
         "' contains conditional logic based on measurement outcomes. "
         "The gate sequence must be deterministic for pre-trajectory sampling.");
   }
+}
+
+void validatePTSBETrace(const std::string &kernelName,
+                        std::span<const TraceInstruction> trace) {
+  // TODO remove once the walker supports reset and mid-circuit measurement.
+  for (const auto &inst : trace)
+    if (inst.type == TraceInstructionType::Reset)
+      throw std::runtime_error("PTSBE does not support `reset` yet. Kernel '" +
+                               kernelName + "' resets qubit " +
+                               std::to_string(inst.targets.front()) + ".");
+
+  const auto midCircuit = findMidCircuitMeasurements(trace);
+  if (!midCircuit.empty())
+    throw std::runtime_error(
+        "PTSBE does not support mid-circuit measurements yet. Kernel '" +
+        kernelName + "' measures qubit " +
+        std::to_string(trace[midCircuit.front()].targets.front()) +
+        " and then uses it again. Use `cudaq::run` (`cudaq.run` in Python) "
+        "for this kernel.");
 }
 
 bool warnNamedRegisters(const std::string &kernelName, ExecutionContext &ctx) {
@@ -75,6 +95,33 @@ extractMeasureQubits(std::span<const TraceInstruction> trace) {
     }
   }
   return qubits;
+}
+
+std::vector<std::size_t>
+findMidCircuitMeasurements(std::span<const TraceInstruction> trace) {
+  // Walk backwards, tracking qubits used later.
+  std::unordered_set<std::size_t> usedLater;
+  std::vector<std::size_t> midCircuit;
+  for (std::size_t i = trace.size(); i-- > 0;) {
+    const auto &inst = trace[i];
+    switch (inst.type) {
+    case TraceInstructionType::Noise:
+      break;
+    case TraceInstructionType::Measurement:
+      if (std::ranges::any_of(inst.targets,
+                              [&](auto q) { return usedLater.contains(q); }))
+        midCircuit.push_back(i);
+      usedLater.insert(inst.targets.begin(), inst.targets.end());
+      break;
+    case TraceInstructionType::Gate:
+    case TraceInstructionType::Reset:
+      usedLater.insert(inst.targets.begin(), inst.targets.end());
+      usedLater.insert(inst.controls.begin(), inst.controls.end());
+      break;
+    }
+  }
+  std::ranges::reverse(midCircuit);
+  return midCircuit;
 }
 
 void cleanupTracerQubits(const Trace &kernelTrace) {
@@ -174,16 +221,33 @@ static void convertTraceInstruction(const cudaq::Trace::Instruction &inst,
     }
     return;
   }
+
+  if (inst.type == cudaq::TraceInstructionType::Reset) {
+    // No simulator applies a noise channel on reset, so none is looked up.
+    result.push_back({TraceInstructionType::Reset, inst.name, targets, {}, {}});
+    return;
+  }
 }
 
 PTSBETrace buildPTSBETrace(const cudaq::Trace &trace,
                            const cudaq::noise_model &noise_model) {
   PTSBETrace result;
   bool hasMeasurement = false;
+  // Number of `mz` noise entries after each Measurement entry, by index.
+  std::unordered_map<std::size_t, std::size_t> mzNoiseCount;
   for (const auto &inst : trace) {
-    if (inst.type == cudaq::TraceInstructionType::Measurement)
-      hasMeasurement = true;
+    const auto start = result.size();
     convertTraceInstruction(inst, noise_model, result);
+    if (inst.type == cudaq::TraceInstructionType::Measurement) {
+      hasMeasurement = true;
+      mzNoiseCount[start] = result.size() - start - 1;
+    }
+  }
+
+  // Move the `mz` noise of a mid-circuit measurement before it.
+  for (auto i : findMidCircuitMeasurements(result)) {
+    auto first = result.begin() + i;
+    std::rotate(first, first + 1, first + 1 + mzNoiseCount[i]);
   }
 
   // Match standard cudaq::sample() behavior: when the kernel omits explicit
