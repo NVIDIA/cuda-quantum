@@ -292,14 +292,20 @@ PTSBatch buildPTSBatchFromTrace(PTSBETrace &&trace, const PTSBEOptions &options,
   cudaq::info("[ptsbe] Extracted {} noise sites from {} total instructions",
               noiseResult.noise_sites.size(), noiseResult.total_instructions);
 
-  auto strategy = options.strategy
-                      ? options.strategy
-                      : std::make_shared<ProbabilisticSamplingStrategy>();
-  std::size_t maxTrajs = options.max_trajectories.value_or(shots);
-  cudaq::info("[ptsbe] Generating trajectories via {} strategy (max {})",
-              strategy->name(), maxTrajs);
-  batch.trajectories =
-      strategy->generateTrajectories(noiseResult.noise_sites, maxTrajs);
+  if (noiseResult.noise_sites.empty()) {
+    // No noise: one trajectory with no selections gives the noise-free result.
+    cudaq::info("[ptsbe] No noise sites, using a single noise-free trajectory");
+    batch.trajectories.push_back(KrausTrajectory(0, {}, 1.0));
+  } else {
+    auto strategy = options.strategy
+                        ? options.strategy
+                        : std::make_shared<ProbabilisticSamplingStrategy>();
+    std::size_t maxTrajs = options.max_trajectories.value_or(shots);
+    cudaq::info("[ptsbe] Generating trajectories via {} strategy (max {})",
+                strategy->name(), maxTrajs);
+    batch.trajectories =
+        strategy->generateTrajectories(noiseResult.noise_sites, maxTrajs);
+  }
 
   if (!batch.trajectories.empty() && shots > 0)
     allocateShots(batch.trajectories, shots, options.shot_allocation);

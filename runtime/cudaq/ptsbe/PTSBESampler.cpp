@@ -283,6 +283,16 @@ std::vector<cudaq::sample_result> dispatchPTSBE(SimulatorType &sim,
 } // namespace
 
 std::vector<cudaq::sample_result> samplePTSBE(const PTSBatch &batch) {
+  // TODO remove once the trajectory walker handles residual tokens
+  for (const auto &traj : batch.trajectories)
+    for (const auto &sel : traj.kraus_selections)
+      if (sel.is_residual)
+        throw std::runtime_error(
+            "PTSBE cannot run the noise channel after '" + sel.op_name +
+            "' at circuit location " + std::to_string(sel.circuit_location) +
+            ": it is not a unitary mixture, and that needs the trajectory "
+            "walker, which is not available yet.");
+
   auto *baseSim = nvqir::getCircuitSimulatorInternal();
 
   baseSim->allocateQubits(numQubits(batch.trace));

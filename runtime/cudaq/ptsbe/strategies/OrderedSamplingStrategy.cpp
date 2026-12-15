@@ -20,6 +20,8 @@ cudaq::ptsbe::OrderedSamplingStrategy::generateTrajectories(
     std::span<const cudaq::ptsbe::detail::NoisePoint> noise_points,
     std::size_t max_trajectories) const {
 
+  detail::requireUnitaryMixture(noise_points, name());
+
   if (noise_points.empty())
     return {};
 
