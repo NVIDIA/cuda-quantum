@@ -9,7 +9,9 @@
 #pragma once
 
 #include "PTSBEExecutionData.h"
+#include "PTSBEOptions.h"
 #include "PTSSamplingStrategy.h"
+#include <optional>
 #include <span>
 #include <string>
 #include <vector>
@@ -29,7 +31,9 @@ struct NoiseExtractionResult {
   /// @brief Number of instructions with noise applied
   std::size_t noisy_instructions;
 
-  /// @brief Whether all extracted channels are unitary mixtures
+  /// @brief Whether all extracted sites have zero residual probability
+  /// Includes sites whose residual was rounded to zero, even when
+  /// channel.unitary_ops is empty.
   bool all_unitary_mixtures;
 };
 
@@ -37,18 +41,21 @@ struct NoiseExtractionResult {
 ///
 /// Scans the PTSBE trace (produced by buildPTSBETrace) for Noise-type entries
 /// and creates NoisePoints from them. All channels are already resolved in the
-/// trace. Validates unitary mixture properties and collects
-/// noise sites with their trace positions as circuit_location.
+/// trace. Records each site's trace index as circuit_location and reuses
+/// CUDA-Q's probabilities for unitary mixtures. For general channels, computes
+/// lower bounds and residual operators once per distinct ordered list of
+/// Kraus matrices in the trace.
 ///
 /// @param ptsbeTrace PTSBE trace from buildPTSBETrace
-///                                 unitary mixture (default: true). PTSBE
-///                                 requires all channels to be unitary
-///                                 mixtures.
+/// @param remixing Optional search settings for reducing residual probability.
+///                 By default, keep the supplied Kraus representation.
 /// @return NoiseExtractionResult containing ordered noise sites and statistics
-/// @throws std::invalid_argument if a channel cannot be converted to a unitary
-///         mixture
-[[nodiscard]] NoiseExtractionResult
-extractNoiseSites(std::span<const TraceInstruction> ptsbeTrace,
-                  bool validate_unitary_mixture = true);
+/// @throws std::runtime_error if the Kraus completeness check fails
+/// @throws std::invalid_argument for invalid remixing options, malformed Kraus
+///         matrices, or residual operators whose sum differs from the identity
+///         beyond the allowed tolerance
+[[nodiscard]] NoiseExtractionResult extractNoiseSites(
+    std::span<const TraceInstruction> ptsbeTrace,
+    const std::optional<KrausRemixingOptions> &remixing = std::nullopt);
 
 } // namespace cudaq::ptsbe::detail
