@@ -103,6 +103,9 @@ protected:
 
   // Device memory pointers to be cleaned up.
   std::vector<std::shared_ptr<void>> m_tempDevicePtrs;
+  // Workspaces of the samplers that do not fit in the scratch pad.
+  std::unordered_map<cutensornetWorkspaceDescriptor_t, std::shared_ptr<void>>
+      m_samplerWorkspaces;
   // Tensor ops that have been applied to the state.
   std::vector<AppliedTensorOp> m_tensorOps;
   ScratchDeviceMem &scratchPad;

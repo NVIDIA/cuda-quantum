@@ -302,35 +302,71 @@ TensorNetState<ScalarType>::prepareSample(
         &rndSeed, sizeof(rndSeed)));
   }
 
-  // Prepare the quantum circuit sampler
-  cutensornetWorkspaceDescriptor_t workDesc;
-  HANDLE_CUTN_ERROR(
-      cutensornetCreateWorkspaceDescriptor(m_cutnHandle, &workDesc));
-  {
-    ScopedTraceWithContext(cudaq::TIMING_TENSORNET,
-                           "cutensornetSamplerPrepare");
-    HANDLE_CUTN_ERROR(cutensornetSamplerPrepare(m_cutnHandle, sampler,
-                                                scratchPad.scratchSize,
-                                                workDesc, /*cudaStream*/ 0));
-  }
-  // Attach the workspace buffer
-  std::int64_t worksize{0};
-  HANDLE_CUTN_ERROR(cutensornetWorkspaceGetMemorySize(
-      m_cutnHandle, workDesc, CUTENSORNET_WORKSIZE_PREF_RECOMMENDED,
-      CUTENSORNET_MEMSPACE_DEVICE, CUTENSORNET_WORKSPACE_SCRATCH, &worksize));
-  // This should not happen (cutensornetWorkspaceGetMemorySize would have
-  // returned an error code).
-  if (worksize <= 0)
-    throw std::runtime_error(
-        "INTERNAL ERROR: Invalid workspace size encountered.");
+  // Prepare the quantum circuit sampler. Returns the workspace size, or 0 if
+  // it does not fit in `sizeLimit`.
+  cutensornetWorkspaceDescriptor_t workDesc = nullptr;
+  cutensornetStatus_t status = CUTENSORNET_STATUS_SUCCESS;
+  const auto prepare = [&](std::size_t sizeLimit) -> std::int64_t {
+    if (workDesc)
+      HANDLE_CUTN_ERROR(cutensornetDestroyWorkspaceDescriptor(workDesc));
+    workDesc = nullptr;
+    HANDLE_CUTN_ERROR(
+        cutensornetCreateWorkspaceDescriptor(m_cutnHandle, &workDesc));
+    {
+      ScopedTraceWithContext(cudaq::TIMING_TENSORNET,
+                             "cutensornetSamplerPrepare");
+      status = cutensornetSamplerPrepare(m_cutnHandle, sampler, sizeLimit,
+                                         workDesc, /*cudaStream*/ 0);
+    }
+    if (status != CUTENSORNET_STATUS_SUCCESS)
+      return 0;
+    std::int64_t worksize{0};
+    HANDLE_CUTN_ERROR(cutensornetWorkspaceGetMemorySize(
+        m_cutnHandle, workDesc, CUTENSORNET_WORKSIZE_PREF_RECOMMENDED,
+        CUTENSORNET_MEMSPACE_DEVICE, CUTENSORNET_WORKSPACE_SCRATCH, &worksize));
+    // This should not happen (cutensornetWorkspaceGetMemorySize would have
+    // returned an error code).
+    if (worksize <= 0)
+      throw std::runtime_error(
+          "INTERNAL ERROR: Invalid workspace size encountered.");
+    return static_cast<std::size_t>(worksize) <= sizeLimit ? worksize : 0;
+  };
 
-  if (worksize <= static_cast<std::int64_t>(scratchPad.scratchSize)) {
-    HANDLE_CUTN_ERROR(cutensornetWorkspaceSetMemory(
-        m_cutnHandle, workDesc, CUTENSORNET_MEMSPACE_DEVICE,
-        CUTENSORNET_WORKSPACE_SCRATCH, scratchPad.d_scratch, worksize));
-  } else {
-    throw std::runtime_error("ERROR: Insufficient workspace size on Device!");
+  // Attach the workspace buffer
+  void *d_workspace = scratchPad.d_scratch;
+  std::int64_t worksize = prepare(scratchPad.scratchSize);
+  if (worksize == 0) {
+    // The scratch pad is too small: this sampler gets its own workspace.
+    std::size_t freeSize{0}, totalSize{0};
+    HANDLE_CUDA_ERROR(cudaMemGetInfo(&freeSize, &totalSize));
+    const std::size_t sizeLimit =
+        size_t(freeSize * 0.9) - (size_t(freeSize * 0.9) % 4096);
+    void *d_own = nullptr;
+    if (sizeLimit > scratchPad.scratchSize)
+      worksize = prepare(sizeLimit);
+    if (worksize == 0 || cudaMalloc(&d_own, worksize) != cudaSuccess) {
+      const std::string reason =
+          status != CUTENSORNET_STATUS_SUCCESS
+              ? std::string(cutensornetGetErrorString(status))
+              : cudaq_fmt::format("{} bytes needed", worksize);
+      HANDLE_CUTN_ERROR(cutensornetDestroyWorkspaceDescriptor(workDesc));
+      HANDLE_CUTN_ERROR(cutensornetDestroySampler(sampler));
+      throw std::runtime_error(cudaq_fmt::format(
+          "Insufficient GPU memory to sample {} qubits ({}). The scratch "
+          "memory of the simulator is {} bytes, and {} bytes are free on the "
+          "device.",
+          measuredBitIds.size(), reason, scratchPad.scratchSize, freeSize));
+    }
+    CUDAQ_INFO("Sampler workspace of {} bytes allocated: the scratch memory "
+               "({} bytes) is too small.",
+               worksize, scratchPad.scratchSize);
+    d_workspace = d_own;
+    m_samplerWorkspaces[workDesc] =
+        std::shared_ptr<void>(d_own, TempDevicePtrDeleter{});
   }
+  HANDLE_CUTN_ERROR(cutensornetWorkspaceSetMemory(
+      m_cutnHandle, workDesc, CUTENSORNET_MEMSPACE_DEVICE,
+      CUTENSORNET_WORKSPACE_SCRATCH, d_workspace, worksize));
 
   return std::make_pair(sampler, workDesc);
 }
@@ -438,6 +474,7 @@ TensorNetState<ScalarType>::sample(const std::vector<std::int32_t> &measuredBitI
   HANDLE_CUTN_ERROR(cutensornetDestroyWorkspaceDescriptor(workDesc));
   // Destroy the quantum circuit sampler
   HANDLE_CUTN_ERROR(cutensornetDestroySampler(sampler));
+  m_samplerWorkspaces.erase(workDesc);
   return counts;
 }
 

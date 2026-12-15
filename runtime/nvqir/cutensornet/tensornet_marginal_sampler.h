@@ -104,9 +104,17 @@ public:
         {
           ScopedTraceWithContext(cudaq::TIMING_TENSORNET,
                                  "cutensornetMarginalPrepare");
-          HANDLE_CUTN_ERROR(cutensornetMarginalPrepare(
+          const auto status = cutensornetMarginalPrepare(
               m_cutnHandle, window.marginal, scratchPad.scratchSize,
-              window.workDesc, /*cudaStream*/ 0));
+              window.workDesc, /*cudaStream*/ 0);
+          // Fails if the scratch memory is too small.
+          if (status != CUTENSORNET_STATUS_SUCCESS)
+            throw std::runtime_error(
+                "Insufficient GPU memory to sample a batch of " +
+                std::to_string(window.qubits.size()) + " qubits (" +
+                cutensornetGetErrorString(status) +
+                "). The scratch memory of the simulator is " +
+                std::to_string(scratchPad.scratchSize) + " bytes.");
         }
         std::int64_t worksize{0};
         HANDLE_CUTN_ERROR(cutensornetWorkspaceGetMemorySize(
