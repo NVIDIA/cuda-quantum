@@ -60,6 +60,15 @@ std::size_t PTSBatch::totalShots() const {
 
 namespace cudaq::ptsbe::detail {
 
+WalkerSimulator &getWalkerSimulator(nvqir::CircuitSimulator &simulator) {
+  if (auto *walker = dynamic_cast<WalkerSimulator *>(&simulator))
+    return *walker;
+  throw std::runtime_error(
+      "PTSBE does not support mid-circuit measurement, reset or general noise "
+      "on the '" +
+      simulator.name() + "' simulator.");
+}
+
 std::vector<std::size_t>
 splitQubitBatches(std::size_t numQubits,
                   const std::vector<std::size_t> &batchSizes,

@@ -23,6 +23,7 @@
 #include "common/Trace.h"
 #include "nvqir/CircuitSimulator.h"
 #include "nvqir/Gates.h"
+#include <complex>
 #include <cstddef>
 #include <span>
 #include <stdexcept>
@@ -40,6 +41,37 @@ struct BatchSimulator {
   sampleWithPTSBE(const PTSBatch &batch) = 0;
   /// Whether `proportional = false` is supported.
   virtual bool supportsNonProportionalPTSBE() const { return false; }
+};
+
+/// @brief Operations the PTSBE walker needs from a simulator
+///
+/// Simulators implement this interface to support mid-circuit measurement,
+/// reset and general noise in PTSBE. Between calls the state need not be
+/// normalized.
+///
+/// Matrices are row-major. For several targets, `targets[0]` is the most
+/// significant bit of the matrix index, as for custom operations.
+struct WalkerSimulator {
+  virtual ~WalkerSimulator() = default;
+
+  /// @brief Apply `matrix` to `targets` as given. The matrix need not be
+  /// unitary, and the state is not normalized afterwards.
+  virtual void applyOperator(const std::vector<std::complex<double>> &matrix,
+                             const std::vector<std::size_t> &targets) = 0;
+
+  /// @brief Return <psi|A|psi> / <psi|psi> for each matrix A, all acting on
+  /// `targets`.
+  virtual std::vector<double>
+  expectations(const std::vector<std::vector<std::complex<double>>> &matrices,
+               const std::vector<std::size_t> &targets) = 0;
+
+  /// @brief Project `qubit` onto `outcome`, normalize the state, and return
+  /// the probability of `outcome` before the projection.
+  /// @throws std::runtime_error if that probability is 0
+  virtual double project(std::size_t qubit, bool outcome) = 0;
+
+  /// @brief Scale the state to norm 1.
+  virtual void normalize() = 0;
 };
 
 /// @brief Alias for CircuitSimulator gate task type
@@ -65,6 +97,10 @@ mergeTasksWithTrajectory(std::span<const TraceInstruction> ptsbeTrace,
 } // namespace cudaq::ptsbe
 
 namespace cudaq::ptsbe::detail {
+
+/// @brief Return the simulator's WalkerSimulator implementation.
+/// @throws std::runtime_error if the simulator does not implement it
+WalkerSimulator &getWalkerSimulator(nvqir::CircuitSimulator &simulator);
 
 /// @brief Walk the PTSBE trace and the Kraus selections of a trajectory in
 /// circuit order. Calls `onGate(instruction)` for each Gate entry and

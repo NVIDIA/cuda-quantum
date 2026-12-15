@@ -428,3 +428,39 @@ CUDAQ_TEST(ExecutePTSBETest, LifecycleDispatchProducesCorrectResults) {
   EXPECT_EQ(results.size(), 1u);
   EXPECT_EQ(results[0].count("1"), 10u);
 }
+
+namespace {
+/// A simulator that implements the walker interface with no-op methods.
+struct WalkerQppSimulator : QppSimulator, ptsbe::WalkerSimulator {
+  void applyOperator(const std::vector<std::complex<double>> &,
+                     const std::vector<std::size_t> &) override {}
+  std::vector<double>
+  expectations(const std::vector<std::vector<std::complex<double>>> &matrices,
+               const std::vector<std::size_t> &) override {
+    return std::vector<double>(matrices.size());
+  }
+  double project(std::size_t, bool) override { return 1.0; }
+  void normalize() override {}
+};
+} // namespace
+
+/// A simulator that implements the walker interface is returned as is.
+CUDAQ_TEST(ExecutePTSBETest, GetWalkerSimulatorReturnsImplementation) {
+  WalkerQppSimulator sim;
+  EXPECT_EQ(&ptsbe::detail::getWalkerSimulator(sim),
+            static_cast<ptsbe::WalkerSimulator *>(&sim));
+}
+
+/// A simulator without it gives a clear error that names the simulator.
+CUDAQ_TEST(ExecutePTSBETest, GetWalkerSimulatorThrowsWithoutImplementation) {
+  QppSimulator sim;
+  try {
+    (void)ptsbe::detail::getWalkerSimulator(sim);
+    FAIL() << "Expected an exception";
+  } catch (const std::runtime_error &e) {
+    EXPECT_EQ(std::string(e.what()),
+              "PTSBE does not support mid-circuit measurement, reset or "
+              "general noise on the '" +
+                  sim.name() + "' simulator.");
+  }
+}
