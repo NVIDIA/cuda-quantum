@@ -144,6 +144,8 @@ void populateExecutionDataTrajectories(
 /// @param options PTSBE configuration options
 /// @param shots Total number of shots to allocate
 /// @return PTSBatch ready for execution
+/// @throws std::invalid_argument if a channel is still a general Kraus
+///         channel after preprocessing
 PTSBatch buildPTSBatchFromTrace(PTSBETrace &&trace, const PTSBEOptions &options,
                                 std::size_t shots);
 
@@ -200,15 +202,14 @@ sample_result runSamplingPTSBE(KernelFunctor &&wrappedKernel,
   // Stage 2: build the PTSBE trace once, shared between execution data + batch
   auto ptsbeTrace = buildPTSBETrace(traceCtx.kernelTrace, noiseModel);
 
-  std::optional<PTSBEExecutionData> executionData;
-  if (options.return_execution_data) {
-    executionData = PTSBEExecutionData{};
-    executionData->instructions = ptsbeTrace;
-  }
-
   // Stage 3: build the PTSBatch (trajectory generation + shot allocation)
   auto batch = buildPTSBatchFromTrace(std::move(ptsbeTrace), options, shots);
   batch.includeSequentialData = options.include_sequential_data;
+  std::optional<PTSBEExecutionData> executionData;
+  if (options.return_execution_data) {
+    executionData = PTSBEExecutionData{};
+    executionData->instructions = batch.trace;
+  }
   cudaq::info("[ptsbe] Allocated {} shots across {} trajectories",
               batch.totalShots(), batch.trajectories.size());
 
