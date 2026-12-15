@@ -209,3 +209,29 @@ def test_ptsbe_sample_wrong_arity_single_argument_raises(
 def test_mcm_kernel_rejected(depol_noise, mcm_kernel):
     with pytest.raises(RuntimeError, match="conditional feedback|measurement"):
         cudaq.ptsbe.sample(mcm_kernel, noise_model=depol_noise)
+
+
+def test_reset_rejected(depol_noise, reset_kernel):
+    with pytest.raises(RuntimeError, match="does not support `reset` yet"):
+        cudaq.ptsbe.sample(reset_kernel, noise_model=depol_noise)
+
+
+def test_mid_circuit_measurement_rejected(depol_noise, measure_twice_kernel):
+    with pytest.raises(RuntimeError,
+                       match="does not support mid-circuit measurements yet"):
+        cudaq.ptsbe.sample(measure_twice_kernel, noise_model=depol_noise)
+
+
+def test_sample_async_reset_rejected(depol_noise, reset_kernel):
+    future = cudaq.ptsbe.sample_async(reset_kernel, noise_model=depol_noise)
+    with pytest.raises(RuntimeError, match="does not support `reset` yet"):
+        future.get()
+
+
+def test_sample_async_mid_circuit_measurement_rejected(depol_noise,
+                                                       measure_twice_kernel):
+    future = cudaq.ptsbe.sample_async(measure_twice_kernel,
+                                      noise_model=depol_noise)
+    with pytest.raises(RuntimeError,
+                       match="does not support mid-circuit measurements yet"):
+        future.get()

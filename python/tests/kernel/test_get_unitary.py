@@ -284,3 +284,18 @@ def test_cy_to_cx():
 if __name__ == "__main__":
     loc = os.path.abspath(__file__)
     pytest.main([loc, "-rP"])
+
+
+def test_reset_raises():
+
+    @cudaq.kernel
+    def with_reset():
+        q = cudaq.qvector(2)
+        h(q[0])
+        x(q[1])
+        reset(q[1])
+        h(q[1])
+
+    with pytest.raises(RuntimeError,
+                       match="get_unitary does not support `reset`"):
+        cudaq.get_unitary(with_reset)
