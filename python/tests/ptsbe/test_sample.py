@@ -80,3 +80,42 @@ def test_ptsbe_sequential_data_populated_when_requested(depol_noise,
     assert len(seq) == 10
     for bs in seq:
         assert len(bs) == 2
+
+
+def _assert_noise_free_bell(result, shots):
+    assert sum(result.count(bs) for bs in result) == shots
+    assert result.count("00") + result.count("11") == shots
+    assert result.count("00") > 0.4 * shots
+    assert result.count("11") > 0.4 * shots
+
+
+def test_ptsbe_sample_without_noise_model(bell_kernel):
+    result = cudaq.ptsbe.sample(bell_kernel, shots_count=1000)
+    _assert_noise_free_bell(result, 1000)
+
+
+def test_ptsbe_sample_empty_noise_model(bell_kernel):
+    result = cudaq.ptsbe.sample(bell_kernel,
+                                noise_model=cudaq.NoiseModel(),
+                                shots_count=1000)
+    _assert_noise_free_bell(result, 1000)
+
+
+def test_ptsbe_sample_noise_model_matches_no_gate(bell_kernel):
+    noise = cudaq.NoiseModel()
+    noise.add_all_qubit_channel("z", cudaq.BitFlipChannel(0.5))
+    result = cudaq.ptsbe.sample(bell_kernel,
+                                noise_model=noise,
+                                shots_count=1000)
+    _assert_noise_free_bell(result, 1000)
+
+
+def test_ptsbe_sample_no_noise_execution_data(bell_kernel):
+    result = cudaq.ptsbe.sample(bell_kernel,
+                                shots_count=100,
+                                return_execution_data=True)
+    trajectories = result.ptsbe_execution_data.trajectories
+    assert len(trajectories) == 1
+    assert len(trajectories[0].kraus_selections) == 0
+    assert trajectories[0].num_shots == 100
+    assert trajectories[0].probability == 1.0
