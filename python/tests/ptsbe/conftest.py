@@ -104,6 +104,34 @@ def mcm_kernel():
 
 
 @pytest.fixture
+def reset_kernel():
+
+    @cudaq.kernel
+    def with_reset():
+        q = cudaq.qvector(2)
+        x(q[0])
+        reset(q[0])
+        x(q[1])
+        mz(q)
+
+    return with_reset
+
+
+@pytest.fixture
+def measure_twice_kernel():
+
+    @cudaq.kernel
+    def measure_twice():
+        q = cudaq.qubit()
+        h(q)
+        mz(q)
+        h(q)
+        mz(q)
+
+    return measure_twice
+
+
+@pytest.fixture
 def kernel_with_apply_noise():
 
     @cudaq.kernel
