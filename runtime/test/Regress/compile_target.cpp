@@ -17,6 +17,8 @@
 #include "cudaq_internal/compiler/Compiler.h"
 #include "cudaq_internal/compiler/RuntimeMLIR.h"
 #include "cudaq/Optimizer/Builder/OptimizationLevel.h"
+#include "cudaq/Optimizer/Dialect/CC/CCOps.h"
+#include "cudaq/Optimizer/Dialect/Quake/QuakeOps.h"
 #include "cudaq/Optimizer/Transforms/Passes.h"
 #include "cudaq/Target/CompileTarget.h"
 #include "cudaq/Target/TargetConfig.h"
@@ -27,6 +29,7 @@
 #include <cstdint>
 #include <memory>
 #include <optional>
+#include <set>
 #include <span>
 
 using namespace cudaq_internal::compiler;
@@ -434,6 +437,106 @@ func.func @__nvqpp__mlirgen__expPauli() attributes {"cudaq-entrypoint", "cudaq-k
 )#";
 
 /// A loop longer than any unroll limit in the quake-unmapped stage.
+static const char *observeLoopKernel = R"#(
+func.func @__nvqpp__mlirgen__observeLoop() attributes {"cudaq-entrypoint", "cudaq-kernel", no_this} {
+  %c0 = arith.constant 0 : i64
+  %c1 = arith.constant 1 : i64
+  %c3 = arith.constant 3 : i64
+  %q = quake.alloca !quake.veq<3>
+  %q0 = quake.extract_ref %q[0] : (!quake.veq<3>) -> !quake.ref
+  %q1 = quake.extract_ref %q[1] : (!quake.veq<3>) -> !quake.ref
+  %0 = cc.loop while ((%i = %c0) -> (i64)) {
+    %1 = arith.cmpi slt, %i, %c3 : i64
+    cc.condition %1(%i : i64)
+  } do {
+  ^bb0(%i: i64):
+    quake.h %q0 : (!quake.ref) -> ()
+    quake.x [%q0] %q1 : (!quake.ref, !quake.ref) -> ()
+    cc.continue %i : i64
+  } step {
+  ^bb0(%i: i64):
+    %2 = arith.addi %i, %c1 : i64
+    cc.continue %2 : i64
+  }
+  return
+}
+)#";
+
+/// A target that cannot measure observables measures each term after the
+/// pipeline, which runs once. Placeholder measurements hold every qubit
+/// through the stage, which converts the kernel to wires and erases idle
+/// qubits. The measurements follow the loop rather than land in its body, and
+/// the idle third qubit stays in the kernel when a term measures it.
+void test_observe_after_pipeline(mlir::MLIRContext *ctx) {
+  const auto observe = [&](const std::string &heading,
+                           std::vector<std::string> basis,
+                           cudaq::config::CostModel costModel,
+                           const cudaq::spin_op &observable) {
+    cudaq::CompileTarget target;
+    target.supportObservableMeasurements = false;
+    target.stages.push_back(
+        {.irOutputProfile =
+             cudaq::config::QuakeUnmappedProfile{.basisGates = std::move(basis),
+                                                 .approximationTolerance = 1e-3,
+                                                 .costModel = costModel},
+         .lowering = cudaq::config::InferredLowering{}});
+    cudaq::CompileOptions options;
+    options.emitTargetCode = false;
+    options.measureObservable = observable;
+    llvm::outs() << heading << "\n";
+
+    auto mod = mlir::parseSourceString<mlir::ModuleOp>(observeLoopKernel, ctx);
+    Compiler compiler(target, options);
+    auto compiled = compiler.compile(
+        "observeLoop", mod.release().getAsOpaquePointer(), cudaq::KernelArgs{},
+        /*isEntryPoint=*/true);
+
+    for (const auto &term : observable) {
+      auto artifact = compiled.getMlir(term.get_term_id());
+      if (!artifact) {
+        llvm::outs() << "term " << term.to_string() << ": NO MLIR ARTIFACT\n";
+        continue;
+      }
+      auto moduleOp = CompiledModuleHelper::getMlirModuleOp(*artifact);
+      std::size_t measurements = 0;
+      std::size_t inLoops = 0;
+      std::set<std::string> gates;
+      moduleOp.walk([&](mlir::Operation *op) {
+        if (isa<cudaq::quake::OperatorInterface>(op))
+          gates.insert(op->getName().stripDialect().str());
+        if (!isa<cudaq::quake::MzOp>(op))
+          return;
+        ++measurements;
+        if (op->getParentOfType<cudaq::cc::LoopOp>())
+          ++inLoops;
+      });
+      llvm::outs() << "term " << term.to_string()
+                   << ": measurements: " << measurements
+                   << ", in loops: " << inLoops << ", gates:";
+      for (const auto &gate : gates)
+        llvm::outs() << " " << gate;
+      llvm::outs() << "\n";
+    }
+  };
+
+  observe("observe after pipeline",
+          {"h", "s", "t", "rx", "ry", "rz", "x", "y", "z", "x(1)"},
+          cudaq::config::CostModel::two_qubit_gate_count,
+          cudaq::spin_op::x(0) * cudaq::spin_op::z(1) + cudaq::spin_op::z(2));
+  // `basis-conversion` legalizes the basis changes after the pipeline.
+  observe("observe Clifford+T",
+          {"h", "s", "t", "x", "y", "z", "swap", "x(1)", "y(1)", "z(1)"},
+          cudaq::config::CostModel::t_count,
+          cudaq::spin_op::y(0) * cudaq::spin_op::x(1) + cudaq::spin_op::y(2));
+}
+
+// CHECK-LABEL: observe after pipeline
+// CHECK: term {{.*}}X0Z1{{.*}}: measurements: 2, in loops: 0
+// CHECK: term {{.*}}Z2{{.*}}: measurements: 1, in loops: 0
+// CHECK-LABEL: observe Clifford+T
+// CHECK: term {{.*}}Y0X1{{.*}}: measurements: 2, in loops: 0, gates: h s x{{$}}
+// CHECK: term {{.*}}Y2{{.*}}: measurements: 1, in loops: 0, gates: h s x{{$}}
+
 static const char *longLoopKernel = R"#(
 func.func @__nvqpp__mlirgen__longLoop() attributes {"cudaq-entrypoint", "cudaq-kernel", no_this} {
   %c0 = arith.constant 0 : i64
@@ -696,6 +799,7 @@ int main() {
   test_resource_count_disabled_by_target(context.get());
   test_staged_inferred(context.get());
   test_staged_codegen_mode(context.get());
+  test_observe_after_pipeline(context.get());
   test_quake_unmapped_levels(context.get());
   test_quake_unmapped_specialization(context.get());
   test_quake_mapped_levels(context.get());

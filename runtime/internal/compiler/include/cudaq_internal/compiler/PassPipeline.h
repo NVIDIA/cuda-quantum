@@ -35,9 +35,12 @@ struct PassPipeline {
   /// into terms)
   bool deferCombineMeasurements = false;
 
-  /// The gate set mapping passes.
+  /// The passes that convert gates added after the pipeline to the target's
+  /// gate set: a custom pipeline's gate set mapping, or else a conversion to
+  /// the basis of the last inferred stage that has one.
   ///
-  /// Saved here as observe reruns them on each term's module.
+  /// Saved here as observe runs them on each term's module, after adding the
+  /// term's basis changes.
   mlir::OpPassManager gateSetMappingPasses{"builtin.module"};
 
   /// Whether every stage has `StagePasses::normalizesKernel` set, so that
@@ -98,6 +101,11 @@ struct PassPipelinePlan {
   /// As in `PassPipeline`.
   bool deferCombineMeasurements = false;
   std::string gateSetMappingPasses;
+
+  /// The basis of the last inferred stage that has one, which
+  /// `PassPipeline::gateSetMappingPasses` converts to when the target has no
+  /// gate set mapping.
+  std::vector<std::string> basisGates;
 
   /// Whether any stage has `StagePasses::needsGateLowering` set, so that the
   /// target does not apply custom unitaries and state initialization
