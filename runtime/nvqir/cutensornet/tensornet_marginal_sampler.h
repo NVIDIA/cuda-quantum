@@ -107,8 +107,9 @@ public:
           const auto status = cutensornetMarginalPrepare(
               m_cutnHandle, window.marginal, scratchPad.scratchSize,
               window.workDesc, /*cudaStream*/ 0);
-          // Fails if the scratch memory is too small, with no specific
-          // status.
+          // Fails if the scratch memory is too small. cuTensorNet then
+          // returns INTERNAL_ERROR or INVALID_VALUE so any failure is
+          // reported with its status.
           if (status != CUTENSORNET_STATUS_SUCCESS)
             throw std::runtime_error(
                 "Failed to prepare the sampling of a batch of " +
