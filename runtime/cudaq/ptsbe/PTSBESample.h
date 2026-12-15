@@ -18,7 +18,7 @@
 /// `cudaq::sample_result`) which may optionally carry execution data.
 ///
 /// Limitations:
-/// - PTSBE does not support mid-circuit measurements (MCM)
+/// - PTSBE does not support mid-circuit measurements (MCM) or `reset`
 /// - Dynamic circuits with conditional logic are rejected
 /// - Supports only unitary mixture noise
 ///

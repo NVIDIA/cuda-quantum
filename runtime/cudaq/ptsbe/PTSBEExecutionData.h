@@ -21,7 +21,8 @@ namespace cudaq::ptsbe {
 
 /// @brief Discriminator for instruction types within the PTSBE execution data.
 ///
-/// Currently supports Gate, Noise, and Measurement for static circuits.
+/// `ptsbe::sample` currently accepts Gate, Noise and final Measurement
+/// entries; a trace with Reset or a mid-circuit Measurement is rejected.
 ///
 // NOTE: For mid-circuit measurement (MCM) and dynamic circuit support,
 // execution internally branches at each MCM point. The user-facing
