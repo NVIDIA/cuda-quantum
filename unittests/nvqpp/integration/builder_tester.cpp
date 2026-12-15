@@ -1723,3 +1723,32 @@ CUDAQ_TEST(BuilderTester, checkMoveAssignment) {
   EXPECT_EQ(counts.size(), 1);
   EXPECT_EQ(counts.count("1"), 10);
 }
+
+#if !defined(CUDAQ_BACKEND_DM) && !defined(CUDAQ_BACKEND_TENSORNET) &&         \
+    !defined(CUDAQ_BACKEND_STIM)
+CUDAQ_TEST(BuilderTester, checkMoveWithStateVector) {
+  std::vector<cudaq::complex> vec = {0.0, 1.0};
+  std::optional<cudaq::kernel_builder<>> movedConstructed;
+  {
+    auto src = cudaq::make_kernel();
+    auto q = src.qalloc(vec);
+    src.mz(q);
+    movedConstructed.emplace(std::move(src));
+  }
+  auto counts = cudaq::sample(10, *movedConstructed);
+  EXPECT_EQ(counts.size(), 1);
+  EXPECT_EQ(counts.count("1"), 10);
+
+  auto movedAssigned = cudaq::make_kernel();
+  auto q0 = movedAssigned.qalloc();
+  movedAssigned.mz(q0);
+  {
+    auto tmp = cudaq::make_kernel();
+    auto q1 = tmp.qalloc(vec);
+    tmp.mz(q1);
+    movedAssigned = std::move(tmp);
+  }
+  auto counts2 = cudaq::sample(10, movedAssigned);
+  EXPECT_EQ(counts2.size(), 1);
+  EXPECT_EQ(counts2.count("1"), 10);
+}

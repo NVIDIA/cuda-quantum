@@ -452,7 +452,8 @@ private:
   }
 
   /// @brief Storage for any user-provided state-vector data.
-  detail::StateVectorStorage stateVectorStorage;
+  std::unique_ptr<detail::StateVectorStorage> stateVectorStorage =
+      std::make_unique<detail::StateVectorStorage>();
 
 public:
   /// @brief The constructor, takes the input `KernelBuilderType`s which is
@@ -520,13 +521,13 @@ public:
   /// reference may contain garbage. This behavior is identical to a C++ lambda
   /// capture by reference.
   QuakeValue qalloc(std::vector<std::complex<double>> &state) {
-    return detail::qalloc(*opBuilder.get(), stateVectorStorage,
+    return detail::qalloc(*opBuilder.get(), *stateVectorStorage,
                           detail::StateVectorVariant{&state},
                           simulation_precision::fp64);
   }
   // Overload for complex<float> vector.
   QuakeValue qalloc(std::vector<std::complex<float>> &state) {
-    return detail::qalloc(*opBuilder.get(), stateVectorStorage,
+    return detail::qalloc(*opBuilder.get(), *stateVectorStorage,
                           detail::StateVectorVariant{&state},
                           simulation_precision::fp32);
   }
@@ -534,7 +535,7 @@ public:
   // Overload for `cudaq::state`
   QuakeValue qalloc(const cudaq::state &state) {
     return detail::qalloc(*opBuilder.get(), const_cast<cudaq::state *>(&state),
-                          stateVectorStorage);
+                          *stateVectorStorage);
   }
 
   /// @brief Return a `QuakeValue` representing the constant floating-point
@@ -999,7 +1000,7 @@ public:
   void jitCode(std::vector<std::string> extraLibPaths = {}) override {
     auto [wasChanged, ptr] =
         detail::jitCode(*opBuilder, jitEngine.get(), jitEngineToModuleHash,
-                        kernelName, extraLibPaths, stateVectorStorage);
+                        kernelName, extraLibPaths, *stateVectorStorage);
     // If we had a jitEngine, but the code changed, delete the one we had.
     if (jitEngine && wasChanged)
       detail::deleteJitEngine(jitEngine.release());
@@ -1023,7 +1024,7 @@ public:
       jitCode(extraLibPaths);
     }
     detail::invokeCode(*opBuilder, jitEngine.get(), kernelName, argsArray,
-                       extraLibPaths, stateVectorStorage);
+                       extraLibPaths, *stateVectorStorage);
   }
 
   /// @brief The call operator for the kernel_builder, takes as input the
