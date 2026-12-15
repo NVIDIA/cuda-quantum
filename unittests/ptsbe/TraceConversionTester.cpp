@@ -175,3 +175,59 @@ CUDAQ_TEST(TraceConversionTest, KernelResetIsRecordedInOrder) {
       {Type::Measurement, "mz", 0}, {Type::Measurement, "mz", 1}};
   EXPECT_EQ(recorded, expected);
 }
+
+/// A reset becomes a Reset entry in the PTSBE trace, in its place, with no
+/// noise site and no effect on the measurements that follow.
+CUDAQ_TEST(TraceConversionTest, ResetIsConvertedInOrder) {
+  cudaq::Trace trace;
+  trace.appendInstruction("h", {}, {}, {{2, 0}});
+  trace.appendReset({2, 0});
+  trace.appendInstruction("x", {}, {}, {{2, 1}});
+  trace.appendMeasurement("mz", {{2, 1}});
+
+  cudaq::noise_model noise;
+  noise.add_all_qubit_channel("h", cudaq::depolarization_channel(0.1));
+  const auto converted = cudaq::ptsbe::detail::buildPTSBETrace(trace, noise);
+
+  using Type = ptsbe::TraceInstructionType;
+  ASSERT_EQ(converted.size(), 5);
+  EXPECT_EQ(converted[0].type, Type::Gate);
+  EXPECT_EQ(converted[1].type, Type::Noise);
+  EXPECT_EQ(converted[2].type, Type::Reset);
+  EXPECT_EQ(converted[2].name, "reset");
+  EXPECT_EQ(converted[2].targets, (std::vector<std::size_t>{0}));
+  EXPECT_TRUE(converted[2].controls.empty());
+  EXPECT_FALSE(converted[2].channel.has_value());
+  EXPECT_EQ(converted[3].type, Type::Gate);
+  EXPECT_EQ(converted[4].type, Type::Measurement);
+  EXPECT_EQ(cudaq::ptsbe::detail::extractMeasureQubits(converted),
+            (std::vector<std::size_t>{1}));
+}
+
+/// A kernel with a reset and no measurement still measures every qubit.
+CUDAQ_TEST(TraceConversionTest, ResetDoesNotCountAsMeasurement) {
+  cudaq::Trace trace;
+  trace.appendInstruction("x", {}, {}, {{2, 0}});
+  trace.appendReset({2, 0});
+  trace.appendInstruction("x", {}, {}, {{2, 1}});
+  const auto converted =
+      cudaq::ptsbe::detail::buildPTSBETrace(trace, cudaq::noise_model{});
+
+  using Type = ptsbe::TraceInstructionType;
+  EXPECT_EQ(ptsbe::countInstructions(converted, Type::Reset), 1);
+  EXPECT_EQ(ptsbe::countInstructions(converted, Type::Measurement), 2);
+}
+
+/// The simulator task list holds gates only: a Reset entry is not a gate.
+CUDAQ_TEST(TraceConversionTest, ConvertTraceSkipsReset) {
+  const std::vector<ptsbe::TraceInstruction> ptsbeTrace{
+      {ptsbe::TraceInstructionType::Gate, "h", {0}, {}, {}},
+      {ptsbe::TraceInstructionType::Reset, "reset", {0}, {}, {}},
+      {ptsbe::TraceInstructionType::Gate, "x", {0}, {}, {}},
+      {ptsbe::TraceInstructionType::Measurement, "mz", {0}, {}, {}}};
+  const auto tasks = cudaq::ptsbe::detail::convertTrace<double>(ptsbeTrace);
+
+  ASSERT_EQ(tasks.size(), 2);
+  EXPECT_EQ(tasks[0].operationName, "h");
+  EXPECT_EQ(tasks[1].operationName, "x");
+}

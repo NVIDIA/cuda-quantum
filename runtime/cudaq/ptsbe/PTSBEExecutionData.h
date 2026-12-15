@@ -32,18 +32,24 @@ namespace cudaq::ptsbe {
 // field since exact observe computes <psi|H|psi> from the state vector
 // without producing measurement counts.
 enum class TraceInstructionType {
-  Gate,       /// Quantum gate operation (H, X, CNOT, RX, etc.)
-  Noise,      /// Noise channel location (depolarizing, amplitude_damping, etc.)
-  Measurement /// Terminal measurement operation
+  /// Quantum gate operation (H, X, CNOT, RX, etc.)
+  Gate,
+  /// Noise channel location (depolarizing, amplitude_damping, etc.)
+  Noise,
+  /// Measurement operation
+  Measurement,
+  /// Reset of one qubit to |0>
+  Reset
 };
 
 /// @brief Single operation in the PTSBE execution trace.
 ///
-/// Stores gate, noise channel, or measurement info with plain qubit indices.
+/// Stores gate, noise channel, measurement, or reset info with plain qubit
+/// indices.
 /// This is the user-facing trace type exposed to Python via nanobind.
 ///
 struct TraceInstruction {
-  /// @brief Instruction category (Gate, Noise, or Measurement)
+  /// @brief Instruction category (Gate, Noise, Measurement, or Reset)
   TraceInstructionType type;
 
   /// @brief Operation name (e.g., `h`, `depolarizing`, `mz`)

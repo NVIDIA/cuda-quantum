@@ -174,6 +174,12 @@ static void convertTraceInstruction(const cudaq::Trace::Instruction &inst,
     }
     return;
   }
+
+  if (inst.type == cudaq::TraceInstructionType::Reset) {
+    // No simulator applies a noise channel on reset, so none is looked up.
+    result.push_back({TraceInstructionType::Reset, inst.name, targets, {}, {}});
+    return;
+  }
 }
 
 PTSBETrace buildPTSBETrace(const cudaq::Trace &trace,

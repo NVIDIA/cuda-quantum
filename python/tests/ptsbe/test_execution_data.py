@@ -181,3 +181,8 @@ def test_execution_data_includes_apply_noise(kernel_with_apply_noise):
         if instruction.type == Noise
     ]
     assert len(noises) >= 1
+
+
+def test_trace_instruction_type_has_reset():
+    types = cudaq.ptsbe.TraceInstructionType
+    assert types.Reset not in (types.Gate, types.Noise, types.Measurement)
