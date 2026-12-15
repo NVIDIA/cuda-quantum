@@ -233,6 +233,20 @@ target_link_libraries(test_nvqir_verify
     gtest_main)
 cudaq_gtest_discover_tests(test_nvqir_verify DISCOVERY_TIMEOUT 120)
 
+# QIR translation through the registered translations of the MLIR runtime.
+add_executable(test_qir_translation main.cpp qir/QIRTranslationTester.cpp)
+target_link_libraries(test_qir_translation
+  PRIVATE
+    cudaq
+    cudaq-em-default
+    cudaq-platform-default
+    cudaq-mlir-runtime
+    cudaqMLIR
+    nvqir
+    nvqir-qpp
+    gtest_main)
+cudaq_gtest_discover_tests(test_qir_translation DISCOVERY_TIMEOUT 120)
+
 # Test for thread-local execution context storage
 add_executable(test_exec_ctx_thread main.cpp common/ExecutionContextThreadTester.cpp)
 target_include_directories(test_exec_ctx_thread PRIVATE .)
