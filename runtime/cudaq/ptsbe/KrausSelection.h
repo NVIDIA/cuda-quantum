@@ -37,6 +37,7 @@ struct KrausSelection {
   bool is_error = false;
 
   /// @brief Whether this is a residual token (operator chosen at run time).
+  /// It counts as an error, and `kraus_operator_index` has no meaning.
   bool is_residual = false;
 
   /// @brief Default constructor
