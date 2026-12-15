@@ -195,30 +195,45 @@ CUDAQ_TEST(PTSBESampleTest, ValidateTraceRejectsMidCircuitMeasurement) {
   }
 }
 
+/// Expect `call` to throw a std::runtime_error whose message contains `text`.
+template <typename Call>
+void expectRuntimeError(Call &&call, const std::string &text) {
+  try {
+    call();
+    FAIL() << "Expected an exception containing: " << text;
+  } catch (const std::runtime_error &e) {
+    EXPECT_NE(std::string(e.what()).find(text), std::string::npos) << e.what();
+  }
+}
+
 CUDAQ_TEST(PTSBESampleTest, SampleRejectsReset) {
   cudaq::noise_model noise;
   noise.add_all_qubit_channel("h", cudaq::depolarization_channel(0.01));
-  EXPECT_THROW(sample(noise, 10, resetKernel), std::runtime_error);
+  expectRuntimeError([&] { sample(noise, 10, resetKernel); },
+                     "PTSBE does not support `reset` yet");
 }
 
 CUDAQ_TEST(PTSBESampleTest, SampleRejectsMidCircuitMeasurement) {
   cudaq::noise_model noise;
   noise.add_all_qubit_channel("h", cudaq::depolarization_channel(0.01));
-  EXPECT_THROW(sample(noise, 10, measureTwiceKernel), std::runtime_error);
+  expectRuntimeError([&] { sample(noise, 10, measureTwiceKernel); },
+                     "PTSBE does not support mid-circuit measurements yet");
 }
 
 CUDAQ_TEST(PTSBESampleTest, SampleAsyncRejectsReset) {
   cudaq::noise_model noise;
   noise.add_all_qubit_channel("h", cudaq::depolarization_channel(0.01));
   auto future = sample_async(noise, 10, resetKernel);
-  EXPECT_THROW(future.get(), std::runtime_error);
+  expectRuntimeError([&] { future.get(); },
+                     "PTSBE does not support `reset` yet");
 }
 
 CUDAQ_TEST(PTSBESampleTest, SampleAsyncRejectsMidCircuitMeasurement) {
   cudaq::noise_model noise;
   noise.add_all_qubit_channel("h", cudaq::depolarization_channel(0.01));
   auto future = sample_async(noise, 10, measureTwiceKernel);
-  EXPECT_THROW(future.get(), std::runtime_error);
+  expectRuntimeError([&] { future.get(); },
+                     "PTSBE does not support mid-circuit measurements yet");
 }
 
 CUDAQ_TEST(PTSBESampleTest, ValidateKernelNoThrowForValidContext) {
