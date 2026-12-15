@@ -243,6 +243,8 @@ int main(int argc, char **argv) {
   auto llvmModule = translateModuleToLLVMIR(module.get(), llvmContext);
   if (!llvmModule)
     cudaq::emitFatalError(module->getLoc(), "Failed to emit LLVM IR");
+  // Add the QIR module flags that the program requires.
+  cudaq::opt::applyQIRModuleFlags(module.get(), *llvmModule);
 
   // Initialize LLVM targets.
   llvm::InitializeNativeTarget();
