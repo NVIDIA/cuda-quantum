@@ -832,6 +832,12 @@ void __quantum__qis__cz__body(Qubit *q, Qubit *r) {
 void __quantum__qis__reset(Qubit *q) {
   auto qI = qubitToSizeT(q);
   ScopedTraceWithContext("NVQIR::reset", qI);
+  // Tracing has no simulator state to reset. Record the reset instead.
+  if (cudaq::isInTracerMode()) {
+    cudaq::getExecutionContext()->kernelTrace.appendReset(
+        cudaq::QuditInfo(2, qI));
+    return;
+  }
   nvqir::getCircuitSimulatorInternal()->resetQubit(qI);
 }
 
