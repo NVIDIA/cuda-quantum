@@ -6,8 +6,10 @@
 // the terms of the Apache License 2.0 which accompanies this distribution.   //
 // ========================================================================== //
 
+// The check follows calls and does not depend on inlining. Run it on the IR as
+// written, and with the calls made direct.
 // RUN: cudaq-opt --verify-atomic-quantum-regions --split-input-file --verify-diagnostics %s
-// RUN: cudaq-opt --aggressive-inlining --split-input-file --verify-diagnostics %s
+// RUN: cudaq-opt --indirect-to-direct-calls --verify-atomic-quantum-regions --split-input-file --verify-diagnostics %s
 
 func.func @marked_measurements(%q: !quake.ref) attributes {atomic_quantum_region, "cudaq-entrypoint"} {
   // expected-error@+1 {{measurement operations are not supported inside an atomic quantum region; measure outside the region}}
@@ -33,9 +35,7 @@ func.func @marked_allocations() attributes {atomic_quantum_region, "cudaq-entryp
 
 // -----
 
-// Inlining copies the helper into the marked function and into the marked
-// scope at the call site. One diagnostic is expected because the copies share
-// this source location.
+// The helper is reached through the call from the marked function.
 func.func private @ordinary_measuring_helper(%q: !quake.ref) {
   // expected-error@+1 {{measurement operations are not supported inside an atomic quantum region; measure outside the region}}
   %m = quake.mz %q : (!quake.ref) -> !quake.measure
@@ -85,8 +85,8 @@ func.func @marked_scope(%q: !quake.ref) {
 
 // -----
 
-// A `no_inline` call survives the inliner, so the check walks the call graph
-// itself. This pair is mutually recursive and must still terminate.
+// The check walks the call graph itself. This pair is mutually recursive and
+// must still terminate.
 func.func private @noinline_cycle_helper(%q: !quake.ref) {
   // expected-error@+1 {{measurement operations are not supported inside an atomic quantum region; measure outside the region}}
   %m = quake.mz %q : (!quake.ref) -> !quake.measure
@@ -97,4 +97,67 @@ func.func private @noinline_cycle_helper(%q: !quake.ref) {
 func.func @marked_noinline_cycle(%q: !quake.ref) attributes {atomic_quantum_region} {
   func.call @noinline_cycle_helper(%q) {no_inline} : (!quake.ref) -> ()
   return
+}
+
+// -----
+
+// A `quake.apply` of a kernel defined in the module is followed, whether it is
+// plain, controlled or the adjoint. Nothing else is needed.
+// Specialization never adds an allocation, so any allocation found through an
+// apply comes from the body of the applied kernel.
+func.func private @apply_measuring_helper(%q: !quake.ref) {
+  // expected-error@+1 {{measurement operations are not supported inside an atomic quantum region; measure outside the region}}
+  %m = quake.mz %q : (!quake.ref) -> !quake.measure
+  return
+}
+
+func.func @marked_apply_plain(%q: !quake.ref) attributes {atomic_quantum_region} {
+  quake.apply @apply_measuring_helper (%q) : (!quake.ref) -> ()
+  return
+}
+
+// -----
+
+func.func private @apply_allocating_helper(%q: !quake.ref) {
+  // expected-error@+1 {{qubit allocations are not supported inside an atomic quantum region; allocate in the caller and pass the qubits as arguments}}
+  %a = quake.alloca !quake.ref
+  return
+}
+
+func.func @marked_apply_controlled_adjoint(%c: !quake.ref, %q: !quake.ref) attributes {atomic_quantum_region} {
+  quake.apply<adj> @apply_allocating_helper [%c] (%q) : (!quake.ref, !quake.ref) -> ()
+  return
+}
+
+// -----
+
+// An apply outside of any atomic quantum region is not a concern.
+func.func private @apply_unmarked_helper(%q: !quake.ref) {
+  %m = quake.mz %q : (!quake.ref) -> !quake.measure
+  return
+}
+
+func.func @unmarked_apply(%q: !quake.ref) {
+  quake.apply @apply_unmarked_helper (%q) : (!quake.ref) -> ()
+  return
+}
+
+// -----
+
+// A kernel called from C++ may be named by its host function symbol. The
+// mangled name map says which kernel that is, so the call is followed whether
+// or not `indirect-to-direct-calls` has rewritten it.
+module attributes {quake.mangled_name_map = {__nvqpp__mlirgen__mangled_helper = "_Z14mangled_helperv"}} {
+  func.func private @_Z14mangled_helperv(!quake.ref)
+
+  func.func @__nvqpp__mlirgen__mangled_helper(%q: !quake.ref) {
+    // expected-error@+1 {{measurement operations are not supported inside an atomic quantum region; measure outside the region}}
+    %m = quake.mz %q : (!quake.ref) -> !quake.measure
+    return
+  }
+
+  func.func @marked_mangled_call(%q: !quake.ref) attributes {atomic_quantum_region} {
+    call @_Z14mangled_helperv(%q) : (!quake.ref) -> ()
+    return
+  }
 }

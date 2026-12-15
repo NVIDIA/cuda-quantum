@@ -112,6 +112,46 @@ cudaq_internal::compiler::createExecutionEngine(
   return engine;
 }
 
+std::unique_ptr<mlir::ExecutionEngine>
+cudaq_internal::compiler::takeEngineOrThrow(
+    llvm::Expected<std::unique_ptr<mlir::ExecutionEngine>> engine) {
+  if (!engine)
+    throw std::runtime_error("Could not create the JIT engine: " +
+                             llvm::toString(engine.takeError()));
+  return std::move(*engine);
+}
+
+void *cudaq_internal::compiler::lookupOrThrow(
+    const mlir::ExecutionEngine &engine, llvm::StringRef name,
+    llvm::ArrayRef<std::string> declaredExternals) {
+  auto address = engine.lookup(name);
+  if (address)
+    return *address;
+  auto reason = llvm::toString(address.takeError());
+  // Ask about each function that the module calls without defining. The ones
+  // that cannot be found are the cause.
+  std::vector<std::string> unresolved;
+  for (const auto &external : declaredExternals) {
+    auto probe = engine.lookup(external);
+    if (probe)
+      continue;
+    // Converting the error to text consumes it, which is all that is needed.
+    (void)llvm::toString(probe.takeError());
+    unresolved.push_back(external);
+  }
+  if (unresolved.empty())
+    throw std::runtime_error("JIT could not resolve '" + name.str() +
+                             "': " + reason);
+  std::string names;
+  for (const auto &u : unresolved)
+    names += (names.empty() ? "" : ", ") + u;
+  throw std::runtime_error(
+      "The program calls " +
+      std::string(unresolved.size() == 1 ? "a function" : "functions") +
+      " that " + (unresolved.size() == 1 ? "has" : "have") +
+      " no definition, so it cannot be compiled to run: " + names);
+}
+
 static SmallVector<LLVM::LLVMFuncOp>
 collectEntryPointFunctions(Operation *module) {
   SmallVector<LLVM::LLVMFuncOp> funcs;
@@ -240,8 +280,11 @@ cudaq::JitEngine cudaq_internal::compiler::createJITEngine(
   auto transformerTemp = [](llvm::Module *m) { return llvm::ErrorSuccess(); };
   opts.transformer = std::move(transformerTemp);
   opts.jitCodeGenOptLevel = llvm::CodeGenOptLevel::None;
+  // Filled in when the LLVM module is built. See `lookupOrThrow`.
+  auto declaredExternals = std::make_shared<std::vector<std::string>>();
   auto llvmModuleBuilderTemp =
-      [convertTo = convertTo.str(), isEntryPoint, codegenMode](
+      [convertTo = convertTo.str(), isEntryPoint, codegenMode,
+       declaredExternals](
           Operation *module,
           llvm::LLVMContext &llvmContext) -> std::unique_ptr<llvm::Module> {
     ScopedTraceWithContext(cudaq::TIMING_JIT,
@@ -324,24 +367,27 @@ cudaq::JitEngine cudaq_internal::compiler::createJITEngine(
         mlir::ExecutionEngine::setupTargetTripleAndDataLayout(
             llvmModule.get(), tmOrError.get().get());
     }
+    // Remember what the program calls but does not define.
+    for (auto &function : llvmModule->functions())
+      if (function.isDeclaration() && !function.isIntrinsic())
+        declaredExternals->push_back(function.getName().str());
     return llvmModule;
   };
   opts.llvmModuleBuilder = std::move(llvmModuleBuilderTemp);
 
-  auto jitOrError = createExecutionEngine(moduleOp, opts);
-  assert(!!jitOrError && "ExecutionEngine creation failed.");
-  return cudaq::JitEngine(std::move(jitOrError.get()));
+  auto engine = takeEngineOrThrow(createExecutionEngine(moduleOp, opts));
+  return cudaq::JitEngine(std::move(engine), std::move(*declaredExternals));
 }
 
 class cudaq::JitEngine::Impl : public cudaq::JitEngine::Base {
 public:
-  Impl(std::unique_ptr<ExecutionEngine> jitEngine)
-      : jitEngine(std::move(jitEngine)) {
+  Impl(std::unique_ptr<ExecutionEngine> jitEngine,
+       std::vector<std::string> declaredExternals)
+      : jitEngine(std::move(jitEngine)),
+        declaredExternals(std::move(declaredExternals)) {
     lookupFn = [this](const std::string &name) -> RawFnPtr {
-      auto funcPtr = this->jitEngine->lookup(name);
-      if (!funcPtr)
-        throw std::runtime_error("Failed looking function up in jitted module");
-      return reinterpret_cast<RawFnPtr>(*funcPtr);
+      return reinterpret_cast<RawFnPtr>(cudaq_internal::compiler::lookupOrThrow(
+          *this->jitEngine, name, this->declaredExternals));
     };
     runFn = [this](const std::string &kernelName) {
       auto funcPtr = lookupFn(std::string(cudaq::runtime::cudaqGenPrefixName) +
@@ -356,10 +402,13 @@ public:
 
 private:
   std::unique_ptr<ExecutionEngine> jitEngine;
+  std::vector<std::string> declaredExternals;
 };
 
-cudaq::JitEngine::JitEngine(std::unique_ptr<ExecutionEngine> jitEngine)
-    : impl(std::make_shared<cudaq::JitEngine::Impl>(std::move(jitEngine))) {}
+cudaq::JitEngine::JitEngine(std::unique_ptr<ExecutionEngine> jitEngine,
+                            std::vector<std::string> declaredExternals)
+    : impl(std::make_shared<cudaq::JitEngine::Impl>(
+          std::move(jitEngine), std::move(declaredExternals))) {}
 
 std::size_t cudaq::JitEngine::getKey() const {
   return static_cast<const Impl *>(impl.get())->getKey();

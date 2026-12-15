@@ -325,6 +325,7 @@ void cudaq::opt::registerCodegenForQIRPipeline() {
 
 void cudaq::opt::addKernelBuilderJITPrepPipeline(OpPassManager &pm) {
   pm.addNestedPass<func::FuncOp>(createUnwindLowering());
+  pm.addPass(createVerifyAtomicQuantumRegions());
   addAggressiveInlining(pm);
   pm.addPass(createCanonicalizerPass());
   pm.addNestedPass<func::FuncOp>(cudaq::opt::createLoopNormalize());

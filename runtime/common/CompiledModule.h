@@ -45,7 +45,10 @@ namespace cudaq {
 /// internally.
 class JitEngine {
 public:
-  JitEngine(std::unique_ptr<mlir::ExecutionEngine>);
+  /// \p declaredExternals names the functions the program calls but does not
+  /// define. They are only used to explain a symbol that cannot be resolved.
+  JitEngine(std::unique_ptr<mlir::ExecutionEngine>,
+            std::vector<std::string> declaredExternals = {});
 
   void run(const std::string &kernelName) const { impl->runFn(kernelName); }
 
