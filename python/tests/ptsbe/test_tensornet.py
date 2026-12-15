@@ -197,6 +197,27 @@ def test_tensornet_default_qubit_batches(monkeypatch, num_qubits, batched):
     assert total_variation_distance(off, reference) < 0.1
 
 
+def test_tensornet_sampler_own_workspace():
+    # The scratch memory is allocated once per process, so the test above is
+    # run again in a new process, with a scratch memory that is too small for
+    # the cuTensorNet sampler on 22 qubits.
+    env = dict(os.environ,
+               CUDAQ_LOG_LEVEL="info",
+               CUDAQ_TENSORNET_SCRATCH_SIZE_MAX_BYTES=str(64 * 1024**2))
+    test = f"{__file__}::test_tensornet_default_qubit_batches[22-True]"
+    result = subprocess.run([
+        sys.executable, "-m", "pytest", "-q", "-s", "-p", "no:cacheprovider",
+        "--no-header", test
+    ],
+                            capture_output=True,
+                            text=True,
+                            env=env)
+    assert result.returncode == 0, f"{result.stdout}\n{result.stderr}"
+    assert "1 passed" in result.stdout
+    # The sampler got its own workspace.
+    assert "Sampler workspace of " in result.stdout
+
+
 @pytest.mark.parametrize("sizes", [0, [0]])
 def test_tensornet_no_qubit_batches(noisy_kernel, gate_noise, sizes):
     # Below 22 qubits, the default has no batches either.

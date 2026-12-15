@@ -10,6 +10,7 @@
 #include "cutensornet.h"
 #include <complex>
 #include <cstdint>
+#include <optional>
 #include <random>
 #include <vector>
 
@@ -64,6 +65,8 @@ struct ScratchDeviceMem {
   // The default ratio if not otherwise specified.
   static inline constexpr double defaultFreeMemRatio = 0.5;
   double freeMemRatio = defaultFreeMemRatio;
+  // Upper limit of the scratch size in bytes, if set.
+  std::optional<std::size_t> maxScratchSize;
 
   ScratchDeviceMem();
   // Compute the scratch size to allocate.
