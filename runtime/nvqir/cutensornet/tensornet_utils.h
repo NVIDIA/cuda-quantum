@@ -10,6 +10,7 @@
 #include "cutensornet.h"
 #include <complex>
 #include <cstdint>
+#include <optional>
 #include <random>
 #include <vector>
 
@@ -52,6 +53,10 @@ allocateGateMatrix(const std::vector<std::complex<T>> &gateMatHost) {
 std::vector<double> randomValues(std::uint64_t num_samples, double max_value,
                                  std::mt19937 &randomEngine);
 
+/// @brief Device memory that can be allocated now: 90% of the free memory (to
+/// avoid oversubscribing), with alignment.
+std::size_t usableFreeDeviceMemory();
+
 /// @brief Struct to allocate and clean up device memory scratch space.
 struct ScratchDeviceMem {
   // Device pointer to scratch buffer
@@ -64,6 +69,8 @@ struct ScratchDeviceMem {
   // The default ratio if not otherwise specified.
   static inline constexpr double defaultFreeMemRatio = 0.5;
   double freeMemRatio = defaultFreeMemRatio;
+  // Upper limit of the scratch size in bytes, if set.
+  std::optional<std::size_t> maxScratchSize;
 
   ScratchDeviceMem();
   // Compute the scratch size to allocate.

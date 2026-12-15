@@ -245,10 +245,8 @@ public:
       if (cacheWorkspace)
         HANDLE_CUDA_ERROR(cudaFree(cacheWorkspace));
       cacheWorkspace = nullptr;
-      if (workDesc)
-        HANDLE_CUTN_ERROR(cutensornetDestroyWorkspaceDescriptor(workDesc));
       if (sampler)
-        HANDLE_CUTN_ERROR(cutensornetDestroySampler(sampler));
+        samplerState->releaseSample(sampler, workDesc);
       workDesc = nullptr;
       sampler = nullptr;
       samplerState.reset();

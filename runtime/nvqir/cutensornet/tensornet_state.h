@@ -103,6 +103,9 @@ protected:
 
   // Device memory pointers to be cleaned up.
   std::vector<std::shared_ptr<void>> m_tempDevicePtrs;
+  // Workspaces of the samplers that do not fit in the scratch pad.
+  std::unordered_map<cutensornetWorkspaceDescriptor_t, std::shared_ptr<void>>
+      m_samplerWorkspaces;
   // Tensor ops that have been applied to the state.
   std::vector<AppliedTensorOp> m_tensorOps;
   ScratchDeviceMem &scratchPad;
@@ -328,6 +331,10 @@ private:
   /// Internal methods for sampling
   std::pair<cutensornetStateSampler_t, cutensornetWorkspaceDescriptor_t>
   prepareSample(const std::vector<std::int32_t> &measuredBitIds);
+
+  /// Destroy a sampler from `prepareSample`, and release its workspace.
+  void releaseSample(cutensornetStateSampler_t sampler,
+                     cutensornetWorkspaceDescriptor_t workDesc);
 
   /// Allocate the cache workspace of a prepared sampler. Returns the device
   /// memory (to be released by the caller with `cudaFree`), or null if the
