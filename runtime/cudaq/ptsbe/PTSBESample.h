@@ -81,7 +81,10 @@ void validatePTSBEOptions(const PTSBEOptions &options);
 
 /// @brief Build the PTSBE instruction sequence from a raw cudaq::Trace.
 ///
-/// @param trace Raw circuit trace (may contain Gate, Noise, and Measurement)
+/// `mz` noise follows a final measurement and precedes a mid-circuit one, as
+/// in the simulators, so that it can change the measured bit.
+///
+/// @param trace Raw circuit trace
 /// @param noise_model Noise model used to resolve inline apply_noise channels
 /// @return PTSBETrace with resolved channels for Noise entries
 [[nodiscard]] PTSBETrace buildPTSBETrace(const cudaq::Trace &trace,

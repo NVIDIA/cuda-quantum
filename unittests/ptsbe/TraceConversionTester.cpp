@@ -333,3 +333,46 @@ CUDAQ_TEST(TraceConversionTest, LoopWithMeasurementIsMidCircuit) {
   for (auto i : mid)
     EXPECT_EQ(trace[i].type, ptsbe::TraceInstructionType::Measurement);
 }
+
+/// `mz` noise goes before a mid-circuit measurement and after a final one.
+CUDAQ_TEST(TraceConversionTest, MzNoiseBeforeMidCircuitMeasurement) {
+  const auto trace = ptsbeTraceOf([]() {
+    cudaq::qvector q(2);
+    mz(q[0]);
+    x(q[0]);
+    mz(q);
+  });
+
+  using Type = ptsbe::TraceInstructionType;
+  std::vector<std::pair<Type, std::size_t>> recorded;
+  for (const auto &inst : trace)
+    recorded.emplace_back(inst.type, inst.targets.front());
+  const std::vector<std::pair<Type, std::size_t>> expected{
+      {Type::Noise, 0},       {Type::Measurement, 0}, {Type::Gate, 0},
+      {Type::Measurement, 0}, {Type::Noise, 0},       {Type::Measurement, 1},
+      {Type::Noise, 1}};
+  EXPECT_EQ(recorded, expected);
+  EXPECT_EQ(trace[0].name, "bit_flip_channel");
+}
+
+/// Noise added with `apply_noise` after a mid-circuit measurement stays after
+/// it: only the `mz` noise moves.
+CUDAQ_TEST(TraceConversionTest, ApplyNoiseAfterMidCircuitMeasurementStays) {
+  cudaq::Trace trace;
+  trace.appendMeasurement("mz", {{2, 0}});
+  cudaq::noise_model noise;
+  noise.add_all_qubit_channel("mz", cudaq::bit_flip_channel(0.1));
+  trace.appendNoiseInstruction(cudaq::phase_flip_channel::get_key(),
+                               "phase_flip_channel", {0.2}, {}, {{2, 0}});
+  trace.appendInstruction("h", {}, {}, {{2, 0}});
+  trace.appendMeasurement("mz", {{2, 0}});
+  const auto converted = cudaq::ptsbe::detail::buildPTSBETrace(trace, noise);
+
+  std::vector<std::string> names;
+  for (const auto &inst : converted)
+    names.push_back(inst.name);
+  const std::vector<std::string> expected{
+      "bit_flip_channel", "mz", "phase_flip_channel", "h", "mz",
+      "bit_flip_channel"};
+  EXPECT_EQ(names, expected);
+}

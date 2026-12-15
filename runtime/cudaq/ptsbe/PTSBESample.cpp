@@ -233,10 +233,21 @@ PTSBETrace buildPTSBETrace(const cudaq::Trace &trace,
                            const cudaq::noise_model &noise_model) {
   PTSBETrace result;
   bool hasMeasurement = false;
+  // Number of `mz` noise entries after each Measurement entry, by index.
+  std::unordered_map<std::size_t, std::size_t> mzNoiseCount;
   for (const auto &inst : trace) {
-    if (inst.type == cudaq::TraceInstructionType::Measurement)
-      hasMeasurement = true;
+    const auto start = result.size();
     convertTraceInstruction(inst, noise_model, result);
+    if (inst.type == cudaq::TraceInstructionType::Measurement) {
+      hasMeasurement = true;
+      mzNoiseCount[start] = result.size() - start - 1;
+    }
+  }
+
+  // Move the `mz` noise of a mid-circuit measurement before it.
+  for (auto i : findMidCircuitMeasurements(result)) {
+    auto first = result.begin() + i;
+    std::rotate(first, first + 1, first + 1 + mzNoiseCount[i]);
   }
 
   // Match standard cudaq::sample() behavior: when the kernel omits explicit
