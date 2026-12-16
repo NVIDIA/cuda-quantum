@@ -105,8 +105,7 @@ Decomposer::extractControls(cudaq::quake::OperatorInterface op,
   return success();
 }
 
-/// Reuse cached refs for gates with reference semantics. Create fresh wire
-/// ancillas for gates with wire operands.
+/// Reuse cached reference ancillas, allocating more as needed.
 MutableArrayRef<Value> Decomposer::getRefAncillas(Location loc,
                                                   std::size_t numAncillas) {
   OpBuilder::InsertionGuard g(builder);
@@ -119,6 +118,8 @@ MutableArrayRef<Value> Decomposer::getRefAncillas(Location loc,
   return MutableArrayRef<Value>{allocatedRefAncillas}.take_front(numAncillas);
 }
 
+/// Create fresh `!quake.wire` ancillas on each call for gates with wire
+/// operands or mixed wire/ref operands.
 SmallVector<Value> Decomposer::createWireAncillas(Location loc,
                                                   std::size_t numAncillas) {
   SmallVector<Value> ancillas;
