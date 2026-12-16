@@ -24,7 +24,7 @@ extern "C" {
 
 typedef enum {
   GPU_ROCE_DEV_RX_READY = 0,    ///< A request is ready
-  GPU_ROCE_DEV_RX_SHUTDOWN = 1, ///< The shutdown flag is set
+  GPU_ROCE_DEV_RX_SHUTDOWN = 1, ///< The shutdown flag is set, or the QP failed
 } gpu_roce_dev_rx_status_t;
 
 /// Build the session in `storage` from `ctx`, a device-resident
@@ -32,7 +32,8 @@ typedef enum {
 __device__ void *gpu_roce_dev_enter_kernel(void *storage, void *ctx,
                                            volatile int *shutdown_flag);
 
-/// Block until a request arrives, or the shutdown flag is set.
+/// Block until a request arrives, or the shutdown flag is set, or the QP fails
+/// (an error completion: no request can come anymore).
 __device__ gpu_roce_dev_rx_status_t gpu_roce_dev_rx_poll(void *session,
                                                          void **out_request,
                                                          void **out_response);

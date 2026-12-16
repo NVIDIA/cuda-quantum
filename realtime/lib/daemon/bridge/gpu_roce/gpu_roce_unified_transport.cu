@@ -78,7 +78,8 @@ static_assert(sizeof(gpu_roce_session) <= GPU_ROCE_DEV_SESSION_BYTES &&
 /// Spin-poll the CQE owner bit with periodic shutdown_flag checks.  Inlines
 /// the DOCA CQ state update (fence + consumer-index advance) to avoid the
 /// double CQE read that calling poll_cq_at would cause.  Returns UINT32_MAX
-/// on shutdown; otherwise returns the stride from the CQE immediate field.
+/// on shutdown or on an error CQE; otherwise returns the stride from the CQE
+/// immediate field.
 __device__ inline std::uint32_t poll_receive(gpu_roce_session &s) {
   auto *cqe64 = reinterpret_cast<struct mlx5_cqe64 *>(
       s.cqe + ((s.cq_ticket & s.cqe_mask) * DOCA_GPUNETIO_VERBS_CQE_SIZE));
@@ -96,6 +97,12 @@ __device__ inline std::uint32_t poll_receive(gpu_roce_session &s) {
         return UINT32_MAX;
     }
   } while (true);
+  // An error CQE: the QP is in the error state, which completes every receive
+  // posted from now on with an error too, so no request can come anymore.
+  // Its immediate is not a page index.  Leave as on shutdown, without taking
+  // the CQE.
+  if ((opown >> DOCA_GPUNETIO_VERBS_MLX5_CQE_OPCODE_SHIFT) == MLX5_CQE_RESP_ERR)
+    return UINT32_MAX;
   doca_gpu_dev_verbs_fence_acquire<DOCA_GPUNETIO_VERBS_SYNC_SCOPE_SYS>();
   doca_gpu_dev_verbs_atomic_max<std::uint64_t,
                                 DOCA_GPUNETIO_VERBS_RESOURCE_SHARING_MODE_GPU>(
@@ -191,8 +198,8 @@ gpu_roce_dev_rx_poll(void *session, void **out_request, void **out_response) {
 
   while (true) {
     std::uint32_t stride = poll_receive(s);
-    // Only reachable once the shutdown flag is set; poll_receive spins
-    // otherwise.
+    // Only reachable once the shutdown flag is set, or once the QP has failed
+    // and no request can come anymore; poll_receive spins otherwise.
     if (stride == UINT32_MAX)
       return GPU_ROCE_DEV_RX_SHUTDOWN;
 
