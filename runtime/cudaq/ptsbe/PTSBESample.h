@@ -89,11 +89,12 @@ void validatePTSBEAsyncTrace(const std::string &kernelName,
 void validatePTSBEAsyncNoise(const std::string &kernelName,
                              std::span<const TraceInstruction> trace);
 
-/// @brief Warn if kernel uses named measurement registers.
+/// @brief Reject a kernel that uses named measurement registers.
 /// @param kernelName Name of the kernel being validated
 /// @param ctx ExecutionContext populated after kernel tracing
-/// @return True if a warning was emitted, false otherwise
-bool warnNamedRegisters(const std::string &kernelName, ExecutionContext &ctx);
+/// @throws std::runtime_error if a measurement has a named register
+void validateNamedRegisters(const std::string &kernelName,
+                            const ExecutionContext &ctx);
 
 /// @brief Validate platform preconditions for PTSBE execution
 void validatePTSBEPreconditions(
@@ -214,8 +215,8 @@ PTSBatch buildPTSBatchFromTrace(PTSBETrace &&trace, const PTSBEOptions &options,
 ///        limits
 /// @return ptsbe::sample_result with optional execution data
 /// @throws std::runtime_error if platform is not a simulator, noise model is
-///         missing, or the kernel has feedback, a reset or a mid-circuit
-///         measurement
+///         missing, or the kernel has feedback, a named measurement register,
+///         a reset or a mid-circuit measurement
 template <typename KernelFunctor>
 sample_result runSamplingPTSBE(KernelFunctor &&wrappedKernel,
                                quantum_platform &platform,
@@ -249,7 +250,7 @@ sample_result runSamplingPTSBE(KernelFunctor &&wrappedKernel,
   validatePTSBEKernel(kernelName, traceCtx);
   if (options.explicit_measurements)
     validatePTSBEExplicitMeasurements(traceCtx.kernelTrace);
-  warnNamedRegisters(kernelName, traceCtx);
+  validateNamedRegisters(kernelName, traceCtx);
 
   // Stage 2: build the PTSBE trace once, shared between execution data + batch
   auto ptsbeTrace = buildPTSBETrace(traceCtx.kernelTrace, noiseModel);

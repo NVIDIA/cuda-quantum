@@ -101,21 +101,16 @@ void validatePTSBEAsyncNoise(const std::string &kernelName,
           std::to_string(i) + ".");
 }
 
-bool warnNamedRegisters(const std::string &kernelName, ExecutionContext &ctx) {
-  for (const auto &inst : ctx.kernelTrace) {
+void validateNamedRegisters(const std::string &kernelName,
+                            const ExecutionContext &ctx) {
+  for (const auto &inst : ctx.kernelTrace)
     if (inst.type == cudaq::TraceInstructionType::Measurement &&
-        inst.register_name && *inst.register_name != "__global__") {
-      std::cerr << "WARNING: Kernel \"" << kernelName
-                << "\" uses named measurement results but is invoked via "
-                   "ptsbe::sample (or ptsbe.sample). PTSBE outputs a single "
-                   "global register; "
-                   "named sub-registers are not preserved. Use `cudaq::run` "
-                   "to retrieve individual measurement results."
-                << std::endl;
-      return true;
-    }
-  }
-  return false;
+        inst.register_name && *inst.register_name != "__global__")
+      throw std::runtime_error(
+          "PTSBE does not support named measurement results. Kernel '" +
+          kernelName + "' stores a measurement in '" + *inst.register_name +
+          "'. PTSBE returns a single global register. Use `cudaq::run` "
+          "(`cudaq.run` in Python) to get individual measurement results.");
 }
 
 void validatePTSBEPreconditions(quantum_platform &platform,

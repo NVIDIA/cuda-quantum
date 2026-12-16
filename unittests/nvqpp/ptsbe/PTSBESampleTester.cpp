@@ -352,18 +352,46 @@ CUDAQ_TEST(PTSBESampleTest, ValidateKernelNoThrowForValidContext) {
   EXPECT_NO_THROW(detail::validatePTSBEKernel("testKernel", ctx));
 }
 
-CUDAQ_TEST(PTSBESampleTest, WarnNamedRegisters) {
-  // __global__ only: no warning
+CUDAQ_TEST(PTSBESampleTest, NamedRegistersRejected) {
+  // No name or `__global__`: accepted
   cudaq::ExecutionContext globalCtx("tracer");
-  globalCtx.kernelTrace.appendMeasurement("mz", {{2, 0}}, "__global__");
-  bool warned = detail::warnNamedRegisters("testKernel", globalCtx);
-  EXPECT_FALSE(warned);
+  globalCtx.kernelTrace.appendMeasurement("mz", {{2, 0}});
+  globalCtx.kernelTrace.appendMeasurement("mz", {{2, 1}}, "__global__");
+  EXPECT_NO_THROW(detail::validateNamedRegisters("testKernel", globalCtx));
 
-  // Named register: sets flag
+  // Named register: rejected
   cudaq::ExecutionContext namedCtx("tracer");
   namedCtx.kernelTrace.appendMeasurement("mz", {{2, 0}}, "my_register");
-  warned = detail::warnNamedRegisters("testKernel", namedCtx);
-  EXPECT_TRUE(warned);
+  try {
+    detail::validateNamedRegisters("testKernel", namedCtx);
+    FAIL() << "Expected an exception for a named register";
+  } catch (const std::runtime_error &e) {
+    EXPECT_NE(std::string(e.what()).find(
+                  "PTSBE does not support named measurement results. Kernel "
+                  "'testKernel' stores a measurement in 'my_register'"),
+              std::string::npos)
+        << e.what();
+  }
+}
+
+CUDAQ_TEST(PTSBESampleTest, SampleRejectsNamedRegister) {
+  auto kernel = []() __qpu__ {
+    cudaq::qvector q(2);
+    h(q[0]);
+    // Library mode has no named `mz`, so name the register directly.
+    cudaq::getExecutionManager()->measure({2, q[0].id()}, "first");
+    mz(q[1]);
+  };
+  cudaq::noise_model noise;
+  noise.add_all_qubit_channel("h", cudaq::depolarization_channel(0.01));
+  try {
+    sample(noise, 10, kernel);
+    FAIL() << "Expected an exception for a named register";
+  } catch (const std::runtime_error &e) {
+    EXPECT_NE(std::string(e.what()).find("stores a measurement in 'first'"),
+              std::string::npos)
+        << e.what();
+  }
 }
 
 // ============================================================================

@@ -42,7 +42,12 @@ int main() {
   options.shots = 100;
   options.ptsbe.return_execution_data = true;
 
-  auto result = cudaq::ptsbe::sample(options, test_kernel{});
+  // PTSBE rejects named measurement results.
+  try {
+    auto result = cudaq::ptsbe::sample(options, test_kernel{});
+  } catch (const std::runtime_error &e) {
+    std::cout << e.what() << std::endl;
+  }
   return 0;
 }
 
@@ -52,7 +57,7 @@ int main() {
 // CHECK-SIM: before cudaq::run
 // CHECK-SIM-NOT: WARNING: Kernel "test_kernel" uses named measurement results
 // CHECK-SIM: before cudaq::ptsbe::sample
-// CHECK-SIM: WARNING: Kernel "test_kernel" uses named measurement results
+// CHECK-SIM: PTSBE does not support named measurement results. Kernel 'test_kernel' stores a measurement in 'res'.
 // CHECK-SIM-NOT: WARNING: Kernel "test_kernel" uses named measurement results
 // clang-format on
 
