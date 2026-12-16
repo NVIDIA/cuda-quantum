@@ -37,7 +37,7 @@ during the build and after installation, and walks through the installation step
   will be enabled in a source build, though some pieces may be less performant. 
   The NVIDIA state-vector simulators, including the
   :ref:`multi-GPU backend <nvidia-mgpu-backend>`, are built from source when
-  `cuStateVec` 1.14 or newer is available.
+  `cuStateVec` 1.15 or newer is available.
 
 
 .. _compatibility-prebuilt-binaries:

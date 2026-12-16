@@ -10,10 +10,12 @@
 #include "common/FmtCore.h"
 #include "nvqir/CircuitSimulator.h"
 #include "nvqir/Gates.h"
+#include "cudaq/ptsbe/PTSBESamplerImpl.h"
 #include <algorithm>
 #include <bit>
 #include <cmath>
 #include <iostream>
+#include <limits>
 #include <map>
 #include <numeric>
 #include <qpp.h>
@@ -550,9 +552,110 @@ public:
   NVQIR_SIMULATOR_CLONE_IMPL(QppCircuitSimulator<StateType>)
 };
 
+/// The state-vector Q++ simulator, with the PTSBE walker interface.
+class QppStateVectorSimulator : public QppCircuitSimulator<qpp::ket>,
+                                public cudaq::ptsbe::WalkerSimulator {
+public:
+  NVQIR_SIMULATOR_CLONE_IMPL(QppStateVectorSimulator)
+
+  void applyOperator(const std::vector<std::complex<double>> &matrix,
+                     const std::vector<std::size_t> &targets) override {
+    flushGateQueue();
+    // Q++ takes matrices with targets[0] as the most significant bit.
+    applyGate(GateApplicationTask("operator", matrix, {}, targets, {}));
+  }
+
+  std::vector<double>
+  expectations(const std::vector<std::vector<std::complex<double>>> &matrices,
+               const std::vector<std::size_t> &targets) override {
+    flushGateQueue();
+    const std::size_t numTargets = targets.size();
+    const std::size_t dim = std::size_t{1} << numTargets;
+    const std::size_t expectedSize = dim * dim;
+    for (const auto &matrix : matrices)
+      if (matrix.size() != expectedSize)
+        throw std::invalid_argument(
+            "[qpp] expectation matrix does not match its targets.");
+
+    // State index offset of each matrix index; targets[0] is its top bit.
+    std::vector<std::size_t> offsets(dim, 0);
+    std::size_t mask = 0;
+    for (std::size_t j = 0; j < numTargets; ++j) {
+      checkQubit(targets[j]);
+      const std::size_t bit = std::size_t{1} << targets[j];
+      mask |= bit;
+      for (std::size_t m = 0; m < dim; ++m)
+        if ((m >> (numTargets - 1 - j)) & 1)
+          offsets[m] |= bit;
+    }
+
+    // <v|A|v> summed over the blocks v of amplitudes on the targets.
+    std::vector<std::complex<double>> sums(matrices.size());
+    std::vector<std::complex<double>> local(dim);
+    for (std::size_t base = 0; base < numStates(); ++base) {
+      if (base & mask)
+        continue;
+      for (std::size_t m = 0; m < dim; ++m)
+        local[m] = state(base | offsets[m]);
+      for (std::size_t k = 0; k < matrices.size(); ++k)
+        for (std::size_t r = 0; r < dim; ++r)
+          for (std::size_t c = 0; c < dim; ++c)
+            sums[k] +=
+                std::conj(local[r]) * matrices[k][r * dim + c] * local[c];
+    }
+
+    const double norm = state.squaredNorm();
+    std::vector<double> result;
+    result.reserve(sums.size());
+    for (const auto &sum : sums)
+      result.push_back(sum.real() / norm);
+    return result;
+  }
+
+  double project(std::size_t qubit, bool outcome) override {
+    flushGateQueue();
+    checkQubit(qubit);
+    const std::size_t bit = std::size_t{1} << qubit;
+    const auto keeps = [&](std::size_t index) {
+      return ((index & bit) != 0) == outcome;
+    };
+
+    double kept = 0.;
+    for (std::size_t i = 0; i < numStates(); ++i)
+      if (keeps(i))
+        kept += std::norm(state(i));
+    const double total = state.squaredNorm();
+    // Rounding can leave a tiny weight on an outcome that should be impossible.
+    if (kept <= std::numeric_limits<double>::epsilon() * total)
+      throw std::runtime_error("[qpp] cannot project qubit " +
+                               std::to_string(qubit) +
+                               " onto an outcome of probability near 0.");
+    const double probability = kept / total;
+    const double scale = 1. / std::sqrt(kept);
+    for (std::size_t i = 0; i < numStates(); ++i)
+      state(i) = keeps(i) ? state(i) * scale : 0.;
+    return probability;
+  }
+
+  void normalize() override {
+    flushGateQueue();
+    state /= std::sqrt(state.squaredNorm());
+  }
+
+private:
+  /// Number of basis states.
+  std::size_t numStates() const { return state.rows(); }
+
+  void checkQubit(std::size_t qubit) const {
+    if ((std::size_t{1} << qubit) >= numStates())
+      throw std::invalid_argument("[qpp] qubit " + std::to_string(qubit) +
+                                  " is not allocated.");
+  }
+};
+
 } // namespace nvqir
 
 #ifndef __NVQIR_QPP_TOGGLE_CREATE
 /// Register this Simulator with NVQIR.
-NVQIR_REGISTER_SIMULATOR(nvqir::QppCircuitSimulator<qpp::ket>, qpp)
+NVQIR_REGISTER_SIMULATOR(nvqir::QppStateVectorSimulator, qpp)
 #endif
