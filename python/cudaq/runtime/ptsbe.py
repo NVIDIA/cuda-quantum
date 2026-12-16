@@ -130,6 +130,7 @@ def sample(kernel,
            shot_allocation=None,
            return_execution_data=False,
            include_sequential_data=False,
+           explicit_measurements=False,
            qubit_batch_sizes=None,
            last_qubit_batch_size=None,
            proportional=True,
@@ -166,6 +167,9 @@ def sample(kernel,
           returned result. Defaults to ``False``.
       include_sequential_data (bool): Populate per-shot sequential bitstring
           data on the result. Defaults to ``False``.
+      explicit_measurements (bool): List every measurement in the order it
+          happened, as in ``cudaq.sample``. Also populates the sequential
+          data. Defaults to ``False``.
       qubit_batch_sizes (int, list of int or ``None``): Number of qubits
           sampled at a time on the ``tensornet`` target. In a list, the last
           entry repeats. With ``None``, only trajectories with few shots are
@@ -214,7 +218,7 @@ def sample(kernel,
                 decorator.uniqName, module, cache, shots_count, noise_model,
                 max_trajectories, sampling_strategy, shot_allocation,
                 return_execution_data, include_sequential_data,
-                qubit_batch_options, *processedArgs)
+                explicit_measurements, qubit_batch_options, *processedArgs)
             results.append(result)
         return results
 
@@ -223,8 +227,8 @@ def sample(kernel,
     return cudaq_runtime.ptsbe.sample_impl(
         decorator.uniqName, module, cache, shots_count, noise_model,
         max_trajectories, sampling_strategy, shot_allocation,
-        return_execution_data, include_sequential_data, qubit_batch_options,
-        *processedArgs)
+        return_execution_data, include_sequential_data, explicit_measurements,
+        qubit_batch_options, *processedArgs)
 
 
 @trace.traced

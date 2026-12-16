@@ -586,14 +586,14 @@ CUDAQ_TEST(PTSBESampleTest, EstimatedProbabilityFromDraws) {
   options.ptsbe.return_execution_data = true;
   const auto result = sample(options, bellKernel);
 
+  // Trajectories without shots are not listed, so compare ratios.
   const auto &trajectories = result.execution_data().trajectories;
-  std::size_t draws = 0;
+  ASSERT_FALSE(trajectories.empty());
+  const auto &first = trajectories.front();
+  EXPECT_GT(first.estimated_probability, 0.0);
   for (const auto &trajectory : trajectories)
-    draws += trajectory.multiplicity;
-  ASSERT_GT(draws, 0);
-  for (const auto &trajectory : trajectories)
-    EXPECT_NEAR(trajectory.estimated_probability,
-                static_cast<double>(trajectory.multiplicity) / draws, 1e-12);
+    EXPECT_NEAR(trajectory.estimated_probability * first.multiplicity,
+                first.estimated_probability * trajectory.multiplicity, 1e-12);
 }
 
 // Test that tracePTSBatch correctly captures GHZ circuit structure

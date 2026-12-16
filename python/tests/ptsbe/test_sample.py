@@ -6,6 +6,7 @@
 # the terms of the Apache License 2.0 which accompanies this distribution.     #
 # ============================================================================ #
 import cudaq
+import pytest
 
 
 def test_ptsbe_sample_result_total_shots_matches_requested(
@@ -119,3 +120,33 @@ def test_ptsbe_sample_no_noise_execution_data(bell_kernel):
     assert len(trajectories[0].kraus_selections) == 0
     assert trajectories[0].num_shots == 100
     assert trajectories[0].probability == 1.0
+
+
+def test_explicit_measurements_match_sample():
+
+    @cudaq.kernel
+    def kernel():
+        q = cudaq.qvector(3)
+        x(q[0])
+        mz(q[2])
+        mz(q[0])
+        mz(q[1])
+
+    expected = cudaq.sample(kernel, shots_count=20, explicit_measurements=True)
+    result = cudaq.ptsbe.sample(kernel,
+                                shots_count=20,
+                                explicit_measurements=True)
+    assert dict(result.items()) == dict(expected.items()) == {"010": 20}
+    assert result.get_sequential_data() == expected.get_sequential_data()
+
+
+def test_explicit_measurements_need_measurement():
+
+    @cudaq.kernel
+    def kernel():
+        q = cudaq.qvector(2)
+        h(q[0])
+
+    with pytest.raises(RuntimeError,
+                       match="kernel without any measurement operation"):
+        cudaq.ptsbe.sample(kernel, shots_count=10, explicit_measurements=True)
