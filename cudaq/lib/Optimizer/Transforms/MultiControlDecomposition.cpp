@@ -146,7 +146,7 @@ LogicalResult Decomposer::v_decomposition(cudaq::quake::OperatorInterface op) {
   if (controls.size() <= 1)
     return failure();
 
-  // Leave CCX and CCZ to the gate-basis decomposition pass
+  // Leave CCX and CCZ for later decomposition
   if (controls.size() == 2 && isa<cudaq::quake::XOp, cudaq::quake::ZOp>(op))
     return failure();
 
