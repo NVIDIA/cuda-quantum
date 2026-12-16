@@ -69,6 +69,10 @@ WalkerSimulator &getWalkerSimulator(nvqir::CircuitSimulator &simulator) {
       simulator.name() + "' simulator.");
 }
 
+WalkerSnapshots *getWalkerSnapshots(nvqir::CircuitSimulator &simulator) {
+  return dynamic_cast<WalkerSnapshots *>(&simulator);
+}
+
 std::vector<std::size_t>
 splitQubitBatches(std::size_t numQubits,
                   const std::vector<std::size_t> &batchSizes,

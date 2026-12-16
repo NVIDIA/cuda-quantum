@@ -79,7 +79,8 @@ gtest_discover_tests(custatevec_trajectory_fp64
 
 # The runtime tests cover the walker on fp32 only.
 add_custatevec_backend_test(custatevec_walker_fp64
-  ../ptsbe/WalkerSimulatorTester.cpp custatevec-fp64 FP64)
+  "../ptsbe/WalkerSimulatorTester.cpp;../ptsbe/WalkerSnapshotsTester.cpp"
+  custatevec-fp64 FP64)
 gtest_discover_tests(custatevec_walker_fp64
   TEST_PREFIX "CuStateVecEx.fp64."
   PROPERTIES LABELS "gpu_required" RESOURCE_LOCK "gpu"

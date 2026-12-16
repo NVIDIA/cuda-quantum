@@ -25,6 +25,7 @@
 #include "nvqir/Gates.h"
 #include <complex>
 #include <cstddef>
+#include <memory>
 #include <span>
 #include <stdexcept>
 #include <string>
@@ -74,6 +75,27 @@ struct WalkerSimulator {
   virtual void normalize() = 0;
 };
 
+/// @brief Copies of the walker state, so a branch can resume from a split
+/// without running the circuit again. Optional: without it the walker runs the
+/// circuit again from the start.
+struct WalkerSnapshots {
+  /// @brief A saved state. Destroying it frees its memory.
+  struct Snapshot {
+    virtual ~Snapshot() = default;
+  };
+
+  virtual ~WalkerSnapshots() = default;
+
+  /// @brief Return a copy of the current state.
+  virtual std::unique_ptr<Snapshot> saveState() = 0;
+
+  /// @brief Replace the current state with a copy of `snapshot`, which stays
+  /// valid.
+  /// @throws std::invalid_argument if `snapshot` is from another simulator or
+  /// has another number of qubits
+  virtual void restoreState(const Snapshot &snapshot) = 0;
+};
+
 /// @brief Alias for CircuitSimulator gate task type
 template <typename ScalarType>
 using GateTask =
@@ -101,6 +123,10 @@ namespace cudaq::ptsbe::detail {
 /// @brief Return the simulator's WalkerSimulator implementation.
 /// @throws std::runtime_error if the simulator does not implement it
 WalkerSimulator &getWalkerSimulator(nvqir::CircuitSimulator &simulator);
+
+/// @brief Return the simulator's WalkerSnapshots implementation, or nullptr if
+/// it has none.
+WalkerSnapshots *getWalkerSnapshots(nvqir::CircuitSimulator &simulator);
 
 /// @brief Walk the PTSBE trace and the Kraus selections of a trajectory in
 /// circuit order. Calls `onGate(instruction)` for each Gate entry and

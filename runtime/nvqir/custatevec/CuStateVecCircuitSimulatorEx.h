@@ -41,7 +41,8 @@ namespace cudaq::cusv {
 template <typename Scalar>
 class CuStateVecCircuitSimulator : public nvqir::CircuitSimulatorBase<Scalar>,
                                    public cudaq::ptsbe::BatchSimulator,
-                                   public cudaq::ptsbe::WalkerSimulator {
+                                   public cudaq::ptsbe::WalkerSimulator,
+                                   public cudaq::ptsbe::WalkerSnapshots {
 protected:
   using Base = nvqir::CircuitSimulatorBase<Scalar>;
   using GateApplicationTask = typename Base::GateApplicationTask;
@@ -204,6 +205,34 @@ public:
     const auto weights = outcomeWeights(0);
     const Scalar scale = 1. / std::sqrt(weights[0] + weights[1]);
     scaleOutcomes(0, scale, scale);
+  }
+
+  // `cudaq::ptsbe::WalkerSnapshots`. A copy has the layout of the state, so
+  // it stays on the GPU when the state does.
+
+  std::unique_ptr<cudaq::ptsbe::WalkerSnapshots::Snapshot>
+  saveState() override {
+    walkerState();
+    auto snapshot =
+        std::make_unique<Snapshot>(nQubitsAllocated, state().cloneEmpty());
+    snapshot->state.copyFrom(state());
+    snapshot->state.synchronize();
+    return snapshot;
+  }
+
+  void restoreState(
+      const cudaq::ptsbe::WalkerSnapshots::Snapshot &snapshot) override {
+    const auto *saved = dynamic_cast<const Snapshot *>(&snapshot);
+    if (!saved)
+      throw std::invalid_argument(
+          "[custatevec] the snapshot is from another simulator.");
+    if (saved->numQubits != nQubitsAllocated)
+      throw std::invalid_argument(
+          "[custatevec] the snapshot has " + std::to_string(saved->numQubits) +
+          " qubits, the state has " + std::to_string(nQubitsAllocated) + ".");
+    walkerState();
+    state().copyFrom(saved->state);
+    state().synchronize();
   }
 
   /// Run PTSBE trajectories in batches when they have compatible gate
@@ -510,6 +539,13 @@ protected:
       throw std::runtime_error(
           "[custatevec] the PTSBE walker cannot run with a noise model.");
   }
+
+  struct Snapshot : cudaq::ptsbe::WalkerSnapshots::Snapshot {
+    Snapshot(std::size_t numQubits, CuStateVecState<Scalar> state)
+        : numQubits(numQubits), state(std::move(state)) {}
+    std::size_t numQubits;
+    CuStateVecState<Scalar> state;
+  };
 
   /// The state after the queued gates.
   custatevecExStateVectorDescriptor_t walkerState() {
