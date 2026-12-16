@@ -259,6 +259,7 @@ def sample_async(kernel,
                  shot_allocation=None,
                  return_execution_data=False,
                  include_sequential_data=False,
+                 explicit_measurements=False,
                  qubit_batch_sizes=None,
                  last_qubit_batch_size=None,
                  proportional=True,
@@ -280,6 +281,7 @@ def sample_async(kernel,
           allocating shots across trajectories.
       return_execution_data (bool): Include execution data in the result.
       include_sequential_data (bool): Populate per-shot sequential data.
+      explicit_measurements (bool): Same as in ``sample``.
       qubit_batch_sizes (int, list of int or ``None``): Number of qubits
           sampled at a time on the ``tensornet`` target. Same values as in
           ``sample``: ``None`` for the default, 0 for no batches.
@@ -317,6 +319,6 @@ def sample_async(kernel,
         decorator.uniqName, module, decorator.compiledModuleCache(),
         shots_count, noise_model, max_trajectories, sampling_strategy,
         shot_allocation, return_execution_data, include_sequential_data,
-        qubit_batch_options, *processedArgs)
+        explicit_measurements, qubit_batch_options, *processedArgs)
 
     return AsyncSampleResult(impl, module)

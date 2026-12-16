@@ -134,12 +134,14 @@ pySampleAsyncPTSBE(const std::string &shortName, MlirModule module,
                        sampling_strategy,
                    std::optional<ptsbe::ShotAllocationStrategy> shot_allocation,
                    bool return_execution_data, bool include_sequential_data,
+                   bool explicit_measurements,
                    const ptsbe::QubitBatchOptions &qubit_batch_options,
                    nanobind::args runtimeArgs) {
 
   ptsbe::PTSBEOptions ptsbe_options;
   ptsbe_options.return_execution_data = return_execution_data;
   ptsbe_options.include_sequential_data = include_sequential_data;
+  ptsbe_options.explicit_measurements = explicit_measurements;
   ptsbe_options.max_trajectories = max_trajectories;
   setQubitBatchOptions(ptsbe_options, qubit_batch_options);
 
@@ -507,6 +509,7 @@ Returns:
             nanobind::arg("shot_allocation").none(),
             nanobind::arg("return_execution_data"),
             nanobind::arg("include_sequential_data"),
+            nanobind::arg("explicit_measurements"),
             nanobind::arg("qubit_batch_options"), nanobind::arg("arguments"),
             "Run PTSBE sampling asynchronously. Returns an "
             "AsyncSampleResultImpl.");
