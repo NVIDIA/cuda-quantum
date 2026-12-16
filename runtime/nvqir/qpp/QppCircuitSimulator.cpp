@@ -551,7 +551,7 @@ public:
   std::string name() const override { return "qpp"; }
   NVQIR_SIMULATOR_CLONE_IMPL(QppCircuitSimulator<StateType>)
 
-  // `cudaq::ptsbe::WalkerSimulator`. In the state index, bit q is qubit q.
+  // `cudaq::ptsbe::WalkerSimulator`.
 
   void applyOperator(const std::vector<std::complex<double>> &matrix,
                      const std::vector<std::size_t> &targets) override {
