@@ -1144,6 +1144,32 @@ LogicalResult cudaq::quake::CallByRefOp::verify() {
 }
 
 //===----------------------------------------------------------------------===//
+// BatchOp
+//===----------------------------------------------------------------------===//
+
+LogicalResult
+cudaq::quake::BatchOp::verifySymbolUses(SymbolTableCollection &symbolTable) {
+  auto fn =
+      symbolTable.lookupNearestSymbolFrom<func::FuncOp>(*this, getCalleeAttr());
+  if (!fn)
+    return emitOpError("callee must be declared");
+  auto inputs = fn.getFunctionType().getInputs();
+  if (getArgs().size() != inputs.size())
+    return emitOpError("number of arguments must match the callee's");
+  for (auto [i, pair] : llvm::enumerate(llvm::zip(getArgs(), inputs))) {
+    auto [arg, input] = pair;
+    Type ty = arg.getType();
+    if (isQuantumReferenceType(ty) || isQuantumValueType(ty))
+      return emitOpError("argument #" + std::to_string(i) +
+                         " cannot be a quantum value");
+    if (ty != input)
+      return emitOpError("argument #" + std::to_string(i) +
+                         " has incorrect type");
+  }
+  return success();
+}
+
+//===----------------------------------------------------------------------===//
 // Measurements (MxOp, MyOp, MzOp, MppOp)
 //===----------------------------------------------------------------------===//
 
@@ -1648,13 +1674,17 @@ void cudaq::quake::CustomUnitaryConstantOp::getCanonicalizationPatterns(
 
 /// Never inline a `quake.apply` of a variant form of a kernel. The apply
 /// operation must be rewritten to a call before it is inlined when the apply
-/// is a variant form.
+/// is a variant form. Never inline the callee of a `quake.batch`.
 bool cudaq::EnableInlinerInterface::isLegalToInline(Operation *call,
                                                     Operation *callable,
                                                     bool) const {
   if (auto applyOp = dyn_cast<cudaq::quake::ApplyOp>(call))
     if (applyOp.applyToVariant())
       return false;
+  // The callee of a batch runs as executions of its own, not as part of the
+  // caller.
+  if (isa<cudaq::quake::BatchOp>(call))
+    return false;
   if (auto destFunc = call->getParentOfType<func::FuncOp>())
     if (destFunc.getName().ends_with(".thunk"))
       if (auto srcFunc = dyn_cast<func::FuncOp>(callable))

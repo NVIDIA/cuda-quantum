@@ -1,0 +1,71 @@
+// ========================================================================== //
+// Copyright (c) 2026 NVIDIA Corporation & Affiliates.                        //
+// All rights reserved.                                                       //
+//                                                                            //
+// This source code and the accompanying materials are made available under   //
+// the terms of the Apache License 2.0 which accompanies this distribution.   //
+// ========================================================================== //
+
+// RUN: cudaq-opt --split-input-file --verify-diagnostics %s
+
+// A batch with and without arguments, of a kernel with and without a result.
+func.func private @experiment(%theta: f64, %flag: i1)
+func.func private @no_args()
+func.func private @returns(%n: i32) -> i32
+
+func.func @ok(%theta: f64, %flag: i1, %shots: i64, %n: i32) {
+  quake.batch @experiment(%theta, %flag : f64, i1) count %shots
+  quake.batch @no_args() count %shots
+  quake.batch @returns(%n : i32) count %shots
+  return
+}
+
+// -----
+
+func.func @undeclared(%shots: i64) {
+  // expected-error@+1 {{callee must be declared}}
+  quake.batch @missing() count %shots
+  return
+}
+
+// -----
+
+func.func private @one(%a: i32)
+
+func.func @arity(%a: i32, %shots: i64) {
+  // expected-error@+1 {{number of arguments must match the callee's}}
+  quake.batch @one(%a, %a : i32, i32) count %shots
+  return
+}
+
+// -----
+
+func.func private @one(%a: i32)
+
+func.func @type(%a: i64, %shots: i64) {
+  // expected-error@+1 {{argument #0 has incorrect type}}
+  quake.batch @one(%a : i64) count %shots
+  return
+}
+
+// -----
+
+func.func private @takes_ref(%q: !quake.ref)
+
+func.func @qubit(%shots: i64) {
+  %q = quake.alloca !quake.ref
+  // expected-error@+1 {{argument #0 cannot be a quantum value}}
+  quake.batch @takes_ref(%q : !quake.ref) count %shots
+  return
+}
+
+// -----
+
+func.func private @no_args()
+
+// expected-note@+1 {{prior use here}}
+func.func @count_type(%shots: i32) {
+  // expected-error@+1 {{use of value '%shots' expects different type than prior uses: 'i64' vs 'i32'}}
+  quake.batch @no_args() count %shots
+  return
+}

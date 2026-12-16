@@ -102,10 +102,13 @@ T recordValueAs(const records::Value &v) {
 
 } // namespace detail
 
-/// @brief One classical value published by a kernel with `cudaq::record`.
+/// @brief One classical value published by a kernel with `cudaq::record`, or a
+/// batch.
+///
+/// For a batch, `value.kind` is `Batch`, `value.i` is the number of shots
+/// requested, and `value.shots` holds the shots that were run, each with the
+/// records it published.
 struct launch_record {
-  /// Index in the execution's record sequence.
-  std::size_t ordinal = 0;
   /// The label given to `cudaq::record`, if any.
   std::optional<std::string> label;
   /// The recorded value.

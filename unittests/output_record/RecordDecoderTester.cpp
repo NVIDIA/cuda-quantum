@@ -23,6 +23,25 @@ std::string env(std::optional<std::string> encodedLabel = std::nullopt) {
     label += ":" + *encodedLabel;
   return "OUTPUT\tTUPLE\t1\t" + label + "\n";
 }
+
+/// The lines that start a batch of \p requested shots, start shot \p index,
+/// and end a shot with \p status.
+std::string batchFrame(int requested) {
+  return "OUTPUT\tTUPLE\t1\tcudaq.batch.v1\nOUTPUT\tINT\t" +
+         std::to_string(requested) + "\n";
+}
+std::string shotBegin(int index) {
+  return "OUTPUT\tTUPLE\t1\tcudaq.shot.v1\nOUTPUT\tINT\t" +
+         std::to_string(index) + "\n";
+}
+std::string shotEnd(int status = 0) {
+  return "OUTPUT\tTUPLE\t1\tcudaq.shot.end.v1\nOUTPUT\tINT\t" +
+         std::to_string(status) + "\n";
+}
+/// A record of an integer.
+std::string intRecord(int value, std::optional<std::string> label = {}) {
+  return env(label) + "OUTPUT\tINT\t" + std::to_string(value) + "\n";
+}
 } // namespace
 
 CUDAQ_TEST(RecordDecoder, scalars) {
@@ -32,13 +51,11 @@ CUDAQ_TEST(RecordDecoder, scalars) {
   auto r = decode(log);
   ASSERT_TRUE(r.ok());
   ASSERT_EQ(r.records.size(), 3u);
-  EXPECT_EQ(r.records[0].ordinal, 0u);
   EXPECT_EQ(r.records[0].label, "flag");
   EXPECT_EQ(r.records[0].value.kind, Kind::Bool);
   EXPECT_TRUE(r.records[0].value.b);
   EXPECT_EQ(r.records[1].value.kind, Kind::Int);
   EXPECT_EQ(r.records[1].value.i, -7);
-  EXPECT_EQ(r.records[2].ordinal, 2u);
   EXPECT_FALSE(r.records[2].label.has_value());
   EXPECT_EQ(r.records[2].value.kind, Kind::Float);
   EXPECT_EQ(r.records[2].value.d, 0.5);
@@ -108,7 +125,6 @@ CUDAQ_TEST(RecordDecoder, repeatedLabelsAreSeparateRecordsInLogOrder) {
   ASSERT_TRUE(r.ok());
   ASSERT_EQ(r.records.size(), 3u);
   for (std::size_t i = 0; i < 3; ++i) {
-    EXPECT_EQ(r.records[i].ordinal, i);
     EXPECT_EQ(r.records[i].label, "x");
     EXPECT_EQ(r.records[i].value.i, static_cast<std::int64_t>(i + 1));
   }
@@ -232,6 +248,174 @@ CUDAQ_TEST(RecordDecoder, nestingIsLimited) {
   EXPECT_TRUE(r.error.has_value());
 }
 
+CUDAQ_TEST(RecordDecoder, batchesKeepTheirShotsAndPosition) {
+  std::string log = intRecord(7, "before") + batchFrame(3) + shotBegin(0) +
+                    intRecord(1, "m") + intRecord(2) + shotEnd() +
+                    shotBegin(1) + shotEnd() + shotBegin(2) + intRecord(3) +
+                    shotEnd(1) + intRecord(8, "after");
+  auto r = decode(log);
+  ASSERT_TRUE(r.ok()) << r.error.value_or("");
+  ASSERT_EQ(r.records.size(), 3u);
+  EXPECT_EQ(r.records[0].label, "before");
+  EXPECT_EQ(r.records[2].label, "after");
+  EXPECT_EQ(r.records[2].value.i, 8);
+
+  auto &batch = r.records[1];
+  EXPECT_FALSE(batch.label.has_value());
+  EXPECT_EQ(batch.value.kind, Kind::Batch);
+  EXPECT_EQ(batch.value.i, 3);
+  ASSERT_EQ(batch.value.shots.size(), 3u);
+  for (std::size_t k = 0; k < 3; ++k)
+    EXPECT_EQ(batch.value.shots[k].index, k);
+  EXPECT_TRUE(batch.value.shots[0].succeeded);
+  ASSERT_EQ(batch.value.shots[0].records.size(), 2u);
+  EXPECT_EQ(batch.value.shots[0].records[0].label, "m");
+  EXPECT_EQ(batch.value.shots[0].records[1].value.i, 2);
+  // A shot may publish nothing; a shot that failed keeps what it published.
+  EXPECT_TRUE(batch.value.shots[1].succeeded);
+  EXPECT_TRUE(batch.value.shots[1].records.empty());
+  EXPECT_FALSE(batch.value.shots[2].succeeded);
+  ASSERT_EQ(batch.value.shots[2].records.size(), 1u);
+  EXPECT_EQ(batch.value.shots[2].records[0].value.i, 3);
+}
+
+CUDAQ_TEST(RecordDecoder, emptyBatchEndsAtItsFrame) {
+  auto r = decode(batchFrame(0) + intRecord(1) + batchFrame(0));
+  ASSERT_TRUE(r.ok()) << r.error.value_or("");
+  ASSERT_EQ(r.records.size(), 3u);
+  EXPECT_EQ(r.records[0].value.kind, Kind::Batch);
+  EXPECT_EQ(r.records[0].value.i, 0);
+  EXPECT_TRUE(r.records[0].value.shots.empty());
+  EXPECT_EQ(r.records[1].value.i, 1);
+  EXPECT_EQ(r.records[2].value.kind, Kind::Batch);
+}
+
+CUDAQ_TEST(RecordDecoder, batchesNest) {
+  // Two shots; the first runs a batch of two shots, the second of none.
+  std::string log = batchFrame(2) + shotBegin(0) + intRecord(1) +
+                    batchFrame(2) + shotBegin(0) + intRecord(10) + shotEnd() +
+                    shotBegin(1) + shotEnd(1) + intRecord(2) + shotEnd() +
+                    shotBegin(1) + batchFrame(0) + shotEnd();
+  auto r = decode(log);
+  ASSERT_TRUE(r.ok()) << r.error.value_or("");
+  ASSERT_EQ(r.records.size(), 1u);
+  auto &shots = r.records[0].value.shots;
+  ASSERT_EQ(shots.size(), 2u);
+  ASSERT_EQ(shots[0].records.size(), 3u);
+  EXPECT_EQ(shots[0].records[0].value.i, 1);
+  EXPECT_EQ(shots[0].records[2].value.i, 2);
+  auto &inner = shots[0].records[1].value;
+  ASSERT_EQ(inner.kind, Kind::Batch);
+  ASSERT_EQ(inner.shots.size(), 2u);
+  EXPECT_TRUE(inner.shots[0].succeeded);
+  EXPECT_FALSE(inner.shots[1].succeeded);
+  ASSERT_EQ(shots[1].records.size(), 1u);
+  EXPECT_EQ(shots[1].records[0].value.kind, Kind::Batch);
+  EXPECT_TRUE(shots[1].records[0].value.shots.empty());
+}
+
+CUDAQ_TEST(RecordDecoder, batchTruncation) {
+  const std::string head = intRecord(7) + batchFrame(3);
+  auto expectTruncated = [&](const std::string &log) {
+    auto r = decode(log);
+    EXPECT_TRUE(r.truncated) << log;
+    EXPECT_FALSE(r.error.has_value()) << log;
+    return r;
+  };
+  // Right after the batch frame: no shot ran.
+  auto r = expectTruncated(head);
+  ASSERT_EQ(r.records.size(), 2u);
+  EXPECT_EQ(r.records[1].value.i, 3);
+  EXPECT_TRUE(r.records[1].value.shots.empty());
+
+  // Between shots, the finished shot stays as it ended.
+  r = expectTruncated(head + shotBegin(0) + intRecord(1) + shotEnd());
+  ASSERT_EQ(r.records[1].value.shots.size(), 1u);
+  EXPECT_TRUE(r.records[1].value.shots[0].succeeded);
+
+  // Inside a shot, the shot keeps its complete records and did not succeed,
+  // even when it published nothing.
+  r = expectTruncated(head + shotBegin(0) + intRecord(1) + intRecord(2));
+  ASSERT_EQ(r.records[1].value.shots.size(), 1u);
+  EXPECT_FALSE(r.records[1].value.shots[0].succeeded);
+  EXPECT_EQ(r.records[1].value.shots[0].records.size(), 2u);
+  r = expectTruncated(head + shotBegin(0));
+  ASSERT_EQ(r.records[1].value.shots.size(), 1u);
+  EXPECT_FALSE(r.records[1].value.shots[0].succeeded);
+
+  // A record cut in the middle is not included, and neither are the lines of
+  // a marker.
+  r = expectTruncated(head + shotBegin(0) + intRecord(1) + env());
+  EXPECT_EQ(r.records[1].value.shots[0].records.size(), 1u);
+  r = expectTruncated(head + shotBegin(0) + intRecord(1) +
+                      "OUTPUT\tTUPLE\t1\tcudaq.shot.end.v1\n");
+  EXPECT_FALSE(r.records[1].value.shots[0].succeeded);
+  expectTruncated("OUTPUT\tTUPLE\t1\tcudaq.batch.v1\n");
+
+  // Inside a nested batch.
+  r = expectTruncated(head + shotBegin(0) + batchFrame(2) + shotBegin(0) +
+                      intRecord(1));
+  auto &inner = r.records[1].value.shots[0].records[0].value;
+  ASSERT_EQ(inner.shots.size(), 1u);
+  EXPECT_FALSE(inner.shots[0].succeeded);
+  EXPECT_EQ(inner.shots[0].records.size(), 1u);
+
+  // The last requested shot ends the batch.
+  r = decode(head + shotBegin(0) + shotEnd() + shotBegin(1) + shotEnd() +
+             shotBegin(2) + shotEnd());
+  EXPECT_TRUE(r.ok());
+}
+
+CUDAQ_TEST(RecordDecoder, malformedBatches) {
+  auto bad = [&](const std::string &log) {
+    auto r = decode(log);
+    EXPECT_TRUE(r.error.has_value()) << log;
+    EXPECT_FALSE(r.truncated) << log;
+  };
+  bad("OUTPUT\tTUPLE\t2\tcudaq.batch.v1\nOUTPUT\tINT\t1\n"); // wrong size
+  bad("OUTPUT\tTUPLE\t1\tcudaq.batch.v1:x\nOUTPUT\tINT\t0\n");
+  bad(batchFrame(-1));
+  bad("OUTPUT\tTUPLE\t1\tcudaq.batch.v1\nOUTPUT\tBOOL\ttrue\n");
+  bad("OUTPUT\tTUPLE\t1\tcudaq.batch.v1\nOUTPUT\tINT\tabc\n");
+  bad(batchFrame(1) + intRecord(1));             // record, not a shot
+  bad(batchFrame(1) + shotBegin(1) + shotEnd()); // index is out of order
+  bad(batchFrame(2) + shotBegin(0) + shotEnd() + shotBegin(0));
+  bad(batchFrame(1) + shotBegin(0) + shotBegin(0)); // shot inside a shot
+  bad(batchFrame(1) + shotBegin(0) + shotEnd() + shotBegin(1)); // too many
+  bad(shotBegin(0)); // outside a batch
+  bad(shotEnd());
+  bad(batchFrame(1) + shotBegin(0) + "OUTPUT\tINT\t1\n");
+  bad(batchFrame(1) + shotBegin(0) +
+      "OUTPUT\tTUPLE\t1\tcudaq.shot.end.v1\nOUTPUT\tBOOL\ttrue\n");
+  // The markers cannot appear inside a value.
+  for (const std::string &marker : {batchFrame(0), shotBegin(0), shotEnd()}) {
+    auto r = decode(intRecord(1) + env() + "OUTPUT\tTUPLE\t1\n" + marker);
+    ASSERT_TRUE(r.error.has_value()) << marker;
+    EXPECT_EQ(r.records.size(), 1u);
+  }
+  // A failure keeps the earlier records and shots.
+  auto r = decode(batchFrame(2) + shotBegin(0) + intRecord(1) + shotEnd() +
+                  shotBegin(2));
+  ASSERT_TRUE(r.error.has_value());
+  ASSERT_EQ(r.records.size(), 1u);
+  EXPECT_EQ(r.records[0].value.shots.size(), 1u);
+}
+
+CUDAQ_TEST(RecordDecoder, batchNestingIsLimited) {
+  auto nested = [](std::size_t levels) {
+    std::string log;
+    for (std::size_t k = 0; k < levels; ++k)
+      log += batchFrame(1) + shotBegin(0);
+    log += batchFrame(0);
+    for (std::size_t k = 0; k < levels; ++k)
+      log += shotEnd();
+    return log;
+  };
+  // The innermost batch is at level `levels`, counting from zero.
+  EXPECT_TRUE(decode(nested(maxNesting - 1)).ok());
+  EXPECT_TRUE(decode(nested(maxNesting)).error.has_value());
+}
+
 CUDAQ_TEST(RecordDecoder, errorKeepsEarlierRecords) {
   auto r = decode(env() + "OUTPUT\tINT\t1\n" + "OUTPUT\tTUPLE\t1\tother\n");
   ASSERT_TRUE(r.error.has_value());
@@ -317,6 +501,8 @@ extern "C" {
 void __quantum__rt__tuple_record_output(std::uint64_t, const char *);
 void __quantum__rt__array_record_output(std::uint64_t, const char *);
 void __quantum__rt__double_record_output(double, const char *);
+void __quantum__rt__int_record_output(std::int64_t, const char *);
+void __quantum__rt__batch(void (*)(void *), void *, std::int64_t);
 }
 
 namespace nvqir {
@@ -365,4 +551,263 @@ CUDAQ_TEST(RecordDecoder, nvqirDoublesRoundTrip) {
     EXPECT_EQ(std::signbit(items[i].d), std::signbit(values[i])) << i;
   }
   sim->outputLog.clear();
+}
+
+//===----------------------------------------------------------------------===//
+// Batches run by the simulator
+//===----------------------------------------------------------------------===//
+
+namespace {
+/// The state of the kernel frame a launch runs its kernel in. Errors that the
+/// simulator defers are kept here.
+struct KernelFrame {
+  cudaq::ExecutionContext ctx{"launch"};
+  KernelFrame() {
+    ctx.inKernelLaunch = true;
+    cudaq::detail::setExecutionContext(&ctx);
+  }
+  ~KernelFrame() { cudaq::detail::resetExecutionContext(); }
+  void deferError() {
+    ctx.deferredKernelException =
+        std::make_exception_ptr(std::runtime_error("kernel error"));
+  }
+  bool deferred() const { return !!ctx.deferredKernelException; }
+};
+
+nvqir::CircuitSimulator *freshSimulator() {
+  __nvqir__setCircuitSimulator(getCircuitSimulator_qpp());
+  auto *sim = nvqir::getCircuitSimulatorInternal();
+  sim->outputLog.clear();
+  return sim;
+}
+
+void recordInt(const char *label, int value) {
+  __quantum__rt__tuple_record_output(
+      1, (std::string("cudaq.record.v1:") + label).c_str());
+  __quantum__rt__int_record_output(value, "i32");
+}
+} // namespace
+
+CUDAQ_TEST(RecordDecoder, simulatorBatchRunsShotsInOrder) {
+  auto *sim = freshSimulator();
+  KernelFrame frame;
+  struct Counter {
+    int next = 0;
+  } counter;
+  recordInt("before", -1);
+  __quantum__rt__batch(
+      [](void *args) {
+        auto *c = static_cast<Counter *>(args);
+        recordInt("shot", c->next++);
+        recordInt("again", 10);
+      },
+      &counter, 3);
+  recordInt("after", -2);
+  EXPECT_EQ(counter.next, 3);
+  EXPECT_FALSE(frame.deferred());
+
+  auto r = decode(sim->outputLog);
+  ASSERT_TRUE(r.ok()) << r.error.value_or("");
+  ASSERT_EQ(r.records.size(), 3u);
+  EXPECT_EQ(r.records[0].value.i, -1);
+  EXPECT_EQ(r.records[2].value.i, -2);
+  auto &batch = r.records[1].value;
+  ASSERT_EQ(batch.kind, Kind::Batch);
+  EXPECT_EQ(batch.i, 3);
+  ASSERT_EQ(batch.shots.size(), 3u);
+  for (std::size_t k = 0; k < 3; ++k) {
+    EXPECT_EQ(batch.shots[k].index, k);
+    EXPECT_TRUE(batch.shots[k].succeeded);
+    ASSERT_EQ(batch.shots[k].records.size(), 2u);
+    EXPECT_EQ(batch.shots[k].records[0].label, "shot");
+    EXPECT_EQ(batch.shots[k].records[0].value.i, static_cast<std::int64_t>(k));
+    EXPECT_EQ(batch.shots[k].records[1].value.i, 10);
+  }
+  sim->outputLog.clear();
+}
+
+CUDAQ_TEST(RecordDecoder, simulatorBatchesNestAndAnEmptyBatchRunsNothing) {
+  auto *sim = freshSimulator();
+  KernelFrame frame;
+  int innerRuns = 0;
+  __quantum__rt__batch(
+      [](void *args) {
+        auto *runs = static_cast<int *>(args);
+        recordInt("outer", 1);
+        __quantum__rt__batch(
+            [](void *a) {
+              ++*static_cast<int *>(a);
+              recordInt("inner", 2);
+            },
+            args, 2);
+        // A batch of no executions runs nothing.
+        __quantum__rt__batch([](void *) { FAIL(); }, nullptr, 0);
+        (void)runs;
+      },
+      &innerRuns, 2);
+  EXPECT_EQ(innerRuns, 4);
+
+  auto r = decode(sim->outputLog);
+  ASSERT_TRUE(r.ok()) << r.error.value_or("");
+  ASSERT_EQ(r.records.size(), 1u);
+  auto &shots = r.records[0].value.shots;
+  ASSERT_EQ(shots.size(), 2u);
+  for (auto &shot : shots) {
+    EXPECT_TRUE(shot.succeeded);
+    ASSERT_EQ(shot.records.size(), 3u);
+    EXPECT_EQ(shot.records[0].label, "outer");
+    EXPECT_EQ(shot.records[1].value.kind, Kind::Batch);
+    EXPECT_EQ(shot.records[1].value.shots.size(), 2u);
+    EXPECT_EQ(shot.records[2].value.kind, Kind::Batch);
+    EXPECT_EQ(shot.records[2].value.i, 0);
+    EXPECT_TRUE(shot.records[2].value.shots.empty());
+  }
+  sim->outputLog.clear();
+}
+
+CUDAQ_TEST(RecordDecoder, simulatorBatchFailureIsLocalToItsShot) {
+  auto *sim = freshSimulator();
+  KernelFrame frame;
+  struct Shots {
+    int run = 0;
+    KernelFrame *frame;
+  } shots{0, &frame};
+  __quantum__rt__batch(
+      [](void *args) {
+        auto *s = static_cast<Shots *>(args);
+        recordInt("before", s->run);
+        if (s->run++ == 1)
+          s->frame->deferError();
+        // The kernel keeps running after the error, but has no effect.
+        recordInt("after", s->run);
+      },
+      &shots, 3);
+  recordInt("outside", 7);
+  // The error belonged to the shot and is gone.
+  EXPECT_FALSE(frame.deferred());
+
+  auto r = decode(sim->outputLog);
+  ASSERT_TRUE(r.ok()) << r.error.value_or("");
+  ASSERT_EQ(r.records.size(), 2u);
+  EXPECT_EQ(r.records[1].value.i, 7);
+  auto &s = r.records[0].value.shots;
+  ASSERT_EQ(s.size(), 3u);
+  EXPECT_TRUE(s[0].succeeded);
+  EXPECT_EQ(s[0].records.size(), 2u);
+  // The failed shot keeps only what it published before the failure.
+  EXPECT_FALSE(s[1].succeeded);
+  ASSERT_EQ(s[1].records.size(), 1u);
+  EXPECT_EQ(s[1].records[0].label, "before");
+  EXPECT_TRUE(s[2].succeeded);
+  EXPECT_EQ(s[2].records.size(), 2u);
+  sim->outputLog.clear();
+}
+
+CUDAQ_TEST(RecordDecoder, simulatorBatchStartedAfterAnErrorKeepsTheError) {
+  auto *sim = freshSimulator();
+  KernelFrame frame;
+  frame.deferError();
+  __quantum__rt__batch([](void *) { FAIL(); }, nullptr, 2);
+  EXPECT_TRUE(frame.deferred());
+  EXPECT_TRUE(sim->outputLog.empty());
+  // Nothing is written after an error, whether in a batch or not.
+  recordInt("lost", 1);
+  EXPECT_TRUE(sim->outputLog.empty());
+  frame.ctx.deferredKernelException = nullptr;
+}
+
+CUDAQ_TEST(RecordDecoder, simulatorBatchRejectsNegativeCount) {
+  auto *sim = freshSimulator();
+  {
+    KernelFrame frame;
+    __quantum__rt__batch([](void *) { FAIL(); }, nullptr, -1);
+    EXPECT_TRUE(frame.deferred());
+    EXPECT_TRUE(sim->outputLog.empty());
+    frame.ctx.deferredKernelException = nullptr;
+  }
+  // Outside a kernel frame the error is thrown.
+  EXPECT_THROW(__quantum__rt__batch([](void *) { FAIL(); }, nullptr, -1),
+               std::runtime_error);
+}
+
+CUDAQ_TEST(RecordDecoder, simulatorBatchFailureDoesNotDisturbTheCaller) {
+  auto *sim = freshSimulator();
+  KernelFrame frame;
+  // The caller holds a qubit in |1> while the batch runs.
+  auto held = sim->allocateQubit();
+  sim->x(held);
+  struct Shots {
+    int run = 0;
+    KernelFrame *frame;
+    std::vector<bool> bits;
+  } shots{0, &frame, {}};
+  __quantum__rt__batch(
+      [](void *args) {
+        auto *s = static_cast<Shots *>(args);
+        auto *sim = nvqir::getCircuitSimulatorInternal();
+        auto q = sim->allocateQubit();
+        if (s->run++ == 0) {
+          // The shot queues a gate, fails, and ends without applying it.
+          sim->x(q);
+          s->frame->deferError();
+        } else {
+          s->bits.push_back(sim->mz(q));
+        }
+        sim->deallocate(q);
+      },
+      &shots, 3);
+  EXPECT_FALSE(frame.deferred());
+  // The next shots start in |0>. A gate queued before the error is dropped, not
+  // applied to a later shot.
+  EXPECT_EQ(shots.bits, (std::vector<bool>{false, false}));
+  // The caller's qubit is untouched.
+  EXPECT_TRUE(sim->mz(held));
+  sim->deallocate(held);
+  sim->outputLog.clear();
+}
+
+CUDAQ_TEST(RecordDecoder, simulatorBatchReleasesTheQubitsOfEachShot) {
+  auto *sim = freshSimulator();
+  KernelFrame frame;
+  auto held = sim->allocateQubit();
+  struct Shots {
+    int run = 0;
+    KernelFrame *frame;
+  } shots{0, &frame};
+  __quantum__rt__batch(
+      [](void *args) {
+        auto *s = static_cast<Shots *>(args);
+        auto *sim = nvqir::getCircuitSimulatorInternal();
+        // Allocate and release, as a kernel does, also in a nested batch and in
+        // a shot that fails.
+        auto q = sim->allocateQubit();
+        if (s->run++ == 1)
+          s->frame->deferError();
+        __quantum__rt__batch(
+            [](void *) {
+              auto *sim = nvqir::getCircuitSimulatorInternal();
+              sim->deallocate(sim->allocateQubit());
+            },
+            nullptr, 2);
+        sim->deallocate(q);
+      },
+      &shots, 3);
+  EXPECT_FALSE(frame.deferred());
+  // Every qubit of the batch was released: the next allocation reuses the index
+  // right after the caller's, and the caller's qubit is still allocated.
+  auto next = sim->allocateQubit();
+  EXPECT_EQ(next, held + 1);
+  sim->deallocate(next);
+  sim->deallocate(held);
+  sim->outputLog.clear();
+}
+
+CUDAQ_TEST(RecordDecoder, launchReleasesTheQubitsAKernelDeallocates) {
+  auto *sim = freshSimulator();
+  KernelFrame frame;
+  for (int i = 0; i < 3; ++i)
+    sim->deallocate(sim->allocateQubit());
+  auto next = sim->allocateQubit();
+  EXPECT_EQ(next, 0u);
+  sim->deallocate(next);
 }

@@ -49,8 +49,10 @@ static nanobind::object toPython(const records::Value &value) {
       return nanobind::tuple(items);
     return std::move(items);
   }
+  case Kind::Batch:
+    break;
   }
-  throw std::logic_error("unknown kind of recorded value");
+  throw std::logic_error("unsupported kind of recorded value");
 }
 
 /// Compile the kernel with its argument values built in, and submit it to run
@@ -90,8 +92,6 @@ void cudaq::bindPyLaunch(nanobind::module_ &mod) {
   nanobind::class_<launch_record>(
       mod, "LaunchRecord",
       "One classical value published by a kernel with `cudaq.record`.")
-      .def_ro("ordinal", &launch_record::ordinal,
-              "Index in the execution's records.")
       .def_ro("label", &launch_record::label,
               "The label given to `cudaq.record`, or None.")
       .def_prop_ro(

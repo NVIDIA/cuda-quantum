@@ -36,11 +36,7 @@ public:
   DecodeResult run() {
     DecodeResult result;
     try {
-      while (nextLine(/*atBoundary=*/true)) {
-        Record rec = decodeRecord();
-        rec.ordinal = result.records.size();
-        append(result.records, std::move(rec));
-      }
+      decodeRecords(result.records, /*depth=*/0);
     } catch (const Truncated &) {
       result.truncated = true;
     } catch (const Malformed &m) {
@@ -166,6 +162,60 @@ private:
     return rest.empty() || rest.front() == ':';
   }
 
+  // Whether `cur` is the one-element tuple that starts or ends a batch or shot.
+  bool isMarker(std::string_view label) const {
+    return cur.type == "TUPLE" && cur.value == "1" && cur.label == label;
+  }
+
+  // Read the integer that follows a marker.
+  std::int64_t readMarkerInt() {
+    nextLine(/*atBoundary=*/false);
+    if (cur.type != "INT")
+      throw Malformed{"expected an integer after a batch or shot marker"};
+    return cudaq::detail::parseInteger<std::int64_t>(std::string(cur.value));
+  }
+
+  // Decode the records and batches of the whole log, at \p depth 0, or of one
+  // shot, at the depth of its batch plus one. The records of a shot end at
+  // its end marker, which is left in `cur`. Running out of lines is the normal
+  // end of the log, but not of a shot.
+  void decodeRecords(std::vector<Record> &out, std::size_t depth) {
+    while (nextLine(/*atBoundary=*/depth == 0)) {
+      if (depth > 0 && isMarker(shotEndLabel))
+        return;
+      if (isMarker(batchLabel))
+        decodeBatch(out, depth);
+      else
+        append(out, decodeRecord());
+    }
+  }
+
+  // Decode a batch whose frame is `cur`. The batch is added to \p out before
+  // its shots are decoded, so a log that ends early leaves the shots decoded
+  // so far.
+  void decodeBatch(std::vector<Record> &out, std::size_t depth) {
+    if (depth >= maxNesting)
+      throw Malformed{"batch nesting limit exceeded"};
+    auto requested = readMarkerInt();
+    if (requested < 0)
+      throw Malformed{"invalid batch size"};
+    append(out, Record{});
+    Value &batch = out.back().value;
+    batch.kind = Value::Kind::Batch;
+    batch.i = requested;
+    for (std::int64_t index = 0; index < requested; ++index) {
+      nextLine(/*atBoundary=*/false);
+      if (!isMarker(shotLabel))
+        throw Malformed{"expected a shot"};
+      if (readMarkerInt() != index)
+        throw Malformed{"shots are out of order"};
+      append(batch.shots, Shot{static_cast<std::size_t>(index), false, {}});
+      Shot &shot = batch.shots.back();
+      decodeRecords(shot.records, depth + 1);
+      shot.succeeded = readMarkerInt() == 0;
+    }
+  }
+
   Record decodeRecord() {
     // The current line must be the envelope: a one-element tuple whose label
     // is the envelope label, optionally followed by `:` and the user label.
@@ -183,7 +233,8 @@ private:
   // Decode the value whose first line is `cur`. \p depth counts the containers
   // that enclose it, the envelope included.
   Value decodeValue(std::size_t depth) {
-    if (isEnvelopeLabel(cur.label))
+    if (isEnvelopeLabel(cur.label) || cur.label == batchLabel ||
+        cur.label == shotLabel || cur.label == shotEndLabel)
       throw Malformed{"unexpected record envelope inside a record"};
     Value v;
     if (cur.type == "BOOL") {

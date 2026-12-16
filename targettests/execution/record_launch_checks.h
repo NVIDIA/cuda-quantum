@@ -59,8 +59,6 @@ void testLaunch() {
   // One record per execution of a `record` call, in program order; a branch
   // that does not execute a record produces none.
   assert(result.records.size() == 7);
-  for (std::size_t i = 0; i < result.records.size(); ++i)
-    assert(result.records[i].ordinal == i);
   assert(result.records[0].label == "readout");
   assert(result.records[0].as<bool>());
   assert(result.records[1].as<double>() == 0.5);
@@ -383,8 +381,6 @@ void testPositions(cudaq::OptimizationLevel level) {
     assert((squares == std::vector<int>{0, 1, 4, 9, 10000}));
     assert(r.records.size() == 8);
     assert(r.records.back().as<int>() == 10000);
-    for (std::size_t i = 0; i < r.records.size(); ++i)
-      assert(r.records[i].ordinal == i);
   }
 
   {

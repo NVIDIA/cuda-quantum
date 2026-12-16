@@ -84,12 +84,11 @@ launch_result detail::launchLocal(const CompiledModule &module,
   try {
     auto decoded = records::decode(log, decodedRecordBudgetBytes);
     for (auto &rec : decoded.records)
-      result.records.push_back(
-          {rec.ordinal, std::move(rec.label), std::move(rec.value)});
+      result.records.push_back({std::move(rec.label), std::move(rec.value)});
     if (!failure && decoded.error)
       failure = "could not decode the kernel's output: " + *decoded.error;
     if (!failure && decoded.truncated)
-      failure = "the kernel's output ends inside a record";
+      failure = "the kernel's output ends inside a record or a batch";
   } catch (const std::exception &e) {
     if (!failure)
       failure =

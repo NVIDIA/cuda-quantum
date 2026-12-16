@@ -682,6 +682,9 @@ static constexpr IntrinsicCode intrinsicTable[] = {
      R"#(
   func.func private @__quantum__rt__array_record_output(i64, !cc.ptr<i8>)
 )#"},
+    {cudaq::opt::QIRBatch, {}, R"#(
+  func.func private @__quantum__rt__batch(!cc.ptr<i8>, !cc.ptr<i8>, i64)
+)#"},
     {cudaq::opt::QIRBoolRecordOutput, {}, R"#(
   func.func private @__quantum__rt__bool_record_output(i1 {llvm.zeroext}, !cc.ptr<i8>)
 )#"},

@@ -324,13 +324,15 @@ using namespace nvqir;
 template <typename VAL>
 void quantumRTGenericRecordOutput(const char *type, VAL val,
                                   const char *label) {
+  // After a kernel error, the rest of the kernel runs without effect, and its
+  // output would be computed from nothing.
+  if (CircuitSimulator::kernelExecutionDeferred())
+    return;
   auto *circuitSimulator = nvqir::getCircuitSimulatorInternal();
   std::ostringstream ss;
-  ss << "OUTPUT\t" << type << "\t" << val << '\t';
-  if (label)
-    ss << label;
-  ss << '\n';
-  circuitSimulator->outputLog += ss.str();
+  ss << val;
+  circuitSimulator->appendOutput(
+      type, ss.str(), label ? std::string_view(label) : std::string_view());
 }
 
 extern "C" {
@@ -514,6 +516,13 @@ void __quantum__rt__deallocate_all(const std::size_t numQubits,
                                    const std::size_t *qubitIdxs) {
   std::vector<std::size_t> qubits(qubitIdxs, qubitIdxs + numQubits);
   nvqir::getCircuitSimulatorInternal()->deallocateQubits(qubits);
+}
+
+/// @brief Run a kernel \p count times as independent executions. \p execute
+/// calls the kernel with the packed arguments in \p args.
+void __quantum__rt__batch(void (*execute)(void *), void *args,
+                          std::int64_t count) {
+  nvqir::getCircuitSimulatorInternal()->batch(execute, args, count);
 }
 
 void __quantum__rt__bool_record_output(bool val, const char *label) {

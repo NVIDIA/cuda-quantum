@@ -95,7 +95,6 @@ def test_launch():
     # that does not execute a record produces none.
     records = result.records
     assert len(records) == 7
-    assert [r.ordinal for r in records] == list(range(7))
     assert [r.label for r in records
            ] == ["readout", "theta", None, None, None, None, "helper"]
     assert records[0].value is True

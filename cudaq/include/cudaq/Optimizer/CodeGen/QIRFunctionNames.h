@@ -126,6 +126,11 @@ static constexpr const char QIRTupleRecordOutput[] =
     "__quantum__rt__tuple_record_output";
 static constexpr const char QIRArrayRecordOutput[] =
     "__quantum__rt__array_record_output";
+
+/// Custom NVQIR method to run a kernel as independent executions. See
+/// `quake.batch`.
+static constexpr const char QIRBatch[] = "__quantum__rt__batch";
+
 // Logging helpers for dynamic-size vectors
 static constexpr const char QIRBoolSpanRecordOutput[] =
     "__quantum__rt__bool_span_record_output";
