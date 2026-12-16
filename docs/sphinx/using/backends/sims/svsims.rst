@@ -46,7 +46,7 @@ Single-GPU
 
 
 The :code:`nvidia` backend provides single- and multi-GPU state-vector
-simulators accelerated with the `cuStateVec` library, version 1.14 or newer.
+simulators accelerated with the `cuStateVec` library, version 1.15 or newer.
 The `cuStateVec documentation <https://docs.nvidia.com/cuda/cuquantum/latest/custatevec/index.html>`__
 provides more information about GPU-accelerated state-vector simulation.
 
@@ -236,7 +236,7 @@ To execute a program on the multi-node multi-GPU NVIDIA target, use the followin
 .. note:: 
 
   This backend requires an NVIDIA GPU, compatible CUDA runtime libraries,
-  `cuStateVec` 1.14 or newer, and an MPI installation. Missing CUDA or
+  `cuStateVec` 1.15 or newer, and an MPI installation. Missing CUDA or
   `cuStateVec` libraries may result in an `invalid simulator requested` error. See
   :ref:`dependencies-and-compatibility` for installation instructions.
   

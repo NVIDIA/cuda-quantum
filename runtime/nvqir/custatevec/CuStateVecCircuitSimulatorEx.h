@@ -115,76 +115,38 @@ public:
             "[custatevec] expectation matrix does not match its targets.");
     for (const auto target : targets)
       checkQubit(target);
-
-    // A = sum_P c_P P over Pauli strings P on the targets, so
-    // Re<A> = sum_P Re(c_P) <P> with c_P = Tr(P A) / dim. Digit j of a string
-    // index (base 4: I, X, Y, Z) is the Pauli on targets[j].
-    static const std::complex<double> pauli[4][4] = {
-        {1., 0., 0., 1.},
-        {0., 1., 1., 0.},
-        {0., {0., -1.}, {0., 1.}, 0.},
-        {1., 0., 0., -1.}};
-    const std::size_t numStrings = dim * dim;
-    std::vector<std::vector<double>> coefficients(
-        matrices.size(), std::vector<double>(numStrings, 0.));
-    for (std::size_t p = 0; p < numStrings; ++p) {
-      std::size_t flips = 0;
-      for (std::size_t j = 0; j < numTargets; ++j)
-        if (const auto digit = (p >> (2 * j)) & 3; digit == 1 || digit == 2)
-          flips |= std::size_t{1} << (numTargets - 1 - j);
-      for (std::size_t r = 0; r < dim; ++r) {
-        // P[r][c] is nonzero only for c = r ^ flips.
-        const std::size_t c = r ^ flips;
-        std::complex<double> element = 1.;
-        for (std::size_t j = 0; j < numTargets; ++j) {
-          const std::size_t shift = numTargets - 1 - j;
-          element *= pauli[(p >> (2 * j)) & 3]
-                          [((r >> shift) & 1) * 2 + ((c >> shift) & 1)];
-        }
-        for (std::size_t k = 0; k < matrices.size(); ++k)
-          coefficients[k][p] +=
-              (element * matrices[k][c * dim + r]).real() / dim;
-      }
+    if (matrices.empty())
+      return {};
+    if (targets.empty()) {
+      std::vector<double> result;
+      for (const auto &matrix : matrices)
+        result.push_back(matrix[0].real());
+      return result;
     }
 
-    // The identity, an empty string, gives the squared norm.
-    std::vector<std::size_t> used{0};
-    for (std::size_t p = 1; p < numStrings; ++p)
-      for (const auto &row : coefficients)
-        if (row[p] != 0.) {
-          used.push_back(p);
-          break;
-        }
-    const auto wires = detail::toInt32(targets);
-    std::vector<std::vector<custatevecPauli_t>> strings(used.size());
-    std::vector<const custatevecPauli_t *> pauliArrays;
-    std::vector<const std::int32_t *> wireArrays;
-    std::vector<std::int32_t> wireCounts;
-    for (std::size_t s = 0; s < used.size(); ++s) {
-      if (used[s] != 0)
-        for (std::size_t j = 0; j < numTargets; ++j)
-          strings[s].push_back(
-              static_cast<custatevecPauli_t>((used[s] >> (2 * j)) & 3));
-      pauliArrays.push_back(dataOrNull(strings[s]));
-      wireArrays.push_back(strings[s].empty() ? nullptr : wires.data());
-      wireCounts.push_back(static_cast<std::int32_t>(strings[s].size()));
-    }
-    std::vector<double> values(used.size());
-    HANDLE_CUSTATEVEC_ERROR(custatevecExComputeExpectationOnPauliBasis(
+    std::vector<std::complex<double>> concatenated;
+    concatenated.reserve(matrices.size() * expectedSize);
+    for (const auto &matrix : matrices)
+      concatenated.insert(concatenated.end(), matrix.begin(), matrix.end());
+    // The caller's targets[0] is the most significant bit of the matrix index;
+    // cuStateVec takes it as the least significant.
+    const auto wires = detail::toInt32(
+        std::vector<std::size_t>(targets.rbegin(), targets.rend()));
+    std::vector<double2> values(matrices.size());
+    HANDLE_CUSTATEVEC_ERROR(custatevecExComputeExpectation(
         /*stateVector=*/walkerState(), /*expectationValues=*/values.data(),
-        /*pauliOperatorArrays=*/pauliArrays.data(),
-        /*numPauliOperatorArrays=*/static_cast<std::int32_t>(used.size()),
-        /*basisWiresArray=*/wireArrays.data(),
-        /*numBasisWiresArray=*/wireCounts.data()));
+        /*matrices=*/concatenated.data(), /*matrixDataType=*/CUDA_C_64F,
+        /*layout=*/CUSTATEVEC_MATRIX_LAYOUT_ROW,
+        /*numMatrices=*/static_cast<std::int32_t>(matrices.size()),
+        /*basisWires=*/wires.data(),
+        /*numBasisWires=*/static_cast<std::int32_t>(wires.size())));
 
+    const auto weights = outcomeWeights(targets[0]);
+    const double norm = weights[0] + weights[1];
     std::vector<double> result;
-    result.reserve(matrices.size());
-    for (const auto &row : coefficients) {
-      double sum = 0.;
-      for (std::size_t s = 0; s < used.size(); ++s)
-        sum += row[used[s]] * values[s];
-      result.push_back(sum / values[0]);
-    }
+    result.reserve(values.size());
+    for (const auto &value : values)
+      result.push_back(value.x / norm);
     return result;
   }
 
