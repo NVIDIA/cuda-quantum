@@ -48,9 +48,9 @@ struct U3SynthesisFn {
   struct Result {
     /// Clifford+T word in chronological order (first gate is applied first).
     /// Valid gate names are `h`, `s`, `sdg`, `t`, `tdg`, `x`, `y` and `z`.
-    std::vector<std::string> gates;
+    std::vector<std::string> gates{};
     /// Non-empty when synthesis failed.
-    std::string error;
+    std::string error{};
   };
   using Fn = std::function<Result(double theta, double phi, double lambda,
                                   double epsilon)>;
@@ -60,6 +60,8 @@ struct U3SynthesisFn {
 
   Result operator()(double theta, double phi, double lambda,
                     double epsilon) const {
+    if (!fn)
+      return {.error = "u3_synthesis callable was not set"};
     return (*fn)(theta, phi, lambda, epsilon);
   }
 };

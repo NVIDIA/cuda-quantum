@@ -9,9 +9,10 @@
 #include "cudaq/Optimizer/Dialect/Quake/QuakeDialect.h"
 #include "cudaq/Optimizer/Dialect/Quake/QuakeOps.h"
 #include "cudaq/Optimizer/Transforms/Passes.h"
-#include "llvm/ADT/StringExtras.h"
+#include "cudaq/Target/Profile/QuakeUnmappedProfile.h"
 #include "mlir/IR/Matchers.h"
 #include <array>
+#include <cmath>
 #include <map>
 
 using namespace mlir;
@@ -87,6 +88,8 @@ private:
       if (!matchPattern(param, m_Constant<FloatAttr>(&attr)))
         return op.emitError("u3-synthesis: u3 angle is not a constant");
       angles[i] = attr.getValueAsDouble();
+      if (std::isnan(angles[i]) || std::isinf(angles[i]))
+        return op.emitError("u3-synthesis: u3 angle is invalid float");
     }
 
     auto [it, inserted] = decompositions.try_emplace(angles);

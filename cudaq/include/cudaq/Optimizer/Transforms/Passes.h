@@ -12,7 +12,6 @@
 // These transforms can generally be thought of as "optimizations" or "rewrites"
 // on the IR.
 
-#include "cudaq/Target/Profile/QuakeUnmappedProfile.h"
 #include "mlir/Dialect/Arith/IR/Arith.h"
 #include "mlir/Dialect/Complex/IR/Complex.h"
 #include "mlir/Dialect/ControlFlow/IR/ControlFlow.h"
@@ -21,7 +20,12 @@
 #include "mlir/Pass/Pass.h"
 #include "mlir/Pass/PassManager.h"
 #include "mlir/Pass/PassRegistry.h"
+#include <functional>
 #include <optional>
+
+namespace cudaq::config {
+struct U3SynthesisFn;
+} // namespace cudaq::config
 
 namespace cudaq::opt {
 
@@ -116,8 +120,9 @@ createArgumentSynthesisPass(mlir::ArrayRef<mlir::StringRef> funcNames,
 
 /// Create `u3-synthesis`, a pass that replaces each uncontrolled
 /// constant-angle `u3` by the Clifford+T decomposition returned by \p fn.
-/// p fn is called once per distinct angle triple, approximation precision is
-/// `epsilon`, and the global phase of is dropped.
+/// This decomposition (and thus the pass as a whole) may not preserve global
+/// phase. \p fn is called once per distinct angle triple. \p epsilon sets the
+/// approximation precision.
 std::unique_ptr<mlir::Pass>
 createU3Synthesis(double epsilon, const cudaq::config::U3SynthesisFn &fn);
 
@@ -202,7 +207,8 @@ void addCliffordTOptimizationPipeline(mlir::OpPassManager &pm, unsigned level,
 void addCliffordTSynthesisPipeline(
     mlir::OpPassManager &pm, mlir::ArrayRef<std::string> basis, unsigned level,
     double approximationTolerance, std::uint64_t seed,
-    std::optional<cudaq::config::U3SynthesisFn> u3Synthesis = std::nullopt);
+    std::optional<std::reference_wrapper<const cudaq::config::U3SynthesisFn>>
+        u3Synthesis = std::nullopt);
 
 //===================== CX optimization pipelines =======================
 

@@ -12,6 +12,7 @@
 #include "cudaq/Optimizer/Transforms/Passes.h"
 #include "mlir/Transforms/Passes.h"
 #include <cstdint>
+#include <functional>
 
 using namespace mlir;
 
@@ -368,7 +369,8 @@ bool cudaq::opt::needsCliffordTSynthesis(std::span<const std::string> basis) {
 void cudaq::opt::addCliffordTSynthesisPipeline(
     OpPassManager &pm, ArrayRef<std::string> basis, unsigned level,
     double approximationTolerance, std::uint64_t seed,
-    std::optional<cudaq::config::U3SynthesisFn> u3Synthesis) {
+    std::optional<std::reference_wrapper<const cudaq::config::U3SynthesisFn>>
+        u3Synthesis) {
   // A target basis that expresses any of these rotations exactly keeps that
   // rotation exact rather than approximating it. For example, `r1` in a basis
   // without `rz` stays exact, although synthesis would lower it to `rz` first.

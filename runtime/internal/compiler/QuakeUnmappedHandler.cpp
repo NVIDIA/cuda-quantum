@@ -42,6 +42,26 @@ static void extendBasisWithU3(std::vector<std::string> &basis) {
   extendBasis(basis, {"u3"});
 }
 
+/// The valid basis set for the profile, before (possibly) running T-count
+/// synthesis. Extends the basis with gate types that are decomposed by
+/// T-synthesis.
+static std::vector<std::string>
+preSynthesisBasis(const cudaq::config::QuakeUnmappedProfile &profile) {
+  std::vector<std::string> basis = profile.basisGates;
+  // An empty basis already allows all gates.
+  if (basis.empty())
+    return basis;
+  const bool tCount = profile.costModel == cudaq::config::CostModel::t_count;
+  // Admit rotations/u3 when gate synthesis is scheduled to run later
+  if (tCount && schedulesCliffordTSynthesis(profile)) {
+    if (profile.u3Synthesis)
+      extendBasisWithU3(basis);
+    else
+      extendBasisWithRotations(basis);
+  }
+  return basis;
+}
+
 /// Add the passes that fuse each one-qubit gate sequence into a single `u3`.
 /// A sequence is replaced only when that is cheaper, or when it contains a
 /// gate outside of the profile basis.
@@ -53,17 +73,8 @@ static bool addFusePasses(mlir::OpPassManager &pm,
                           const cudaq::config::QuakeUnmappedProfile &profile) {
   const bool tCount = profile.costModel == cudaq::config::CostModel::t_count;
 
-  // Define the set of allowed gates. The presence of gates outside of the
-  // basis forces fusion no matter the cost model. If rotation synthesis will
-  // run, allow rotation gates. An empty basis allows all gates.
-  std::vector<std::string> basis = profile.basisGates;
-  // Admit rotations/u3 when gate synthesis is scheduled to run later
-  if (tCount && schedulesCliffordTSynthesis(profile)) {
-    if (profile.u3Synthesis)
-      extendBasisWithU3(basis);
-    else
-      extendBasisWithRotations(basis);
-  }
+  // Define the set of allowed gates.
+  auto basis = preSynthesisBasis(profile);
   if (!cudaq::opt::canFuseToU3(basis)) {
     CUDAQ_WARN("Single-qubit gate fusion skipped: no known decomposition "
                "lowers u3 to the basis gates [{}]. Is the basis complete? "
@@ -109,14 +120,7 @@ addCostModelPasses(mlir::OpPassManager &pm,
       cudaq_internal::compiler::compilesForSimulator(profile);
   const double tolerance = profile.approximationTolerance;
   if (!profile.basisGates.empty()) {
-    std::vector<std::string> basis = profile.basisGates;
-    // Admit rotations/u3 when gate synthesis is scheduled to run later
-    if (tCount && schedulesCliffordTSynthesis(profile)) {
-      if (profile.u3Synthesis)
-        extendBasisWithU3(basis);
-      else
-        extendBasisWithRotations(basis);
-    }
+    auto basis = preSynthesisBasis(profile);
     if (!tCount && !gateCount && !llvm::is_contained(basis, "x(1)"))
       basis.emplace_back("x(1)");
     cudaq::opt::DecompositionOptions decompositionOptions;
@@ -196,8 +200,11 @@ public:
       return std::nullopt;
     // u3 synthesis is only supported for `t-count` optimization.
     if (profile.u3Synthesis &&
-        profile.costModel != cudaq::config::CostModel::t_count)
+        profile.costModel != cudaq::config::CostModel::t_count) {
+      CUDAQ_WARN("'u3_synthesis' argument only supported for the profile "
+                 "cost model 't_count'");
       return std::nullopt;
+    }
     cudaq_internal::compiler::StagePasses stagePasses;
     stagePasses.normalizesKernel = static_cast<bool>(profile.costModel);
     stagePasses.needsGateLowering = !basis.empty();

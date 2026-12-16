@@ -454,11 +454,6 @@ def test_remote_tracing_does_not_emit_target_code():
         cudaq.sample(kernel, shots_count=1)
 
 
-if __name__ == "__main__":
-    loc = os.path.abspath(__file__)
-    pytest.main([loc, "-rP"])
-
-
 def u3_synthesis_target(u3_synthesis):
     return CompileTarget(ir_output_profile=QuakeUnmappedProfile(
         basis_gates=["h", "s", "t", "x", "y", "z", "x(1)"],
@@ -495,12 +490,12 @@ def test_u3_synthesis_replaces_rotation_synthesis():
     assert "quake.t" in names
 
 
-def test_u3_synthesis_error_fails_compilation():
+def test_u3_synthesis_python_exception_propagates():
 
     def synthesize(theta, phi, lam, epsilon):
         raise RuntimeError("no word for you")
 
-    with pytest.raises(Exception):
+    with pytest.raises(RuntimeError, match="no word for you"):
         compiled_quake_ops(one_qubit_rotation_chain,
                            u3_synthesis_target(synthesize))
 
@@ -509,3 +504,8 @@ def test_u3_synthesis_requires_t_count():
     with pytest.raises(ValueError, match="t_count"):
         QuakeUnmappedProfile(cost_model="two_qubit_gate_count",
                              u3_synthesis=lambda *args: [])
+
+
+if __name__ == "__main__":
+    loc = os.path.abspath(__file__)
+    pytest.main([loc, "-rP"])
