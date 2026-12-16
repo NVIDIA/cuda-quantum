@@ -101,6 +101,83 @@ public:
   }
 };
 
+/// Does \p v reach only a `quake.evince`, directly or as the result of a
+/// `cc.scope` that yields it? A value that is only logged does not outlive the
+/// function that logs it.
+static bool feedsOnlyEvince(Value v) {
+  if (!v.hasOneUse())
+    return false;
+  Operation *user = *v.getUsers().begin();
+  if (isa<cudaq::quake::EvinceOp>(user))
+    return true;
+  if (auto cont = dyn_cast<cudaq::cc::ContinueOp>(user))
+    if (auto scope = dyn_cast<cudaq::cc::ScopeOp>(cont->getParentOp()))
+      for (auto [i, operand] : llvm::enumerate(cont->getOperands()))
+        if (operand == v)
+          return feedsOnlyEvince(scope.getResult(i));
+  return false;
+}
+
+/// A kernel that returns a sequence that was made by a measurement, such as
+/// `std::vector<bool>`, copies the data of that sequence to the heap. When the
+/// kernel is inlined into the function that logs the result, the copy sits in
+/// a `cc.scope` that ends where the kernel's body ends, while the log is after
+/// the scope.
+///
+/// ```
+///   %n = cc.sequence_size %s
+///   %p = call @malloc(%n)
+///   call @llvm.memcpy(%p, cc.sequence_data %s, %n, %false)
+///   %v = cc.sequence_init %p, %n
+/// ```
+/// is the sequence `%s` itself, so `%v` is replaced by `%s`. A sequence is a
+/// value: there is no memory to keep alive. This is done only when `%v` is
+/// logged, as a kernel that returns the sequence to its caller needs the copy.
+class ElideScopedSequenceCopy
+    : public OpRewritePattern<cudaq::cc::SequenceInitOp> {
+public:
+  using OpRewritePattern::OpRewritePattern;
+
+  LogicalResult matchAndRewrite(cudaq::cc::SequenceInitOp seqInit,
+                                PatternRewriter &rewriter) const override {
+    Value length = seqInit.getLength();
+    if (!length || !feedsOnlyEvince(seqInit.getSequence()))
+      return failure();
+    auto alloc = seqInit.getBuffer().getDefiningOp<func::CallOp>();
+    if (!alloc || alloc.getCallee() != "malloc" ||
+        alloc.getNumOperands() != 1 || alloc.getOperand(0) != length)
+      return failure();
+    auto sizeOp = length.getDefiningOp<cudaq::cc::SequenceSizeOp>();
+    if (!sizeOp)
+      return failure();
+    Value source = sizeOp.getSequence();
+    if (source.getType() != seqInit.getSequence().getType())
+      return failure();
+    // The allocation is used by exactly one copy and by the sequence.
+    func::CallOp copy;
+    for (auto *user : alloc.getResult(0).getUsers()) {
+      if (user == seqInit.getOperation())
+        continue;
+      auto call = dyn_cast<func::CallOp>(user);
+      if (!call || copy || call.getCallee() != "llvm.memcpy.p0.p0.i64" ||
+          call.getNumOperands() != 4 ||
+          call.getOperand(0) != alloc.getResult(0) ||
+          call.getOperand(2) != length)
+        return failure();
+      copy = call;
+    }
+    if (!copy)
+      return failure();
+    auto dataOp = copy.getOperand(1).getDefiningOp<cudaq::cc::SequenceDataOp>();
+    if (!dataOp || dataOp.getSequence() != source)
+      return failure();
+    rewriter.eraseOp(copy);
+    rewriter.replaceOp(seqInit, source);
+    rewriter.eraseOp(alloc);
+    return success();
+  }
+};
+
 class EvinceRewrite : public OpRewritePattern<cudaq::quake::EvinceOp> {
 public:
   EvinceRewrite(MLIRContext *ctx, bool allowDynamic)
@@ -391,10 +468,19 @@ struct EvinceToOutputLogPass
       }
     }
 
+    LLVM_DEBUG(llvm::dbgs() << "Before evince to output logging:\n" << module);
+    // Remove the heap copies of the results first. The patterns that lower
+    // `quake.evince` consume the log, and the copies are recognized by being
+    // logged.
+    RewritePatternSet elisions(ctx);
+    elisions.insert<ElideEvinceCopy>(ctx);
+    elisions.insert<ElideScopedSequenceCopy>(ctx);
+    if (failed(applyPatternsGreedily(module, std::move(elisions)))) {
+      signalPassFailure();
+      return;
+    }
     RewritePatternSet patterns(ctx);
     patterns.insert<EvinceRewrite>(ctx, allowDynamicResult);
-    patterns.insert<ElideEvinceCopy>(ctx, /*benefit=*/2);
-    LLVM_DEBUG(llvm::dbgs() << "Before evince to output logging:\n" << module);
     if (failed(applyPatternsGreedily(module, std::move(patterns))))
       signalPassFailure();
     LLVM_DEBUG(llvm::dbgs() << "After evince to output logging:\n" << module);
@@ -418,6 +504,7 @@ struct ElideEvinceCopyPass
       return;
     RewritePatternSet patterns(&getContext());
     patterns.insert<ElideEvinceCopy>(&getContext());
+    patterns.insert<ElideScopedSequenceCopy>(&getContext());
     GreedyRewriteConfig config;
     config.enableFolding(false).setRegionSimplificationLevel(
         GreedySimplifyRegionLevel::Disabled);

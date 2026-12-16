@@ -272,6 +272,10 @@ def ElideEvinceCopy : Pass<"elide-evince-copy", "mlir::func::FuncOp"> {
     it. This pass removes the `malloc` and the `memcpy`, and logs the original
     data.
 
+    A kernel that returns a sequence made by measurement, such as a
+    `std::vector<bool>`, copies the data of the sequence. When that copy is only
+    logged, the logged value is the sequence itself.
+
     The same rewrite is part of `evince-to-output-log`. This pass applies only
     that rewrite and leaves `quake.evince` in place, for a target that receives
     the Quake code and logs the result itself. Such a target cannot be given

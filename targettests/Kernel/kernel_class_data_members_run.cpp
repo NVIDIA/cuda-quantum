@@ -28,6 +28,13 @@ struct WithoutMembers {
   int operator()() __qpu__ { return 7; }
 };
 
+// No default constructor: the members can only be given by the caller.
+struct WithCtorMembers {
+  int n;
+  WithCtorMembers(int n) : n(n) {}
+  int operator()() __qpu__ { return n + 1; }
+};
+
 int main() {
   auto ok = cudaq::run(2, WithoutMembers{});
   std::cout << "without members: " << ok[0] << '\n';
@@ -37,6 +44,12 @@ int main() {
   } catch (const std::exception &e) {
     std::cout << "error: " << e.what() << '\n';
   }
+  try {
+    auto bad = cudaq::run(2, WithCtorMembers{4});
+    std::cout << "ctor ran with " << bad[0] << '\n';
+  } catch (const std::exception &e) {
+    std::cout << "ctor error: " << e.what() << '\n';
+  }
   return 0;
 }
 
@@ -44,9 +57,11 @@ int main() {
 // their values.
 // LOOP: without members: 7
 // LOOP: ran with 5
+// LOOP: ctor ran with 5
 //
 // A target that reports results through an output log launches an entry point
 // that does not have the object, so it refuses the kernel.
 // LOG: without members: 7
 // LOG: error: {{.*}}cannot be called by cudaq::run
+// LOG: ctor error: {{.*}}cannot be called by cudaq::run
 // LOG-NOT: ran with

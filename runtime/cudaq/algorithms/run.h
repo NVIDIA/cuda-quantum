@@ -66,13 +66,19 @@ CUDAQ_RUN_ADAPTOR_ATTR void run_adaptor(Kernel kernel, Args... args) {
 }
 
 /// A kernel class with data members can't be run: the adaptor is launched
-/// without the object, so the members would have no values. (A lambda is
-/// excluded by the default-`constructibility` test: its captures are passed as
-/// arguments instead.)
+/// without the object, so the members would have no values.
+///
+/// A lambda with captures also has data members, but its captures are passed as
+/// arguments instead, so it must be told apart from a class. The standard has
+/// no trait for lambdas. A closure type with captures can be neither default
+/// constructed nor assigned, whereas a class with data members is, in general,
+/// at least one of the two. (A class with no default constructor that also
+/// has `const` or reference members looks like a lambda, and is not caught.)
 template <typename Kernel>
 void checkKernelCanBeRun(const Kernel &) {
   if constexpr (std::is_class_v<Kernel> && !std::is_empty_v<Kernel> &&
-                std::is_default_constructible_v<Kernel>)
+                (std::is_default_constructible_v<Kernel> ||
+                 std::is_copy_assignable_v<Kernel>))
     throw std::runtime_error("kernel class with data members cannot be "
                              "called by cudaq::run");
 }

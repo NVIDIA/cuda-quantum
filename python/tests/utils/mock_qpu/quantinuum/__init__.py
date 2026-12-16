@@ -10,7 +10,7 @@ import cudaq
 from fastapi import FastAPI, HTTPException, Header, Query
 from fastapi.responses import JSONResponse
 from typing import Union
-import uuid, base64, ctypes
+import uuid, base64, ctypes, hashlib
 from pydantic import BaseModel
 from llvmlite import binding as llvm
 from .. import expose_nvqir_to_jit
@@ -77,10 +77,17 @@ def getNumRequiredResults(function):
 
 
 def getKernelFunction(module):
+    # A module may define more than one function, such as a kernel that the entry
+    # point calls. The entry point is the one marked `entry_point`.
+    firstDefined = None
     for f in module.functions:
-        if not f.is_declaration:
+        if f.is_declaration:
+            continue
+        if firstDefined is None:
+            firstDefined = f
+        if any("entry_point" in str(a) for a in f.attributes):
             return f
-    return None
+    return firstDefined
 
 
 # Here we test that the login endpoint works
@@ -231,11 +238,21 @@ async def create_job(job: dict):
         print("Requires {} qubits".format(numQubitsRequired))
         print("Requires {} results".format(numResultsRequired))
 
+    # Diagnostics for the CI log: which entry is being run, and a digest of the
+    # code that is about to execute, to tell jobs for different kernels apart.
+    digest = hashlib.sha1(mstr.encode("utf-8")).hexdigest()[:12]
+    print(
+        f"[mock-qpu] job {job_id}: entry={kernelFunctionName} "
+        f"qubits={numQubitsRequired} results={numResultsRequired} "
+        f"shots={shots} ir-digest={digest}",
+        flush=True)
+
     # JIT Compile and get Function Pointer
     engine.add_module(m)
     engine.finalize_object()
     engine.run_static_constructors()
     funcPtr = engine.get_function_address(kernelFunctionName)
+    print(f"[mock-qpu] job {job_id}: address={hex(funcPtr)}", flush=True)
     kernel = ctypes.CFUNCTYPE(None)(funcPtr)
 
     # Invoke the Kernel

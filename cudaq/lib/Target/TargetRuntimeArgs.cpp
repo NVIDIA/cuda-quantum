@@ -274,7 +274,7 @@ std::string cudaq::config::processRuntimeArgs(
   // headers, so `cudaq::run` launches the log-producing adaptor and parses the
   // log. Every other target runs the kernel and collects the returned value.
   const std::string codegen = config.getCodeGenSpec(args);
-  if (codegen.rfind("qir-", 0) == 0 || codegen.rfind("nop", 0) == 0)
+  if (codegen.starts_with("qir-") || codegen.starts_with("nop"))
     output << "PREPROCESSOR_DEFINES=\"${PREPROCESSOR_DEFINES} -D "
               "CUDAQ_RUN_VIA_OUTPUT_LOG\"\n";
 
