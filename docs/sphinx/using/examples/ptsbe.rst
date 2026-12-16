@@ -416,9 +416,11 @@ PTSBE rejects the following with an error that names the cause:
    * - ``reset`` or a mid-circuit measurement
      - Not supported yet. A mid-circuit measurement also needs
        ``explicit_measurements``.
-   * - ``sample_async`` with a ``reset``, a mid-circuit measurement or a
-       noise channel that is not a unitary mixture
-     - The error is raised when the result is retrieved.
+   * - A noise channel that is not a unitary mixture
+     - Not supported yet. For example an amplitude damping channel.
+
+With ``sample_async``, the errors for the last three rows are raised when the
+result is retrieved.
 
 There is no PTSBE version of ``observe``.
 

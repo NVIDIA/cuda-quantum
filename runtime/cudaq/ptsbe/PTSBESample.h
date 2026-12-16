@@ -263,6 +263,7 @@ sample_result runSamplingPTSBE(KernelFunctor &&wrappedKernel,
 
   // Stage 3: build the PTSBatch (trajectory generation + shot allocation)
   auto batch = buildPTSBatchFromTrace(std::move(ptsbeTrace), options, shots);
+  // Not reached until `buildPTSBatchFromTrace` accepts general channels.
   if (isAsync)
     validatePTSBEAsyncNoise(kernelName, batch.trace);
   batch.includeSequentialData =
