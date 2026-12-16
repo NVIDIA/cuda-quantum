@@ -61,6 +61,9 @@ struct gpu_roce_session {
   bool use_inline; ///< Frame fits in an inline WQE
 
   volatile int *shutdown_flag;
+  /// Completion polls so far, across requests: poll_receive reads the
+  /// shutdown flag once every kShutdownPollInterval of them.
+  std::uint32_t polls;
 
   doca_gpu_dev_verbs_ticket_t cq_ticket;
   std::uint64_t sq_wqe_idx;
@@ -75,6 +78,10 @@ static_assert(sizeof(gpu_roce_session) <= GPU_ROCE_DEV_SESSION_BYTES &&
                   alignof(gpu_roce_session) <= GPU_ROCE_DEV_SESSION_ALIGN,
               "gpu_roce_session must fit the kernel's session storage");
 
+/// Completion polls between two reads of the shutdown flag, which the host
+/// writes.
+constexpr std::uint32_t kShutdownPollInterval = 1024;
+
 /// Spin-poll the CQE owner bit with periodic shutdown_flag checks.  Inlines
 /// the DOCA CQ state update (fence + consumer-index advance) to avoid the
 /// double CQE read that calling poll_cq_at would cause.  Returns UINT32_MAX
@@ -84,19 +91,16 @@ __device__ inline std::uint32_t poll_receive(gpu_roce_session &s) {
   auto *cqe64 = reinterpret_cast<struct mlx5_cqe64 *>(
       s.cqe + ((s.cq_ticket & s.cqe_mask) * DOCA_GPUNETIO_VERBS_CQE_SIZE));
   std::uint32_t cqe_num = s.cqe_mask + 1;
-  int spin = 0;
   std::uint8_t opown;
   do {
+    // Count every poll, the ones that find a request too, and read the flag
+    // before the CQE: with a request ready at every poll, the kernel still
+    // sees the flag, and leaves without taking the request.
+    if ((++s.polls % kShutdownPollInterval) == 0 && *s.shutdown_flag)
+      return UINT32_MAX;
     opown = doca_gpu_dev_verbs_load_relaxed_sys_global(
         reinterpret_cast<std::uint8_t *>(&cqe64->op_own));
-    if (!((opown & MLX5_CQE_OWNER_MASK) ^ !!(s.cq_ticket & cqe_num)))
-      break;
-    if (++spin >= 1024) {
-      spin = 0;
-      if (*s.shutdown_flag)
-        return UINT32_MAX;
-    }
-  } while (true);
+  } while ((opown & MLX5_CQE_OWNER_MASK) ^ !!(s.cq_ticket & cqe_num));
   // An error CQE: the QP is in the error state, which completes every receive
   // posted from now on with an error too, so no request can come anymore.
   // Its immediate is not a page index.  Leave as on shutdown, without taking
@@ -172,6 +176,7 @@ gpu_roce_dev_enter_kernel(void *storage, void *ctx,
   s.use_bf = tctx->use_bf;
   s.use_inline = (tctx->frame_size <= MAX_SEND_INLINE_WQE);
   s.shutdown_flag = shutdown_flag;
+  s.polls = 0;
 
   s.cq_ticket = 0;
   s.sq_wqe_idx = 0;
