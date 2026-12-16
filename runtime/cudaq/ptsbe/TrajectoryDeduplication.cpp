@@ -70,6 +70,8 @@ deduplicateTrajectories(std::span<const cudaq::KrausTrajectory> trajectories) {
     if (it != content_to_index.end()) {
       result[it->second].multiplicity += trajectory.multiplicity;
       result[it->second].weight += trajectory.weight;
+      result[it->second].estimated_probability +=
+          trajectory.estimated_probability;
       result[it->second].num_shots += trajectory.num_shots;
     } else {
       cudaq::KrausTrajectory rep = trajectory;

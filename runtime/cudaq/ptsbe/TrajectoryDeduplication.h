@@ -24,8 +24,8 @@ std::size_t hashTrajectoryContent(const cudaq::KrausTrajectory &trajectory);
 /// @brief `Deduplicate` trajectories by content (kraus_selections and
 /// measurement_outcomes).
 /// Representatives keep the first occurrence's probability, trajectory_id, and
-/// branch_probabilities; multiplicity, weight and num_shots are the sums over
-/// the merged trajectories
+/// branch_probabilities; multiplicity, weight, estimated_probability and
+/// num_shots are the sums over the merged trajectories
 /// @param trajectories Input trajectories (order preserved for representative
 /// choice)
 /// @return Unique trajectories with multiplicity set

@@ -182,6 +182,9 @@ void populateExecutionDataTrajectories(
     std::vector<cudaq::sample_result> perTrajectoryResults,
     std::vector<std::unordered_map<std::string, double>> probabilities = {});
 
+/// @brief Set each trajectory's `estimated_probability` from its `weight`.
+void setEstimatedProbabilities(std::span<cudaq::KrausTrajectory> trajectories);
+
 /// @brief Build PTSBatch from a pre-built PTSBE trace
 ///
 /// Extracts noise sites from the trace, generates trajectories via the

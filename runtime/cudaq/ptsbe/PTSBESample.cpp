@@ -385,6 +385,16 @@ void validatePTSBEOptions(const PTSBEOptions &options) {
                                 "qubits, `qubit_batch_sizes` cannot be 0.");
 }
 
+void setEstimatedProbabilities(std::span<cudaq::KrausTrajectory> trajectories) {
+  double total = 0.0;
+  for (const auto &trajectory : trajectories)
+    total += trajectory.weight;
+  if (total <= 0.0)
+    return;
+  for (auto &trajectory : trajectories)
+    trajectory.estimated_probability = trajectory.weight / total;
+}
+
 PTSBatch buildPTSBatchFromTrace(PTSBETrace &&trace, const PTSBEOptions &options,
                                 std::size_t shots) {
   PTSBatch batch;
@@ -433,6 +443,7 @@ PTSBatch buildPTSBatchFromTrace(PTSBETrace &&trace, const PTSBEOptions &options,
         strategy->generateTrajectories(noiseResult.noise_sites, maxTrajs);
   }
 
+  setEstimatedProbabilities(batch.trajectories);
   if (!batch.trajectories.empty() && shots > 0)
     allocateShots(batch.trajectories, shots, options.shot_allocation);
 

@@ -180,6 +180,17 @@ TEST(TrajectoryDeduplicationTest, SameContentDifferentIdAndShots) {
   EXPECT_EQ(result[0].num_shots, 300);
 }
 
+TEST(TrajectoryDeduplicationTest, EstimatedProbabilityIsSummed) {
+  KrausTrajectory t1 = createTrajectory(0, 0.5, 1);
+  t1.estimated_probability = 0.25;
+  KrausTrajectory t2 = createTrajectory(1, 0.5, 1);
+  t2.estimated_probability = 0.5;
+  std::vector<KrausTrajectory> input = {t1, t2};
+  auto result = ptsbe::deduplicateTrajectories(input);
+  ASSERT_EQ(result.size(), 1);
+  EXPECT_DOUBLE_EQ(result[0].estimated_probability, 0.75);
+}
+
 /// Same selections with different mid-circuit outcomes are different.
 TEST(TrajectoryDeduplicationTest, MeasurementOutcomesAreContent) {
   KrausTrajectory zero = createTrajectory(0, 0.5, 1);

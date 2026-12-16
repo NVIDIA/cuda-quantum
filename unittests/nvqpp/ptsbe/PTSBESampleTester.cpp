@@ -530,6 +530,72 @@ CUDAQ_TEST(PTSBESampleTest, PTSBESampleWithShotAllocationOption) {
   (void)result;
 }
 
+CUDAQ_TEST(PTSBESampleTest, EstimatedProbabilityIsShareOfWeight) {
+  std::vector<cudaq::KrausTrajectory> trajectories(3);
+  trajectories[0].weight = 6;
+  trajectories[1].weight = 3;
+  trajectories[2].weight = 1;
+  detail::setEstimatedProbabilities(trajectories);
+  EXPECT_DOUBLE_EQ(trajectories[0].estimated_probability, 0.6);
+  EXPECT_DOUBLE_EQ(trajectories[1].estimated_probability, 0.3);
+  EXPECT_DOUBLE_EQ(trajectories[2].estimated_probability, 0.1);
+}
+
+/// Reweighting UNIFORM counts gives back the circuit's statistics.
+CUDAQ_TEST(PTSBESampleTest, UniformAllocationReweightsToCircuitStatistics) {
+  auto kernel = []() __qpu__ {
+    cudaq::qubit q;
+    x(q);
+    mz(q);
+  };
+  cudaq::noise_model noise;
+  noise.add_all_qubit_channel("x", cudaq::bit_flip_channel(0.2));
+
+  sample_options options{.shots = 100, .noise = noise};
+  options.ptsbe.return_execution_data = true;
+  options.ptsbe.strategy = std::make_shared<ExhaustiveSamplingStrategy>();
+  options.ptsbe.shot_allocation =
+      ShotAllocationStrategy(ShotAllocationStrategy::Type::UNIFORM);
+  const auto result = sample(options, kernel);
+
+  // The counts are 50/50, not the circuit's 80/20.
+  EXPECT_EQ(result.count("1"), 50);
+
+  const auto &trajectories = result.execution_data().trajectories;
+  ASSERT_EQ(trajectories.size(), 2);
+  double total = 0.0, one = 0.0;
+  for (const auto &trajectory : trajectories) {
+    EXPECT_EQ(trajectory.num_shots, 50);
+    EXPECT_NEAR(trajectory.estimated_probability, trajectory.probability,
+                1e-12);
+    total += trajectory.estimated_probability;
+    const auto ones = trajectory.measurement_counts.find("1");
+    if (ones != trajectory.measurement_counts.end())
+      one += trajectory.estimated_probability * ones->second /
+             trajectory.num_shots;
+  }
+  EXPECT_NEAR(total, 1.0, 1e-12);
+  EXPECT_NEAR(one, 0.8, 1e-12);
+}
+
+CUDAQ_TEST(PTSBESampleTest, EstimatedProbabilityFromDraws) {
+  cudaq::noise_model noise;
+  noise.add_all_qubit_channel("h", cudaq::depolarization_channel(0.2));
+
+  sample_options options{.shots = 200, .noise = noise};
+  options.ptsbe.return_execution_data = true;
+  const auto result = sample(options, bellKernel);
+
+  const auto &trajectories = result.execution_data().trajectories;
+  std::size_t draws = 0;
+  for (const auto &trajectory : trajectories)
+    draws += trajectory.multiplicity;
+  ASSERT_GT(draws, 0);
+  for (const auto &trajectory : trajectories)
+    EXPECT_NEAR(trajectory.estimated_probability,
+                static_cast<double>(trajectory.multiplicity) / draws, 1e-12);
+}
+
 // Test that tracePTSBatch correctly captures GHZ circuit structure
 CUDAQ_TEST(PTSBESampleTest, TracePTSBatchCapturesGHZCircuit) {
   auto batch = detail::tracePTSBatch(ghzKernel);

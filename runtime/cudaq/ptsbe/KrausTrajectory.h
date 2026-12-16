@@ -58,6 +58,9 @@ struct KrausTrajectory {
   /// For exhaustive strategies this equals the trajectory probability.
   double weight = 0.0;
 
+  /// @brief `weight` over the total weight of the sampled trajectories.
+  double estimated_probability = 0.0;
+
   /// @brief Outcome of each mid-circuit measurement on this trajectory, in
   /// the order they happen. Empty for a kernel without one.
   std::vector<bool> measurement_outcomes;
