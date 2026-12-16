@@ -114,6 +114,17 @@ __device__ inline void recycle_receive(gpu_roce_session &s) {
   s.cq_ticket = s.sq_wqe_idx;
 }
 
+/// Post a NOP at the send index of a request that has no response.  The sends
+/// go out in index order: doca_gpu_dev_verbs_mark_wqes_ready(), in send_bf()
+/// and send(), waits until the index before is posted.  Only this thread
+/// posts, so a send index left out would block every later send forever.
+__device__ inline void post_nop(gpu_roce_session &s) {
+  if (s.use_bf)
+    send_bf_nop(s.qp, s.wqe_sh, s.sq_wqe_idx);
+  else
+    send_nop(s.qp, s.sq_wqe_idx);
+}
+
 } // namespace
 
 //==============================================================================
@@ -182,9 +193,10 @@ gpu_roce_dev_rx_poll(void *session, void **out_request, void **out_response) {
       return GPU_ROCE_DEV_RX_SHUTDOWN;
 
     // An out-of-range stride addresses no slot, so there is nothing to
-    // dispatch: recycle the receive WQE and keep waiting rather than surface
-    // a frame the caller could not read.
+    // dispatch: post a NOP at its send index, recycle the receive WQE and
+    // keep waiting rather than surface a frame the caller could not read.
     if (stride >= s.rx_stride_num) {
+      post_nop(s);
       recycle_receive(s);
       continue;
     }
