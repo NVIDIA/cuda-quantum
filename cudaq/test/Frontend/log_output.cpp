@@ -88,6 +88,7 @@ struct LogNested {
   void operator()(Nested n) __qpu__ { cudaq::log_output(n); }
 };
 
+// clang-format off
 // CHECK-LABEL: func.func @__nvqpp__mlirgen__LogScalar
 // CHECK:         quake.evince %{{.*}} : (i1) -> ()
 
@@ -108,3 +109,4 @@ struct LogNested {
 
 // CHECK-LABEL: func.func @__nvqpp__mlirgen__LogNested
 // CHECK:         quake.evince %{{.*}} : (!cc.struct<"Nested" {!cc.struct<"Pair" {{.*}}>, !cc.sequence<f64>} {{.*}}>) -> ()
+// clang-format on

@@ -6,10 +6,10 @@
  * the terms of the Apache License 2.0 which accompanies this distribution.    *
  ******************************************************************************/
 
+// clang-format off
 // RUN: nvq++ %s -o %t && %t | FileCheck %s -check-prefix=LOOP
-// RUN: if %quantinuum_avail; then nvq++ --target quantinuum
-// --quantinuum-machine Helios-1SC --emulate %s -o %t && %t | FileCheck %s
-// -check-prefix=LOG; fi
+// RUN: if %quantinuum_avail; then nvq++ --target quantinuum --quantinuum-machine Helios-1SC --emulate %s -o %t && %t | FileCheck %s -check-prefix=LOG; fi
+// clang-format on
 
 #include <cudaq.h>
 #include <iostream>
