@@ -8,8 +8,7 @@
 
 // Tests of the `ptsbe::WalkerSimulator` implementations, run on each simulator
 // that has one.
-#if !defined(CUDAQ_BACKEND_STIM) && !defined(CUDAQ_BACKEND_TENSORNET) &&       \
-    !defined(CUDAQ_BACKEND_CUSTATEVEC_FP32)
+#if !defined(CUDAQ_BACKEND_STIM) && !defined(CUDAQ_BACKEND_TENSORNET)
 
 #include "CUDAQTestUtils.h"
 #include "cudaq/ptsbe/PTSBESamplerImpl.h"

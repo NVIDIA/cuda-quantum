@@ -20,6 +20,7 @@
 #include "Gates.h"
 #include "cudaq/ptsbe/PTSBESamplerImpl.h"
 #include <algorithm>
+#include <array>
 #include <bit>
 #include <cassert>
 #include <cmath>
@@ -39,7 +40,8 @@ namespace cudaq::cusv {
 /// @brief Single-process `cuStateVecEx` circuit simulator.
 template <typename Scalar>
 class CuStateVecCircuitSimulator : public nvqir::CircuitSimulatorBase<Scalar>,
-                                   public cudaq::ptsbe::BatchSimulator {
+                                   public cudaq::ptsbe::BatchSimulator,
+                                   public cudaq::ptsbe::WalkerSimulator {
 protected:
   using Base = nvqir::CircuitSimulatorBase<Scalar>;
   using GateApplicationTask = typename Base::GateApplicationTask;
@@ -85,6 +87,124 @@ public:
   NVQIR_SIMULATOR_CLONE_IMPL(CuStateVecCircuitSimulator<Scalar>)
 
   bool isStateVectorSimulator() const override { return true; }
+
+  // `cudaq::ptsbe::WalkerSimulator`. Wire q is qubit q.
+
+  void applyOperator(const std::vector<std::complex<double>> &matrix,
+                     const std::vector<std::size_t> &targets) override {
+    rejectNoisyWalker();
+    flushGateQueue();
+    // The caller's targets[0] is the most significant bit of the matrix index;
+    // cuStateVec takes it as the least significant.
+    applyGate(GateApplicationTask(
+        "operator",
+        std::vector<std::complex<Scalar>>(matrix.begin(), matrix.end()), {},
+        {targets.rbegin(), targets.rend()}, {}));
+  }
+
+  std::vector<double>
+  expectations(const std::vector<std::vector<std::complex<double>>> &matrices,
+               const std::vector<std::size_t> &targets) override {
+    const std::size_t numTargets = targets.size();
+    const std::size_t dim = std::size_t{1} << numTargets;
+    for (const auto &matrix : matrices)
+      if (matrix.size() != dim * dim)
+        throw std::invalid_argument(
+            "[custatevec] expectation matrix does not match its targets.");
+    for (const auto target : targets)
+      checkQubit(target);
+
+    // A = sum_P c_P P over Pauli strings P on the targets, so
+    // Re<A> = sum_P Re(c_P) <P> with c_P = Tr(P A) / dim. Digit j of a string
+    // index (base 4: I, X, Y, Z) is the Pauli on targets[j].
+    static const std::complex<double> pauli[4][4] = {
+        {1., 0., 0., 1.},
+        {0., 1., 1., 0.},
+        {0., {0., -1.}, {0., 1.}, 0.},
+        {1., 0., 0., -1.}};
+    const std::size_t numStrings = dim * dim;
+    std::vector<std::vector<double>> coefficients(
+        matrices.size(), std::vector<double>(numStrings, 0.));
+    for (std::size_t p = 0; p < numStrings; ++p) {
+      std::size_t flips = 0;
+      for (std::size_t j = 0; j < numTargets; ++j)
+        if (const auto digit = (p >> (2 * j)) & 3; digit == 1 || digit == 2)
+          flips |= std::size_t{1} << (numTargets - 1 - j);
+      for (std::size_t r = 0; r < dim; ++r) {
+        // P[r][c] is nonzero only for c = r ^ flips.
+        const std::size_t c = r ^ flips;
+        std::complex<double> element = 1.;
+        for (std::size_t j = 0; j < numTargets; ++j) {
+          const std::size_t shift = numTargets - 1 - j;
+          element *= pauli[(p >> (2 * j)) & 3]
+                          [((r >> shift) & 1) * 2 + ((c >> shift) & 1)];
+        }
+        for (std::size_t k = 0; k < matrices.size(); ++k)
+          coefficients[k][p] +=
+              (element * matrices[k][c * dim + r]).real() / dim;
+      }
+    }
+
+    // The identity, an empty string, gives the squared norm.
+    std::vector<std::size_t> used{0};
+    for (std::size_t p = 1; p < numStrings; ++p)
+      for (const auto &row : coefficients)
+        if (row[p] != 0.) {
+          used.push_back(p);
+          break;
+        }
+    const auto wires = detail::toInt32(targets);
+    std::vector<std::vector<custatevecPauli_t>> strings(used.size());
+    std::vector<const custatevecPauli_t *> pauliArrays;
+    std::vector<const std::int32_t *> wireArrays;
+    std::vector<std::int32_t> wireCounts;
+    for (std::size_t s = 0; s < used.size(); ++s) {
+      if (used[s] != 0)
+        for (std::size_t j = 0; j < numTargets; ++j)
+          strings[s].push_back(
+              static_cast<custatevecPauli_t>((used[s] >> (2 * j)) & 3));
+      pauliArrays.push_back(dataOrNull(strings[s]));
+      wireArrays.push_back(strings[s].empty() ? nullptr : wires.data());
+      wireCounts.push_back(static_cast<std::int32_t>(strings[s].size()));
+    }
+    std::vector<double> values(used.size());
+    HANDLE_CUSTATEVEC_ERROR(custatevecExComputeExpectationOnPauliBasis(
+        /*stateVector=*/walkerState(), /*expectationValues=*/values.data(),
+        /*pauliOperatorArrays=*/pauliArrays.data(),
+        /*numPauliOperatorArrays=*/static_cast<std::int32_t>(used.size()),
+        /*basisWiresArray=*/wireArrays.data(),
+        /*numBasisWiresArray=*/wireCounts.data()));
+
+    std::vector<double> result;
+    result.reserve(matrices.size());
+    for (const auto &row : coefficients) {
+      double sum = 0.;
+      for (std::size_t s = 0; s < used.size(); ++s)
+        sum += row[used[s]] * values[s];
+      result.push_back(sum / values[0]);
+    }
+    return result;
+  }
+
+  double project(std::size_t qubit, bool outcome) override {
+    const auto weights = outcomeWeights(qubit);
+    const double kept = weights[outcome];
+    if (kept <= 0.)
+      throw std::runtime_error("[custatevec] cannot project qubit " +
+                               std::to_string(qubit) +
+                               " onto an outcome of probability 0.");
+    const Scalar scale = 1. / std::sqrt(kept);
+    scaleOutcomes(qubit, outcome ? 0 : scale, outcome ? scale : 0);
+    return kept / (weights[0] + weights[1]);
+  }
+
+  void normalize() override {
+    if (nQubitsAllocated == 0)
+      return;
+    const auto weights = outcomeWeights(0);
+    const Scalar scale = 1. / std::sqrt(weights[0] + weights[1]);
+    scaleOutcomes(0, scale, scale);
+  }
 
   /// Run PTSBE trajectories in batches when they have compatible gate
   /// structure and fit on one device; otherwise use the generic sequential
@@ -381,6 +501,47 @@ protected:
           "Mid-circuit measurement is not supported in `sample` mode: a "
           "measurement must be the final operation on the qubits. Use "
           "`explicit_measurements=true` or `cudaq::run` instead.");
+  }
+
+  /// A noise model defers gates for trajectory replay, which the walker
+  /// cannot read.
+  void rejectNoisyWalker() const {
+    if (isNoisySimulation())
+      throw std::runtime_error(
+          "[custatevec] the PTSBE walker cannot run with a noise model.");
+  }
+
+  /// The state after the queued gates.
+  custatevecExStateVectorDescriptor_t walkerState() {
+    rejectNoisyWalker();
+    flushPendingQubits();
+    flushGateQueue();
+    synchronize();
+    return state().descriptor();
+  }
+
+  void checkQubit(std::size_t qubit) const {
+    if (qubit >= nQubitsAllocated)
+      throw std::invalid_argument("[custatevec] qubit " +
+                                  std::to_string(qubit) + " is not allocated.");
+  }
+
+  /// Squared norms of the parts where `qubit` is 0 and 1.
+  std::array<double, 2> outcomeWeights(std::size_t qubit) {
+    checkQubit(qubit);
+    const auto wire = static_cast<std::int32_t>(qubit);
+    std::array<double, 2> weights{};
+    HANDLE_CUSTATEVEC_ERROR(custatevecExAbs2SumArray(
+        /*stateVector=*/walkerState(), /*abs2sum=*/weights.data(),
+        /*outputOrdering=*/&wire, /*outputOrderingLen=*/1,
+        /*maskBitString=*/nullptr, /*maskWireOrdering=*/nullptr,
+        /*maskLen=*/0));
+    return weights;
+  }
+
+  /// Multiplies the parts where `qubit` is 0 and 1 by `zero` and `one`.
+  void scaleOutcomes(std::size_t qubit, Scalar zero, Scalar one) {
+    applyGate(GateApplicationTask("scale", {zero, 0, 0, one}, {}, {qubit}, {}));
   }
 
   bool measureQubit(std::size_t qubit) override {
