@@ -10,6 +10,8 @@
 // them in the transport string.
 
 // RUN: cudaq-translate --convert-to=qir-base %s | FileCheck --check-prefix=BASE %s
+// RUN: cudaq-translate --convert-to=qir-base:0.1 %s | FileCheck --check-prefix=BASE %s
+// RUN: cudaq-translate --convert-to=qir-base:1.0 %s | FileCheck --check-prefix=BASE10 %s
 // RUN: cudaq-translate --convert-to=qir-adaptive %s | FileCheck --check-prefix=V01 %s
 // RUN: cudaq-translate --convert-to=qir-adaptive:0.1:int_computations %s | FileCheck --check-prefix=V01INT %s
 // RUN: cudaq-translate --convert-to=qir-adaptive:0.1:int_computations,float_computations %s | FileCheck --check-prefix=V01BOTH %s
@@ -24,10 +26,14 @@ func.func @__nvqpp__mlirgen__kernel() attributes {"cudaq-entrypoint", "cudaq-ker
   return
 }
 
-// BASE-DAG: !{i32 1, !"qir_major_version", i32 1}
-// BASE-DAG: !{i32 7, !"qir_minor_version", i32 0}
+// BASE-DAG: !{i32 1, !"qir_major_version", i32 0}
+// BASE-DAG: !{i32 7, !"qir_minor_version", i32 1}
 // BASE-DAG: !{i32 1, !"dynamic_qubit_management", i1 false}
 // BASE-DAG: !{i32 1, !"dynamic_result_management", i1 false}
+
+// The base profile only reports 1.0 when it is asked to.
+// BASE10-DAG: !{i32 1, !"qir_major_version", i32 1}
+// BASE10-DAG: !{i32 7, !"qir_minor_version", i32 0}
 
 // V01-DAG: !{i32 1, !"qir_major_version", i32 0}
 // V01-DAG: !{i32 7, !"qir_minor_version", i32 1}

@@ -14,7 +14,9 @@
 // RUN: cudaq-opt "--convert-to-qir-api=api=adaptive-profile opaque-pointer=true" %s | FileCheck --check-prefix=V01 %s
 // RUN: cudaq-opt "--convert-to-qir-api=api=adaptive-profile:1.0 opaque-pointer=true" %s | FileCheck --check-prefix=V10 %s
 // RUN: cudaq-opt "--convert-to-qir-api=api=adaptive-profile:1.0:int_computations opaque-pointer=true" %s | FileCheck --check-prefix=INT %s
-// RUN: cudaq-opt "--convert-to-qir-api=api=base-profile:1.0 opaque-pointer=true" %s | FileCheck --check-prefix=BASE %s
+// RUN: cudaq-opt "--convert-to-qir-api=api=base-profile opaque-pointer=true" %s | FileCheck --check-prefix=BASE %s
+// RUN: cudaq-opt "--convert-to-qir-api=api=base-profile:0.1 opaque-pointer=true" %s | FileCheck --check-prefix=BASE %s
+// RUN: cudaq-opt "--convert-to-qir-api=api=base-profile:1.0 opaque-pointer=true" %s | FileCheck --check-prefix=BASE10 %s
 // RUN: cudaq-opt "--convert-to-qir-api=api=full opaque-pointer=true" %s | FileCheck --check-prefix=FULL %s
 // RUN: cudaq-opt --split-input-file "--convert-to-qir-api=api=adaptive-profile:1.0 opaque-pointer=true" %s | FileCheck --check-prefix=SPLIT %s
 
@@ -47,8 +49,15 @@ func.func @__nvqpp__mlirgen__caller() attributes {"cudaq-entrypoint", "cudaq-ker
 
 // The base profile cannot have calls, and has no functions flag.
 // BASE: cc.qir_module_flags
-// BASE-SAME: "qir_major_version", 1 : i32
+// BASE-SAME: "qir_major_version", 0 : i32
+// BASE-SAME: "qir_minor_version", 1 : i32
 // BASE-NOT: functions
+
+// The base profile only reports 1.0 when it is asked to.
+// BASE10: cc.qir_module_flags
+// BASE10-SAME: "qir_major_version", 1 : i32
+// BASE10-SAME: "qir_minor_version", 0 : i32
+// BASE10-NOT: functions
 
 // Full QIR has no profile flags.
 // FULL-NOT: cc.qir_module_flags

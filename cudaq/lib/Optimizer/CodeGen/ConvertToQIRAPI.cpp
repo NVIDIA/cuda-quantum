@@ -3318,9 +3318,10 @@ void cudaq::opt::setQIRProfileModuleFlags(ModuleOp module,
     add(LLVM::ModFlagBehavior::Error, key, builder.getIntegerAttr(i1Ty, value));
   };
 
-  // The base profile is always described as QIR 1.0 here, as the parser of the
-  // translation string does. Only the adaptive profile selects its version.
-  const bool v1_0 = isBase || version == "1.0";
+  // Both profiles report the version they were asked for. With none given, it
+  // is QIR 0.1, as `CodeGenConfig` defaults it. The base profile must not claim
+  // to be QIR 1.0 unless the user requested "1.0".
+  const bool v1_0 = version == "1.0";
   add(LLVM::ModFlagBehavior::Error, QIRMajorVersionFlagName,
       builder.getIntegerAttr(i32Ty, v1_0 ? 1 : 0));
   add(LLVM::ModFlagBehavior::Max, QIRMinorVersionFlagName,
