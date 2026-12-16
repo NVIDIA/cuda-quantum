@@ -46,7 +46,7 @@ def test_qpu_call_return_vector():
         return count
 
     print(main_kernel)
-    results = cudaq.run(main_kernel)
+    results = [main_kernel() for _ in range(100)]
     # All should be 2 since we slice out 2 qubits.
     for v in results:
         assert v == 2

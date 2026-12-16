@@ -10,8 +10,8 @@
 // expected-no-diagnostics
 
 // The bridge accepts a struct with a vector member as a kernel result. Whether
-// the result of a `cudaq::run` of such a kernel can be decoded is not known to
-// the bridge. That is reported when the kernel is run.
+// that can be the output of a launch is not known to the bridge, and is
+// reported when the kernel is launched.
 
 #include <cudaq.h>
 #include <iostream>
@@ -31,7 +31,7 @@ struct Quark {
 };
 
 int main() {
-  auto const result1 = cudaq::run(10, vec_of_vec);
-  auto const result2 = cudaq::run(10, Quark{});
+  (void)vec_of_vec;
+  (void)Quark{};
   return 0;
 }

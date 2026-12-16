@@ -139,10 +139,11 @@ def test_mps_observe_with_noise():
     """
     cudaq.set_target('tensornet-mps')
 
-    @cudaq.kernel
+    @cudaq.kernel(output=list[bool])
     def kernel():
         q = cudaq.qubit()
         x(q)  # |0> -> |1>, so <Z> should be -1
+        cudaq.log_output([bool(mz(q))])
 
     # Z operator: |1> state gives <Z> = -1
     H = cudaq.spin.z(0)
@@ -183,12 +184,13 @@ def test_mps_observe_with_noise_multi_term():
     """
     cudaq.set_target('tensornet-mps')
 
-    @cudaq.kernel
+    @cudaq.kernel(output=list[bool])
     def ansatz(theta: float):
         q = cudaq.qvector(2)
         x(q[0])
         ry(theta, q[1])
         x.ctrl(q[1], q[0])
+        cudaq.log_output(cudaq.to_bools(mz(q)))
 
     # Multi-term Hamiltonian
     H = (5.907 - 2.1433 * cudaq.spin.x(0) * cudaq.spin.x(1) -

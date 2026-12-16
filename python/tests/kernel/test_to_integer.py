@@ -12,13 +12,15 @@ import cudaq
 
 def testToInteger():
 
-    @cudaq.kernel
-    def toIntegerKernel(applyX: list[int]) -> int:
+    @cudaq.kernel(output=int)
+    def toIntegerKernel(applyX: list[int]):
         q = cudaq.qvector(len(applyX))
         for i in range(len(applyX)):
             if applyX[i]:
                 x(q[i])
-        return cudaq.to_integer(cudaq.to_bools(mz(q)))
+        _cudaq_result = cudaq.to_integer(cudaq.to_bools(mz(q)))
+        cudaq.log_output(_cudaq_result)
+        return
 
     test_cases = [
         [1, 1, 1],

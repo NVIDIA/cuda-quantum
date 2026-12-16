@@ -180,8 +180,8 @@ def test_exp_pauli():
 
 def test_run():
 
-    @cudaq.kernel
-    def simple(numQubits: int) -> int:
+    @cudaq.kernel(output=int)
+    def simple(numQubits: int):
         qubits = cudaq.qvector(numQubits)
         h(qubits.front())
         for i, qubit in enumerate(qubits.front(numQubits - 1)):
@@ -190,7 +190,9 @@ def test_run():
         for i in range(numQubits):
             if mz(qubits[i]):
                 result += 1
-        return result
+        _cudaq_result = result
+        cudaq.log_output(_cudaq_result)
+        return
 
     shots = 100
     qubitCount = 4
@@ -207,8 +209,8 @@ def test_run():
 
 def test_run_async():
 
-    @cudaq.kernel
-    def simple(numQubits: int) -> int:
+    @cudaq.kernel(output=int)
+    def simple(numQubits: int):
         qubits = cudaq.qvector(numQubits)
         h(qubits.front())
         for i, qubit in enumerate(qubits.front(numQubits - 1)):
@@ -217,7 +219,9 @@ def test_run_async():
         for i in range(numQubits):
             if mz(qubits[i]):
                 result += 1
-        return result
+        _cudaq_result = result
+        cudaq.log_output(_cudaq_result)
+        return
 
     shots = 100
     qubitCount = 4
@@ -250,8 +254,8 @@ def test_quantinuum_state_preparation():
 
 def test_quantinuum_dem_from_kernel_target_independent():
 
-    @cudaq.kernel
-    def kernel() -> int:
+    @cudaq.kernel(output=int)
+    def kernel():
         q0, q1, q2 = cudaq.qubit(), cudaq.qubit(), cudaq.qubit()
         x(q0)
         x(q1)
@@ -261,7 +265,9 @@ def test_quantinuum_dem_from_kernel_target_independent():
         m2 = mz(q2)
         cudaq.detector(m0, m1, m2)
         cudaq.logical_observable(m0)
-        return m0 ^ m1 ^ m2
+        _cudaq_result = m0 ^ m1 ^ m2
+        cudaq.log_output(_cudaq_result)
+        return
 
     result = cudaq.dem_from_kernel(kernel)
     assert "detector D0" in result.dem

@@ -30,13 +30,14 @@ parameters = np.random.default_rng(13).uniform(low=0,
                                                      parameter_count))
 
 
-@cudaq.kernel
+@cudaq.kernel(output=list[bool])
 def kernel(params: list[float]):
 
     qubits = cudaq.qvector(5)
 
     for i in range(5):
         rx(params[i], qubits[i])
+    cudaq.log_output(cudaq.to_bools(mz(qubits)))
 
 
 # [End prepare]

@@ -23,25 +23,28 @@ struct S {
   int b;
 };
 
-struct read_struct {
-  int operator()(S s) __qpu__ {
-    return 10000 * s.a + 1000 * s.b + 100 * s.v.size() + 10 * s.v[0] + s.v[2];
+struct read_struct : cudaq::EntryPoint<int> {
+  void operator()(S s) __qpu__ {
+    log_output(10000 * s.a + 1000 * s.b + 100 * s.v.size() + 10 * s.v[0] +
+               s.v[2]);
   }
 };
 
-struct read_struct_vector {
-  int operator()(std::vector<S> s) __qpu__ {
-    return 10000 * s.size() + 1000 * s[1].a + 100 * s[1].b +
-           10 * s[1].v.size() + s[1].v[3];
+struct read_struct_vector : cudaq::EntryPoint<int> {
+  void operator()(std::vector<S> s) __qpu__ {
+    log_output(10000 * s.size() + 1000 * s[1].a + 100 * s[1].b +
+               10 * s[1].v.size() + s[1].v[3]);
   }
 };
 
 int main() {
   S s{3, {4, 5, 6}, 7};
-  printf("struct: %d\n", cudaq::run(1, read_struct{}, s)[0]);
+  printf("struct: %d\n",
+         cudaq::launch(cudaq::policy::run<int>{1}, read_struct{}, s)[0]);
 
   std::vector<S> vec{{1, {8}, 2}, {3, {6, 7, 8, 9}, 5}};
-  printf("vector: %d\n", cudaq::run(1, read_struct_vector{}, vec)[0]);
+  printf("vector: %d\n", cudaq::launch(cudaq::policy::run<int>{1},
+                                       read_struct_vector{}, vec)[0]);
   return 0;
 }
 

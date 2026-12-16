@@ -12,9 +12,13 @@
 #include <cudaq/algorithm.h>
 #include <iostream>
 
-__qpu__ void kernel() {
+__qpu__ void kernel(cudaq::EntryPoint<std::vector<bool>> &self) {
   cudaq::qubit qubit;
   h(qubit);
+  bool bits_0 = mz(qubit);
+  std::vector<bool> bits(1);
+  bits[0] = bits_0;
+  self.log_output(bits);
 }
 
 int main() {
@@ -23,7 +27,8 @@ int main() {
   // [End Observe1]
 
   // [Begin Observe2]
-  auto result_0 = cudaq::observe(kernel, spin_operator);
+  auto result_0 = cudaq::observe(
+      cudaq::make_entry_point<std::vector<bool>>(kernel), spin_operator);
   // Expectation value of kernel with respect to single `Z` term
   // should print: 0.0
   std::cout << "<kernel | spin_operator | kernel> = " << result_0.expectation()
@@ -31,7 +36,8 @@ int main() {
   // [End Observe2]
 
   // [Begin Observe3]
-  auto result_1 = cudaq::observe(1000, kernel, spin_operator);
+  auto result_1 = cudaq::observe(
+      1000, cudaq::make_entry_point<std::vector<bool>>(kernel), spin_operator);
   // Expectation value of kernel with respect to single `Z` term,
   // but instead of a single deterministic execution of the kernel,
   // we sample over 1000 shots. We should now print an expectation

@@ -7,24 +7,25 @@
  ******************************************************************************/
 
 // clang-format off
-// RUN: nvq++ %s -o %t && %t 2>&1 | FileCheck %s -check-prefix=FAIL
+// RUN: not nvq++ %s -o %t 2>&1 | FileCheck %s
 // clang-format on
 
+#include <complex>
 #include <cudaq.h>
-#include <iostream>
 
-auto complex_test = [](double real, double imag)
-                        __qpu__ { return std::complex<double>(real, imag); };
+// The output of a kernel is a scalar, a vector of scalars, or a struct of
+// scalars. A type that is none of them is an error where the kernel is
+// launched, and not when it runs.
+struct complex_test : cudaq::EntryPoint<std::complex<double>> {
+  void operator()() __qpu__ {
+    cudaq::qubit q;
+    mz(q);
+  }
+};
 
 int main() {
-  const auto results = cudaq::run(3, complex_test, 1.0, 2.0);
-
-  std::cout << "Custom struct results:\n";
-  for (const auto &r : results) {
-    std::cout << "Real: " << r.real() << ", Imag: " << r.imag() << "\n";
-  }
-
+  cudaq::launch(cudaq::policy::run<std::complex<double>>{3}, complex_test{});
   return 0;
 }
 
-// FAIL: unsupported return type from entry-point kernel
+// CHECK: an output is a scalar, a vector of scalars, or a struct of scalars

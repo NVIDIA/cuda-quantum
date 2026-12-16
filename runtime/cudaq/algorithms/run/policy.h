@@ -11,6 +11,7 @@
 #include "common/Future.h"
 #include <cstddef>
 #include <string>
+#include <vector>
 
 namespace nvqir {
 class CircuitSimulator;
@@ -25,6 +26,10 @@ class noise_model;
 /// @brief Raw output produced by a runnable kernel.
 struct run_result {
   std::string outputLog;
+  /// Where the log of each shot ends in `outputLog`. A launch that runs the
+  /// shots one at a time records it. Otherwise the log marks the shots with
+  /// `START` and `END` records, and this is empty.
+  std::vector<std::size_t> shotEnds;
 };
 
 /// @brief Tag and inputs for executing a runnable kernel.

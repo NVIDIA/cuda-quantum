@@ -663,7 +663,8 @@ static bool isHomogeneousFloatAggregate(cc::StructType structTy,
 // When the kernel comes from a class, there is always a default `this` argument
 // to the kernel entry function. The CUDA-Q spec doesn't allow the kernel
 // object to contain data members (yet), so we can ignore the `this` pointer.
-FunctionType factory::toHostSideFuncType(FunctionType funcTy, bool addThisPtr,
+FunctionType factory::toHostSideFuncType(FunctionType funcTy,
+                                         unsigned numObjectPtrs,
                                          ModuleOp module) {
   auto *ctx = funcTy.getContext();
   SmallVector<Type> inputTys;
@@ -727,9 +728,10 @@ FunctionType factory::toHostSideFuncType(FunctionType funcTy, bool addThisPtr,
     }
   }
   // If this kernel is a plain old function or a static member function, we
-  // don't want to add a hidden `this` argument.
+  // don't want to add a hidden `this` argument. A kernel that has a `self`
+  // argument has one more leading pointer, which the device function omits.
   auto ptrTy = cc::PointerType::get(IntegerType::get(ctx, 8));
-  if (addThisPtr)
+  for (unsigned i = 0; i < numObjectPtrs; ++i)
     inputTys.push_back(ptrTy);
 
   // On x86_64, count the argument registers that are still free. A struct is

@@ -2903,11 +2903,12 @@ struct MappingFunc : public cudaq::opt::impl::MappingFuncBase<MappingFunc> {
       return;
     }
 
-    // `run` entry points may wrap their body in a top-level `cc.scope` that the
-    // mapper descends into. Their per-shot results are recorded by index rather
-    // than by global register order, so measurements need not be deferred to
-    // the end and may live inside nested control flow.
-    const bool isRunEntry = func->hasAttr(cudaq::runtime::enableCudaqRun);
+    // An entry point that declares an output type logs its output explicitly,
+    // once for each execution, and may wrap its body in a top-level `cc.scope`
+    // that the mapper descends into. Its per-shot results are recorded by index
+    // rather than by global register order, so measurements need not be
+    // deferred to the end and may live inside nested control flow.
+    const bool isRunEntry = func->hasAttr(cudaq::outputTypeAttrName);
 
     // Measurement deferral is only safe for terminal readout. Reject
     // unsupported mid-circuit/adaptive uses before mutating IR, even in

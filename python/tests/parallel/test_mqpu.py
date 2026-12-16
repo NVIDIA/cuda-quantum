@@ -302,12 +302,13 @@ def test_race_condition_1108_kernel():
 @skipIfNoMQPU
 def test_observe_parallel_with_random_seed():
 
-    @cudaq.kernel
+    @cudaq.kernel(output=list[bool])
     def kernel(theta: float):
         qreg = cudaq.qvector(2)
         x(qreg[0])
         ry(theta, qreg[1])
         x.ctrl(qreg[1], qreg[0])
+        cudaq.log_output(cudaq.to_bools(mz(qreg)))
 
     hamiltonian = (5.907 - 2.1433 * spin.x(0) * spin.x(1) -
                    2.1433 * spin.y(0) * spin.y(1) + 0.21829 * spin.z(0) -

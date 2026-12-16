@@ -46,26 +46,30 @@
 // result check below would FAIL.  A passing run therefore proves the RDMA path.
 extern "C" int addThem(int, int) { return -1000; }
 
-__qpu__ int kernel(int a, int b) {
-  return cudaq::device_call(0, addThem, a, b);
+__qpu__ void kernel(cudaq::EntryPoint<int> &self, int a, int b) {
+  self.log_output(cudaq::device_call(0, addThem, a, b));
 }
 
-__qpu__ int measuredIntegerKernel() {
+__qpu__ void measuredIntegerKernel(cudaq::EntryPoint<int> &self) {
   cudaq::qvector q(3);
   x(q[0]);
   x(q[2]);
   auto measured = cudaq::to_integer(cudaq::to_bools(mz(q)));
-  return cudaq::device_call(0, addThem, static_cast<int>(measured), 37);
+  self.log_output(
+      cudaq::device_call(0, addThem, static_cast<int>(measured), 37));
 }
 
 int main(int argc, char **argv) {
   cudaq::realtime::initialize(argc, argv);
 
-  auto results = cudaq::run(1, kernel, 19, 23);
+  auto results = cudaq::launch(cudaq::policy::run<int>{1},
+                               cudaq::make_entry_point<int>(kernel), 19, 23);
   int value = results.front();
   std::printf("device_call int result = %d\n", value);
 
-  auto measuredResults = cudaq::run(1, measuredIntegerKernel);
+  auto measuredResults =
+      cudaq::launch(cudaq::policy::run<int>{1},
+                    cudaq::make_entry_point<int>(measuredIntegerKernel));
   int measuredValue = measuredResults.front();
   std::printf("device_call measured integer result = %d\n", measuredValue);
 

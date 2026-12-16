@@ -34,20 +34,20 @@ __qpu__ std::vector<int> callee(cudaq::qview<> r) {
   return result;
 }
 
-struct caller {
-  std::vector<int> operator()() __qpu__ {
+struct caller : cudaq::EntryPoint<std::vector<int>> {
+  void operator()() __qpu__ {
     cudaq::qvector q(4);
-    return callee(q);
+    log_output(callee(q));
   }
 };
 
-__qpu__ std::vector<int> c_caller() {
+__qpu__ void c_caller(cudaq::EntryPoint<std::vector<int>> &self) {
   cudaq::qvector q(4);
-  return callee(q);
+  self.log_output(callee(q));
 }
 
-struct inlined {
-  std::vector<int> operator()() __qpu__ {
+struct inlined : cudaq::EntryPoint<std::vector<int>> {
+  void operator()() __qpu__ {
     std::vector<int> result = {0, 0, 0, 0, 0, 0, 0, 0};
     cudaq::qvector r(4);
     for (auto i = 0; i < 4; i++) {
@@ -65,11 +65,11 @@ struct inlined {
 
       result[j + 1] = mz(r[i]);
     }
-    return result;
+    log_output(result);
   }
 };
 
-__qpu__ std::vector<int> c_inlined() {
+__qpu__ void c_inlined(cudaq::EntryPoint<std::vector<int>> &self) {
   std::vector<int> result = {0, 0, 0, 0, 0, 0, 0, 0};
   cudaq::qvector r(4);
   for (auto i = 0; i < 4; i++) {
@@ -87,7 +87,7 @@ __qpu__ std::vector<int> c_inlined() {
 
     result[j + 1] = mz(r[i]);
   }
-  return result;
+  self.log_output(result);
 }
 
 void validate_results(const std::vector<std::vector<int>> &results) {
@@ -105,10 +105,16 @@ void validate_results(const std::vector<std::vector<int>> &results) {
 }
 
 int main() {
-  validate_results(cudaq::run(10, caller{}));
-  validate_results(cudaq::run(10, inlined{}));
-  validate_results(cudaq::run(10, c_caller));
-  validate_results(cudaq::run(10, c_inlined));
+  validate_results(
+      cudaq::launch(cudaq::policy::run<std::vector<int>>{10}, caller{}));
+  validate_results(
+      cudaq::launch(cudaq::policy::run<std::vector<int>>{10}, inlined{}));
+  validate_results(
+      cudaq::launch(cudaq::policy::run<std::vector<int>>{10},
+                    cudaq::make_entry_point<std::vector<int>>(c_caller)));
+  validate_results(
+      cudaq::launch(cudaq::policy::run<std::vector<int>>{10},
+                    cudaq::make_entry_point<std::vector<int>>(c_inlined)));
   printf("%s", "done\n");
   return 0;
 }

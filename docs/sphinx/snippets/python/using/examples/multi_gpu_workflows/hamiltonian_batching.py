@@ -21,7 +21,7 @@ qubit_count = 15
 term_count = 100000
 
 
-@cudaq.kernel
+@cudaq.kernel(output=list[bool])
 def kernel(n_qubits: int):
 
     qubits = cudaq.qvector(n_qubits)
@@ -29,6 +29,7 @@ def kernel(n_qubits: int):
     h(qubits[0])
     for i in range(1, n_qubits):
         x.ctrl(qubits[0], qubits[i])
+    cudaq.log_output(cudaq.to_bools(mz(qubits)))
 
 
 # Create a random Hamiltonian

@@ -108,8 +108,8 @@ def test_cache_mode_get_unitary():
 def test_cache_mode_run():
     """cudaq.run."""
 
-    @cudaq.kernel
-    def count_ones(n: int) -> int:
+    @cudaq.kernel(output=int)
+    def count_ones(n: int):
         qubits = cudaq.qvector(n)
         for q in qubits:
             x(q)
@@ -117,7 +117,9 @@ def test_cache_mode_run():
         for i in range(n):
             if mz(qubits[i]):
                 total += 1
-        return total
+        _cudaq_result = total
+        cudaq.log_output(_cudaq_result)
+        return
 
     # Repeat one runtime argument.
     for _ in range(3):
@@ -204,11 +206,12 @@ def test_independent_caches_per_kernel():
 def test_different_runtime_args_remain_correct_with_cache_reuse():
     """Different runtime arguments must not corrupt compiled-code reuse."""
 
-    @cudaq.kernel
+    @cudaq.kernel(output=list[bool])
     def all_one(n: int):
         qubits = cudaq.qvector(n)
         for q in qubits:
             x(q)
+        cudaq.log_output(cudaq.to_bools(mz(qubits)))
 
     assert cudaq.sample(all_one, 3, shots_count=1).count("111") == 1
     assert cudaq.sample(all_one, 5, shots_count=1).count("11111") == 1
@@ -244,11 +247,12 @@ def test_synthesized_kernel_correctness():
 def test_redefined_kernel_does_not_hit_stale_cache():
     """Rebinding a kernel name yields a fresh decorator and a fresh JIT."""
 
-    @cudaq.kernel
+    @cudaq.kernel(output=list[bool])
     def k():
         qubits = cudaq.qvector(3)
         for q in qubits:
             x(q)
+        cudaq.log_output(cudaq.to_bools(mz(qubits)))
 
     assert cudaq.sample(k, shots_count=1).count("111") == 1
 
@@ -266,10 +270,11 @@ def test_observe_with_different_spin_operators():
     """The Python observe path reads ctx->spin at runtime, not JIT time, so the
     cache stays valid across spin-op changes."""
 
-    @cudaq.kernel
+    @cudaq.kernel(output=list[bool])
     def ansatz(theta: float):
         q = cudaq.qubit()
         rx(theta, q)
+        cudaq.log_output([bool(mz(q))])
 
     # <X> on |+_x rotation> kernel: rx(pi/2)|0> = |-iY> direction.
     # Pick two Hamiltonians whose expectation values must differ on this state.

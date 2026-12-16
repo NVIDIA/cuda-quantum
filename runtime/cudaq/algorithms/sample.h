@@ -23,6 +23,14 @@ bool kernelHasConditionalFeedback(const std::string &);
 namespace detail {
 bool isKernelGenerated(const std::string &);
 
+/// Thrown by a `sample` launch of a kernel that declares its output when
+/// deferring its measurements to the end of the kernel would not give the
+/// answer that running every shot gives, so the launcher must run each shot.
+struct OutputNotSampleable : std::runtime_error {
+  OutputNotSampleable()
+      : std::runtime_error("the logged measurements cannot be deferred") {}
+};
+
 /// @brief Check whether a kernel uses conditional feedback (measurement-
 /// dependent branching). Checks MLIR metadata first, then optionally checks
 /// the ExecutionContext's registerNames (populated during library-mode
@@ -43,8 +51,12 @@ inline bool hasConditionalFeedback(const std::string &kernelName,
 
 /// @brief Define a combined sample function validation concept.
 /// These concepts provide much better error messages than old-school SFINAE
+/// A kernel that declares its output is sampled by the overloads in
+/// entry_point_launch.h: it logs the bits it wants counted, and the compiler
+/// adds no measurements for it.
 template <typename QuantumKernel, typename... Args>
 concept SampleCallValid =
+    !requires { typename std::remove_cvref_t<QuantumKernel>::output_type; } &&
     ValidArgumentsPassed<QuantumKernel, Args...> &&
     HasVoidReturnType<std::invoke_result_t<QuantumKernel, Args...>>;
 
@@ -157,6 +169,9 @@ runSampling(KernelFunctor &&wrappedKernel, quantum_platform &platform,
   while (counts.get_total_shots() < static_cast<std::size_t>(shots)) {
     auto result = detail::launch(policy, qpu_id, ctx, platform,
                                  std::forward<KernelFunctor>(wrappedKernel));
+    if (auto *channel = dynamic_cast<SampleOutputChannel *>(ctx.output.get());
+        channel && channel->logs && !channel->sampleable)
+      throw OutputNotSampleable();
 
     // If target is hardware backend, need to launch only once, hence exit
     // early

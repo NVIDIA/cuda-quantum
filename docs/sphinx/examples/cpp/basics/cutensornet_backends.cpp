@@ -15,7 +15,7 @@
 #include <cudaq.h>
 
 // Define a quantum kernel with a runtime parameter
-struct ghz {
+struct ghz : cudaq::EntryPoint<std::vector<bool>> {
   auto operator()(const int N) __qpu__ {
 
     // Dynamically sized vector of qubits
@@ -24,7 +24,7 @@ struct ghz {
     for (int i = 0; i < N - 1; i++) {
       x<cudaq::ctrl>(q[i], q[i + 1]);
     }
-    mz(q);
+    log_output(cudaq::to_bools(mz(q)));
   }
 };
 

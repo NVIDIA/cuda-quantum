@@ -250,12 +250,14 @@ def entangle_ends(n: int):
     x.ctrl(q[0], q[n - 1])
 
 
-@cudaq.kernel
-def entangled_end() -> bool:
+@cudaq.kernel(output=bool)
+def entangled_end():
     q = cudaq.qvector(4)
     x(q[0])
     x.ctrl(q[0], q[3])
-    return mz(q[3])
+    _cudaq_result = bool(mz(q[3]))
+    cudaq.log_output(_cudaq_result)
+    return
 
 
 def test_routed_kernel_forms(capfd):

@@ -10,15 +10,17 @@
 #include <cstdio>
 #include <cudaq.h>
 
-// Define a custom data structure to return from the quantum kernel
+// Define a custom data structure to use as the output of the quantum kernel
 struct MeasurementResult {
   bool first_qubit;
   bool last_qubit;
   int total;
 };
 
-// Define a quantum kernel that returns the custom data structure
-__qpu__ MeasurementResult bell_pair_with_data() {
+// Define a quantum kernel whose output is the custom data structure. The kernel
+// logs the members of the structure one at a time, in the order they are
+// declared.
+__qpu__ void bell_pair_with_data(cudaq::EntryPoint<MeasurementResult> &self) {
   // Create a Bell pair
   cudaq::qvector qubits(2);
   h(qubits[0]);
@@ -33,11 +35,15 @@ __qpu__ MeasurementResult bell_pair_with_data() {
   if (m1)
     total++;
 
-  return {m0, m1, total};
+  self.log_output(m0);
+  self.log_output(m1);
+  self.log_output(total);
 }
 
 int main() {
-  auto results = cudaq::run(10, bell_pair_with_data);
+  auto results = cudaq::launch(
+      cudaq::policy::run<MeasurementResult>{10},
+      cudaq::make_entry_point<MeasurementResult>(bell_pair_with_data));
   int correlated_count = 0;
   for (auto i = 0; i < results.size(); ++i) {
     printf("Shot %d: {%d, %d}	total ones=%d\n", i, results[i].first_qubit,

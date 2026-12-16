@@ -13,11 +13,12 @@ cudaq.set_target("braket")
 
 
 # Create the kernel we'd like to execute
-@cudaq.kernel
+@cudaq.kernel(output=list[bool])
 def kernel():
     qvector = cudaq.qvector(2)
     h(qvector[0])
     x.ctrl(qvector[0], qvector[1])
+    cudaq.log_output(cudaq.to_bools(mz(qvector)))
 
 
 # Execute and print out the results.

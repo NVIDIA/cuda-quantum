@@ -68,10 +68,11 @@ def test_empty_comprehension_len():
 
 def test_empty_comprehension_broadcast_target():
 
-    @cudaq.kernel
+    @cudaq.kernel(output=list[bool])
     def kernel2():
         qs = cudaq.qvector(4)
         x([qs[i] for i in range(4) if i > 10])
+        cudaq.log_output(cudaq.to_bools(mz(qs)))
 
     # broadcasting a gate over zero targets must be a no-op
     counts = cudaq.sample(kernel2)
@@ -80,7 +81,7 @@ def test_empty_comprehension_broadcast_target():
 
 
 # CHECK-LABEL:   func.func @__nvqpp__mlirgen__kernel2..
-# CHECK-SAME: () attributes {"cudaq-entrypoint", "cudaq-kernel"} {
+# CHECK-SAME: () attributes {"cudaq-entrypoint", "cudaq-kernel", "cudaq-output-type" = !cc.sequence<i1>} {
 # CHECK:           %[[VAL_5:.*]] = quake.alloca !quake.veq<4>
 # CHECK:           %[[VAL_18:.*]] = cc.if(%{{.*}}) -> !quake.veq<?> {
 # CHECK:           } else {
@@ -104,11 +105,18 @@ def test_empty_comprehension_broadcast_target():
 
 def test_empty_comprehension_controls():
 
-    @cudaq.kernel
+    @cudaq.kernel(output=list[bool])
     def kernel3():
         qs = cudaq.qvector(4)
         target = cudaq.qubit()
         x.ctrl([qs[i] for i in range(4) if i > 10], target)
+        cudaq.log_output([
+            bool(mz(qs[0])),
+            bool(mz(qs[1])),
+            bool(mz(qs[2])),
+            bool(mz(qs[3])),
+            bool(mz(target))
+        ])
 
     # a gate controlled by zero qubits must act unconditionally
     counts = cudaq.sample(kernel3)
@@ -117,7 +125,7 @@ def test_empty_comprehension_controls():
 
 
 # CHECK-LABEL:   func.func @__nvqpp__mlirgen__kernel3..
-# CHECK-SAME: () attributes {"cudaq-entrypoint", "cudaq-kernel"} {
+# CHECK-SAME: () attributes {"cudaq-entrypoint", "cudaq-kernel", "cudaq-output-type" = !cc.sequence<i1>} {
 # CHECK:           %[[VAL_5:.*]] = quake.alloca !quake.veq<4>
 # CHECK:           %[[VAL_6:.*]] = quake.alloca !quake.ref
 # CHECK:           %[[VAL_19:.*]] = cc.if(%{{.*}}) -> !quake.veq<?> {

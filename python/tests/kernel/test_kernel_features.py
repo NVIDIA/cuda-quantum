@@ -29,44 +29,50 @@ def run_and_clear_registries():
 
 def test_argument_int():
 
-    @cudaq.kernel
+    @cudaq.kernel(output=list[bool])
     def kernel(n: int):
         qubits = cudaq.qvector(n)
+        cudaq.log_output(cudaq.to_bools(mz(qubits)))
 
     counts = cudaq.sample(kernel, 2)
     assert len(counts) == 1
 
-    @cudaq.kernel
+    @cudaq.kernel(output=list[bool])
     def kernel(n: np.int8):
         qubits = cudaq.qvector(n)
+        cudaq.log_output(cudaq.to_bools(mz(qubits)))
 
     counts = cudaq.sample(kernel, 2)
     assert len(counts) == 1
 
-    @cudaq.kernel
+    @cudaq.kernel(output=list[bool])
     def kernel(n: np.int16):
         qubits = cudaq.qvector(n)
+        cudaq.log_output(cudaq.to_bools(mz(qubits)))
 
     counts = cudaq.sample(kernel, 2)
     assert len(counts) == 1
 
-    @cudaq.kernel
+    @cudaq.kernel(output=list[bool])
     def kernel(n: np.int32):
         qubits = cudaq.qvector(n)
+        cudaq.log_output(cudaq.to_bools(mz(qubits)))
 
     counts = cudaq.sample(kernel, 2)
     assert len(counts) == 1
 
-    @cudaq.kernel
+    @cudaq.kernel(output=list[bool])
     def kernel(n: np.int64):
         qubits = cudaq.qvector(n)
+        cudaq.log_output(cudaq.to_bools(mz(qubits)))
 
     counts = cudaq.sample(kernel, 2)
     assert len(counts) == 1
 
-    @cudaq.kernel
+    @cudaq.kernel(output=list[bool])
     def kernel(n: np.int64):
         qubits = cudaq.qvector(n)
+        cudaq.log_output(cudaq.to_bools(mz(qubits)))
 
     counts = cudaq.sample(kernel, 2)
     assert len(counts) == 1
@@ -75,25 +81,27 @@ def test_argument_int():
 def test_adjoint():
     """Test that adjoint can be called on kernels and operations."""
 
-    @cudaq.kernel
+    @cudaq.kernel(output=list[bool])
     def single_adjoint_test():
         q = cudaq.qubit()
         t(q)
         t.adj(q)
+        cudaq.log_output([bool(mz(q))])
 
     counts = cudaq.sample(single_adjoint_test)
     assert len(counts) == 1
 
-    @cudaq.kernel
+    @cudaq.kernel(output=list[bool])
     def qvector_adjoint_test():
         q = cudaq.qvector(2)
         t(q)
         t.adj(q)
+        cudaq.log_output(cudaq.to_bools(mz(q)))
 
     counts = cudaq.sample(qvector_adjoint_test)
     assert len(counts) == 1
 
-    @cudaq.kernel
+    @cudaq.kernel(output=list[bool])
     def rotation_adjoint_test():
         q = cudaq.qubit()
         rx(1.1, q)
@@ -101,6 +109,7 @@ def test_adjoint():
 
         ry(1.1, q)
         ry.adj(1.1, q)
+        cudaq.log_output([bool(mz(q))])
 
     counts = cudaq.sample(rotation_adjoint_test)
     assert len(counts) == 1
@@ -111,13 +120,14 @@ def test_adjoint():
         t(q[1])
         s(q[2])
 
-    @cudaq.kernel
+    @cudaq.kernel(output=list[bool])
     def test_caller():
         q = cudaq.qvector(3)
         x(q[0])
         x(q[2])
         test_kernel_adjoint(q)
         cudaq.adjoint(test_kernel_adjoint, q)
+        cudaq.log_output(cudaq.to_bools(mz(q)))
 
     counts = cudaq.sample(test_caller)
     assert len(counts) == 1
@@ -139,7 +149,7 @@ def test_adjoint():
         -0.00037043841404585794, 0.0003811110195084151, 0.2286823796532558
     ]
 
-    @cudaq.kernel
+    @cudaq.kernel(output=list[bool])
     def kernel(withAdj: bool):
         qubits = cudaq.qvector(num_qubits)
         for i in range(num_electrons):
@@ -148,6 +158,7 @@ def test_adjoint():
         if withAdj:
             cudaq.adjoint(cudaq.kernels.uccsd, qubits, thetas, num_electrons,
                           num_qubits)
+        cudaq.log_output(cudaq.to_bools(mz(qubits)))
 
     counts = cudaq.sample(kernel, False, shots_count=1000)
     assert len(counts) == 6
@@ -254,26 +265,26 @@ def test_control():
 def test_multi_control_gates():
     """Test that a multi-controlled X (Toffoli) gate works with the multi-control API."""
 
-    @cudaq.kernel
+    @cudaq.kernel(output=list[bool])
     def mcx_kernel():
         q = cudaq.qvector(3)
         # State |110>
         x(q[0])
         x(q[1])
         x.ctrl([q[0], q[1]], q[2])
-        mz(q)
+        cudaq.log_output(cudaq.to_bools(mz(q)))
 
     counts = cudaq.sample(mcx_kernel)
     assert len(counts) == 1
     assert '111' in counts
 
-    @cudaq.kernel
+    @cudaq.kernel(output=list[bool])
     def mcx_kernel_neg():
         q = cudaq.qvector(3)
         # State |100>
         x(q[0])
         x.ctrl([q[0], q[1]], q[2])
-        mz(q)
+        cudaq.log_output(cudaq.to_bools(mz(q)))
 
     counts = cudaq.sample(mcx_kernel_neg)
     assert len(counts) == 1
@@ -340,14 +351,14 @@ def test_2grover_compute_action():
         z.ctrl(q[0], q[2])
         z.ctrl(q[1], q[2])
 
-    @cudaq.kernel
+    @cudaq.kernel(output=list[bool])
     def grover(N: int, M: int, oracle: Callable[[cudaq.qview], None]):
         q = cudaq.qvector(N)
         h(q)
         for i in range(M):
             oracle(q)
             reflect2(q)
-        mz(q)
+        cudaq.log_output(cudaq.to_bools(mz(q)))
 
     # print(grover)
 
@@ -577,7 +588,7 @@ def test_exp_pauli():
 
 def test_exp_pauli_zz():
 
-    @cudaq.kernel(disable_quantum_optimization=True)
+    @cudaq.kernel(disable_quantum_optimization=True, output=list[bool])
     def kernel(theta: float):
         q = cudaq.qvector(2)
         h(q[0])
@@ -585,7 +596,7 @@ def test_exp_pauli_zz():
         exp_pauli(theta, q, "ZZ")
         h(q[0])
         h(q[1])
-        mz(q)
+        cudaq.log_output(cudaq.to_bools(mz(q)))
 
     counts = cudaq.sample(kernel, np.pi / 2)
     assert len(counts) == 1
@@ -620,14 +631,16 @@ def test_dynamic_circuit(target):
         cudaq.sample(simple, shots_count=100)
     assert "no longer support" in repr(e)
 
-    @cudaq.kernel
-    def simple_run() -> list[bool]:
+    @cudaq.kernel(output=list[bool])
+    def simple_run():
         q = cudaq.qvector(2)
         h(q[0])
         i = mz(q[0])
         if i:
             x(q[1])
-        return mz(q)
+        _cudaq_result = cudaq.to_bools(mz(q))
+        cudaq.log_output(_cudaq_result)
+        return
 
     results = cudaq.run(simple_run, shots_count=10)
     for result in results:
@@ -640,8 +653,8 @@ def test_dynamic_circuit(target):
 
 def test_teleport():
 
-    @cudaq.kernel
-    def teleport() -> bool:
+    @cudaq.kernel(output=bool)
+    def teleport():
         q = cudaq.qvector(3)
         x(q[0])
         h(q[1])
@@ -660,7 +673,9 @@ def test_teleport():
         if b0:
             z(q[2])
 
-        return mz(q[2])
+        _cudaq_result = bool(mz(q[2]))
+        cudaq.log_output(_cudaq_result)
+        return
 
     results = cudaq.run(teleport, shots_count=10)
     for result in results:
@@ -695,12 +710,12 @@ def test_transitive_dependencies():
     # vqe_kernel thought kernel was a
     # dependency because cudaq.kernel
     # is a Call node in the AST.
-    @cudaq.kernel
+    @cudaq.kernel(output=list[bool])
     def kernel():
         qubit = cudaq.qvector(2)
         h(qubit[0])
         x.ctrl(qubit[0], qubit[1])
-        mz(qubit)
+        cudaq.log_output(cudaq.to_bools(mz(qubit)))
 
     result = cudaq.sample(kernel)
     print(result)
@@ -756,13 +771,13 @@ def test_dbg_ast_strict_path():
     See https://github.com/NVIDIA/cuda-quantum/issues/2342
     """
 
-    @cudaq.kernel
+    @cudaq.kernel(output=list[bool])
     def valid_kernel(n: int, f: float):
         q = cudaq.qvector(n)
         h(q[0])
         cudaq.dbg.ast.print_i64(n)
         cudaq.dbg.ast.print_f64(f)
-        mz(q)
+        cudaq.log_output(cudaq.to_bools(mz(q)))
 
     counts = cudaq.sample(valid_kernel, 2, 2.0)
     assert len(counts) > 0
@@ -771,12 +786,12 @@ def test_dbg_ast_strict_path():
     # isExactCudaqDbgAstCall rejects it because the AST node chain is wrong.
     with pytest.raises(RuntimeError):
 
-        @cudaq.kernel
+        @cudaq.kernel(output=list[bool])
         def invalid_cudaq_ast(n: int):
             q = cudaq.qvector(n)
             h(q[0])
             cudaq.ast.print_i64(n)
-            mz(q)
+            cudaq.log_output(cudaq.to_bools(mz(q)))
 
         cudaq.sample(invalid_cudaq_ast, 2)
 
@@ -784,24 +799,24 @@ def test_dbg_ast_strict_path():
     # never matches the devKey guard.
     with pytest.raises(RuntimeError):
 
-        @cudaq.kernel
+        @cudaq.kernel(output=list[bool])
         def invalid_dbg_cudaq_ast(n: int):
             q = cudaq.qvector(n)
             h(q[0])
             dbg.cudaq.ast.print_i64(n)
-            mz(q)
+            cudaq.log_output(cudaq.to_bools(mz(q)))
 
         cudaq.sample(invalid_dbg_cudaq_ast, 2)
 
     # ast.cudaq.dbg - same: resolveQualifiedName returns 'ast.cudaq.dbg'.
     with pytest.raises(RuntimeError):
 
-        @cudaq.kernel
+        @cudaq.kernel(output=list[bool])
         def invalid_ast_cudaq_dbg(n: int):
             q = cudaq.qvector(n)
             h(q[0])
             ast.cudaq.dbg.print_i64(n)
-            mz(q)
+            cudaq.log_output(cudaq.to_bools(mz(q)))
 
         cudaq.sample(invalid_ast_cudaq_dbg, 2)
 
@@ -972,23 +987,25 @@ def test_list_creation():
             print(i, j, kernel2(N, i, j))
             assert kernel2(N, i, j) == i
 
-    @cudaq.kernel
+    @cudaq.kernel(output=list[bool])
     def kernel3(N: int):
         myList = list(range(N))
         q = cudaq.qvector(N)
         for i in myList:
             x(q[i])
+        cudaq.log_output(cudaq.to_bools(mz(q)))
 
     counts = cudaq.sample(kernel3, 5)
     assert len(counts) == 1
     assert '1' * 5 in counts
 
-    @cudaq.kernel
+    @cudaq.kernel(output=list[bool])
     def kernel4(myList: List[int]):
         q = cudaq.qvector(len(myList))
         casted = list(myList)
         for i in casted:
             x(q[i])
+        cudaq.log_output(cudaq.to_bools(mz(q)))
 
     counts = cudaq.sample(kernel4, list(range(5)))
     assert len(counts) == 1
@@ -999,10 +1016,11 @@ def test_string_argument_error():
 
     with pytest.raises(RuntimeError) as e:
 
-        @cudaq.kernel
+        @cudaq.kernel(output=list[bool])
         def kernel(n: int, s: str):
             qubits = cudaq.qvector(n)
             exp_pauli(2.2, qubits, 'YY')
+            cudaq.log_output(cudaq.to_bools(mz(qubits)))
 
         counts = cudaq.sample(kernel, "aaa")
     assert 'str is not a sup' in repr(e)
@@ -1012,10 +1030,11 @@ def test_list_string_argument_error():
 
     with pytest.raises(RuntimeError) as e:
 
-        @cudaq.kernel
+        @cudaq.kernel(output=list[bool])
         def kernel(n: int, s: list[str]):
             qubits = cudaq.qvector(n)
             exp_pauli(2.2, qubits, 'YY')
+            cudaq.log_output(cudaq.to_bools(mz(qubits)))
 
         counts = cudaq.sample(kernel, 2, ["aaa"])
     assert 'str is not a sup' in repr(e)
@@ -1025,10 +1044,11 @@ def test_list_list_string_argument_error():
 
     with pytest.raises(RuntimeError) as e:
 
-        @cudaq.kernel
+        @cudaq.kernel(output=list[bool])
         def kernel(n: int, s: list[list[str]]):
             qubits = cudaq.qvector(n)
             exp_pauli(2.2, qubits, 'YY')
+            cudaq.log_output(cudaq.to_bools(mz(qubits)))
 
         counts = cudaq.sample(kernel, 2, [["aaa"]])
     assert 'str is not a sup' in repr(e)
@@ -1036,12 +1056,13 @@ def test_list_list_string_argument_error():
 
 def test_broadcast():
 
-    @cudaq.kernel
+    @cudaq.kernel(output=list[bool])
     def kernel(l: list[list[int]]):
         q = cudaq.qvector(2)
         for inner in l:
             for i in inner:
                 x(q[i])
+        cudaq.log_output(cudaq.to_bools(mz(q)))
 
     # list[list[int]] is a single argument, not a broadcast — verify it runs.
     counts = cudaq.sample(kernel, [[0, 1]])
@@ -1313,13 +1334,15 @@ def test_control_operations_2():
 
 def test_bool_op_short_circuit():
 
-    @cudaq.kernel
-    def kernel() -> bool:
+    @cudaq.kernel(output=bool)
+    def kernel():
         qubits = cudaq.qvector(2)
         h(qubits[0])
         if mz(qubits[0]) and mz(qubits[1]):
             x(qubits[1])
-        return mz(qubits[1])
+        _cudaq_result = bool(mz(qubits[1]))
+        cudaq.log_output(_cudaq_result)
+        return
 
     print(kernel)
 
@@ -1330,12 +1353,13 @@ def test_bool_op_short_circuit():
 
 def test_sample_async_issue_args_processed():
 
-    @cudaq.kernel
+    @cudaq.kernel(output=list[bool])
     def kernel(params: np.ndarray):
         q = cudaq.qvector(2)
         x(q[0])
         ry(params[0], q[1])
         x.ctrl(q[1], q[0])
+        cudaq.log_output(cudaq.to_bools(mz(q)))
 
     params = np.array([.59])
     result = cudaq.sample_async(kernel, params, qpu_id=0)
@@ -1392,11 +1416,12 @@ def test_capture_vars():
 
     b = True
 
-    @cudaq.kernel
+    @cudaq.kernel(output=list[bool])
     def canCaptureBool():
         q = cudaq.qubit()
         if b:
             x(q)
+        cudaq.log_output([bool(mz(q))])
 
     counts = cudaq.sample(canCaptureBool)
     counts.dump()
@@ -1410,7 +1435,7 @@ def test_capture_vars():
     l = [.59]
     li = [0, 1]
 
-    @cudaq.kernel
+    @cudaq.kernel(output=list[bool])
     def canCaptureList():
         q = cudaq.qvector(2)
         firstIdx = li[0]
@@ -1418,6 +1443,7 @@ def test_capture_vars():
         x(q[firstIdx])
         ry(l[firstIdx], q[secondIdx])
         x.ctrl(q[secondIdx], q[firstIdx])
+        cudaq.log_output(cudaq.to_bools(mz(q)))
 
     hamiltonian = 5.907 - 2.1433 * spin.x(0) * spin.x(1) - 2.1433 * spin.y(
         0) * spin.y(1) + .21829 * spin.z(0) - 6.125 * spin.z(1)
@@ -1570,12 +1596,13 @@ def test_invalid_cudaq_type():
 
 def test_bool_list_elements():
 
-    @cudaq.kernel
+    @cudaq.kernel(output=list[bool])
     def kernel(var: list[bool]):
         q = cudaq.qubit()
         x(q)
         if var[0]:
             x(q)
+        cudaq.log_output([bool(mz(q))])
 
     counts = cudaq.sample(kernel, [False], shots_count=100)
     assert '1' in counts and len(counts) == 1
@@ -1601,13 +1628,15 @@ def test_list_float_pass_list_int():
 
 def test_cmpi_error_ints_different_widths():
 
-    @cudaq.kernel
-    def test() -> bool:
+    @cudaq.kernel(output=bool)
+    def test():
         q = cudaq.qubit()
         i = mz(q)
         if i == 1:
             x(q)
-        return mz(q)
+        _cudaq_result = bool(mz(q))
+        cudaq.log_output(_cudaq_result)
+        return
 
     test()
     results = cudaq.run(test, shots_count=10)
@@ -2156,12 +2185,13 @@ def test_u3_op():
     counts = cudaq.sample(check_x)
     assert counts["1"] == 1000
 
-    @cudaq.kernel
+    @cudaq.kernel(output=list[bool])
     def bell_pair():
         qubits = cudaq.qvector(2)
         # implement Hadamard gate with U3
         u3(np.pi / 2, 0, np.pi, qubits[0])
         cx(qubits[0], qubits[1])
+        cudaq.log_output(cudaq.to_bools(mz(qubits)))
 
     counts = cudaq.sample(bell_pair)
     assert (len(counts) == 2)
@@ -2208,10 +2238,11 @@ def test_u3_adj():
 
 def test_u3_parameterized():
 
-    @cudaq.kernel
+    @cudaq.kernel(output=list[bool])
     def param_kernel(theta: float, phi: float, lambda_: float):
         q = cudaq.qubit()
         u3(theta, phi, lambda_, q)
+        cudaq.log_output([bool(mz(q))])
 
     counts = cudaq.sample(param_kernel, np.pi, np.pi, np.pi / 2)
     assert counts["1"] == 1000
@@ -2219,11 +2250,12 @@ def test_u3_parameterized():
 
 def test_reset():
 
-    @cudaq.kernel
+    @cudaq.kernel(output=list[bool])
     def single_qubit():
         q = cudaq.qubit()
         x(q)
         reset(q)
+        cudaq.log_output([bool(mz(q))])
 
     counts = cudaq.sample(single_qubit)
     assert counts['0'] == 1000
@@ -2352,14 +2384,14 @@ def test_issue_1682():
 
 def test_subtract():
 
-    @cudaq.kernel
+    @cudaq.kernel(output=list[bool])
     def bug_subtract():
         qubits = cudaq.qvector(4)
         x(qubits[0:2])
         mu = 0.7951
         sigma = 0.6065
         rz(1.0 - (mu / sigma), qubits[1])
-        mz(qubits)
+        cudaq.log_output(cudaq.to_bools(mz(qubits)))
 
     cudaq.sample(bug_subtract)
 
@@ -2780,45 +2812,49 @@ def test_adjoint_then_control_with_constant_args():
 
 def test_numpy_functions():
 
-    @cudaq.kernel
+    @cudaq.kernel(output=list[bool])
     def kernel():
         q = cudaq.qvector(3)
         h(q)
         rx(np.pi, q[0])
         ry(np.e, q[1])
         rz(np.euler_gamma, q[2])
+        cudaq.log_output(cudaq.to_bools(mz(q)))
 
     # test here is that this compiles and runs
     cudaq.sample(kernel).dump()
 
     with pytest.raises(RuntimeError):
 
-        @cudaq.kernel
+        @cudaq.kernel(output=list[bool])
         def valid_unsupported():
             q = cudaq.qubit()
             h(q)
             r1(np.inf, q)
+            cudaq.log_output([bool(mz(q))])
 
         cudaq.sample(valid_unsupported)
 
     with pytest.raises(RuntimeError):
 
-        @cudaq.kernel
+        @cudaq.kernel(output=list[bool])
         def invalid_unsupported():
             q = cudaq.qubit()
             h(q)
             r1(np.foo, q)
+            cudaq.log_output([bool(mz(q))])
 
         cudaq.sample(invalid_unsupported)
 
 
 def test_in_comparator():
 
-    @cudaq.kernel
+    @cudaq.kernel(output=list[bool])
     def kernel(ind: int):
         q = cudaq.qubit()
         if ind in [6, 13, 20, 27, 34]:
             x(q)
+        cudaq.log_output([bool(mz(q))])
 
     c = cudaq.sample(kernel, 1)
     assert len(c) == 1 and '0' in c
@@ -2837,11 +2873,12 @@ def test_in_comparator():
     c = cudaq.sample(kernel, 36)
     assert len(c) == 1 and '0' in c
 
-    @cudaq.kernel
+    @cudaq.kernel(output=list[bool])
     def kernel(ind: int):
         q = cudaq.qubit()
         if ind not in [6, 13, 20, 27, 34]:
             x(q)
+        cudaq.log_output([bool(mz(q))])
 
     c = cudaq.sample(kernel, 1)
     assert len(c) == 1 and '1' in c
@@ -2891,35 +2928,45 @@ def test_attribute_access_on_call_results():
         i: int
         j: int
 
-    @cudaq.kernel
-    def test_attribute_on_call() -> int:
+    @cudaq.kernel(output=int)
+    def test_attribute_on_call():
         """Test accessing attribute on dataclass constructor call result."""
-        return M(6, 9).i
+        _cudaq_result = M(6, 9).i
+        cudaq.log_output(_cudaq_result)
+        return
 
     @cudaq.kernel
     def nested_kernel() -> M:
         return M(6, 9)
 
-    @cudaq.kernel
-    def test_attribute_on_kernel_call() -> int:
-        return nested_kernel().i
+    @cudaq.kernel(output=int)
+    def test_attribute_on_kernel_call():
+        _cudaq_result = nested_kernel().i
+        cudaq.log_output(_cudaq_result)
+        return
 
-    @cudaq.kernel
-    def test_attribute_on_call_with_qubits() -> int:
+    @cudaq.kernel(output=int)
+    def test_attribute_on_call_with_qubits():
         """Test accessing attribute on dataclass constructor call result with qubits."""
         q = cudaq.qvector(5)
-        return M(6, 9).i
+        _cudaq_result = M(6, 9).i
+        cudaq.log_output(_cudaq_result)
+        return
 
-    @cudaq.kernel
-    def test_attribute_on_call_in_assignment() -> int:
+    @cudaq.kernel(output=int)
+    def test_attribute_on_call_in_assignment():
         """Test accessing attribute on dataclass constructor call result in assignment."""
         foo = M(6, 9).i
-        return foo
+        _cudaq_result = foo
+        cudaq.log_output(_cudaq_result)
+        return
 
-    @cudaq.kernel
-    def test_attribute_on_call_in_expression() -> int:
+    @cudaq.kernel(output=int)
+    def test_attribute_on_call_in_expression():
         """Test accessing attribute on dataclass constructor call result in expression."""
-        return M(6, 9).i + M(3, 4).j
+        _cudaq_result = M(6, 9).i + M(3, 4).j
+        cudaq.log_output(_cudaq_result)
+        return
 
     # Test that all kernels compile and run successfully
     result1 = cudaq.run(test_attribute_on_call)[0]
@@ -2943,10 +2990,12 @@ def test_attribute_access_on_call_results():
         x: float
         y: float
 
-    @cudaq.kernel
-    def test_point_attribute() -> float:
+    @cudaq.kernel(output=float)
+    def test_point_attribute():
         """Test accessing attribute on different dataclass."""
-        return Point(3.14, 2.71).x
+        _cudaq_result = Point(3.14, 2.71).x
+        cudaq.log_output(_cudaq_result)
+        return
 
     result5 = cudaq.run(test_point_attribute)[0]
     assert abs(result5 - 3.14) < 1e-6
@@ -2974,10 +3023,12 @@ def test_mid_circuit_measurements():
 
         return result
 
-    @cudaq.kernel
-    def caller() -> list[bool]:
+    @cudaq.kernel(output=list[bool])
+    def caller():
         qr = cudaq.qvector(4)
-        return callee(qr)
+        _cudaq_result = callee(qr)
+        cudaq.log_output(_cudaq_result)
+        return
 
     results = cudaq.run(caller, shots_count=10)
     assert len(results) == 10
@@ -3074,10 +3125,11 @@ def test_struct_list_int_member():
         num_qubits: list[int]
         angles: list[float]
 
-    @cudaq.kernel
+    @cudaq.kernel(output=list[bool])
     def kernel_alloc_from_int(config: QubitConfig):
         qubits = cudaq.qvector(config.num_qubits[0])
         ry(config.angles[0], qubits[0])
+        cudaq.log_output(cudaq.to_bools(mz(qubits)))
 
     instance = QubitConfig(num_qubits=[2], angles=[np.pi])
     counts = cudaq.sample(kernel_alloc_from_int, instance)
@@ -3096,11 +3148,11 @@ def test_named_reg_in_sample(capfd):
     captured = capfd.readouterr()
     assert "WARNING" in captured.err
 
-    @cudaq.kernel
+    @cudaq.kernel(output=list[bool])
     def bar():
         q = cudaq.qubit()
         x(q)
-        mz(q)
+        cudaq.log_output([bool(mz(q))])
 
     cudaq.sample(bar)
     captured = capfd.readouterr()

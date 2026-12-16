@@ -44,19 +44,19 @@ struct parity_check {
 };
 
 // 40 logical qubits total, 8 peak concurrent — only works if reuse is active.
-struct outer {
-  int operator()() __qpu__ {
+struct outer : cudaq::EntryPoint<int> {
+  void operator()() __qpu__ {
     cudaq::qvector data(4);
     x(data[0]); // data[0]=1, rest 0 → parity_check returns 1 each round
     int acc = 0;
     for (int i = 0; i < 9; ++i)
       acc += parity_check{}(data);
-    return acc;
+    log_output(acc);
   }
 };
 
 int main() {
-  auto results = cudaq::run(1, outer{});
+  auto results = cudaq::launch(cudaq::policy::run<int>{1}, outer{});
   // data[0]=1 so mz(anc[0]) = 1 in every round → 9 rounds → acc == 9
   assert(results[0] == 9);
   printf("qubit reuse OK: 40 logical qubits, result=%d\n", results[0]);

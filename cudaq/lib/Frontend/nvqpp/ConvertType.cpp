@@ -339,10 +339,17 @@ QuakeTypeVisitor::convertProductType(clang::RecordDecl *x,
 
   // - Does this product type have (user-defined) member functions? Not allowed.
   if (auto *cxxRd = dyn_cast<clang::CXXRecordDecl>(x)) {
-    auto numMethods = [&cxxRd]() {
+    // `cudaq::EntryPoint` is the base of a kernel that has an output. Its
+    // `log_output` is lowered by the bridge: it is not a method to be called.
+    const bool isEntryPoint = cxxRd->getIdentifier() &&
+                              cxxRd->getName() == "EntryPoint" &&
+                              isInNamespace(cxxRd, "cudaq");
+    auto numMethods = [&cxxRd, isEntryPoint]() {
       std::size_t count = 0;
       for (auto methodIter = cxxRd->method_begin();
            methodIter != cxxRd->method_end(); ++methodIter) {
+        if (isEntryPoint)
+          continue;
         // Don't check if this is a __qpu__ struct method
         if (auto attr = (*methodIter)->getAttr<clang::AnnotateAttr>();
             attr && attr->getAnnotation().str() == cudaq::kernelAnnotation)
@@ -604,6 +611,10 @@ QuakeTypeVisitor::interceptRecordDecl(clang::RecordDecl *x, bool &intercepted) {
         return std::nullopt;
       return cc::IndirectCallableType::get(cast<FunctionType>(*fnTy));
     }
+    // The base of a kernel that has an output. It has no data, so it is
+    // converted as any other class is.
+    if (name == "EntryPoint")
+      return notIntercepted();
     if (!isInNamespace(x, "solvers") && !isInNamespace(x, "qec")) {
       auto loc = toLocation(x->getSourceRange());
       TODO_loc(loc, "unhandled type, " + name + ", in cudaq namespace");
@@ -764,11 +775,15 @@ bool QuakeBridgeVisitor::doSyntaxChecks(const clang::FunctionDecl *x,
   };
   if (!protoTy)
     return syntaxError("kernel must have a prototype");
-  if (protoTy->getNumParams() != funcTy.getNumInputs()) {
+  // The `self` argument, if the kernel has one, is not an argument of the
+  // device function.
+  const unsigned numSelf = hasSelfParameter(x) ? 1 : 0;
+  if (protoTy->getNumParams() - numSelf != funcTy.getNumInputs()) {
     // The arity of the function doesn't match, so report an error.
     return syntaxError("kernel has unexpected arguments");
   }
-  for (auto [t, p] : llvm::zip(funcTy.getInputs(), x->parameters())) {
+  for (auto [t, p] :
+       llvm::zip(funcTy.getInputs(), x->parameters().drop_front(numSelf))) {
     // Structs, lambdas, functions are valid callable objects. Also pure
     // device kernels may take veq and/or ref arguments.
     if (isKernelArgumentType(t) || isReferenceToCallableRecord(t, p) ||

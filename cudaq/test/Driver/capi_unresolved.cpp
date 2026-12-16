@@ -13,14 +13,16 @@
 
 #include "cudaq.h"
 
-__qpu__ void bell() {
+__qpu__ void bell(cudaq::EntryPoint<std::vector<bool>> &self) {
   cudaq::qvector q(2);
   h(q[0]);
   x<cudaq::ctrl>(q[0], q[1]);
-  mz(q);
+  self.log_output(cudaq::to_bools(mz(q)));
 }
 
-int run() { return cudaq::sample(bell).size(); }
+int run() {
+  return cudaq::sample(cudaq::make_entry_point<std::vector<bool>>(bell)).size();
+}
 
 // clang-format off
 // CHECK: warning: {{.*}}capi_unresolved.cpp: references CUDA-Q symbols outside the nvq++ C-API:

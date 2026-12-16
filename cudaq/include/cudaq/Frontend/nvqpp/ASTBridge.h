@@ -611,6 +611,17 @@ public:
                                    const clang::FunctionDecl *x);
   bool doSyntaxChecks(const clang::FunctionDecl *x, mlir::FunctionType funcTy);
 
+  /// Whether the first parameter of kernel \p x is its `self` argument: a
+  /// reference to a type of the form `cudaq::EntryPoint<Output>`. The argument
+  /// stands for the kernel itself, as `this` does for a member function, and the
+  /// kernel calls `self.log_output(value)`. The device function has no such
+  /// argument, and the host function has one more leading pointer.
+  static bool hasSelfParameter(const clang::FunctionDecl *x);
+
+  /// The type of \p x as the device function sees it, which is the type of
+  /// \p x without its `self` argument, if it has one.
+  clang::QualType deviceFunctionType(const clang::FunctionDecl *x);
+
   /// The data members of the kernel class of \p x, in declaration order, if
   /// \p x is the call operator of a kernel class. The values of these members
   /// are passed to the kernel as its leading arguments.
@@ -838,6 +849,11 @@ public:
     // before the declaration that makes it a kernel is seen, so these are only
     // checked at the end of the translation unit.
     std::vector<const clang::FunctionDecl *> deferredParameterChecks;
+    // The generic lambdas that are kernels. Clang instantiates the call
+    // operator of a generic lambda when a call needs it, which can be after the
+    // lambda was visited, so the instantiations are registered at the end of the
+    // translation unit.
+    std::vector<const clang::LambdaExpr *> genericLambdaKernels;
     clang::CallGraph callGraphBuilder;
 
     // The builder instance used to create MLIR nodes

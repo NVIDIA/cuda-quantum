@@ -23,7 +23,7 @@ quake.wire_set @wires[2147483647]
 // CHECK:       quake.mz %[[OUTER]]#0
 // CHECK:       quake.mz %[[OUTER]]#1
 // CHECK:       quake.mz %[[OUTER]]#2
-func.func @nested_scope_then_swap() attributes {quake.cudaq_run = []} {
+func.func @nested_scope_then_swap() attributes {"cudaq-output-type" = i1} {
   cc.scope {
     %q0 = quake.borrow_wire @wires[0] : !quake.wire
     %q1 = quake.borrow_wire @wires[1] : !quake.wire
@@ -61,7 +61,7 @@ func.func @nested_scope_then_swap() attributes {quake.cudaq_run = []} {
 // CHECK:       quake.mz %[[SECOND]]#0
 // CHECK:       quake.mz %[[SECOND]]#1
 // CHECK:       quake.mz %[[FIRST]]#2
-func.func @sibling_scope_result_mappings() attributes {quake.cudaq_run = []} {
+func.func @sibling_scope_result_mappings() attributes {"cudaq-output-type" = i1} {
   cc.scope {
     %q0 = quake.borrow_wire @wires[0] : !quake.wire
     %q1 = quake.borrow_wire @wires[1] : !quake.wire

@@ -22,16 +22,20 @@
 #include <cudaq.h>
 #include <iostream>
 
-__qpu__ void foo(bool value) {
+__qpu__ void foo(cudaq::EntryPoint<std::vector<bool>> &self, bool value) {
   cudaq::qubit q;
   if (value)
     x(q);
 
-  mz(q);
+  bool bits_0 = mz(q);
+  std::vector<bool> bits(1);
+  bits[0] = bits_0;
+  self.log_output(bits);
 }
 
 int main() {
-  auto result = cudaq::sample(100, foo, true);
+  auto result =
+      cudaq::sample(100, cudaq::make_entry_point<std::vector<bool>>(foo), true);
 
 #ifndef SYNTAX_CHECK
   std::cout << result.most_probable() << '\n';

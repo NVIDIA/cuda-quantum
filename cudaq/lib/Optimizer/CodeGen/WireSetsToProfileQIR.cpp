@@ -6,8 +6,10 @@
  * the terms of the Apache License 2.0 which accompanies this distribution.    *
  ******************************************************************************/
 
+#include "cudaq/Optimizer/Analysis/LoggedResults.h"
 #include "PassDetails.h"
 #include "nlohmann/json.hpp"
+#include "cudaq/Frontend/nvqpp/AttributeNames.h"
 #include "cudaq/Optimizer/Builder/CompilerNames.h"
 #include "cudaq/Optimizer/Builder/Intrinsics.h"
 #include "cudaq/Optimizer/Builder/RuntimeNames.h"
@@ -312,10 +314,11 @@ struct WireSetRewrite : OpConversionPattern<cudaq::quake::WireSetOp> {
 struct MzRewrite : OpConversionPattern<cudaq::quake::MzOp> {
   using Base = OpConversionPattern;
   explicit MzRewrite(TypeConverter &typeConverter, unsigned &counter,
-                     OutputNamesType &resultQubitVals, MLIRContext *ctxt,
-                     PatternBenefit benefit = 1)
+                     OutputNamesType &resultQubitVals,
+                     DenseMap<Operation *, std::size_t> &logRank,
+                     MLIRContext *ctxt, PatternBenefit benefit = 1)
       : Base(typeConverter, ctxt, benefit), resultCount(counter),
-        resultQubitVals(resultQubitVals) {}
+        resultQubitVals(resultQubitVals), logRank(logRank) {}
 
   LogicalResult
   matchAndRewrite(cudaq::quake::MzOp meas, OpAdaptor adaptor,
@@ -323,14 +326,26 @@ struct MzRewrite : OpConversionPattern<cudaq::quake::MzOp> {
 
     const auto regName = meas.getRegisterName();
     const ModuleOp mod = meas->getParentOfType<ModuleOp>();
-    const bool isCudaqRun = meas->getParentOfType<func::FuncOp>()->hasAttr(
-        cudaq::runtime::enableCudaqRun);
+    // A kernel that declares its output logs it with `log_output`: its
+    // measurements are not recorded as registers.
+    const bool isCudaqRun =
+        cudaq::opt::declaresOutput(meas->getParentOfType<func::FuncOp>());
 
     // FIXME: Must use sequentially assigned result ids
     std::string funcName = toQisBodyName(std::string("mz"));
     auto loc = meas.getLoc();
-    Value idCon =
-        arith::ConstantIntOp::create(rewriter, loc, resultCount++, 64);
+    // The results of the measurements that a kernel logs are numbered in the
+    // order it logs them; the others follow (see `planLoggedResults`).
+    // A measurement that `log-order-measurements` already put in the order of
+    // the log is tagged, and is numbered in the order it is met.
+    auto ranked = logRank.find(meas);
+    const bool logged = ranked != logRank.end() ||
+                        meas->hasAttr(cudaq::opt::LoggedResultAttrName);
+    const std::size_t resultId = ranked != logRank.end() ? ranked->second
+                                 : logged                ? preLogged++
+                                                         : logRank.size() + unlogged++;
+    ++resultCount;
+    Value idCon = arith::ConstantIntOp::create(rewriter, loc, resultId, 64);
     auto imTy =
         cudaq::cc::PointerType::get(NoneType::get(rewriter.getContext()));
     idCon = cudaq::cc::CastOp::create(rewriter, loc, imTy, idCon);
@@ -343,7 +358,7 @@ struct MzRewrite : OpConversionPattern<cudaq::quake::MzOp> {
     rewriter.replaceOp(meas, ValueRange{measOut, adaptor.getTargets()[0]});
 
     // Results are recorded here, even when directly discriminated.
-    if (regName && !isCudaqRun) {
+    if (regName && (!isCudaqRun || logged)) {
       cudaq::IRBuilder irb(rewriter.getContext());
       // NB: This is thread safe as it should never do an insertion, just a
       // lookup.
@@ -354,9 +369,12 @@ struct MzRewrite : OpConversionPattern<cudaq::quake::MzOp> {
       Value nameValCStr =
           cudaq::cc::CastOp::create(rewriter, loc, cstrTy, nameVal);
 
-      func::CallOp::create(rewriter, loc, mlir::TypeRange{},
-                           cudaq::opt::QIRRecordOutput,
-                           ValueRange{resultVal, nameValCStr});
+      auto record = func::CallOp::create(rewriter, loc, mlir::TypeRange{},
+                                         cudaq::opt::QIRRecordOutput,
+                                         ValueRange{resultVal, nameValCStr});
+      if (isCudaqRun)
+        record->setAttr(cudaq::opt::ResultIndexAttrName,
+                        rewriter.getI64IntegerAttr(resultId));
     }
 
     // Populate resultQubitVals[]
@@ -369,7 +387,8 @@ struct MzRewrite : OpConversionPattern<cudaq::quake::MzOp> {
     std::string regNameStr;
     if (regName)
       regNameStr = regName->str();
-    resultQubitVals[resultCount - 1] = std::make_pair(qubitNum, regNameStr);
+    if (!isCudaqRun || logged)
+      resultQubitVals[resultId] = std::make_pair(qubitNum, regNameStr);
 
     return success();
   }
@@ -377,6 +396,9 @@ struct MzRewrite : OpConversionPattern<cudaq::quake::MzOp> {
 private:
   unsigned &resultCount;
   OutputNamesType &resultQubitVals;
+  DenseMap<Operation *, std::size_t> &logRank;
+  mutable std::size_t unlogged = 0;
+  mutable std::size_t preLogged = 0;
 };
 
 struct DiscriminateRewrite : OpConversionPattern<cudaq::quake::DiscriminateOp> {
@@ -437,8 +459,19 @@ struct WireSetToProfileQIRPass
         GeneralRewrite<cudaq::quake::SwapOp>,
         GeneralRewrite<cudaq::quake::PhasedRxOp>, BorrowWireRewrite,
         ResetRewrite, ReturnWireRewrite>(quakeTypeConverter, context);
+    // A target that reports only the results of measurements: the measurements
+    // a kernel that declares its output logs are the output.
+    DenseMap<Operation *, std::size_t> logRank;
+    bool planFailed = false;
+    op.walk([&](func::FuncOp func) {
+      if (cudaq::opt::declaresOutput(func) &&
+          failed(cudaq::opt::planLoggedResults(func, logRank, builder)))
+        planFailed = true;
+    });
+    if (planFailed)
+      return signalPassFailure();
     patterns.insert<MzRewrite>(quakeTypeConverter, resultCounter,
-                               resultQubitVals, context);
+                               resultQubitVals, logRank, context);
     patterns.insert<DiscriminateRewrite>(quakeTypeConverter, context);
     ConversionTarget target(*context);
     target.addLegalDialect<arith::ArithDialect, cudaq::cc::CCDialect,
@@ -679,8 +712,6 @@ struct WireSetToProfileQIRPostPass
 
 void cudaq::opt::addWiresetToProfileQIRPipeline(OpPassManager &pm,
                                                 StringRef profile) {
-  pm.addNestedPass<func::FuncOp>(
-      cudaq::opt::createEraseCompilerGeneratedEvince());
   pm.addNestedPass<func::FuncOp>(createCanonicalizerPass());
   cudaq::opt::addPhaseLifecycle(pm);
   pm.addNestedPass<func::FuncOp>(cudaq::opt::createExpandControlNegations());

@@ -1022,13 +1022,6 @@ def GenerateKernelExecution : Pass<"kernel-execution", "mlir::ModuleOp"> {
                    support any dynamic parameters.
     ```
 
-    The `generate-run-stack` option must be used whenever `cudaq::run` is being
-    used to launch kernels. This flag will enable the generation of a second
-    launch stack for entry-point kernels that duplicates the functionality of
-    the entry-point kernel's body while omitting its return value. While this
-    clearly changes the semantics of the kernel call, some transport layers
-    require that return values be dropped on the floor.
-
     The `posit-nullary` option works with the `change-semantics` option of
     argument synthesis. If argument synthesis does not change the semantics (by
     blindly removing its arguments) of the kernel, then this pass should set the
@@ -1048,8 +1041,6 @@ def GenerateKernelExecution : Pass<"kernel-execution", "mlir::ModuleOp"> {
       "The starting argument index for the argsCreator.">,
     Option<"codegenKind", "codegen", "std::size_t", /*default=*/"0",
       "Set the kind of code to generate for the launches.">,
-    Option<"genRunStack", "generate-run-stack", "bool", /*default=*/"false",
-      "Generate a cudaq::run stack for the entry-point kernels.">,
     Option<"deferToJIT", "deferred", "bool", /*default=*/"false",
       "Defer generating kernel execution until JIT time.">,
     Option<"positNullary", "posit-nullary", "bool", /*default=*/"false",
@@ -1135,15 +1126,50 @@ def GlobalizeArrayValues : Pass<"globalize-array-values", "mlir::ModuleOp"> {
   }];
 }
 
-def InjectImplicitOutput : Pass<"inject-implicit-output", "mlir::func::FuncOp"> {
-  let summary = "Inject quake.evince ops for implicitly output quantum values.";
+def VerifyOutputConstruction : Pass<"verify-output-construction", "mlir::func::FuncOp"> {
+  let summary = "Check that a kernel's output calls construct its output type.";
   let description = [{
-    This pass inserts `quake.evince` operations for each `quake.alloca` at
-    the top level of a `func.func`. The evince ops are added to a new exit
-    block that all return ops are redirected through, preserving the declaration
-    order of the allocations. Unlike `add-dealloc`, this pass does not recurse
-    into nested regions.
+    A kernel that declares an output type logs its output with calls of
+    `log_output`, which are, in aggregate, the arguments of a constructor of
+    that type. For an entry-point kernel that declares one, check that the
+    values logged, in order, can construct it, and report an error if they
+    cannot: the wrong number of values for a scalar or a struct, a value of the
+    wrong type, or more than one call for a whole value.
+
+    The check is limited to what is certain at this stage. When the number of
+    calls is not yet known, because a call is in a loop or a branch, the
+    launcher checks it at run time. A kernel that declares no output type is
+    not changed or checked.
   }];
+}
+
+def OutputProvenance : Pass<"output-provenance", "mlir::ModuleOp"> {
+  let summary = "Report the ordered output of each entry-point kernel.";
+  let description = [{
+    Report, as remarks, the output of every entry-point kernel: the positions
+    that the user-written `quake.evince` operations make observable, in the order
+    they are written, and for each position whether it is the outcome of one
+    measurement of one qubit (`direct`), a function of several measurements
+    (`derived`), or not a measurement at all (`other`). A position is `terminal`
+    when its measurements could be deferred to the end of the kernel.
+
+    The report comes from `OutputProvenanceAnalysis`, a cached analysis of one
+    function. This pass does not change the IR and preserves every analysis. It
+    expects the kernel to be inlined and its classical memory to be promoted to
+    registers (`memtoreg{quantum=0}`), as it is when a kernel is launched.
+
+    With `require-output`, an entry-point kernel that has no user-written
+    `quake.evince`, in itself or in any kernel it calls, is an error. Every
+    launchable kernel must log at least one output with `cudaq::log_output`.
+  }];
+
+  let options = [
+    Option<"requireOutput", "require-output", "bool", /*default=*/"false",
+      "Report an error for an entry-point kernel that logs no output.">
+  ];
+
+  let dependentDialects = ["cudaq::quake::QuakeDialect",
+                           "mlir::func::FuncDialect"];
 }
 
 // LambdaLifting is a module pass because it may modify the ModuleOp and add
@@ -2186,24 +2212,6 @@ def ResourceCountPreprocess :
     Option<"dumpPreprocessed", "dump-preprocessed", "bool", /*default=*/"false",
       "Dump preprocessed gates instead of counting them (useful for testing)">,
   ];
-}
-
-def RunSemanticsHackery : Pass<"run-semantics-hackery", "mlir::ModuleOp"> {
-  let summary = "Adapt vector results for cudaq::run entry points.";
-  let description = [{
-    `cudaq::run` entry points log kernel results instead of returning them
-    through the host ABI. After the `kernel-execution` pass creates the `.run`
-    wrapper, this pass finds wrappers that call kernels returning `!cc.sequence`,
-    clones those kernels, removes calls to `__nvqpp_vectorCopyCtor` from the
-    clones, and inlines the clones into the wrappers. The inlining is part of
-    the transformation and does not depend on any later inlining pipeline: with
-    the copy to the heap removed, the result of a clone refers to the stack
-    frame of the clone, which must therefore be the frame of the wrapper. This
-    pass must run after `kernel-execution`, while both the generated wrapper and
-    original kernel are present.
-  }];
-
-  let dependentDialects = ["cudaq::cc::CCDialect", "mlir::func::FuncDialect"];
 }
 
 def SROA : Pass<"cc-sroa"> {

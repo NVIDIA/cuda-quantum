@@ -13,6 +13,7 @@
 #include "cudaq_internal/compiler/CompiledModuleHelper.h"
 #include "py_alt_launch_kernel.h"
 #include "utils/OpaqueArguments.h"
+#include "cudaq/Frontend/nvqpp/AttributeNames.h"
 #include "cudaq/algorithms/dem/policy.h"
 #include "cudaq/algorithms/estimate/policy.h"
 #include "cudaq/algorithms/observe/policy.h"
@@ -223,25 +224,19 @@ struct PyProtocol<run_policy> {
     return kw;
   }
 
-  /// Read the return type that the frontend recorded before lowering the
-  /// kernel.
-  static mlir::Type readReturnType(const CompiledModule &module,
+  /// Read the output type that the frontend recorded on the kernel. A kernel
+  /// declares it, and builds the output with `log_output`.
+  static mlir::Type readOutputType(const CompiledModule &module,
                                    const std::string &name) {
     auto function = lookupKernel(module);
-    // GenKernelExecution annotates the generated .run wrapper. A native C++
-    // caller dispatches its original entry and does not expose this schema.
-    if (function && function.getName().ends_with(".run")) {
-      auto types =
-          function->getAttrOfType<mlir::ArrayAttr>(runtime::enableCudaqRun);
-      if (types && types.size() == 1) {
-        if (auto attr = mlir::dyn_cast<mlir::TypeAttr>(types[0])) {
-          return attr.getValue();
-        }
-      }
+    if (function) {
+      if (auto attr = function->getAttrOfType<mlir::TypeAttr>(
+              cudaq::outputTypeAttrName))
+        return attr.getValue();
     }
     throw std::runtime_error(
-        fmt::format("Python run endpoints require a compiled .run entry with "
-                    "return type metadata for kernel '{}'",
+        fmt::format("Python run endpoints require a kernel that declares the "
+                    "type of its output, but kernel '{}' declares none",
                     name));
   }
 
@@ -250,10 +245,7 @@ struct PyProtocol<run_policy> {
                            const CompiledModule &module) {
     // The Python frontend appends a process-specific address and run suffix.
     auto name = policy.kernelName.substr(0, policy.kernelName.find(".."));
-    if (name.ends_with(".run")) {
-      name.resize(name.size() - std::string_view(".run").size());
-    }
-    auto returnType = readReturnType(module, name);
+    auto returnType = readOutputType(module, name);
     if (returnType.isInteger(1)) {
       return false;
     }
@@ -263,8 +255,8 @@ struct PyProtocol<run_policy> {
       }
     }
     throw nanobind::type_error(
-        fmt::format("Python run endpoints require a kernel returning bool or "
-                    "list[bool], but kernel '{}' has return type '{}'",
+        fmt::format("Python run endpoints require a kernel whose output is "
+                    "bool or list[bool], but kernel '{}' has output type '{}'",
                     name, mlirTypeToString(returnType))
             .c_str());
   }

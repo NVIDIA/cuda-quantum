@@ -13,14 +13,17 @@
 #include "quantum_lib/quantum_lib.h"
 #include "runtime/interop/PythonCppInterop.h"
 #include "cudaq/algorithms/dem.h"
-#include "cudaq/algorithms/run.h"
+#include "cudaq/algorithms/entry_point_launch.h"
 #include "cudaq/qis/qkernel.h"
 #include <nanobind/nanobind.h>
 #include <nanobind/stl/vector.h>
 
 NB_MODULE(cudaq_test_cpp_dem, m) {
-  m.def("run_native_bit",
-        []() -> bool { return cudaq::run(1, cudaq::read_one).front(); });
+  m.def("run_native_bit", []() -> bool {
+    return cudaq::launch(cudaq::policy::run<bool>{1},
+                         cudaq::make_entry_point<bool>(cudaq::read_one))
+        .front();
+  });
   m.def(
       "run_measure_handle_callback",
       [](nanobind::object qern) {

@@ -14,10 +14,11 @@ operator = spin.z(0)
 print(operator)  # prints: [1+0j] Z
 
 
-@cudaq.kernel
+@cudaq.kernel(output=list[bool])
 def kernel():
     qubit = cudaq.qubit()
     h(qubit)
+    cudaq.log_output([bool(mz(qubit))])
     # [End Observe1]
 
 

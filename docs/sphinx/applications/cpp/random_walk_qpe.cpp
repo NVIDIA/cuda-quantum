@@ -10,8 +10,8 @@
 // invocation.
 
 // Ref: https://arxiv.org/pdf/2208.04526
-struct rwpe {
-  double operator()(const int n_iter, double mu, double sigma) __qpu__ {
+struct rwpe : cudaq::EntryPoint<double> {
+  void operator()(const int n_iter, double mu, double sigma) __qpu__ {
     int iteration = 0;
 
     // Allocate the qubits
@@ -43,7 +43,7 @@ struct rwpe {
       reset(aux);
     }
 
-    return 2. * mu;
+    log_output(2. * mu);
   }
 };
 
@@ -54,7 +54,8 @@ int main() {
   constexpr int numIters = 24;
   constexpr double mu = 0.7951;
   constexpr double sigma = 0.6065;
-  auto phases = cudaq::run(shots, rwpe{}, numIters, mu, sigma);
+  auto phases = cudaq::launch(cudaq::policy::run<double>{shots}, rwpe{},
+                              numIters, mu, sigma);
 
   for (auto &phase : phases)
     printf("Phase = %lf\n", phase);

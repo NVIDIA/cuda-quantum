@@ -15,8 +15,8 @@
 #include <iostream>
 #include <map>
 
-struct test_adaptive {
-  std::vector<bool> operator()() __qpu__ {
+struct test_adaptive : cudaq::EntryPoint<std::vector<bool>> {
+  void operator()() __qpu__ {
     std::vector<bool> results(2);
     cudaq::qubit a, b;
     x(a);
@@ -26,13 +26,14 @@ struct test_adaptive {
     }
     results[0] = mz(a);
     results[1] = mz(b);
-    return results;
+    log_output(results);
   }
 };
 
 #define RUN_AND_PRINT_RESULT_DICT(TEST_NAME)                                   \
   do {                                                                         \
-    auto results = cudaq::run(nShots, TEST_NAME);                              \
+    auto results = cudaq::launch(                                              \
+        cudaq::policy::run<std::vector<bool>>{nShots}, TEST_NAME);             \
     std::map<std::string, std::size_t> bitstring_counts;                       \
     for (const auto &result : results) {                                       \
       std::string bits =                                                       \
@@ -51,11 +52,15 @@ int main() {
   const int nShots = 1000;
 
   // Check that qubits show up in the return order
-  auto test0 = []() __qpu__ -> std::vector<bool> {
-    cudaq::qubit a, b;
-    x(a);
-    return {mz(a), mz(b)};
-  };
+  auto test0 = cudaq::make_entry_point<std::vector<bool>>(
+      [](cudaq::EntryPoint<std::vector<bool>> &self) __qpu__ {
+        cudaq::qubit a, b;
+        x(a);
+        std::vector<bool> bits(2);
+        bits[0] = mz(a);
+        bits[1] = mz(b);
+        self.log_output(bits);
+      });
   RUN_AND_PRINT_RESULT_DICT(test0);
   // CHECK: test0:
   // CHECK: { 10:1000 }

@@ -19,7 +19,8 @@
 
 // Expected remaining payload loops: none. Broadcast X over the whole qvector
 // must lower to static wire operations in the submitted payload.
-__qpu__ int broadcast_x_qvector_expected_0_loops() {
+__qpu__ void
+broadcast_x_qvector_expected_0_loops(cudaq::EntryPoint<int> &self) {
   cudaq::qvector q(3);
   x(q);
 
@@ -31,23 +32,25 @@ __qpu__ int broadcast_x_qvector_expected_0_loops() {
     result |= 2;
   if (bits[2])
     result |= 4;
-  return result;
+  self.log_output(result);
 }
 
 // Expected remaining payload loops: none. The whole-register control must be
 // expanded before wire assignment so all control wires are static.
-__qpu__ int whole_register_control_x_expected_0_loops() {
+__qpu__ void
+whole_register_control_x_expected_0_loops(cudaq::EntryPoint<int> &self) {
   cudaq::qvector ctrls(3);
   cudaq::qubit target;
 
   x(ctrls);
   x<cudaq::ctrl>(ctrls, target);
-  return mz(target);
+  int bit = static_cast<bool>(mz(target));
+  self.log_output(bit);
 }
 
 // Expected remaining payload loop: the outer pass loop. The loops that index
 // quantum data (`q[i]`) are unrolled so wire IDs are static in the payload.
-__qpu__ int loop_payload_stress_expected_1_loop() {
+__qpu__ void loop_payload_stress_expected_1_loop(cudaq::EntryPoint<int> &self) {
   constexpr int width = 4;
   cudaq::qvector q(width);
 
@@ -74,12 +77,13 @@ __qpu__ int loop_payload_stress_expected_1_loop() {
   if (mz(q[3]))
     result |= 8;
 
-  return result;
+  self.log_output(result);
 }
 
 // Expected remaining payload loop: the loop over measurement results. This loop
 // does not access quantum data, so it should stay rolled.
-__qpu__ int measurement_result_loop_expected_1_loop() {
+__qpu__ void
+measurement_result_loop_expected_1_loop(cudaq::EntryPoint<int> &self) {
   constexpr int width = 4;
   cudaq::qvector q(width);
 
@@ -93,13 +97,14 @@ __qpu__ int measurement_result_loop_expected_1_loop() {
     if (bits[i])
       result |= 1 << i;
 
-  return result;
+  self.log_output(result);
 }
 
 // Expected remaining payload loop: the fixed-wire loop. The measurement
 // handle is carried between iterations, so execution-time lowering must give
 // each dynamically executed measurement a distinct QIR result slot.
-__qpu__ int measurement_handle_carry_expected_1_loop() {
+__qpu__ void
+measurement_handle_carry_expected_1_loop(cudaq::EntryPoint<int> &self) {
   cudaq::qubit q;
   auto previous = mz(q);
   int encoded = 0;
@@ -112,13 +117,14 @@ __qpu__ int measurement_handle_carry_expected_1_loop() {
     x(q);
   }
 
-  return encoded;
+  self.log_output(encoded);
 }
 
 // Expected remaining payload loops: outer, group, classical accumulation, and
 // measurement-result accumulation. The quantum-data loop over `q[wire]` is
 // unrolled for static wire IDs.
-__qpu__ int nested_mixed_loop_payload_expected_4_loops() {
+__qpu__ void
+nested_mixed_loop_payload_expected_4_loops(cudaq::EntryPoint<int> &self) {
   constexpr int width = 4;
   cudaq::qvector q(width);
 
@@ -145,14 +151,15 @@ __qpu__ int nested_mixed_loop_payload_expected_4_loops() {
     if (bit)
       result += 16;
 
-  return result;
+  self.log_output(result);
 }
 
 // Expected remaining payload loop: the phase-kickback repeat loop. This is the
 // fixed-wire core of phase estimation: repeated controlled unitary powers on a
 // prepared eigenstate. The loop should stay rolled because it uses fixed
 // qubits.
-__qpu__ int fixed_wire_phase_estimation_expected_1_loop() {
+__qpu__ void
+fixed_wire_phase_estimation_expected_1_loop(cudaq::EntryPoint<int> &self) {
   cudaq::qubit counting, eigenstate;
 
   x(eigenstate);
@@ -163,13 +170,15 @@ __qpu__ int fixed_wire_phase_estimation_expected_1_loop() {
     r1<cudaq::ctrl>(M_PI, counting, eigenstate);
 
   h(counting);
-  return mz(counting);
+  int bit = static_cast<bool>(mz(counting));
+  self.log_output(bit);
 }
 
 // Expected remaining payload loops: none. The triangular inner bound depends on
 // the outer induction variable, and both loops index quantum data. Both loops
 // must unroll so the client payload contains only static wire operations.
-__qpu__ int parent_dependent_triangular_expected_0_loops() {
+__qpu__ void
+parent_dependent_triangular_expected_0_loops(cudaq::EntryPoint<int> &self) {
   constexpr int width = 4;
   cudaq::qvector q(width);
 
@@ -191,13 +200,14 @@ __qpu__ int parent_dependent_triangular_expected_0_loops() {
   if (mz(q[3]))
     result |= 8;
 
-  return result;
+  self.log_output(result);
 }
 
 // Expected remaining payload loop: the outer repeat loop. The inner triangular
 // parent-dependent quantum loops must unroll, but the outer repeat does not
 // index quantum data directly and should stay rolled.
-__qpu__ int repeated_parent_dependent_triangular_expected_1_loop() {
+__qpu__ void repeated_parent_dependent_triangular_expected_1_loop(
+    cudaq::EntryPoint<int> &self) {
   constexpr int width = 4;
   cudaq::qvector q(width);
 
@@ -221,14 +231,15 @@ __qpu__ int repeated_parent_dependent_triangular_expected_1_loop() {
   if (mz(q[3]))
     result |= 8;
 
-  return result;
+  self.log_output(result);
 }
 
 // Expected remaining payload loops: none. The middle loop does not contain
 // aliasing quantum access, but the inner loop indexes q[outer]. Unrolling must
 // propagate through the middle loop so every quantum access has a static wire
 // ID in the submitted payload.
-__qpu__ int transitive_parent_index_access_expected_0_loops() {
+__qpu__ void
+transitive_parent_index_access_expected_0_loops(cudaq::EntryPoint<int> &self) {
   constexpr int width = 3;
   cudaq::qvector q(width);
 
@@ -251,7 +262,7 @@ __qpu__ int transitive_parent_index_access_expected_0_loops() {
   if (mz(q[2]))
     result |= 4;
 
-  return result;
+  self.log_output(result);
 }
 
 static bool checkResults(const std::vector<int> &results, int expected,
@@ -267,46 +278,72 @@ static bool checkResults(const std::vector<int> &results, int expected,
 }
 
 int main() {
-  if (!checkResults(cudaq::run(3, broadcast_x_qvector_expected_0_loops), 7,
-                    "broadcast_x_qvector_expected_0_loops"))
-    return 1;
-
-  if (!checkResults(cudaq::run(3, whole_register_control_x_expected_0_loops), 1,
-                    "whole_register_control_x_expected_0_loops"))
-    return 1;
-
-  if (!checkResults(cudaq::run(3, loop_payload_stress_expected_1_loop), 15,
-                    "loop_payload_stress_expected_1_loop"))
-    return 1;
-
-  if (!checkResults(cudaq::run(3, measurement_result_loop_expected_1_loop), 5,
-                    "measurement_result_loop_expected_1_loop"))
-    return 1;
-
-  if (!checkResults(cudaq::run(3, measurement_handle_carry_expected_1_loop), 2,
-                    "measurement_handle_carry_expected_1_loop"))
-    return 1;
-
-  if (!checkResults(cudaq::run(3, nested_mixed_loop_payload_expected_4_loops),
-                    25, "nested_mixed_loop_payload_expected_4_loops"))
-    return 1;
-
-  if (!checkResults(cudaq::run(3, fixed_wire_phase_estimation_expected_1_loop),
-                    1, "fixed_wire_phase_estimation_expected_1_loop"))
-    return 1;
-
-  if (!checkResults(cudaq::run(3, parent_dependent_triangular_expected_0_loops),
-                    3, "parent_dependent_triangular_expected_0_loops"))
+  if (!checkResults(cudaq::launch(cudaq::policy::run<int>{3},
+                                  cudaq::make_entry_point<int>(
+                                      broadcast_x_qvector_expected_0_loops)),
+                    7, "broadcast_x_qvector_expected_0_loops"))
     return 1;
 
   if (!checkResults(
-          cudaq::run(3, repeated_parent_dependent_triangular_expected_1_loop),
+          cudaq::launch(cudaq::policy::run<int>{3},
+                        cudaq::make_entry_point<int>(
+                            whole_register_control_x_expected_0_loops)),
+          1, "whole_register_control_x_expected_0_loops"))
+    return 1;
+
+  if (!checkResults(cudaq::launch(cudaq::policy::run<int>{3},
+                                  cudaq::make_entry_point<int>(
+                                      loop_payload_stress_expected_1_loop)),
+                    15, "loop_payload_stress_expected_1_loop"))
+    return 1;
+
+  if (!checkResults(cudaq::launch(cudaq::policy::run<int>{3},
+                                  cudaq::make_entry_point<int>(
+                                      measurement_result_loop_expected_1_loop)),
+                    5, "measurement_result_loop_expected_1_loop"))
+    return 1;
+
+  if (!checkResults(
+          cudaq::launch(cudaq::policy::run<int>{3},
+                        cudaq::make_entry_point<int>(
+                            measurement_handle_carry_expected_1_loop)),
+          2, "measurement_handle_carry_expected_1_loop"))
+    return 1;
+
+  if (!checkResults(
+          cudaq::launch(cudaq::policy::run<int>{3},
+                        cudaq::make_entry_point<int>(
+                            nested_mixed_loop_payload_expected_4_loops)),
+          25, "nested_mixed_loop_payload_expected_4_loops"))
+    return 1;
+
+  if (!checkResults(
+          cudaq::launch(cudaq::policy::run<int>{3},
+                        cudaq::make_entry_point<int>(
+                            fixed_wire_phase_estimation_expected_1_loop)),
+          1, "fixed_wire_phase_estimation_expected_1_loop"))
+    return 1;
+
+  if (!checkResults(
+          cudaq::launch(cudaq::policy::run<int>{3},
+                        cudaq::make_entry_point<int>(
+                            parent_dependent_triangular_expected_0_loops)),
+          3, "parent_dependent_triangular_expected_0_loops"))
+    return 1;
+
+  if (!checkResults(
+          cudaq::launch(
+              cudaq::policy::run<int>{3},
+              cudaq::make_entry_point<int>(
+                  repeated_parent_dependent_triangular_expected_1_loop)),
           5, "repeated_parent_dependent_triangular_expected_1_loop"))
     return 1;
 
   if (!checkResults(
-          cudaq::run(3, transitive_parent_index_access_expected_0_loops), 7,
-          "transitive_parent_index_access_expected_0_loops"))
+          cudaq::launch(cudaq::policy::run<int>{3},
+                        cudaq::make_entry_point<int>(
+                            transitive_parent_index_access_expected_0_loops)),
+          7, "transitive_parent_index_access_expected_0_loops"))
     return 1;
 
   std::cout << "Loop payload stress passed.\n";

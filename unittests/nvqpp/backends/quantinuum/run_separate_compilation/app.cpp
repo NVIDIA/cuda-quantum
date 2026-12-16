@@ -25,12 +25,15 @@ __qpu__ void sample_app(int num_qubits) {
   mz(qubits);
 }
 
-__qpu__ int run_app(int a, int b) { return run_ghz(a) + run_ghz(b); }
+__qpu__ void run_app(cudaq::EntryPoint<int> &self, int a, int b) {
+  self.log_output(run_ghz(a) + run_ghz(b));
+}
 
 int main() {
   // Execute/Run the kernel 20 times
   constexpr int num_shots = 20;
-  auto results = cudaq::run(num_shots, run_app, 3, 5);
+  auto results = cudaq::launch(cudaq::policy::run<int>{num_shots},
+                               cudaq::make_entry_point<int>(run_app), 3, 5);
   assert(results.size() == num_shots);
 
   for (size_t i = 0; i < results.size(); ++i) {

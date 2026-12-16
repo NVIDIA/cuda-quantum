@@ -30,22 +30,22 @@ __qpu__ void reset_pattern() {
 // [End Sample_Works]
 
 // [Begin Example1]
-struct simple_conditional {
-  bool operator()() __qpu__ {
+struct simple_conditional : cudaq::EntryPoint<bool> {
+  void operator()() __qpu__ {
     cudaq::qvector q(2);
     h(q[0]);
     auto r = mz(q[0]);
     if (r) {
       x(q[1]);
     }
-    return mz(q[1]);
+    log_output(static_cast<bool>(mz(q[1])));
   }
 };
 // [End Example1]
 
 // [Begin Example2]
-struct multi_measure {
-  std::vector<bool> operator()() __qpu__ {
+struct multi_measure : cudaq::EntryPoint<std::vector<bool>> {
+  void operator()() __qpu__ {
     std::vector<bool> results(3);
     cudaq::qvector q(3);
     h(q);
@@ -55,14 +55,14 @@ struct multi_measure {
       x(q[2]);
     }
     results[2] = mz(q[2]);
-    return results;
+    log_output(results);
   }
 };
 // [End Example2]
 
 // [Begin Example3]
-struct teleport {
-  std::vector<bool> operator()() __qpu__ {
+struct teleport : cudaq::EntryPoint<std::vector<bool>> {
+  void operator()() __qpu__ {
     std::vector<bool> results(3);
     cudaq::qvector q(3);
     x(q[0]);
@@ -82,7 +82,7 @@ struct teleport {
       z(q[2]);
 
     results[2] = mz(q[2]);
-    return results;
+    log_output(results);
   }
 };
 // [End Example3]
@@ -101,14 +101,16 @@ int main() {
   // [End Sample_Works_Run]
 
   // [Begin Example1Run]
-  auto results1 = cudaq::run(100, simple_conditional{});
+  auto results1 =
+      cudaq::launch(cudaq::policy::run<bool>{100}, simple_conditional{});
   std::size_t nOnes = std::count_if(results1.begin(), results1.end(),
                                     [](const auto &r) { return (bool)r; });
   printf("Measured |1> %zu out of %zu shots\n", nOnes, results1.size());
   // [End Example1Run]
 
   // [Begin Example2Run]
-  auto results2 = cudaq::run(100, multi_measure{});
+  auto results2 = cudaq::launch(cudaq::policy::run<std::vector<bool>>{100},
+                                multi_measure{});
   for (std::size_t i = 0; i < 5 && i < results2.size(); ++i) {
     for (auto b : results2[i])
       printf("%d", (int)b);
@@ -117,13 +119,15 @@ int main() {
   // [End Example2Run]
 
   // [Begin Example3Run]
-  auto results3 = cudaq::run(100, teleport{});
+  auto results3 =
+      cudaq::launch(cudaq::policy::run<std::vector<bool>>{100}, teleport{});
   assert(std::ranges::all_of(results3, [](const auto &r) { return r[2]; }));
   printf("Teleportation succeeded on all %zu shots\n", results3.size());
   // [End Example3Run]
 
   // [Begin Result_Processing]
-  auto results = cudaq::run(1000, multi_measure{});
+  auto results = cudaq::launch(cudaq::policy::run<std::vector<bool>>{1000},
+                               multi_measure{});
   std::map<std::string, std::size_t> counts;
   for (const auto &shot : results) {
     std::string bits;

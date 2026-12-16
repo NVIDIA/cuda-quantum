@@ -26,12 +26,14 @@ def test_issue_4407():
         h(q[0])
         return mz(q[0])
 
-    @cudaq.kernel
-    def main_kernel() -> int:
+    @cudaq.kernel(output=int)
+    def main_kernel():
 
         a = test_kernel()
         b = test_kernel()
         c = test_kernel()
-        return a + b + c
+        _cudaq_result = a + b + c
+        cudaq.log_output(_cudaq_result)
+        return
 
     cudaq.run(main_kernel, shots_count=10)

@@ -22,7 +22,7 @@ def test_list_comprehension_constant():
             res = res or v
         return res
 
-    out = cudaq.run(kernel1, shots_count=1)
+    out = [kernel1() for _ in range(1)]
     assert (len(out) == 1 and out[0] == True)
     # keep after assert, such that we have no output if assert fails
     print(kernel1)
@@ -35,7 +35,7 @@ def test_list_comprehension_constant():
             res += v
         return res
 
-    out = cudaq.run(kernel2, shots_count=1)
+    out = [kernel2() for _ in range(1)]
     assert (len(out) == 1 and out[0] == 5.0)
     # keep after assert, such that we have no output if assert fails
     print(kernel2)
@@ -48,7 +48,7 @@ def test_list_comprehension_constant():
             res += v
         return res.imag
 
-    out = cudaq.run(kernel3, shots_count=1)
+    out = [kernel3() for _ in range(1)]
     assert (len(out) == 1 and out[0] == 5.0)
     # keep after assert, such that we have no output if assert fails
     print(kernel3)
@@ -76,9 +76,6 @@ def test_list_comprehension_constant():
 # CHECK:             cc.continue %{{.*}}, %[[VAL_26]] : i64, i1
 # CHECK:           } step {
 # CHECK:           return %{{.*}} : i1
-
-# CHECK-LABEL:   func.func @__nvqpp__mlirgen__kernel1..
-# CHECK-SAME: .run() attributes {"cudaq-entrypoint", "cudaq-kernel", no_this, quake.cudaq_run = [i1]} {
 
 # CHECK-LABEL:   func.func @__nvqpp__mlirgen__kernel2..
 # CHECK-SAME () -> f64 attributes {"cudaq-entrypoint", "cudaq-kernel"} {
@@ -126,7 +123,7 @@ def test_list_comprehension_variable():
             res = res or v
         return res
 
-    out = cudaq.run(kernela1, shots_count=1)
+    out = [kernela1() for _ in range(1)]
     assert (len(out) == 1 and out[0] == True)
     # keep after assert, such that we have no output if assert fails
     print(kernela1)
@@ -140,7 +137,7 @@ def test_list_comprehension_variable():
             res += v
         return int(res)
 
-    out = cudaq.run(kernela2, shots_count=1)
+    out = [kernela2() for _ in range(1)]
     assert (len(out) == 1 and out[0] == 5)
     # keep after assert, such that we have no output if assert fails
     print(kernela2)
@@ -154,7 +151,7 @@ def test_list_comprehension_variable():
             res += v
         return res.imag
 
-    out = cudaq.run(kernela3, shots_count=1)
+    out = [kernela3() for _ in range(1)]
     assert (len(out) == 1 and out[0] == 5.0)
     # keep after assert, such that we have no output if assert fails
     print(kernela3)
@@ -191,9 +188,6 @@ def test_list_comprehension_variable():
 # CHECK:           return %{{.*}} : i64
 # CHECK:         }
 
-# CHECK-LABEL:   func.func @__nvqpp__mlirgen__kernela2..
-# CHECK-SAME: .run() attributes {"cudaq-entrypoint", "cudaq-kernel", no_this, quake.cudaq_run = [i64]} {
-
 # CHECK-LABEL:   func.func @__nvqpp__mlirgen__kernela3..
 # CHECK-SAME: () -> f64 attributes {"cudaq-entrypoint", "cudaq-kernel"}
 # CHECK:           %[[VAL_5:.*]] = cc.alloca !cc.array<complex<f64> x 5>
@@ -222,7 +216,7 @@ def test_list_comprehension_capture():
             res = res or v
         return res
 
-    out = cudaq.run(kernelb1, shots_count=1)
+    out = [kernelb1() for _ in range(1)]
     assert (len(out) == 1 and out[0] == True)
     # keep after assert, such that we have no output if assert fails
     print(kernelb1)
@@ -237,7 +231,7 @@ def test_list_comprehension_capture():
             res += v
         return res
 
-    out = cudaq.run(kernelb2, shots_count=1)
+    out = [kernelb2() for _ in range(1)]
     assert (len(out) == 1 and out[0] == 5.)
     # keep after assert, such that we have no output if assert fails
     print(kernelb2)
@@ -252,7 +246,7 @@ def test_list_comprehension_capture():
             res += v
         return res.imag
 
-    out = cudaq.run(kernelb3, shots_count=1)
+    out = [kernelb3() for _ in range(1)]
     assert (len(out) == 1 and out[0] == 5.)
     # keep after assert, such that we have no output if assert fails
     print(kernelb3)
@@ -283,7 +277,7 @@ def test_list_comprehension_list_of_constant():
             idx += 1
         return res[-1]
 
-    out = cudaq.run(kernelc1, shots_count=1)
+    out = [kernelc1() for _ in range(1)]
     assert (len(out) == 1 and out[0] == True)
     # keep after assert, such that we have no output if assert fails
     print(kernelc1)
@@ -298,7 +292,7 @@ def test_list_comprehension_list_of_constant():
             idx += 1
         return res[-1]
 
-    out = cudaq.run(kernelc2, shots_count=1)
+    out = [kernelc2() for _ in range(1)]
     assert (len(out) == 1 and out[0] == 1.)
     # keep after assert, such that we have no output if assert fails
     print(kernelc2)
@@ -313,7 +307,7 @@ def test_list_comprehension_list_of_constant():
             idx += 1
         return res[-1].imag
 
-    out = cudaq.run(kernelc3, shots_count=1)
+    out = [kernelc3() for _ in range(1)]
     assert (len(out) == 1 and out[0] == 1.)
     # keep after assert, such that we have no output if assert fails
     print(kernelc3)
@@ -345,7 +339,7 @@ def test_list_comprehension_list_of_variable():
             idx += 1
         return res[2]
 
-    out = cudaq.run(kerneld1, shots_count=1)
+    out = [kerneld1() for _ in range(1)]
     assert (len(out) == 1 and out[0] == True)
     print(kerneld1
          )  # keep after assert, such that we have no output if assert fails
@@ -361,7 +355,7 @@ def test_list_comprehension_list_of_variable():
             idx += 1
         return res[2]
 
-    out = cudaq.run(kerneld2, shots_count=1)
+    out = [kerneld2() for _ in range(1)]
     assert (len(out) == 1 and out[0] == 1.)
     print(kerneld2
          )  # keep after assert, such that we have no output if assert fails
@@ -377,7 +371,7 @@ def test_list_comprehension_list_of_variable():
             idx += 1
         return res[2].imag
 
-    out = cudaq.run(kerneld3, shots_count=1)
+    out = [kerneld3() for _ in range(1)]
     assert (len(out) == 1 and out[0] == 1.)
     print(kerneld3
          )  # keep after assert, such that we have no output if assert fails
@@ -408,7 +402,7 @@ def test_list_comprehension_list_of_capture():
             idx += 1
         return res[3]
 
-    out = cudaq.run(kernele1, shots_count=1)
+    out = [kernele1() for _ in range(1)]
     assert (len(out) == 1 and out[0] == True)
     # keep after assert, such that we have no output if assert fails
     print(kernele1)
@@ -425,7 +419,7 @@ def test_list_comprehension_list_of_capture():
             idx += 1
         return res[3]
 
-    out = cudaq.run(kernele2, shots_count=1)
+    out = [kernele2() for _ in range(1)]
     assert (len(out) == 1 and out[0] == 1.)
     # keep after assert, such that we have no output if assert fails
     print(kernele2)
@@ -442,7 +436,7 @@ def test_list_comprehension_list_of_capture():
             idx += 1
         return res[3].imag
 
-    out = cudaq.run(kernele3, shots_count=1)
+    out = [kernele3() for _ in range(1)]
     assert (len(out) == 1 and out[0] == 1.)
     # keep after assert, such that we have no output if assert fails
     print(kernele3)
@@ -472,7 +466,7 @@ def test_list_comprehension_variable_list():
             idx += 1
         return res[1]
 
-    out = cudaq.run(kernelf1, shots_count=1)
+    out = [kernelf1() for _ in range(1)]
     assert (len(out) == 1 and out[0] == True)
     print(kernelf1
          )  # keep after assert, such that we have no output if assert fails
@@ -488,7 +482,7 @@ def test_list_comprehension_variable_list():
             idx += 1
         return res[1]
 
-    out = cudaq.run(kernelf2, shots_count=1)
+    out = [kernelf2() for _ in range(1)]
     assert (len(out) == 1 and out[0] == 1.)
     print(kernelf2
          )  # keep after assert, such that we have no output if assert fails
@@ -504,7 +498,7 @@ def test_list_comprehension_variable_list():
             idx += 1
         return res[1].imag
 
-    out = cudaq.run(kernelf3, shots_count=1)
+    out = [kernelf3() for _ in range(1)]
     assert (len(out) == 1 and out[0] == 1.)
     print(kernelf3
          )  # keep after assert, such that we have no output if assert fails
@@ -535,7 +529,7 @@ def test_list_comprehension_capture_list():
             idx += 1
         return res[1]
 
-    out = cudaq.run(kernelg1, shots_count=1)
+    out = [kernelg1() for _ in range(1)]
     assert (len(out) == 1 and out[0] == True)
     # keep after assert, such that we have no output if assert fails
     print(kernelg1)
@@ -552,7 +546,7 @@ def test_list_comprehension_capture_list():
             idx += 1
         return res[1]
 
-    out = cudaq.run(kernelg2, shots_count=1)
+    out = [kernelg2() for _ in range(1)]
     assert (len(out) == 1 and out[0] == 1.)
     # keep after assert, such that we have no output if assert fails
     print(kernelg2)
@@ -569,7 +563,7 @@ def test_list_comprehension_capture_list():
             idx += 1
         return res[1].imag
 
-    out = cudaq.run(kernelg3, shots_count=1)
+    out = [kernelg3() for _ in range(1)]
     assert (len(out) == 1 and out[0] == 1.)
     # keep after assert, such that we have no output if assert fails
     print(kernelg3)
@@ -604,7 +598,7 @@ def test_list_comprehension_tuple():
             correct = correct and (v2 - v1 == 3)
         return correct
 
-    out = cudaq.run(lenrek1, shots_count=1)
+    out = [lenrek1() for _ in range(1)]
     assert (len(out) == 1 and out[0] == True)
     # keep after assert, such that we have no output if assert fails
     print(lenrek1)
@@ -655,7 +649,7 @@ def test_list_comprehension_tuple():
             correct = correct and (v2 - v1 == 3)
         return correct
 
-    out = cudaq.run(lenrek4, shots_count=1)
+    out = [lenrek4() for _ in range(1)]
     assert (len(out) == 1 and out[0] == True)
     # keep after assert, such that we have no output if assert fails
     print(lenrek4)
@@ -665,8 +659,6 @@ def test_list_comprehension_tuple():
 # CHECK-LABEL:   func.func @__nvqpp__mlirgen__lenrek1
 # CHECK-SAME: () -> i1 attributes {"cudaq-entrypoint", "cudaq-kernel"}
 # CHECK: return
-# CHECK-LABEL: func.func @__nvqpp__mlirgen__lenrek1..
-# CHECK-SAME: .run() attributes {"cudaq-entrypoint", "cudaq-kernel", no_this, quake.cudaq_run = [i1]} {
 # CHECK-LABEL:   func.func @__nvqpp__mlirgen__lenrek2
 # CHECK-SAME: () attributes {"cudaq-entrypoint", "cudaq-kernel"}
 # CHECK: return
@@ -698,7 +690,7 @@ def test_list_comprehension_indirect_tuple():
             res = MyTuple(res.first + v.first, res.second + v.second)
         return res
 
-    out = cudaq.run(kernel3d, shots_count=1)
+    out = [kernel3d() for _ in range(1)]
     assert (len(out) == 1 and out[0] == MyTuple(0., 5.))
     # keep after assert, such that we have no output if assert fails
     print(kernel3d)
@@ -726,7 +718,7 @@ def test_list_comprehension_call():
             res += v
         return res.imag
 
-    out = cudaq.run(kernelj1, shots_count=1)
+    out = [kernelj1() for _ in range(1)]
     assert (len(out) == 1 and out[0] == 5.)
     # keep after assert, such that we have no output if assert fails
     print(kernelj1)
@@ -740,7 +732,7 @@ def test_list_comprehension_call():
             res += v
         return res
 
-    out = cudaq.run(kernelj2, shots_count=1)
+    out = [kernelj2() for _ in range(1)]
     assert (len(out) == 1 and out[0] == 5)
     # keep after assert, such that we have no output if assert fails
     print(kernelj2)
@@ -753,7 +745,7 @@ def test_list_comprehension_call():
             res = MyTuple(res.first + v.first, res.second + v.second)
         return res
 
-    out = cudaq.run(kernelj3, shots_count=1)
+    out = [kernelj3() for _ in range(1)]
     assert (len(out) == 1 and out[0] == MyTuple(0., 5.))
     # keep after assert, such that we have no output if assert fails
     print(kernelj3)
@@ -770,7 +762,7 @@ def test_list_comprehension_call():
             res += v
         return res
 
-    out = cudaq.run(kernelj4, shots_count=1)
+    out = [kernelj4() for _ in range(1)]
     assert (len(out) == 1 and out[0] == 5.)
     # keep after assert, such that we have no output if assert fails
     print(kernelj4)
@@ -782,7 +774,7 @@ def test_list_comprehension_call():
         res = [mz(r) for r in q]
         return res[3]
 
-    out = cudaq.run(kernelj5, shots_count=1)
+    out = [kernelj5() for _ in range(1)]
     assert (len(out) == 1 and out[0] == True)
     # keep after assert, such that we have no output if assert fails
     print(kernelj5)
@@ -797,7 +789,7 @@ def test_list_comprehension_call():
             ires = ires | (int(v) << idx)
         return ires
 
-    out = cudaq.run(kernelj6, shots_count=1)
+    out = [kernelj6() for _ in range(1)]
     assert (len(out) == 1 and out[0] == 7)
     # keep after assert, such that we have no output if assert fails
     print(kernelj6)
@@ -867,7 +859,7 @@ def test_list_comprehension_void():
 def test_list_comprehension_expressions():
     print("test_list_comprehension_expressions:")
 
-    @cudaq.kernel
+    @cudaq.kernel(output=list[bool])
     def kernelm1():
         orig = [True, False, True, False]
         # Sanity check to make sure we correctly process the type of i
@@ -879,13 +871,14 @@ def test_list_comprehension_expressions():
         for idx, v in enumerate(negated):
             if v:
                 x(qs[idx + len(orig)])
+        cudaq.log_output(cudaq.to_bools(mz(qs)))
 
     out = cudaq.sample(kernelm1)
     assert (len(out) == 1 and '10101010' in out)
     # keep after assert, such that we have no output if assert fails
     print(kernelm1)
 
-    @cudaq.kernel
+    @cudaq.kernel(output=list[bool])
     def kernelm2():
         orig = [True, False, True, False]
         negated = [not i for i in orig]
@@ -896,13 +889,14 @@ def test_list_comprehension_expressions():
         for idx, v in enumerate(negated):
             if v:
                 x(qs[idx + len(orig)])
+        cudaq.log_output(cudaq.to_bools(mz(qs)))
 
     out = cudaq.sample(kernelm2)
     assert (len(out) == 1 and '10100101' in out)
     # keep after assert, such that we have no output if assert fails
     print(kernelm2)
 
-    @cudaq.kernel
+    @cudaq.kernel(output=list[bool])
     def kernelm3():
         orig = [True, False, True, False]
         # Sanity check to make sure we correctly process the type of i
@@ -914,6 +908,7 @@ def test_list_comprehension_expressions():
         for idx, v in enumerate(negated):
             if v:
                 x(qs[idx + len(orig)])
+        cudaq.log_output(cudaq.to_bools(mz(qs)))
 
     out = cudaq.sample(kernelm3)
     assert (len(out) == 1 and '10100100' in out)
@@ -926,7 +921,7 @@ def test_list_comprehension_expressions():
         res = [mz(r) for r in q[0:3]]
         return len(res)
 
-    out = cudaq.run(kernelm4, shots_count=1)
+    out = [kernelm4() for _ in range(1)]
     assert (len(out) == 1 and out[0] == 3)
     # keep after assert, such that we have no output if assert fails
     print(kernelm4)
@@ -940,7 +935,7 @@ def test_list_comprehension_expressions():
                 return False
         return True
 
-    out = cudaq.run(kernelm5, shots_count=1)
+    out = [kernelm5() for _ in range(1)]
     assert (len(out) == 1 and out[0] == True)
     # keep after assert, such that we have no output if assert fails
     print(kernelm5)
@@ -954,7 +949,7 @@ def test_list_comprehension_expressions():
             sum += a
         return sum
 
-    out = cudaq.run(kernelm6, shots_count=1)
+    out = [kernelm6() for _ in range(1)]
     assert (len(out) == 1 and out[0] == 2.)
     # keep after assert, such that we have no output if assert fails
     print(kernelm6)
@@ -980,13 +975,13 @@ def test_list_comprehension_expressions():
 
 # CHECK-LABEL: test_list_comprehension_expressions:
 # CHECK-LABEL:   func.func @__nvqpp__mlirgen__kernelm1
-# CHECK-SAME: () attributes {"cudaq-entrypoint", "cudaq-kernel"}
+# CHECK-SAME: () attributes {"cudaq-entrypoint", "cudaq-kernel", "cudaq-output-type" = !cc.sequence<i1>}
 # CHECK: return
 # CHECK-LABEL:   func.func @__nvqpp__mlirgen__kernelm2
-# CHECK-SAME: () attributes {"cudaq-entrypoint", "cudaq-kernel"}
+# CHECK-SAME: () attributes {"cudaq-entrypoint", "cudaq-kernel", "cudaq-output-type" = !cc.sequence<i1>}
 # CHECK: return
 # CHECK-LABEL:   func.func @__nvqpp__mlirgen__kernelm3
-# CHECK-SAME: () attributes {"cudaq-entrypoint", "cudaq-kernel"}
+# CHECK-SAME: () attributes {"cudaq-entrypoint", "cudaq-kernel", "cudaq-output-type" = !cc.sequence<i1>}
 # CHECK: return
 # CHECK-LABEL:   func.func @__nvqpp__mlirgen__kernelm4
 # CHECK-SAME: () -> i64 attributes {"cudaq-entrypoint", "cudaq-kernel"}
@@ -1117,7 +1112,7 @@ def test_list_comprehension_filter():
     def kernel1() -> list[int]:
         return [x for x in range(16) if False]
 
-    out = cudaq.run(kernel1, shots_count=1)
+    out = [kernel1() for _ in range(1)]
     assert len(out) == 1 and out[0] == []
     print(kernel1)
 
@@ -1125,7 +1120,7 @@ def test_list_comprehension_filter():
     def kernel2(mask: int) -> list[int]:
         return [x for x in range(8) if ((1 << x) & mask) != 0]
 
-    out = cudaq.run(kernel2, 0b10011, shots_count=1)
+    out = [kernel2(0b10011) for _ in range(1)]
     assert len(out) == 1 and out[0] == [0, 1, 4]
     print(kernel2)
 
@@ -1134,7 +1129,7 @@ def test_list_comprehension_filter():
         vals = [1, 2, 3, 4, 5]
         return [v for v in vals if v % 2 == 0]
 
-    out = cudaq.run(kernel3, shots_count=1)
+    out = [kernel3() for _ in range(1)]
     assert len(out) == 1 and out[0] == [2, 4]
     print(kernel3)
 
@@ -1142,15 +1137,16 @@ def test_list_comprehension_filter():
     def kernel4() -> list[int]:
         return [x for x in range(10) if x > 2 if x < 7]
 
-    out = cudaq.run(kernel4, shots_count=1)
+    out = [kernel4() for _ in range(1)]
     assert len(out) == 1 and out[0] == [3, 4, 5, 6]
     print(kernel4)
 
-    @cudaq.kernel
+    @cudaq.kernel(output=list[bool])
     def kernel5():
         qs = cudaq.qvector(4)
         flips = [qs[i] for i in range(4) if i % 2 == 1]
         x(flips)
+        cudaq.log_output(cudaq.to_bools(mz(qs)))
 
     out = cudaq.sample(kernel5)
     assert len(out) == 1 and '0101' in out

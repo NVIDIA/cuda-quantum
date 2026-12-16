@@ -14,8 +14,8 @@
 import cudaq
 
 
-@cudaq.kernel
-def kernel() -> bool:
+@cudaq.kernel(output=bool)
+def kernel():
     q = cudaq.qvector(3)
     x(q[0])
     h(q[1])
@@ -29,7 +29,9 @@ def kernel() -> bool:
     if b0:
         z(q[2])
 
-    return mz(q[2])
+    _cudaq_result = bool(mz(q[2]))
+    cudaq.log_output(_cudaq_result)
+    return
 
 
 results = cudaq.run(kernel, shots_count=10)
@@ -37,8 +39,8 @@ assert len(results) == 10
 assert all(res for res in results)
 
 
-@cudaq.kernel
-def kernel1() -> list[bool]:
+@cudaq.kernel(output=list[bool])
+def kernel1():
     data = cudaq.qvector(2)
     aux = cudaq.qvector(2)
     bits = mz(aux)
@@ -46,7 +48,9 @@ def kernel1() -> list[bool]:
     if bits[0]:
         x(data[0])
 
-    return mz(data)
+    _cudaq_result = cudaq.to_bools(mz(data))
+    cudaq.log_output(_cudaq_result)
+    return
 
 
 results = cudaq.run(kernel1, shots_count=10)
@@ -54,8 +58,8 @@ for res in results:
     assert res == [False, False]
 
 
-@cudaq.kernel
-def kernel2() -> list[bool]:
+@cudaq.kernel(output=list[bool])
+def kernel2():
     data = cudaq.qvector(2)
     aux = cudaq.qvector(2)
     bits = mz(aux)
@@ -64,7 +68,9 @@ def kernel2() -> list[bool]:
     if bits[0] == True:
         x(data[0])
 
-    return mz(data)
+    _cudaq_result = cudaq.to_bools(mz(data))
+    cudaq.log_output(_cudaq_result)
+    return
 
 
 results = cudaq.run(kernel2, shots_count=10)
@@ -72,8 +78,8 @@ for res in results:
     assert res == [False, False]
 
 
-@cudaq.kernel
-def kernel3() -> list[bool]:
+@cudaq.kernel(output=list[bool])
+def kernel3():
     data = cudaq.qvector(2)
     aux = cudaq.qvector(2)
     bits = mz(aux)
@@ -81,7 +87,9 @@ def kernel3() -> list[bool]:
     if not bits[0]:
         x(data[0])
 
-    return mz(data)
+    _cudaq_result = cudaq.to_bools(mz(data))
+    cudaq.log_output(_cudaq_result)
+    return
 
 
 results = cudaq.run(kernel3, shots_count=10)
@@ -89,14 +97,16 @@ for res in results:
     assert res == [True, False]
 
 
-@cudaq.kernel
-def kernel4(checkVal: bool) -> list[bool]:
+@cudaq.kernel(output=list[bool])
+def kernel4(checkVal: bool):
     data = cudaq.qvector(2)
     aux = cudaq.qubit()
     bit = mz(aux)
     if bit != checkVal:
         x(data[0])
-    return mz(data)
+    _cudaq_result = cudaq.to_bools(mz(data))
+    cudaq.log_output(_cudaq_result)
+    return
 
 
 results = cudaq.run(kernel4, True, shots_count=10)
@@ -108,15 +118,17 @@ for res in results:
     assert res == [False, False]
 
 
-@cudaq.kernel
-def kernel5(checkVal: int) -> list[bool]:
+@cudaq.kernel(output=list[bool])
+def kernel5(checkVal: int):
     # Check bool -> int conversion in == comparison.
     data = cudaq.qvector(2)
     aux = cudaq.qubit()
     bit = mz(aux)
     if bit == checkVal:
         x(data[0])
-    return mz(data)
+    _cudaq_result = cudaq.to_bools(mz(data))
+    cudaq.log_output(_cudaq_result)
+    return
 
 
 results = cudaq.run(kernel5, 0, shots_count=10)
@@ -128,15 +140,17 @@ for res in results:
     assert res == [False, False]
 
 
-@cudaq.kernel
-def kernel6(checkVal: int) -> list[bool]:
+@cudaq.kernel(output=list[bool])
+def kernel6(checkVal: int):
     # Check bool -> int conversion in != comparison.
     data = cudaq.qvector(2)
     aux = cudaq.qubit()
     bit = mz(aux)
     if bit != checkVal:
         x(data[0])
-    return mz(data)
+    _cudaq_result = cudaq.to_bools(mz(data))
+    cudaq.log_output(_cudaq_result)
+    return
 
 
 results = cudaq.run(kernel6, 1, shots_count=10)

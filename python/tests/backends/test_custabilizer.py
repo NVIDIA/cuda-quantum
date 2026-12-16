@@ -142,15 +142,17 @@ def test_custabilizer_bell_state():
 def test_custabilizer_mid_circuit_measurement():
     """Test mid-circuit measurement with conditionals (exercises measureQubit)."""
 
-    @cudaq.kernel
-    def kernel() -> List[bool]:
+    @cudaq.kernel(output=List[bool])
+    def kernel():
         q = cudaq.qvector(2)
         h(q[0])
         # Mid-circuit measurement that triggers measureQubit call
         result = mz(q[0])
         if result:
             x(q[1])
-        return mz(q)
+        _cudaq_result = cudaq.to_bools(mz(q))
+        cudaq.log_output(_cudaq_result)
+        return
 
     cudaq.set_random_seed(13)
     results = cudaq.run(kernel, shots_count=1000)
@@ -819,15 +821,17 @@ _skip_stim_p1 = pytest.mark.skipif(
 def test_custabilizer_qec_noisy_conditional_feedback(probability, shots):
     """A measured fault drives feedback while reset clears the measured qubit."""
 
-    @cudaq.kernel
-    def feedback(probability: float) -> List[bool]:
+    @cudaq.kernel(output=List[bool])
+    def feedback(probability: float):
         q = cudaq.qvector(2)
         cudaq.apply_noise(cudaq.XError, probability, q[0])
         outcome = mz(q[0])
         reset(q[0])
         if outcome:
             x(q[1])
-        return mz(q)
+        _cudaq_result = cudaq.to_bools(mz(q))
+        cudaq.log_output(_cudaq_result)
+        return
 
     cudaq.set_random_seed(13)
     results = cudaq.run(feedback,
@@ -848,8 +852,8 @@ def test_custabilizer_qec_noisy_conditional_feedback(probability, shots):
 def test_custabilizer_run_measurement_history(shots):
     """Run without conditionals preserves measurements across allocation/reset."""
 
-    @cudaq.kernel
-    def history() -> List[bool]:
+    @cudaq.kernel(output=List[bool])
+    def history():
         q = cudaq.qubit()
         h(q)
         first = mz(q)
@@ -857,7 +861,9 @@ def test_custabilizer_run_measurement_history(shots):
         extra = cudaq.qubit()
         cudaq.apply_noise(cudaq.XError, 1.0, extra)
         reset(q)
-        return [first, repeated, mz(q), mz(extra)]
+        _cudaq_result = [first, repeated, mz(q), mz(extra)]
+        cudaq.log_output(_cudaq_result)
+        return
 
     cudaq.set_random_seed(13)
     results = cudaq.run(history,

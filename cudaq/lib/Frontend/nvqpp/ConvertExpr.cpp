@@ -1630,8 +1630,45 @@ bool QuakeBridgeVisitor::visitMathLibFunc(clang::CallExpr *x,
   return false;
 }
 
+/// Whether \p x is a call of `log_output`: the static member of
+/// `cudaq::EntryPoint`, the base of a kernel that has an output.
+static bool isLogOutputCall(const clang::CallExpr *x) {
+  const auto *method =
+      dyn_cast_or_null<clang::CXXMethodDecl>(x->getCalleeDecl());
+  if (!method || !method->isStatic() || !method->getDeclName().isIdentifier() ||
+      method->getName() != "log_output")
+    return false;
+  const auto *parent = method->getParent();
+  return parent && parent->getIdentifier() &&
+         parent->getName() == "EntryPoint" && isInNamespace(parent, "cudaq");
+}
+
 bool QuakeBridgeVisitor::lowerCall(clang::CallExpr *x, OperandStack &stack) {
   auto loc = toLocation(x->getSourceRange());
+  if (isLogOutputCall(x)) {
+    // `log_output(v)` is the kernel's explicit output, and it is orthogonal to
+    // measurement. Lower it to a user-written `quake.evince`. The
+    // callee has no body on the device, so only its argument was evaluated.
+    // C++ has converted the argument to the output type of the kernel, so the
+    // value logged has that type. The order of the calls is the order of the
+    // output. What the launcher does with the value is decided at launch, not
+    // here. Only a classical value is output: the bridge does not measure a
+    // qubit and does not silently discriminate a measurement handle.
+    Value value = loadHandleVectorIfPointer(builder, loc, stack.last(1)[0]);
+    if (isa<cc::PointerType>(value.getType()))
+      value = cc::LoadOp::create(builder, loc, value);
+    auto seqTy = dyn_cast<cc::SequenceType>(value.getType());
+    if (isa<quake::RefType, quake::VeqType, quake::MeasureType>(
+            value.getType()) ||
+        (seqTy && isa<quake::MeasureType>(seqTy.getElementType()))) {
+      reportClangError(x, mangler,
+                       "`log_output` takes a classical value of the output "
+                       "type of the kernel; measure with `mz` and log the "
+                       "resulting bit");
+      return true;
+    }
+    return cudaq::quake::EvinceOp::create(builder, loc, ValueRange{value});
+  }
   // The called function is reified as a Value in the IR.
   auto *callee = x->getCalleeDecl();
   auto *func = dyn_cast<clang::FunctionDecl>(callee);
@@ -2989,8 +3026,14 @@ bool QuakeBridgeVisitor::lowerCall(clang::CallExpr *x, OperandStack &stack) {
 
 QuakeBridgeVisitor::Result QuakeBridgeVisitor::visit(clang::CallExpr *x) {
   OperandStack stack;
-  if (!traverseOperands(x->children(), stack))
+  // `log_output` is declared by `cudaq::EntryPoint` and has no body on the
+  // device: only its argument is evaluated, not the callee.
+  if (isLogOutputCall(x)) {
+    if (!traverseOperands(x->arguments(), stack))
+      return fail();
+  } else if (!traverseOperands(x->children(), stack)) {
     return fail();
+  }
   return finishOperands(lowerCall(x, stack), stack);
 }
 

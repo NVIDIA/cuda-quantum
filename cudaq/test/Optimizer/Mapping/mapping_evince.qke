@@ -21,7 +21,7 @@ quake.wire_set @wires[2147483647]
 // CHECK:         cc.store
 // CHECK:         quake.evince
 // CHECK:         quake.return_wire
-func.func @test_evince_after_measurements() attributes {"cudaq-kernel", quake.cudaq_run = [!cc.sequence<i1>]} {
+func.func @test_evince_after_measurements() attributes {"cudaq-kernel", "cudaq-output-type" = !cc.sequence<i1>} {
   %0 = quake.borrow_wire @wires[0] : !quake.wire
   %1 = quake.borrow_wire @wires[1] : !quake.wire
   %2:2 = quake.x [%0] %1 : (!quake.wire, !quake.wire) -> (!quake.wire, !quake.wire)

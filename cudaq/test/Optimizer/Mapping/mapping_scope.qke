@@ -42,7 +42,7 @@ quake.wire_set @wires[2147483647]
 // SABRE:       return
 // CANON-LABEL: func.func @atomic_scope_live_lane()
 // CANON-SAME:  mapping_v2p
-func.func @atomic_scope_live_lane() attributes {quake.cudaq_run = []} {
+func.func @atomic_scope_live_lane() attributes {"cudaq-output-type" = i1} {
   cc.scope {
     %cond = cc.undef i1
     %q0 = quake.borrow_wire @wires[0] : !quake.wire
@@ -81,7 +81,7 @@ func.func @atomic_scope_live_lane() attributes {quake.cudaq_run = []} {
 // PATH:       cc.scope
 // CANON-LABEL: func.func @flat_run_ordinary_scopes()
 // CANON-SAME:  mapping_v2p
-func.func @flat_run_ordinary_scopes() attributes {quake.cudaq_run = []} {
+func.func @flat_run_ordinary_scopes() attributes {"cudaq-output-type" = i1} {
   %c0 = arith.constant 0 : i32
   %q0 = quake.borrow_wire @wires[0] : !quake.wire
   %q1 = quake.borrow_wire @wires[1] : !quake.wire

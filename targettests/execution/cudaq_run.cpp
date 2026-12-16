@@ -12,7 +12,7 @@
 
 #include <cudaq.h>
 
-__qpu__ int nullary_test() {
+__qpu__ void nullary_test(cudaq::EntryPoint<int> &self) {
   unsigned result = 0;
   cudaq::qvector v(8);
   h(v);
@@ -21,10 +21,10 @@ __qpu__ int nullary_test() {
     bool w = mz(v[i]);
     result |= ((unsigned)w) << (8 - 1 - i);
   }
-  return result;
+  self.log_output(result);
 }
 
-__qpu__ int unary_test(int count) {
+__qpu__ void unary_test(cudaq::EntryPoint<int> &self, int count) {
   unsigned result = 0;
   cudaq::qvector v(count);
   h(v);
@@ -33,42 +33,42 @@ __qpu__ int unary_test(int count) {
     bool w = mz(v[i]);
     result |= ((unsigned)w) << (count - 1 - i);
   }
-  return result;
+  self.log_output(result);
 }
 
-__qpu__ std::vector<bool> vector_bool_test() {
+__qpu__ void vector_bool_test(cudaq::EntryPoint<std::vector<bool>> &self) {
   std::vector<bool> vec{true, false};
-  return vec;
+  self.log_output(vec);
 }
 
-__qpu__ bool mz_test() {
+__qpu__ void mz_test(cudaq::EntryPoint<bool> &self) {
   cudaq::qubit q;
   h(q);
-  return mz(q);
+  self.log_output(static_cast<bool>(mz(q)));
 }
 
-struct vector_mz_test {
-  std::vector<bool> operator()() __qpu__ {
+struct vector_mz_test : cudaq::EntryPoint<std::vector<bool>> {
+  void operator()() __qpu__ {
     cudaq::qvector q(5);
     cudaq::qubit p;
     x(q);
-    return cudaq::to_bools(mz(q));
+    log_output(cudaq::to_bools(mz(q)));
   }
 };
 
-__qpu__ std::vector<int> vector_int_test() {
+__qpu__ void vector_int_test(cudaq::EntryPoint<std::vector<int>> &self) {
   std::vector<int> result(2);
   result[0] = 42;
   result[1] = -13;
-  return result;
+  self.log_output(result);
 }
 
-__qpu__ std::vector<float> vector_float_test() {
+__qpu__ void vector_float_test(cudaq::EntryPoint<std::vector<float>> &self) {
   std::vector<float> result(3);
   result[0] = 3.141592653589;
   result[1] = 2.718281828459;
   result[2] = 6.62607015;
-  return result;
+  self.log_output(result);
 }
 
 /// TODO: this currently fails due to a missing support for tuple copy
@@ -84,16 +84,21 @@ struct MyTuple {
   double f64Val;
 };
 
-auto struct_test = []() __qpu__ {
-  MyTuple t = {true, 654, 9.123};
-  return t;
-};
+// A struct output takes a call of `log_output` for each member, in order.
+auto struct_test = cudaq::make_entry_point<MyTuple>(
+    [](cudaq::EntryPoint<MyTuple> &self) __qpu__ {
+      self.log_output(true);
+      self.log_output(static_cast<std::int64_t>(654));
+      self.log_output(9.123);
+    });
 
 int main() {
   std::size_t shots = 10;
   int c = 0;
   {
-    const auto results = cudaq::run(shots, nullary_test);
+    const auto results =
+        cudaq::launch(cudaq::policy::run<int>{shots},
+                      cudaq::make_entry_point<int>(nullary_test));
     if (results.size() != shots) {
       printf("FAILED! Expected %lu shots. Got %lu\n", shots, results.size());
     } else {
@@ -104,7 +109,9 @@ int main() {
   }
 
   {
-    const auto results = cudaq::run(shots, unary_test, 4);
+    const auto results =
+        cudaq::launch(cudaq::policy::run<int>{shots},
+                      cudaq::make_entry_point<int>(unary_test), 4);
     c = 0;
     if (results.size() != shots) {
       printf("FAILED! Expected %lu shots. Got %lu\n", shots, results.size());
@@ -139,7 +146,9 @@ int main() {
   // Run async
   {
     const auto results =
-        cudaq::run_async(/*qpu_id=*/0, shots, nullary_test).get();
+        cudaq::launch_async(cudaq::policy::run<int>{shots}.on_qpu(/*qpu_id=*/0),
+                            cudaq::make_entry_point<int>(nullary_test))
+            .get();
     if (results.size() != shots) {
       printf("FAILED! Expected %lu shots. Got %lu\n", shots, results.size());
     } else {
@@ -151,7 +160,9 @@ int main() {
 
   {
     const auto results =
-        cudaq::run_async(/*qpu_id=*/0, shots, unary_test, 4).get();
+        cudaq::launch_async(cudaq::policy::run<int>{shots}.on_qpu(/*qpu_id=*/0),
+                            cudaq::make_entry_point<int>(unary_test), 4)
+            .get();
     c = 0;
     if (results.size() != shots) {
       printf("FAILED! Expected %lu shots. Got %lu\n", shots, results.size());
@@ -164,8 +175,9 @@ int main() {
 
   shots = 5;
   {
-    const std::vector<std::vector<bool>> results =
-        cudaq::run(shots, vector_bool_test);
+    const std::vector<std::vector<bool>> results = cudaq::launch(
+        cudaq::policy::run<std::vector<bool>>{shots},
+        cudaq::make_entry_point<std::vector<bool>>(vector_bool_test));
     c = 0;
     if (results.size() != shots) {
       printf("FAILED! Expected %lu shots. Got %lu\n", shots, results.size());
@@ -180,7 +192,9 @@ int main() {
   }
 
   {
-    const std::vector<bool> results = cudaq::run(shots, mz_test);
+    const std::vector<bool> results =
+        cudaq::launch(cudaq::policy::run<bool>{shots},
+                      cudaq::make_entry_point<bool>(mz_test));
     c = 0;
     if (results.size() != shots) {
       printf("FAILED! Expected %lu shots. Got %lu\n", shots, results.size());
@@ -192,8 +206,8 @@ int main() {
   }
 
   {
-    const std::vector<std::vector<bool>> results =
-        cudaq::run(shots, vector_mz_test{});
+    const std::vector<std::vector<bool>> results = cudaq::launch(
+        cudaq::policy::run<std::vector<bool>>{shots}, vector_mz_test{});
     c = 0;
     if (results.size() != shots) {
       printf("FAILED! Expected %lu shots. Got %lu\n", shots, results.size());
@@ -209,8 +223,9 @@ int main() {
   }
 
   {
-    const std::vector<std::vector<int>> results =
-        cudaq::run(shots, vector_int_test);
+    const std::vector<std::vector<int>> results = cudaq::launch(
+        cudaq::policy::run<std::vector<int>>{shots},
+        cudaq::make_entry_point<std::vector<int>>(vector_int_test));
     c = 0;
     if (results.size() != shots) {
       printf("FAILED! Expected %lu shots. Got %lu\n", shots, results.size());
@@ -225,8 +240,9 @@ int main() {
   }
 
   {
-    const std::vector<std::vector<float>> results =
-        cudaq::run(shots, vector_float_test);
+    const std::vector<std::vector<float>> results = cudaq::launch(
+        cudaq::policy::run<std::vector<float>>{shots},
+        cudaq::make_entry_point<std::vector<float>>(vector_float_test));
     c = 0;
     if (results.size() != shots) {
       printf("FAILED! Expected %lu shots. Got %lu\n", shots, results.size());
@@ -238,14 +254,15 @@ int main() {
   }
 
   {
-    const auto results = cudaq::run(shots, struct_test);
+    const auto results =
+        cudaq::launch(cudaq::policy::run<MyTuple>{shots}, struct_test);
     if (results.size() != shots) {
       printf("FAILED! Expected %lu shots. Got %lu\n", shots, results.size());
     } else {
       c = 0;
       for (auto i : results)
-        printf("%d: {%s, %ld, %f}\n", c++, i.boolVal ? "true" : "false",
-               i.i64Val, i.f64Val);
+        printf("%d: {%s, %lld, %f}\n", c++, i.boolVal ? "true" : "false",
+               static_cast<long long>(i.i64Val), i.f64Val);
       printf("success - struct_test\n");
     }
   }

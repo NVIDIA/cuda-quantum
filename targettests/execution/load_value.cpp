@@ -20,7 +20,8 @@
 #include <cudaq.h>
 #include <iostream>
 
-__qpu__ void load_value(unsigned value) {
+__qpu__ void load_value(cudaq::EntryPoint<std::vector<bool>> &self,
+                        unsigned value) {
   cudaq::qvector qubits(4);
   for (std::size_t i = 0; i < 4; ++i) {
     // Doesn't work, even with: `if (value)`
@@ -28,12 +29,13 @@ __qpu__ void load_value(unsigned value) {
       x(qubits[3 - i]);
   }
 
-  mz(qubits);
+  self.log_output(cudaq::to_bools(mz(qubits)));
 }
 
 int main() {
   for (auto i = 0; i < 16; ++i) {
-    auto result = cudaq::sample(1000, load_value, i);
+    auto result = cudaq::sample(
+        1000, cudaq::make_entry_point<std::vector<bool>>(load_value), i);
 
 #ifndef SYNTAX_CHECK
     std::cout << result.most_probable() << '\n';

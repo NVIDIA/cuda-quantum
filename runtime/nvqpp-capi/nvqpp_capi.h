@@ -87,8 +87,6 @@ CUDAQ_NVQPP_API void __cudaq_registerLambdaName(const char *name,
 CUDAQ_NVQPP_API void __cudaq_registerLinkableKernel(void *hostSideFunc,
                                                     const char *kernelName,
                                                     void *deviceSideFunc);
-CUDAQ_NVQPP_API void __cudaq_registerRunnableKernel(const char *kernelName,
-                                                    void *runnableEntry);
 
 /// Return the kernel key from a `qkernel` object.
 CUDAQ_NVQPP_API std::intptr_t __cudaq_getLinkableKernelKey(void *p);

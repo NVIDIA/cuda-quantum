@@ -5,8 +5,8 @@
 
 #include <cudaq.h>
 
-struct kernel {
-  bool operator()() __qpu__ {
+struct kernel : cudaq::EntryPoint<bool> {
+  void operator()() __qpu__ {
     cudaq::qarray<3> q;
     // Initial state preparation
     x(q[0]);
@@ -26,14 +26,15 @@ struct kernel {
     if (b0)
       z(q[2]);
 
-    return mz(q[2]);
+    log_output(static_cast<bool>(mz(q[2])));
   }
 };
 
 int main() {
 
   int nShots = 100;
-  auto results = cudaq::run(/*shots*/ nShots, kernel{});
+  auto results =
+      cudaq::launch(cudaq::policy::run<bool>{/*shots*/ nShots}, kernel{});
   std::size_t nOnes = 0;
   // Count the number of times we measured "1"
   for (auto r : results) {

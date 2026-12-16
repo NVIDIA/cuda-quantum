@@ -99,17 +99,18 @@ __qpu__ void kernel6() {
 }
 
 // The above is equivalent to:
-__qpu__ void kernel7() {
+__qpu__ void kernel7(cudaq::EntryPoint<std::vector<bool>> &self) {
   cudaq::qvector qvector(3);
 
   x(qvector);
   x(qvector[1]);
   x<cudaq::ctrl>(qvector[0], qvector[1]);
-  mz(qvector);
+  self.log_output(cudaq::to_bools(mz(qvector)));
 }
 
 int main() {
-  auto results = cudaq::sample(kernel7);
+  auto results =
+      cudaq::sample(cudaq::make_entry_point<std::vector<bool>>(kernel7));
   results.dump();
 }
 // [End `ControlledKernel`]

@@ -590,14 +590,16 @@ def test_emulate_target_independent():
 
 def test_dem_and_run():
 
-    @cudaq.kernel
-    def kernel() -> bool:
+    @cudaq.kernel(output=bool)
+    def kernel():
         q = cudaq.qvector(2)
         h(q[0])
         x.ctrl(q[0], q[1])
         m = mz(q)
         cudaq.detector(m)
-        return m[0] ^ m[1]
+        _cudaq_result = m[0] ^ m[1]
+        cudaq.log_output(_cudaq_result)
+        return
 
     result = cudaq.dem_from_kernel(kernel)
     assert _summary(result.dem) == {

@@ -12,7 +12,8 @@
 #include <cudaq.h>
 #include <iostream>
 
-__qpu__ void kernel(int qubit_count) {
+__qpu__ void kernel(cudaq::EntryPoint<std::vector<bool>> &self,
+                    int qubit_count) {
   // Allocate our qubits.
   cudaq::qvector qvector(qubit_count);
   // Place the first qubit in the superposition state.
@@ -23,7 +24,7 @@ __qpu__ void kernel(int qubit_count) {
     x<cudaq::ctrl>(qvector[qubit], qvector[qubit + 1]);
   }
   // Measure the qubits.
-  mz(qvector);
+  self.log_output(cudaq::to_bools(mz(qvector)));
 }
 
 // [Begin Time]
@@ -33,7 +34,9 @@ int main(int argc, char *argv[]) {
   auto start = std::chrono::high_resolution_clock::now();
 
   // Timing just the sample execution.
-  auto result = cudaq::sample(shots_count, kernel, qubit_count);
+  auto result = cudaq::sample(
+      shots_count, cudaq::make_entry_point<std::vector<bool>>(kernel),
+      qubit_count);
 
   auto stop = std::chrono::high_resolution_clock::now();
   auto duration = std::chrono::duration<double>(stop - start);

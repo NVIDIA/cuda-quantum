@@ -16,10 +16,11 @@ import pytest
 
 def test_exp_pauli():
 
-    @cudaq.kernel
+    @cudaq.kernel(output=list[bool])
     def test():
         q = cudaq.qvector(2)
         exp_pauli(1.0, q, "XX")
+        cudaq.log_output(cudaq.to_bools(mz(q)))
 
     counts = cudaq.sample(test)
     assert '00' in counts
@@ -30,10 +31,11 @@ def test_exp_pauli():
 
 def test_exp_pauli_param():
 
-    @cudaq.kernel
+    @cudaq.kernel(output=list[bool])
     def test_param(w: cudaq.pauli_word):
         q = cudaq.qvector(2)
         exp_pauli(1.0, q, w)
+        cudaq.log_output(cudaq.to_bools(mz(q)))
 
     counts = cudaq.sample(test_param, cudaq.pauli_word("XX"))
     assert '00' in counts
@@ -44,10 +46,11 @@ def test_exp_pauli_param():
 
 def test_exp_pauli_individual_qubits():
 
-    @cudaq.kernel
+    @cudaq.kernel(output=list[bool])
     def test(theta: float):
         q = cudaq.qvector(3)
         exp_pauli(theta, "YX", q[0], q[2])
+        cudaq.log_output(cudaq.to_bools(mz(q)))
 
     counts = cudaq.sample(test, math.pi / 2.0)
     assert len(counts) == 1
@@ -68,10 +71,11 @@ def test_exp_pauli_single_individual_qubit():
 
 def test_exp_pauli_three_individual_qubits():
 
-    @cudaq.kernel
+    @cudaq.kernel(output=list[bool])
     def test(theta: float):
         q = cudaq.qvector(3)
         exp_pauli(theta, "XXX", q[2], q[0], q[1])
+        cudaq.log_output(cudaq.to_bools(mz(q)))
 
     counts = cudaq.sample(test, math.pi / 2.0)
     assert len(counts) == 1
@@ -80,11 +84,12 @@ def test_exp_pauli_three_individual_qubits():
 
 def test_exp_pauli_individual_qubit_ordering():
 
-    @cudaq.kernel
+    @cudaq.kernel(output=list[bool])
     def test(theta: float):
         q = cudaq.qvector(2)
         # Ordering-sensitive: X flips q[0], while Z leaves q[1] in |0>.
         exp_pauli(theta, "XZ", q[0], q[1])
+        cudaq.log_output(cudaq.to_bools(mz(q)))
 
     counts = cudaq.sample(test, math.pi / 2.0)
     assert len(counts) == 1
@@ -124,10 +129,11 @@ def _run_exp_pauli_runtime_error_case(case):
             exp_pauli(1.0, "XYZ", q[0])
     elif case == "duplicate_targets":
 
-        @cudaq.kernel
+        @cudaq.kernel(output=list[bool])
         def test():
             q = cudaq.qvector(1)
             exp_pauli(1.0, "XX", q[0], q[0])
+            cudaq.log_output(cudaq.to_bools(mz(q)))
     else:
         raise ValueError(f"unknown runtime error case: {case}")
 

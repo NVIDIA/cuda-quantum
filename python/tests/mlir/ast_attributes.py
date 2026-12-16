@@ -24,8 +24,8 @@ def test_attribute_access():
     # and StoreOp, which we are not currently overloading.
     # Creating explicit overloads for these could allow some clean up.
 
-    @cudaq.kernel
-    def kernel1() -> float:
+    @cudaq.kernel(output=float)
+    def kernel1():
         l = [1, 2, 3]
         l[0] = 4
         c = complex(0, 0)
@@ -33,25 +33,41 @@ def test_attribute_access():
         res = l.size + c.real
         for v in l:
             res += v
-        return res
+        _cudaq_result = res
+        cudaq.log_output(_cudaq_result)
+        return
 
     out = cudaq.run(kernel1, shots_count=1)
     assert (len(out) == 1 and out[0] == 13)
     print("[attribute access] kernel 1 outputs " + str(out[0]))
 
-    @cudaq.kernel
+    @cudaq.kernel(output=list[bool])
     def kernel2():
         qs = MyTuple(cudaq.qubit(), cudaq.qvector(3))
         x(qs.targets.front())
+        t = qs.targets
+        cudaq.log_output([
+            bool(mz(qs.control)),
+            bool(mz(t[0])),
+            bool(mz(t[1])),
+            bool(mz(t[2]))
+        ])
 
     out = cudaq.sample(kernel2, shots_count=100)
     assert (len(out) == 1 and out.most_probable() == '0100')
     print("[attribute access] kernel 2 outputs " + out.most_probable())
 
-    @cudaq.kernel
+    @cudaq.kernel(output=list[bool])
     def kernel3():
         qs = MyTuple(cudaq.qubit(), cudaq.qvector(3))
         x(qs.targets.back())
+        t = qs.targets
+        cudaq.log_output([
+            bool(mz(qs.control)),
+            bool(mz(t[0])),
+            bool(mz(t[1])),
+            bool(mz(t[2]))
+        ])
 
     out = cudaq.sample(kernel3, shots_count=100)
     assert (len(out) == 1 and out.most_probable() == '0001')

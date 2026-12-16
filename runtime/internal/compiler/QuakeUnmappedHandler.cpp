@@ -81,11 +81,12 @@ static bool addFusePasses(mlir::OpPassManager &pm,
 /// folds rotations across it. The handler's closing `basis-conversion` removes
 /// the extra gates again.
 ///
-/// `gate-count` adds no gates. From level 1 it cancels and merges gates.
+/// `gate-count` adds no gates. From level 1 it cancels and merges gates, and
+/// erases a qubit that no gate uses unless \p keepUnusedQubits.
 static void
 addCostModelPasses(mlir::OpPassManager &pm,
                    const cudaq::config::QuakeUnmappedProfile &profile,
-                   unsigned level, std::uint64_t seed) {
+                   unsigned level, std::uint64_t seed, bool keepUnusedQubits) {
   const bool tCount = profile.costModel == cudaq::config::CostModel::t_count;
   const bool gateCount =
       cudaq_internal::compiler::compilesForSimulator(profile);
@@ -126,7 +127,8 @@ addCostModelPasses(mlir::OpPassManager &pm,
     cudaq::opt::QuakeSimplifyOptions simplify;
     simplify.threshold = 0;
     funcPM.addPass(cudaq::opt::createQuakeSimplify(simplify));
-    funcPM.addPass(cudaq::opt::createDeadQuantumElimination());
+    if (!keepUnusedQubits)
+      funcPM.addPass(cudaq::opt::createDeadQuantumElimination());
   } else if (level >= 1) {
     if (tCount)
       cudaq::opt::addCliffordTOptimizationPipeline(pm, level, tolerance);
@@ -178,9 +180,10 @@ public:
     // Every cost model converts to wires and applies the level.
     stagePasses.postDeployPasses =
         [profile, level = static_cast<unsigned>(options.optimizationLevel),
-         seed = options.seed.value_or(0)](mlir::OpPassManager &pm) {
+         seed = options.seed.value_or(0),
+         keepUnusedQubits = options.keepUnusedQubits](mlir::OpPassManager &pm) {
           if (profile.costModel)
-            addCostModelPasses(pm, profile, level, seed);
+            addCostModelPasses(pm, profile, level, seed, keepUnusedQubits);
           if (!profile.basisGates.empty()) {
             cudaq::opt::BasisConversionOptions basisOptions;
             basisOptions.basis.assign(profile.basisGates.begin(),

@@ -855,7 +855,24 @@ protected:
   bool handleBasicSampling(const std::size_t qubitIdx,
                            const std::string &regName) {
     auto executionContext = cudaq::getExecutionContext();
+    if (executionContext && executionContext->name == "observe") {
+      // The measurements of a kernel that is observed name the qubits the
+      // observable is over, in the order they are logged. They do not collapse
+      // the state: the observable is measured on it at the end of the kernel.
+      if (auto *channel = sampleChannel()) {
+        channel->touch({qubitIdx});
+        channel->measured.insert(qubitIdx);
+      }
+      return true;
+    }
     if (executionContext && executionContext->name == "sample") {
+      // A kernel that logs the bits it wants counted has them counted at the
+      // end of the kernel. Note the measurement; a later use of the qubit makes
+      // the deferral unsound.
+      if (auto *channel = sampleChannel()) {
+        channel->touch({qubitIdx});
+        channel->measured.insert(qubitIdx);
+      }
 
       // Handle duplicate measurements in explicit measurements mode
       if (executionContext->explicitMeasurements) {
@@ -947,11 +964,21 @@ protected:
                              "subclasses, override addQubitsToState.");
   }
 
+  /// @brief The channel of a `sample` launch, which collects the qubits that
+  /// the kernel logs.
+  static cudaq::SampleOutputChannel *sampleChannel() {
+    auto *ctx = cudaq::getExecutionContext();
+    return ctx ? dynamic_cast<cudaq::SampleOutputChannel *>(ctx->output.get())
+               : nullptr;
+  }
+
   /// @brief Check if any of the given qubit indices have already been
   /// recorded for sampling. Used to decide whether a gate application
   /// should trigger a sampling flush (only needed when the gate operates
   /// on a qubit that was already measured, i.e. mid-circuit measurement).
   bool operatesOnMeasuredQubit(const std::vector<std::size_t> &qubits) const {
+    if (auto *channel = sampleChannel())
+      channel->touch(qubits);
     for (auto q : qubits)
       if (std::find(sampleQubits.begin(), sampleQubits.end(), q) !=
           sampleQubits.end())
@@ -1327,7 +1354,35 @@ protected:
     const cudaq::spin_op &H = policy.spin;
     assert(cudaq::spin_op::canonicalize(H) == H);
 
+    // A kernel that logs its output says which qubits are observed: the index
+    // of a term is the position of a logged measurement. The result is still
+    // reported for the observable as it was given.
+    std::optional<std::vector<std::size_t>> logged;
+    if (auto *channel = sampleChannel(); channel && channel->logs) {
+      const bool terminal = channel->sampleable;
+      logged = std::move(channel->logged);
+      channel->logged.clear();
+      channel->measured.clear();
+      if (!terminal)
+        throw std::runtime_error(
+            "observe needs each logged value to be the result of a "
+            "measurement whose qubit is not used again: a logged qubit is "
+            "used after its measurement, or a logged value is not a "
+            "measurement");
+    }
+    auto onQubits = [&](const cudaq::spin_op &op) -> cudaq::spin_op {
+      if (!logged)
+        return op;
+      auto mapped = cudaq::remapToLoggedQubits(op, *logged);
+      if (auto *why = std::get_if<std::string>(&mapped))
+        throw std::runtime_error("cannot observe the kernel: " + *why);
+      return std::get<cudaq::spin_op>(std::move(mapped));
+    };
+
     if (policy.canHandleObserve) {
+      if (logged)
+        if (auto *ctx = cudaq::getExecutionContext())
+          ctx->spin = cudaq::spin_op::canonicalize(onQubits(H));
       auto [exp, data] = measureSpinOp(H);
       return cudaq::observe_result(exp, H, data);
     }
@@ -1336,7 +1391,7 @@ protected:
       if (term.is_identity())
         sum += term.evaluate_coefficient().real();
       else {
-        auto [exp, data] = measureSpinOp(term);
+        auto [exp, data] = measureSpinOp(onQubits(cudaq::spin_op(term)));
         results.emplace_back(data.to_map(), term.get_term_id(), exp);
         sum += term.evaluate_coefficient().real() * exp;
       }
@@ -1349,6 +1404,41 @@ protected:
   cudaq::sample_result
   finalizeExecutionContext(const cudaq::sample_policy &policy) override {
     finalizeExecutionContextImpl();
+
+    // A kernel that logged bits is counted by what it logged, in the order it
+    // logged it.
+    if (auto *channel = sampleChannel(); channel && channel->logs) {
+      if (channel->sampleable && !channel->logged.empty()) {
+        std::vector<std::size_t> qubits = channel->logged;
+        std::sort(qubits.begin(), qubits.end());
+        qubits.erase(std::unique(qubits.begin(), qubits.end()), qubits.end());
+        auto execResult = sample(qubits, getNumShotsToExec());
+        cudaq::ExecutionResult ordered(cudaq::GlobalRegisterName);
+        std::vector<std::size_t> columns;
+        for (auto q : channel->logged)
+          columns.push_back(std::distance(
+              qubits.begin(), std::find(qubits.begin(), qubits.end(), q)));
+        for (auto &[bits, count] : execResult.counts) {
+          std::string b;
+          b.reserve(columns.size());
+          for (auto c : columns)
+            b += bits[c];
+          ordered.appendResult(std::move(b), count);
+        }
+        internalResult.append(std::move(ordered));
+      }
+      // Otherwise the launcher sees `sampleable` and runs the kernel per shot.
+      channel->logged.clear();
+      channel->measured.clear();
+      sampleQubits.clear();
+      registerNameToMeasuredQubit.clear();
+      midCircuitSampleResults.clear();
+      lastMidCircuitRegisterName = "";
+      currentCircuitName = "";
+      auto counted = std::move(internalResult);
+      internalResult = {};
+      return counted;
+    }
 
     // Sample the state over the specified number of shots
     if (sampleQubits.empty() && !policy.options.explicit_measurements) {

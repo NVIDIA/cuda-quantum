@@ -15,8 +15,8 @@
 
 #include <cudaq.h>
 
-struct kernel {
-  bool operator()() __qpu__ {
+struct kernel : cudaq::EntryPoint<bool> {
+  void operator()() __qpu__ {
     cudaq::qarray<3> q;
     // Initial state prep
     x(q[0]);
@@ -36,7 +36,8 @@ struct kernel {
     if (b0)
       z(q[2]);
 
-    return mz(q[2]);
+    bool teleported = mz(q[2]);
+    log_output(teleported);
   }
 };
 
@@ -50,7 +51,8 @@ int main() {
   int nShots = 100;
   auto &platform = cudaq::get_platform();
 
-  auto results = cudaq::run(/*shots*/ nShots, kernel{});
+  auto results =
+      cudaq::launch(cudaq::policy::run<bool>{/*shots*/ nShots}, kernel{});
 
   // Count the number of times we measured "1"
   std::size_t nOnes = std::ranges::count(results, true);

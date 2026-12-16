@@ -15,28 +15,31 @@ int sub_op(int a, int b);
 int mul_op(int a, int b);
 }
 
-__qpu__ int random_bit_add(int a, int b) {
+__qpu__ void random_bit_add(cudaq::EntryPoint<int> &self, int a, int b) {
   cudaq::qubit q;
   // Hadamard to create superposition
   h(q);
   int result = cudaq::device_call(/*device_id*/ 0, add_op, a, b);
-  return mz(q) + result;
+  int bit = static_cast<bool>(mz(q));
+  self.log_output(bit + result);
 }
 
-__qpu__ int random_bit_minus(int a, int b) {
+__qpu__ void random_bit_minus(cudaq::EntryPoint<int> &self, int a, int b) {
   cudaq::qubit q;
   // Hadamard to create superposition
   h(q);
   int result = cudaq::device_call(/*device_id*/ 0, sub_op, a, b);
-  return mz(q) + result;
+  int bit = static_cast<bool>(mz(q));
+  self.log_output(bit + result);
 }
 
-__qpu__ int random_bit_multiply(int a, int b) {
+__qpu__ void random_bit_multiply(cudaq::EntryPoint<int> &self, int a, int b) {
   cudaq::qubit q;
   // Hadamard to create superposition
   h(q);
   int result = cudaq::device_call(/*device_id*/ 0, mul_op, a, b);
-  return mz(q) + result;
+  int bit = static_cast<bool>(mz(q));
+  self.log_output(bit + result);
 }
 
 int main() {
@@ -59,7 +62,9 @@ int main() {
   // Test some random inputs of a and b
   for (int a : {3, 5, 7}) {
     for (int b : {2, 4, 6}) {
-      auto results = cudaq::run(100, random_bit_add, a, b);
+      auto results =
+          cudaq::launch(cudaq::policy::run<int>{100},
+                        cudaq::make_entry_point<int>(random_bit_add), a, b);
       if (!checkExpectedResults(results, a + b)) {
         std::cerr << "Random bit add results failed for inputs " << a << " and "
                   << b << ". Results: ";
@@ -72,7 +77,9 @@ int main() {
       std::cout << "Random bit add passed for inputs " << a << " and " << b
                 << ". \n";
 
-      results = cudaq::run(100, random_bit_minus, a, b);
+      results =
+          cudaq::launch(cudaq::policy::run<int>{100},
+                        cudaq::make_entry_point<int>(random_bit_minus), a, b);
       if (!checkExpectedResults(results, a - b)) {
         std::cerr << "Random bit minus results failed for inputs " << a
                   << " and " << b << ". Results: ";
@@ -85,7 +92,9 @@ int main() {
       std::cout << "Random bit minus passed for inputs " << a << " and " << b
                 << ". \n";
 
-      results = cudaq::run(100, random_bit_multiply, a, b);
+      results = cudaq::launch(cudaq::policy::run<int>{100},
+                              cudaq::make_entry_point<int>(random_bit_multiply),
+                              a, b);
       if (!checkExpectedResults(results, a * b)) {
         std::cerr << "Random bit multiply results failed for inputs " << a
                   << " and " << b << ". Results: ";

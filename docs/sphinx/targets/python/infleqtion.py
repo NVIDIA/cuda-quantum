@@ -8,11 +8,12 @@ cudaq.set_target("infleqtion")
 
 
 # Create the kernel we'd like to execute on Infleqtion.
-@cudaq.kernel
+@cudaq.kernel(output=list[bool])
 def kernel():
     qvector = cudaq.qvector(2)
     h(qvector[0])
     x.ctrl(qvector[0], qvector[1])
+    cudaq.log_output(cudaq.to_bools(mz(qvector)))
 
 
 # Note: All measurements must be terminal when performing the sampling.

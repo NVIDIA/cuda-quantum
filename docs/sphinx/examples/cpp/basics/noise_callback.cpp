@@ -14,11 +14,14 @@
 // case, we will examine the dynamic noise channel specified as a callback
 // function.
 
-struct kernel {
+struct kernel : cudaq::EntryPoint<std::vector<bool>> {
   void operator()(double angle) __qpu__ {
     cudaq::qubit q;
     rx(angle, q);
-    mz(q);
+    bool bits_0 = mz(q);
+    std::vector<bool> bits(1);
+    bits[0] = bits_0;
+    log_output(bits);
   }
 };
 

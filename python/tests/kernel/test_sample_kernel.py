@@ -102,12 +102,13 @@ def test_simple_sampling_qpe():
 def test_broadcast():
     """Test that sample and observe broadcasting works."""
 
-    @cudaq.kernel
+    @cudaq.kernel(output=list[bool])
     def circuit(inSize: int):
         qubits = cudaq.qvector(inSize)
         h(qubits[0])
         for i in range(inSize - 1):
             x.ctrl(qubits[i], qubits[i + 1])
+        cudaq.log_output(cudaq.to_bools(mz(qubits)))
 
     cudaq.set_random_seed(13)
     allCounts = cudaq.sample(circuit, [3, 4, 5, 6, 7])
@@ -127,12 +128,13 @@ def test_broadcast():
         print(c)
         assert '0' * testNpArray[i] in c and '1' * testNpArray[i] in c
 
-    @cudaq.kernel
+    @cudaq.kernel(output=list[bool])
     def circuit(angles: List[float]):
         q = cudaq.qvector(2)
         rx(angles[0], q[0])
         ry(angles[1], q[0])
         x.ctrl(q[0], q[1])
+        cudaq.log_output(cudaq.to_bools(mz(q)))
 
     runtimeAngles = np.array([[1.41075134, 1.16822118], [1.4269374, 1.61847813],
                               [2.67020804,
@@ -150,12 +152,13 @@ def test_broadcast():
 
 def test_broadcastPy39Plus():
 
-    @cudaq.kernel
+    @cudaq.kernel(output=list[bool])
     def circuit(angles: list[float]):
         q = cudaq.qvector(2)
         rx(angles[0], q[0])
         ry(angles[1], q[0])
         x.ctrl(q[0], q[1])
+        cudaq.log_output(cudaq.to_bools(mz(q)))
 
     runtimeAngles = np.array([[1.41075134, 1.16822118], [1.4269374, 1.61847813],
                               [2.67020804,
@@ -262,10 +265,11 @@ def test_list_pauli_word_not_broadcast():
     instead of passing the whole list as a single argument.
     """
 
-    @cudaq.kernel
+    @cudaq.kernel(output=list[bool])
     def kernel_pauli_list(words: list[cudaq.pauli_word]):
         qreg = cudaq.qvector(2)
         exp_pauli(0.1, qreg, words[0])
+        cudaq.log_output(cudaq.to_bools(mz(qreg)))
 
     # Test with list of pauli_word objects
     words_obj = [cudaq.pauli_word("ZZ"), cudaq.pauli_word("XX")]
@@ -343,9 +347,10 @@ def test_bare_return_in_loop():
 
 def test_function_scope_bare_return():
 
-    @cudaq.kernel
+    @cudaq.kernel(output=list[bool])
     def kernel():
         q = cudaq.qubit()
+        cudaq.log_output([bool(mz(q))])
 
         return
         x(q)

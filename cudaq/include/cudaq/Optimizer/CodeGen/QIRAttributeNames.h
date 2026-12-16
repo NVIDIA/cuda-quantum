@@ -30,6 +30,10 @@ static constexpr const char QIRDynamicResultManagementFlagName[] =
 static constexpr const char StartingOffsetAttrName[] = "StartingOffset";
 static constexpr const char ResultIndexAttrName[] = "ResultIndex";
 static constexpr const char MzAssignedNameAttrName[] = "MzAssignedName";
+/// Set on a measurement that a kernel which declares an output logs, when the
+/// target can report only the results of measurements. The measurement is
+/// recorded, and the results are numbered in the order they are logged.
+static constexpr const char LoggedResultAttrName[] = "LoggedResult";
 
 namespace qir0_1 {
 static constexpr const char RequiredQubitsAttrName[] = "requiredQubits";

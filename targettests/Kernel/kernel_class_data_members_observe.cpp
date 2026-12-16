@@ -20,7 +20,7 @@
 // kernel. The expectation values here are exact: every state is a
 // computational basis state.
 
-struct Obs {
+struct Obs : cudaq::EntryPoint<std::vector<bool>> {
   bool on = true;
   int target = 0;
   void operator()(double theta) __qpu__ {
@@ -28,6 +28,7 @@ struct Obs {
     if (on)
       x(q[target]);
     rx(theta, q[1]);
+    log_output(cudaq::to_bools(mz(q)));
   }
 };
 

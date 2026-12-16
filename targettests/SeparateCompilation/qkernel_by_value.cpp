@@ -12,10 +12,11 @@
 #include <iostream>
 
 // The `qkernel` is passed by value, so it must be copyable.
-__qpu__ void entry(cudaq::qkernel<void(cudaq::qvector<> &)> init) {
+__qpu__ void entry(cudaq::EntryPoint<std::vector<bool>> &self,
+                   cudaq::qkernel<void(cudaq::qvector<> &)> init) {
   cudaq::qvector q(2);
   init(q);
-  mz(q);
+  self.log_output(cudaq::to_bools(mz(q)));
 }
 
 int main() {
@@ -28,7 +29,8 @@ int main() {
   assigned = orig;
 
   for (auto &k : {orig, copy, assigned}) {
-    auto counts = cudaq::sample(entry, k);
+    auto counts =
+        cudaq::sample(cudaq::make_entry_point<std::vector<bool>>(entry), k);
     for (auto &[bits, n] : counts)
       std::cout << bits << ":" << n << "\n";
   }

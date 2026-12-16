@@ -670,11 +670,11 @@ def test_apply_noise_builtin(target: str):
     noise = cudaq.NoiseModel()
 
     # Test builtin channels
-    @cudaq.kernel
+    @cudaq.kernel(output=list[bool])
     def kernel():
         q = cudaq.qvector(3)
         cudaq.apply_noise(cudaq.DepolarizationChannel, 0.1, q[0])
-        mz(q)
+        cudaq.log_output(cudaq.to_bools(mz(q)))
 
     counts = cudaq.sample(kernel, noise_model=noise)
     print(counts)
@@ -714,14 +714,14 @@ def test_apply_noise_builtin(target: str):
         cudaq.apply_noise(cudaq.YError, 0.1, q)
         cudaq.apply_noise(cudaq.YError, 0.1, r)
 
-    @cudaq.kernel
+    @cudaq.kernel(output=list[bool])
     def test_z():
         q = cudaq.qvector(2)
         h(q)
         cudaq.apply_noise(cudaq.ZError, 0.1, q[0])
         cudaq.apply_noise(cudaq.ZError, 0.1, q[1])
         h(q)
-        mz(q)
+        cudaq.log_output(cudaq.to_bools(mz(q)))
 
     counts = cudaq.sample(bell_x, noise_model=noise)
     assert len(counts) == 4
@@ -767,12 +767,12 @@ def test_depolarization2_standard_formula(target: str):
     cudaq.set_random_seed(42)
 
     # x.ctrl gates can be eliminated by optimization
-    @cudaq.kernel(disable_quantum_optimization=True)
+    @cudaq.kernel(disable_quantum_optimization=True, output=list[bool])
     def cnot_echo():
         q = cudaq.qvector(2)
         x.ctrl(q[0], q[1])
         x.ctrl(q[0], q[1])
-        mz(q)
+        cudaq.log_output(cudaq.to_bools(mz(q)))
 
     test_cases = [
         (0.1, 0.70, 0.95),

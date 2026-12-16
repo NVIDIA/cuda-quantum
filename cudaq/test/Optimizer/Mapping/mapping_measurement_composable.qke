@@ -55,7 +55,7 @@ quake.wire_set @wires[10]
 
 // Structured feedback is supported for run entries, but an adaptive CFG must
 // still fail instead of silently passing through composable mapping unmapped.
-func.func @adaptive_cfg_feedback_run() attributes {quake.cudaq_run = [i1]} {
+func.func @adaptive_cfg_feedback_run() attributes {"cudaq-output-type" = i1} {
   %0 = quake.borrow_wire @wires[0] : !quake.wire
   %meas, %wire = quake.mz %0 : (!quake.wire) -> (!quake.measure, !quake.wire)
   %bit = quake.discriminate %meas : (!quake.measure) -> i1

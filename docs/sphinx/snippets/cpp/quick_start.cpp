@@ -10,18 +10,20 @@
 // [Begin Documentation]
 #include <cudaq.h>
 
-__qpu__ void kernel(int qubit_count) {
+__qpu__ void kernel(cudaq::EntryPoint<std::vector<bool>> &self,
+                    int qubit_count) {
   cudaq::qvector qubits(qubit_count);
   h(qubits[0]);
   for (auto i = 1; i < qubit_count; ++i) {
     cx(qubits[0], qubits[i]);
   }
-  mz(qubits);
+  self.log_output(cudaq::to_bools(mz(qubits)));
 }
 
 int main(int argc, char *argv[]) {
   auto qubit_count = 1 < argc ? atoi(argv[1]) : 2;
-  auto result = cudaq::sample(kernel, qubit_count);
+  auto result = cudaq::sample(
+      cudaq::make_entry_point<std::vector<bool>>(kernel), qubit_count);
   result.dump(); // Example: { 11:500 00:500 }
 }
 // [End Documentation]

@@ -53,7 +53,7 @@ func.func @scalar_handle() -> i1 attributes {"cudaq-entrypoint", "cudaq-kernel"}
 // Measurement results used to compute a `cudaq::run` return value must not
 // also be recorded as sampled measurement output.
 
-func.func @scalar_handle_run() -> i1 attributes {"cudaq-entrypoint", "cudaq-kernel", quake.cudaq_run = [i1]} {
+func.func @scalar_handle_run() -> i1 attributes {"cudaq-entrypoint", "cudaq-kernel", "cudaq-output-type" = i1} {
   %0 = quake.alloca !quake.ref
   %m = quake.mz %0 name "h" : (!quake.ref) -> !quake.measure
   %b = quake.discriminate %m : (!quake.measure) -> i1

@@ -1,0 +1,52 @@
+// ========================================================================== //
+// Copyright (c) 2026 NVIDIA Corporation & Affiliates.                        //
+// All rights reserved.                                                       //
+//                                                                            //
+// This source code and the accompanying materials are made available under   //
+// the terms of the Apache License 2.0 which accompanies this distribution.   //
+// ========================================================================== //
+
+// RUN: cudaq-opt --output-provenance=require-output=true %s -split-input-file -verify-diagnostics
+
+// Every launchable kernel must log an output. A measurement is part of the
+// program, but it is not an output.
+
+module {
+  // expected-error@+1 {{entry-point kernel '__nvqpp__mlirgen__k' has no output; every launchable kernel must call `cudaq::log_output`}}
+  func.func @__nvqpp__mlirgen__k() attributes {"cudaq-entrypoint", "cudaq-kernel"} {
+    %q = quake.alloca !quake.veq<2>
+    %a = quake.extract_ref %q[0] : (!quake.veq<2>) -> !quake.ref
+    quake.h %a : (!quake.ref) -> ()
+    %m = quake.mz %a : (!quake.ref) -> !quake.measure
+    quake.dealloc %q : !quake.veq<2>
+    return
+  }
+}
+
+// -----
+
+// An output logged by a kernel that is called counts for the caller. The
+// analysis does not look in the callee, so the number of calls is not known.
+
+module {
+  // expected-remark@+1 {{output: dynamic, 0 position(s)}}
+  func.func @__nvqpp__mlirgen__k() attributes {"cudaq-entrypoint", "cudaq-kernel"} {
+    call @helper() : () -> ()
+    return
+  }
+  func.func @helper() {
+    %c = arith.constant 1 : i32
+    quake.evince %c : (i32) -> ()
+    return
+  }
+}
+
+// -----
+
+// A kernel that is only ever called is not launchable, so it need not log.
+
+module {
+  func.func @helper() {
+    return
+  }
+}

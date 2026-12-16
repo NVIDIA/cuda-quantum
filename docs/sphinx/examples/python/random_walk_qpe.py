@@ -12,8 +12,8 @@ import cudaq
 
 # Define the random walk phase estimation kernel
 # Ref: https://arxiv.org/pdf/2208.04526
-@cudaq.kernel
-def rwpe_kernel(n_iter: int, mu: float, sigma: float) -> float:
+@cudaq.kernel(output=float)
+def rwpe_kernel(n_iter: int, mu: float, sigma: float):
     iteration = 0
 
     # Allocate the qubits
@@ -43,7 +43,7 @@ def rwpe_kernel(n_iter: int, mu: float, sigma: float) -> float:
         iteration += 1
         reset(aux)
 
-    return 2.0 * mu
+    cudaq.log_output(2.0 * mu)
 
 
 # Main function to execute the kernel

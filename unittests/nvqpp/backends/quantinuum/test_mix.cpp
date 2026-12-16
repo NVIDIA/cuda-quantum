@@ -17,7 +17,7 @@ __qpu__ void entangle_all(cudaq::qview<> qubits) {
 }
 
 // Define a quantum kernel that returns an integer
-__qpu__ int run_ghz(int num_qubits) {
+__qpu__ void run_ghz(cudaq::EntryPoint<int> &self, int num_qubits) {
   // Allocate qubits
   cudaq::qvector qubits(num_qubits);
 
@@ -31,7 +31,7 @@ __qpu__ int run_ghz(int num_qubits) {
       result += 1;
     }
   }
-  return result;
+  self.log_output(result);
 }
 
 // Define a kernel that just do measurements (no return)
@@ -49,7 +49,8 @@ __qpu__ void sample_ghz(int num_qubits) {
 int main() {
   // Execute/Run the kernel 20 times
   constexpr int num_shots = 20;
-  auto results = cudaq::run(num_shots, run_ghz, 3);
+  auto results = cudaq::launch(cudaq::policy::run<int>{num_shots},
+                               cudaq::make_entry_point<int>(run_ghz), 3);
   assert(results.size() == num_shots);
 
   // Print results
@@ -91,7 +92,8 @@ int main() {
   }
 
   {
-    auto results = cudaq::run(num_shots, run_ghz, 4);
+    auto results = cudaq::launch(cudaq::policy::run<int>{num_shots},
+                                 cudaq::make_entry_point<int>(run_ghz), 4);
     assert(results.size() == num_shots);
     for (auto result : results)
       assert(result == 0 || result == 4);

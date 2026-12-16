@@ -14,15 +14,19 @@ import pytest
 # bool <-> int32
 def testBoolInt32():
 
-    @cudaq.kernel
-    def kernelBoolInt32() -> np.int32:
-        return True
+    @cudaq.kernel(output=np.int32)
+    def kernelBoolInt32():
+        _cudaq_result = True
+        cudaq.log_output(_cudaq_result)
+        return
 
     assert cudaq.run(kernelBoolInt32, shots_count=1) == [1]
 
-    @cudaq.kernel
-    def kernelInt32Bool(i: np.int32) -> bool:
-        return i
+    @cudaq.kernel(output=bool)
+    def kernelInt32Bool(i: np.int32):
+        _cudaq_result = i
+        cudaq.log_output(_cudaq_result)
+        return
 
     assert cudaq.run(kernelInt32Bool, -1, shots_count=1) == [True]
 
@@ -30,15 +34,19 @@ def testBoolInt32():
 # bool <-> int64
 def testBoolInt64():
 
-    @cudaq.kernel
-    def kernelBoolInt64() -> int:
-        return True
+    @cudaq.kernel(output=int)
+    def kernelBoolInt64():
+        _cudaq_result = True
+        cudaq.log_output(_cudaq_result)
+        return
 
     assert cudaq.run(kernelBoolInt64, shots_count=1) == [1]
 
-    @cudaq.kernel
-    def kernelInt64Bool() -> bool:
-        return -1
+    @cudaq.kernel(output=bool)
+    def kernelInt64Bool():
+        _cudaq_result = -1
+        cudaq.log_output(_cudaq_result)
+        return
 
     assert cudaq.run(kernelInt64Bool, shots_count=1) == [True]
 
@@ -46,15 +54,19 @@ def testBoolInt64():
 # bool <-> float32
 def testBoolFloat32():
 
-    @cudaq.kernel
-    def kernelBoolFloat64() -> np.float32:
-        return True
+    @cudaq.kernel(output=np.float32)
+    def kernelBoolFloat64():
+        _cudaq_result = True
+        cudaq.log_output(_cudaq_result)
+        return
 
     assert cudaq.run(kernelBoolFloat64, shots_count=1) == [1.0]
 
-    @cudaq.kernel
-    def kernelFloat32Bool(f: np.float32) -> bool:
-        return 1.2
+    @cudaq.kernel(output=bool)
+    def kernelFloat32Bool(f: np.float32):
+        _cudaq_result = 1.2
+        cudaq.log_output(_cudaq_result)
+        return
 
     assert cudaq.run(kernelFloat32Bool, -1.2, shots_count=1) == [True]
 
@@ -62,15 +74,19 @@ def testBoolFloat32():
 # bool <-> float64
 def testBoolFloat64():
 
-    @cudaq.kernel
-    def kernelBoolFloat64() -> float:
-        return True
+    @cudaq.kernel(output=float)
+    def kernelBoolFloat64():
+        _cudaq_result = True
+        cudaq.log_output(_cudaq_result)
+        return
 
     assert cudaq.run(kernelBoolFloat64, shots_count=1) == [1.0]
 
-    @cudaq.kernel
-    def kernelFloat64Bool() -> bool:
-        return 1.2
+    @cudaq.kernel(output=bool)
+    def kernelFloat64Bool():
+        _cudaq_result = 1.2
+        cudaq.log_output(_cudaq_result)
+        return
 
     assert cudaq.run(kernelFloat64Bool, shots_count=1) == [True]
 
@@ -78,15 +94,19 @@ def testBoolFloat64():
 # int32 <-> int64
 def testInt32Int64():
 
-    @cudaq.kernel
-    def kernelInt32Int64(i: np.int32) -> int:
-        return i
+    @cudaq.kernel(output=int)
+    def kernelInt32Int64(i: np.int32):
+        _cudaq_result = i
+        cudaq.log_output(_cudaq_result)
+        return
 
     assert cudaq.run(kernelInt32Int64, -2, shots_count=1) == [-2]
 
-    @cudaq.kernel
-    def kernelInt64Int32() -> np.int32:
-        return -2
+    @cudaq.kernel(output=np.int32)
+    def kernelInt64Int32():
+        _cudaq_result = -2
+        cudaq.log_output(_cudaq_result)
+        return
 
     assert cudaq.run(kernelInt64Int32, shots_count=1) == [-2]
 
@@ -94,15 +114,19 @@ def testInt32Int64():
 # int32 <-> float32
 def testInt32Float32():
 
-    @cudaq.kernel
-    def kernelInt32Float32(i: np.int32) -> np.float32:
-        return i
+    @cudaq.kernel(output=np.float32)
+    def kernelInt32Float32(i: np.int32):
+        _cudaq_result = i
+        cudaq.log_output(_cudaq_result)
+        return
 
     assert cudaq.run(kernelInt32Float32, -2, shots_count=1) == [-2.0]
 
-    @cudaq.kernel
-    def kernelFloat32Int32(f: np.float32) -> np.int32:
-        return f
+    @cudaq.kernel(output=np.int32)
+    def kernelFloat32Int32(f: np.float32):
+        _cudaq_result = f
+        cudaq.log_output(_cudaq_result)
+        return
 
     assert cudaq.run(kernelFloat32Int32, -1.2, shots_count=1) == [-1]
 
@@ -110,15 +134,19 @@ def testInt32Float32():
 # int32 <-> float64
 def testInt32Float64():
 
-    @cudaq.kernel
-    def kernelInt32Float64(i: np.int32) -> float:
-        return -2
+    @cudaq.kernel(output=float)
+    def kernelInt32Float64(i: np.int32):
+        _cudaq_result = -2
+        cudaq.log_output(_cudaq_result)
+        return
 
     assert cudaq.run(kernelInt32Float64, -2, shots_count=1) == [-2.0]
 
-    @cudaq.kernel
-    def kernelFloat64Int32() -> np.int32:
-        return -1.2
+    @cudaq.kernel(output=np.int32)
+    def kernelFloat64Int32():
+        _cudaq_result = -1.2
+        cudaq.log_output(_cudaq_result)
+        return
 
     assert cudaq.run(kernelFloat64Int32, shots_count=1) == [-1]
 
@@ -126,15 +154,19 @@ def testInt32Float64():
 # int64 <-> float32
 def testInt64Float32():
 
-    @cudaq.kernel
-    def kernelInt64Float32() -> np.float32:
-        return -3
+    @cudaq.kernel(output=np.float32)
+    def kernelInt64Float32():
+        _cudaq_result = -3
+        cudaq.log_output(_cudaq_result)
+        return
 
     assert cudaq.run(kernelInt64Float32, shots_count=1) == [-3]
 
-    @cudaq.kernel
-    def kernelFloat32Int64(f: np.float32) -> int:
-        return f
+    @cudaq.kernel(output=int)
+    def kernelFloat32Int64(f: np.float32):
+        _cudaq_result = f
+        cudaq.log_output(_cudaq_result)
+        return
 
     assert cudaq.run(kernelFloat32Int64, -2.3, shots_count=1) == [-2]
 
@@ -142,15 +174,19 @@ def testInt64Float32():
 # int64 <-> float64
 def testInt64Float64():
 
-    @cudaq.kernel
-    def kernelInt64Float64() -> float:
-        return -2
+    @cudaq.kernel(output=float)
+    def kernelInt64Float64():
+        _cudaq_result = -2
+        cudaq.log_output(_cudaq_result)
+        return
 
     assert cudaq.run(kernelInt64Float64, shots_count=1) == [-2.0]
 
-    @cudaq.kernel
-    def kernelFloat64Int64() -> int:
-        return -1.2
+    @cudaq.kernel(output=int)
+    def kernelFloat64Int64():
+        _cudaq_result = -1.2
+        cudaq.log_output(_cudaq_result)
+        return
 
     assert cudaq.run(kernelFloat64Int64, shots_count=1) == [-1]
 
@@ -158,26 +194,32 @@ def testInt64Float64():
 # float32 <-> float64
 def testFloat32Float64():
 
-    @cudaq.kernel
-    def kernelFloat32Float64(f: np.float32) -> float:
-        return f
+    @cudaq.kernel(output=float)
+    def kernelFloat32Float64(f: np.float32):
+        _cudaq_result = f
+        cudaq.log_output(_cudaq_result)
+        return
 
     assert cudaq.run(kernelFloat32Float64, -2.0, shots_count=1) == [-2.0]
 
-    @cudaq.kernel
-    def kernelFloat64Float32(f: float) -> np.float32:
-        return f
+    @cudaq.kernel(output=np.float32)
+    def kernelFloat64Float32(f: float):
+        _cudaq_result = f
+        cudaq.log_output(_cudaq_result)
+        return
 
     assert cudaq.run(kernelFloat64Float32, -2.0, shots_count=1) == [-2.0]
 
 
 def test_multiplication():
 
-    @cudaq.kernel
-    def mult_check(angle: float) -> float:
+    @cudaq.kernel(output=float)
+    def mult_check(angle: float):
         M_PI = 3.1415926536
         phase = 2 * M_PI * angle
-        return phase
+        _cudaq_result = phase
+        cudaq.log_output(_cudaq_result)
+        return
 
     result = cudaq.run(mult_check, 0.1, shots_count=1)
     assert result[0] == pytest.approx(0.6283185307179586)

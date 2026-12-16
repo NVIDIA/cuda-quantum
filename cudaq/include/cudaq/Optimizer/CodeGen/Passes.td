@@ -51,16 +51,6 @@ def DelayMeasurements : Pass<"delay-measurements", "mlir::func::FuncOp"> {
   }];
 }
 
-def EraseCompilerGeneratedEvince :
-    Pass<"erase-implicit-output", "mlir::func::FuncOp"> {
-  let summary = "Erase compiler-generated quake.evince operations.";
-  let description = [{
-    Erases all `quake.evince` operations that carry the `cc.cg_output`
-    attribute, indicating they were injected by the compiler (e.g. by the
-    `inject-implicit-output` pass) rather than written explicitly by the user.
-  }];
-}
-
 def LowerToCG : Pass<"lower-to-cg", "mlir::ModuleOp"> {
   let summary = "Lower Quake to CG dialect.";
   let description = [{
@@ -129,6 +119,21 @@ def QIRToQIRProfilePrep : Pass<"qir-profile-prep", "mlir::ModuleOp"> {
   }];
 
   let constructor = "cudaq::opt::createQIRProfilePreparationPass()";
+}
+
+def LogOrderMeasurements : Pass<"log-order-measurements", "mlir::func::FuncOp"> {
+  let summary = "Make the measurements a kernel logs its output, in the order logged.";
+  let description = [{
+    A target that can report only the results of measurements, and reports them
+    in the order they are made, has no way to report any other output. The
+    output of a kernel that declares one is then the bits of the measurements it
+    logs, in the order it logs them. This pass measures the qubits in that order
+    at the end of the kernel, drops the measurements that are not logged, and
+    removes the logging, which the measurements replace. It is an error for the
+    kernel to log a value that is not the result of a measurement.
+
+    The measured qubits are assumed not to be used again.
+  }];
 }
 
 def QirInsertArrayRecord : Pass<"qir-insert-array-record", "mlir::ModuleOp"> {

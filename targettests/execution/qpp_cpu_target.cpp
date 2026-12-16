@@ -16,14 +16,14 @@
 
 #include <cudaq.h>
 
-struct ghz {
+struct ghz : cudaq::EntryPoint<std::vector<bool>> {
   auto operator()(int N) __qpu__ {
     cudaq::qvector q(N);
     h(q[0]);
     for (int i = 0; i < N - 1; i++) {
       x<cudaq::ctrl>(q[i], q[i + 1]);
     }
-    mz(q);
+    log_output(cudaq::to_bools(mz(q)));
   }
 };
 

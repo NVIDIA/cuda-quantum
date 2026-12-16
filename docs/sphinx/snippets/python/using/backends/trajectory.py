@@ -19,11 +19,11 @@ cudaq.set_target("nvidia")
 qubit_count = 2
 
 
-@cudaq.kernel
+@cudaq.kernel(output=list[bool])
 def kernel(qubit_count: int):
     qvector = cudaq.qvector(qubit_count)
     x(qvector)
-    mz(qvector)
+    cudaq.log_output(cudaq.to_bools(mz(qvector)))
 
 
 # Add a simple bit-flip noise channel to X gate

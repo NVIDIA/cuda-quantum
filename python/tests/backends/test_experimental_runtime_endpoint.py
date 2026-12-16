@@ -43,24 +43,26 @@ def kernel(n_qubits: int, array: list[int]):
     h(qbs[0])
 
 
-@cudaq.kernel
-def returning_kernel() -> int:
+@cudaq.kernel(output=int)
+def returning_kernel():
     q = cudaq.qubit()
-    return 1
+    _cudaq_result = 1
+    cudaq.log_output(_cudaq_result)
 
 
-@cudaq.kernel
-def return_bit() -> bool:
+@cudaq.kernel(output=bool)
+def return_bit():
     q = cudaq.qubit()
     h(q)
-    return mz(q)
+    _cudaq_result = bool(mz(q))
+    cudaq.log_output(_cudaq_result)
 
 
-@cudaq.kernel
-def return_bits() -> list[bool]:
+@cudaq.kernel(output=list[bool])
+def return_bits():
     q = cudaq.qvector(2)
     h(q[0])
-    return mz(q)
+    cudaq.log_output(cudaq.to_bools(mz(q)))
 
 
 def set_custom_target(endpoint, compile_target=None):
@@ -206,12 +208,13 @@ def test_run_reads_return_type_after_qir_lowering(kernel, results):
 
 def test_run_reads_scalar_argument_after_qir_lowering():
 
-    @cudaq.kernel
-    def measured_bit(count: int) -> bool:
+    @cudaq.kernel(output=bool)
+    def measured_bit(count: int):
         q = cudaq.qubit()
         if count > 7:
             x(q)
-        return mz(q)
+        _cudaq_result = bool(mz(q))
+        cudaq.log_output(_cudaq_result)
 
     class ArgumentEndpoint(RuntimeEndpoint):
         supports_jit = False
@@ -261,7 +264,7 @@ def test_run_checks_kernel_type_before_calling_endpoint():
     endpoint = BooleanRunEndpoint([[True]])
     set_custom_target(endpoint)
     with pytest.raises(TypeError,
-                       match="kernel 'returning_kernel' has return type 'i64'"):
+                       match="kernel 'returning_kernel' has output type 'i64'"):
         cudaq.run(returning_kernel, shots_count=1)
     assert endpoint.calls == []
 
@@ -303,12 +306,13 @@ def test_run_rejects_invalid_element_in_a_later_shot():
 @pytest.mark.parametrize("fail", [False, True])
 def test_run_arguments_are_valid_only_during_callback(fail):
 
-    @cudaq.kernel
-    def with_argument(count: int) -> bool:
+    @cudaq.kernel(output=bool)
+    def with_argument(count: int):
         q = cudaq.qubit()
         if count > 2:
             x(q)
-        return mz(q)
+        _cudaq_result = bool(mz(q))
+        cudaq.log_output(_cudaq_result)
 
     class RetainingEndpoint(RuntimeEndpoint):
         supports_jit = False

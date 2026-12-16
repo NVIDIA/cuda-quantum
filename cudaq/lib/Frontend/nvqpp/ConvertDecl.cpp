@@ -92,6 +92,30 @@ llvm::StringRef QuakeBridgeVisitor::getSymbolName(const clang::NamedDecl *x) {
   return x->getName();
 }
 
+bool QuakeBridgeVisitor::hasSelfParameter(const clang::FunctionDecl *x) {
+  if (x->getNumParams() == 0)
+    return false;
+  auto ty = x->getParamDecl(0)->getType();
+  if (!ty->isReferenceType())
+    return false;
+  const auto *spec =
+      llvm::dyn_cast_or_null<clang::ClassTemplateSpecializationDecl>(
+          ty.getNonReferenceType()->getAsCXXRecordDecl());
+  return spec && spec->getName() == "EntryPoint" &&
+         cudaq::isInNamespace(spec, "cudaq");
+}
+
+clang::QualType
+QuakeBridgeVisitor::deviceFunctionType(const clang::FunctionDecl *x) {
+  auto ty = x->getType();
+  if (!hasSelfParameter(x))
+    return ty;
+  const auto *proto = llvm::cast<clang::FunctionProtoType>(ty.getTypePtr());
+  return astContext->getFunctionType(proto->getReturnType(),
+                                     proto->param_types().drop_front(),
+                                     proto->getExtProtoInfo());
+}
+
 llvm::SmallVector<const clang::FieldDecl *>
 QuakeBridgeVisitor::getKernelClassMembers(const clang::FunctionDecl *x) {
   llvm::SmallVector<const clang::FieldDecl *> members;
@@ -172,7 +196,10 @@ void QuakeBridgeVisitor::createEntryBlock(func::FuncOp func,
     cc::StoreOp::create(builder, loc, arg, stackSlot);
     memberSlots[field] = stackSlot;
   }
-  addArgumentSymbols(entryBlock, x->parameters(), members.size());
+  // The `self` argument is not an argument of the device function.
+  addArgumentSymbols(entryBlock,
+                     x->parameters().drop_front(hasSelfParameter(x) ? 1 : 0),
+                     members.size());
 }
 
 std::pair<func::FuncOp, bool>
@@ -225,7 +252,7 @@ QuakeBridgeVisitor::Result QuakeBridgeVisitor::visit(clang::FunctionDecl *x) {
   // Convert the (reified) type of the function. The syntax that was written is
   // not visited, so a decl like `auto fn(auto p)` has a type. Converting the
   // type diagnoses any type that a kernel cannot have.
-  auto funcType = convertType(x->getType());
+  auto funcType = convertType(deviceFunctionType(x));
   if (!funcType)
     return fail();
 

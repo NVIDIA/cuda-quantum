@@ -16,7 +16,7 @@
 #include <fstream>
 
 // Define a simple quantum kernel to execute on Amazon Braket.
-struct ghz {
+struct ghz : cudaq::EntryPoint<std::vector<bool>> {
   // Maximally entangled state between 5 qubits.
   auto operator()() __qpu__ {
     cudaq::qvector q(5);
@@ -24,7 +24,7 @@ struct ghz {
     for (int i = 0; i < 4; i++) {
       x<cudaq::ctrl>(q[i], q[i + 1]);
     }
-    mz(q);
+    log_output(cudaq::to_bools(mz(q)));
   }
 };
 

@@ -46,7 +46,7 @@ struct oracle {
 };
 
 template <int nrOfBits>
-struct bernstein_vazirani {
+struct bernstein_vazirani : cudaq::EntryPoint<std::vector<bool>> {
   auto operator()(std::vector<bool> bitvector) __qpu__ {
 
     cudaq::qarray<nrOfBits> qs;
@@ -57,7 +57,7 @@ struct bernstein_vazirani {
 
     oracle<nrOfBits>{}(bitvector, qs, aux);
     h(qs);
-    mz(qs);
+    log_output(cudaq::to_bools(mz(qs)));
   }
 };
 

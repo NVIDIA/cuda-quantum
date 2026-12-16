@@ -182,11 +182,11 @@ def test_bad_attribute():
 
     with pytest.raises(Exception) as error:
 
-        @cudaq.kernel
+        @cudaq.kernel(output=list[bool])
         def kernel():
             q = cudaq.qubit()
             custom_s.foo(q)
-            mz(q)
+            cudaq.log_output([bool(mz(q))])
 
         cudaq.sample(kernel)
 

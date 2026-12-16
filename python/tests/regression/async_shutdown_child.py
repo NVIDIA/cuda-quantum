@@ -35,14 +35,16 @@ TARGET_SWAP_QUBIT_COUNTS = (4, 24, 26, 28)
 SHOT_COUNTS = (20, 100, 500, 1000)
 
 
-@cudaq.kernel
-def ghz_measured(num_qubits: int) -> bool:
+@cudaq.kernel(output=bool)
+def ghz_measured(num_qubits: int):
     """GHZ state returning a measurement, for `run_async`."""
     q = cudaq.qvector(num_qubits)
     h(q[0])
     for i in range(num_qubits - 1):
         x.ctrl(q[i], q[i + 1])
-    return mz(q[0])
+    _cudaq_result = bool(mz(q[0]))
+    cudaq.log_output(_cudaq_result)
+    return
 
 
 @cudaq.kernel

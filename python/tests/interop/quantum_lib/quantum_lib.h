@@ -12,7 +12,7 @@
 
 namespace cudaq {
 
-bool read_one();
+void read_one(cudaq::EntryPoint<bool> &self);
 
 void entryPoint(const std::function<void(cudaq::qvector<> &)> &statePrep);
 

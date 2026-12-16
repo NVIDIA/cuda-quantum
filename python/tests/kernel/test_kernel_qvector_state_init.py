@@ -87,9 +87,10 @@ def test_kernel_complex_params_f64():
                  dtype=complex)
     state = cudaq.State.from_data(c)
 
-    @cudaq.kernel
+    @cudaq.kernel(output=list[bool])
     def kernel(vec: cudaq.State):
         q = cudaq.qvector(vec)
+        cudaq.log_output(cudaq.to_bools(mz(q)))
 
     counts = cudaq.sample(kernel, state)
     print(counts)
@@ -106,9 +107,10 @@ def test_kernel_complex128_params_f64():
                  dtype=np.complex128)
     state = cudaq.State.from_data(c)
 
-    @cudaq.kernel
+    @cudaq.kernel(output=list[bool])
     def kernel(vec: cudaq.State):
         q = cudaq.qvector(vec)
+        cudaq.log_output(cudaq.to_bools(mz(q)))
 
     counts = cudaq.sample(kernel, state)
     print(counts)
@@ -138,9 +140,10 @@ def test_kernel_complex64_params_f32():
                  dtype=np.complex64)
     state = cudaq.State.from_data(c)
 
-    @cudaq.kernel
+    @cudaq.kernel(output=list[bool])
     def kernel(vec: cudaq.State):
         q = cudaq.qvector(vec)
+        cudaq.log_output(cudaq.to_bools(mz(q)))
 
     counts = cudaq.sample(kernel, state)
     print(counts)
@@ -183,9 +186,10 @@ def test_kernel_complex_capture_f64():
                  dtype=complex)
     state = cudaq.State.from_data(c)
 
-    @cudaq.kernel
+    @cudaq.kernel(output=list[bool])
     def kernel():
         q = cudaq.qvector(state)
+        cudaq.log_output(cudaq.to_bools(mz(q)))
 
     counts = cudaq.sample(kernel)
     print(counts)
@@ -202,9 +206,10 @@ def test_kernel_complex128_capture_f64():
                  dtype=np.complex128)
     state = cudaq.State.from_data(c)
 
-    @cudaq.kernel
+    @cudaq.kernel(output=list[bool])
     def kernel():
         q = cudaq.qvector(state)
+        cudaq.log_output(cudaq.to_bools(mz(q)))
 
     counts = cudaq.sample(kernel)
     print(counts)
@@ -234,9 +239,10 @@ def test_kernel_complex64_capture_f32():
                  dtype=np.complex64)
     state = cudaq.State.from_data(c)
 
-    @cudaq.kernel
+    @cudaq.kernel(output=list[bool])
     def kernel():
         q = cudaq.qvector(state)
+        cudaq.log_output(cudaq.to_bools(mz(q)))
 
     counts = cudaq.sample(kernel)
     print(counts)
@@ -282,9 +288,10 @@ def test_kernel_simulation_dtype_complex_params_f64():
                  dtype=cudaq.complex())
     state = cudaq.State.from_data(c)
 
-    @cudaq.kernel
+    @cudaq.kernel(output=list[bool])
     def kernel(vec: cudaq.State):
         q = cudaq.qvector(vec)
+        cudaq.log_output(cudaq.to_bools(mz(q)))
 
     counts = cudaq.sample(kernel, state)
     print(counts)
@@ -301,9 +308,10 @@ def test_kernel_simulation_dtype_complex_params_f32():
                  dtype=cudaq.complex())
     state = cudaq.State.from_data(c)
 
-    @cudaq.kernel
+    @cudaq.kernel(output=list[bool])
     def kernel(vec: cudaq.State):
         q = cudaq.qvector(vec)
+        cudaq.log_output(cudaq.to_bools(mz(q)))
 
     counts = cudaq.sample(kernel, state)
     print(counts)
@@ -320,9 +328,10 @@ def test_kernel_simulation_dtype_capture_f64():
                  dtype=cudaq.complex())
     state = cudaq.State.from_data(c)
 
-    @cudaq.kernel
+    @cudaq.kernel(output=list[bool])
     def kernel():
         q = cudaq.qvector(state)
+        cudaq.log_output(cudaq.to_bools(mz(q)))
 
     counts = cudaq.sample(kernel)
     print(counts)
@@ -339,9 +348,10 @@ def test_kernel_simulation_dtype_capture_f32():
                  dtype=cudaq.complex())
     state = cudaq.State.from_data(c)
 
-    @cudaq.kernel
+    @cudaq.kernel(output=list[bool])
     def kernel():
         q = cudaq.qvector(state)
+        cudaq.log_output(cudaq.to_bools(mz(q)))
 
     counts = cudaq.sample(kernel)
     print(counts)
@@ -444,9 +454,10 @@ def test_invalid_arg_error_msg():
 
     with pytest.raises(RuntimeError) as e:
 
-        @cudaq.kernel
+        @cudaq.kernel(output=list[bool])
         def kernel(vec: cudaq.State):
             q = cudaq.qvector(vec)
+            cudaq.log_output(cudaq.to_bools(mz(q)))
 
         counts = cudaq.sample(kernel, c)
     assert 'Invalid runtime argument type.' in repr(e)
@@ -545,9 +556,10 @@ def test_qvector_state_init_too_many_qubits_list_param():
     v = [0.] * (2**n)
     v[-1] = 1.
 
-    @cudaq.kernel
+    @cudaq.kernel(output=list[bool])
     def kernel(state: list[complex]):
         q = cudaq.qvector(state)
+        cudaq.log_output(cudaq.to_bools(mz(q)))
 
     with pytest.raises(RuntimeError) as e:
         cudaq.sample(kernel, v)

@@ -25,8 +25,6 @@ void registerLambdaName(const char *, const char *);
 
 /// Register a kernel with the runtime for kernel runtime stitching.
 void registerLinkableKernel(void *, const char *, void *);
-/// Register a `runnable` kernel with the runtime.
-void registerRunnableKernel(const char *name, void *runnableEntry);
 
 /// Return the kernel key from a `qkernel` object. If \p p is a `nullptr` this
 /// will throw a runtime error.
@@ -41,10 +39,6 @@ void *getLinkableKernelDeviceFunction(std::intptr_t);
 /// compiler API as an `extern C` function.
 const char *getLinkableKernelNameOrNull(std::intptr_t);
 
-/// Given the address of the host-side kernel function, determine the associated
-/// `runnable` kernel entry point.
-void *getRunnableKernelOrNull(const std::string &kernelName);
-void *__cudaq_getRunnableKernel(const std::string &kernelName);
 } // namespace registry
 
 namespace detail {

@@ -12,7 +12,8 @@
 #include <cudaq/algorithms/draw.h>
 
 // Define a quantum kernel function.
-__qpu__ void kernel(int qubit_count) {
+__qpu__ void kernel(cudaq::EntryPoint<std::vector<bool>> &self,
+                    int qubit_count) {
   cudaq::qvector qvector(qubit_count);
   // 2-qubit GHZ state.
   h(qvector[0]);
@@ -21,12 +22,13 @@ __qpu__ void kernel(int qubit_count) {
   }
   // If we do not specify measurements, all qubits are measured in
   // the Z-basis by default or we can manually specify it also
-  mz(qvector);
+  self.log_output(cudaq::to_bools(mz(qvector)));
 }
 
 int main() {
   int qubit_count = 2;
-  auto result = cudaq::sample_async(kernel, qubit_count);
+  auto result = cudaq::sample_async(
+      cudaq::make_entry_point<std::vector<bool>>(kernel), qubit_count);
   result.get().dump();
   return 0;
 }

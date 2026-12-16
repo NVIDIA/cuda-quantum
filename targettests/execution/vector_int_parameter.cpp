@@ -14,16 +14,17 @@
 #include <string>
 #include <vector>
 
-struct kernel_vbool {
+struct kernel_vbool : cudaq::EntryPoint<std::vector<bool>> {
   void operator()(int n, std::vector<int> &vec) __qpu__ {
     cudaq::qvector q(n);
     for (std::size_t i = 0; i < vec.size(); i++) {
       x(q[i]);
     }
+    log_output(cudaq::to_bools(mz(q)));
   }
 };
 
-struct kernel_vvbool {
+struct kernel_vvbool : cudaq::EntryPoint<std::vector<bool>> {
   void operator()(int n, std::vector<std::vector<int>> &vec) __qpu__ {
     cudaq::qvector q(n);
     for (std::size_t i = 0; i < vec.size(); i++) {
@@ -33,10 +34,11 @@ struct kernel_vvbool {
         x(q[m]);
       }
     }
+    log_output(cudaq::to_bools(mz(q)));
   }
 };
 
-struct kernel_vvvbool {
+struct kernel_vvvbool : cudaq::EntryPoint<std::vector<bool>> {
   void operator()(int n,
                   std::vector<std::vector<std::vector<int>>> &vec) __qpu__ {
     cudaq::qvector q(n);
@@ -50,6 +52,7 @@ struct kernel_vvvbool {
         }
       }
     }
+    log_output(cudaq::to_bools(mz(q)));
   }
 };
 

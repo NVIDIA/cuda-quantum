@@ -5,6 +5,17 @@ CUDA-Q contains support for using a set of hardware providers.
 For more information about executing quantum kernels on different hardware 
 backends, please take a look at :doc:`hardware <../backends/hardware>`.
 
+The kernels in these examples declare their output, and log the bits they want
+counted with ``log_output`` (``cudaq.log_output`` in Python). ``sample`` and
+``sample_async`` count those bits, in the order they are logged, which is not
+necessarily the order they were measured. On a hardware provider, the logged
+bits must be the results of measurements: the provider reports only the results
+of the qubits that were measured, so a kernel that logs a computed value cannot
+run there. Measurements that are not logged are not part of the result.
+``sample_async`` returns an ``async_sample_result`` (``AsyncSampleResult`` in
+Python), which can be written to a file and read in again later to get the
+results of the job. See :ref:`cudaq-sample-output-kernels` for more.
+
 .. _amazon-braket-examples:
 
 Amazon Braket

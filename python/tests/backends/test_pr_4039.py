@@ -20,11 +20,11 @@ def configureTarget():
 
 def test_pr_4039():
 
-    @cudaq.kernel
+    @cudaq.kernel(output=int)
     def demo_circuit_qpu(
         num_data: int,
         num_logical: int,
-    ) -> int:
+    ):
 
         # Allocate qubits
         data = cudaq.qvector(num_logical * num_data)
@@ -39,7 +39,9 @@ def test_pr_4039():
             ret |= cudaq.to_integer(cudaq.to_bools(sub_meas))
 
         # The remaining bits are allocated to the number of corrections.
-        return ret
+        _cudaq_result = ret
+        cudaq.log_output(_cudaq_result)
+        return
 
     num_data = 9
     num_logical = 1

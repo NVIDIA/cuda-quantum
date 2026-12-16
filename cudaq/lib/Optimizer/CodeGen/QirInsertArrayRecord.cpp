@@ -6,7 +6,9 @@
  * the terms of the Apache License 2.0 which accompanies this distribution.    *
  ******************************************************************************/
 
+#include "cudaq/Optimizer/Analysis/LoggedResults.h"
 #include "PassDetails.h"
+#include "cudaq/Frontend/nvqpp/AttributeNames.h"
 #include "cudaq/Optimizer/Builder/Intrinsics.h"
 #include "cudaq/Optimizer/Builder/Runtime.h"
 #include "cudaq/Optimizer/CodeGen/Passes.h"
@@ -64,9 +66,11 @@ struct QirInsertArrayRecordPass
   void runOnOperation() override {
     ModuleOp module = getOperation();
     for (auto funcOp : module.getOps<func::FuncOp>()) {
+      // A kernel that declares its output records only what it logs, and only
+      // for a target that reports measurement results. Elsewhere it has no
+      // records here, and the loop below finds none.
       if (!funcOp || funcOp.empty() ||
-          !funcOp->hasAttr(cudaq::entryPointAttrName) ||
-          funcOp->hasAttr(cudaq::runtime::enableCudaqRun))
+          !funcOp->hasAttr(cudaq::entryPointAttrName))
         continue;
 
       SmallVector<func::CallOp> recordOutputCalls;
@@ -83,6 +87,22 @@ struct QirInsertArrayRecordPass
 
       if (arrayRecordExists || recordOutputCalls.empty())
         continue;
+
+      // The results of a kernel that logs its output are numbered in the order
+      // they are logged. Record them in that order, at the end of the kernel
+      // where the profiles require the records to be.
+      if (cudaq::opt::declaresOutput(funcOp)) {
+        auto id = [](func::CallOp c) {
+          return cast<IntegerAttr>(c->getAttr(cudaq::opt::ResultIndexAttrName))
+              .getInt();
+        };
+        llvm::stable_sort(
+            recordOutputCalls,
+            [&](func::CallOp a, func::CallOp b) { return id(a) < id(b); });
+        Operation *end = recordOutputCalls.front()->getBlock()->getTerminator();
+        for (auto call : recordOutputCalls)
+          call->moveBefore(end);
+      }
 
       LLVM_DEBUG(llvm::dbgs() << "Before adding array recording call:\n"
                               << *funcOp);

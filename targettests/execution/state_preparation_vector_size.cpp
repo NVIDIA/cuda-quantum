@@ -23,8 +23,10 @@
 #include <cudaq.h>
 #include <iostream>
 
-__qpu__ void test(std::vector<cudaq::complex> inState) {
+__qpu__ void test(cudaq::EntryPoint<std::vector<bool>> &self,
+                  std::vector<cudaq::complex> inState) {
   cudaq::qvector q1{inState};
+  self.log_output(cudaq::to_bools(mz(q1)));
 }
 
 void printCounts(cudaq::sample_result &result) {
@@ -56,7 +58,8 @@ int main() {
       std::vector<cudaq::complex> amplitudes(dimension, 0.);
       amplitudes[i] = 1.;
       printState(amplitudes);
-      auto counts = cudaq::sample(test, amplitudes);
+      auto counts = cudaq::sample(
+          cudaq::make_entry_point<std::vector<bool>>(test), amplitudes);
       printCounts(counts);
       std::cout << '\n';
     }

@@ -20,10 +20,15 @@
 #include "cudaq/qis/qvector.h"
 #include "cudaq/utils/cudaq_utils.h"
 #include <algorithm>
+#include <concepts>
 #include <cstdint>
 #include <cstring>
 #include <functional>
+#include <iostream>
 #include <stdexcept>
+#include <tuple>
+#include <type_traits>
+#include <utility>
 
 #define __qpu__ __attribute__((annotate("quantum")))
 // Mark the declaration of a function that takes a quantum type, but is not a
@@ -604,6 +609,270 @@ inline std::vector<bool> to_bools(const std::vector<measure_result> &results) {
   (void)results;
   throw std::runtime_error(detail::kQpuOnlyHostScopeError);
 #endif
+}
+
+namespace detail {
+/// A scalar that one `log_output` call can carry.
+template <typename T>
+inline constexpr bool is_loggable_scalar_v =
+    std::is_arithmetic_v<T> && !std::is_same_v<T, long double>;
+
+/// Something that converts to any type, to count the members of an aggregate.
+struct any_member {
+  template <typename T>
+  operator T() const;
+};
+
+template <typename T, typename... Any>
+concept brace_constructible = requires { T{Any{}...}; };
+
+template <typename T, typename... Any>
+constexpr std::size_t aggregate_arity_impl() {
+  if constexpr (sizeof...(Any) == 8 ||
+                !brace_constructible<T, Any..., any_member>)
+    return sizeof...(Any);
+  else
+    return aggregate_arity_impl<T, Any..., any_member>();
+}
+
+/// The members of \p T, as a tuple of their types, if it is a `std::tuple`, a
+/// `std::pair`, or an aggregate of at most eight members; and nothing if it is
+/// not. The members of an aggregate are read as C++ does with a structured
+/// binding, in the order of the declaration, which is the order of the
+/// constructor. This is how the order of the calls of `log_output` is tied to
+/// the members.
+template <typename T>
+struct output_members {
+  static constexpr bool value = false;
+};
+template <typename... Ts>
+struct output_members<std::tuple<Ts...>> {
+  static constexpr bool value = true;
+  using type = std::tuple<Ts...>;
+};
+template <typename A, typename B>
+struct output_members<std::pair<A, B>> {
+  static constexpr bool value = true;
+  using type = std::tuple<A, B>;
+};
+
+template <typename T>
+  requires(std::is_aggregate_v<T> && !std::is_array_v<T> &&
+           !requires { typename T::value_type; })
+struct output_members<T> {
+  static constexpr std::size_t N = aggregate_arity_impl<T>();
+  static constexpr bool value = N >= 1;
+  static auto decompose() {
+    T t{};
+    if constexpr (N == 1) {
+      auto &[a] = t;
+      return std::tuple<std::remove_cvref_t<decltype(a)>>{};
+    } else if constexpr (N == 2) {
+      auto &[a, b] = t;
+      return std::tuple<std::remove_cvref_t<decltype(a)>,
+                        std::remove_cvref_t<decltype(b)>>{};
+    } else if constexpr (N == 3) {
+      auto &[a, b, c] = t;
+      return std::tuple<std::remove_cvref_t<decltype(a)>,
+                        std::remove_cvref_t<decltype(b)>,
+                        std::remove_cvref_t<decltype(c)>>{};
+    } else if constexpr (N == 4) {
+      auto &[a, b, c, d] = t;
+      return std::tuple<
+          std::remove_cvref_t<decltype(a)>, std::remove_cvref_t<decltype(b)>,
+          std::remove_cvref_t<decltype(c)>, std::remove_cvref_t<decltype(d)>>{};
+    } else if constexpr (N == 5) {
+      auto &[a, b, c, d, e] = t;
+      return std::tuple<
+          std::remove_cvref_t<decltype(a)>, std::remove_cvref_t<decltype(b)>,
+          std::remove_cvref_t<decltype(c)>, std::remove_cvref_t<decltype(d)>,
+          std::remove_cvref_t<decltype(e)>>{};
+    } else if constexpr (N == 6) {
+      auto &[a, b, c, d, e, f] = t;
+      return std::tuple<
+          std::remove_cvref_t<decltype(a)>, std::remove_cvref_t<decltype(b)>,
+          std::remove_cvref_t<decltype(c)>, std::remove_cvref_t<decltype(d)>,
+          std::remove_cvref_t<decltype(e)>, std::remove_cvref_t<decltype(f)>>{};
+    } else if constexpr (N == 7) {
+      auto &[a, b, c, d, e, f, g] = t;
+      return std::tuple<
+          std::remove_cvref_t<decltype(a)>, std::remove_cvref_t<decltype(b)>,
+          std::remove_cvref_t<decltype(c)>, std::remove_cvref_t<decltype(d)>,
+          std::remove_cvref_t<decltype(e)>, std::remove_cvref_t<decltype(f)>,
+          std::remove_cvref_t<decltype(g)>>{};
+    } else {
+      auto &[a, b, c, d, e, f, g, h] = t;
+      return std::tuple<
+          std::remove_cvref_t<decltype(a)>, std::remove_cvref_t<decltype(b)>,
+          std::remove_cvref_t<decltype(c)>, std::remove_cvref_t<decltype(d)>,
+          std::remove_cvref_t<decltype(e)>, std::remove_cvref_t<decltype(f)>,
+          std::remove_cvref_t<decltype(g)>, std::remove_cvref_t<decltype(h)>>{};
+    }
+  }
+  using type = decltype(decompose());
+};
+
+template <typename Tuple>
+struct all_loggable : std::false_type {};
+template <typename... Ms>
+struct all_loggable<std::tuple<Ms...>>
+    : std::bool_constant<(is_loggable_scalar_v<Ms> && ...)> {};
+
+/// A struct output: a tuple, a pair, or an aggregate, of scalars. Each member
+/// is logged by a call of its own, in the order of the members.
+template <typename Output, typename = void>
+struct is_struct_output : std::false_type {};
+template <typename Output>
+struct is_struct_output<Output, std::enable_if_t<output_members<Output>::value>>
+    : all_loggable<typename output_members<Output>::type> {};
+} // namespace detail
+
+/// The base of a kernel that has an output: a launchable, entry-point kernel.
+///
+/// A launchable kernel makes what it observes explicit. It declares the type of
+/// its output, `output_type`, and the calls of `log_output` in one execution
+/// construct a value of that type, as the arguments of a constructor do, one
+/// call after another. A scalar output takes one call. A `std::vector<T>` has
+/// no size that its type knows, so there is no way to tell, from the output,
+/// when its last element has been logged. It is logged all at once, in a single
+/// call with a whole vector. The kernel does not choose how the launcher uses
+/// the value: `run` collects one for each shot, and `sample` needs bits.
+///
+/// The output is orthogonal to measurement and to the return value. A
+/// measurement is part of the program: it collapses the state of its qubits and
+/// yields a value, and nothing more. The value is output only if it is logged,
+/// so a measurement and its output are two statements: `bool b = mz(q);
+/// log_output(b);`. The return value is a functional result. It is never
+/// output.
+///
+/// The AST bridge lowers every call of `log_output` inside a `__qpu__` kernel
+/// to `quake.evince`. `log_output` is static: the kernel has no object on the
+/// device, so there is no receiver to evaluate or to capture in a lambda. Each
+/// call converts its argument to the output type, as any C++ call does, so a
+/// value of another type is an ordinary C++ error. The
+/// compiler checks that the calls, in order, can construct the output type.
+template <typename Output>
+class EntryPoint {
+public:
+  using output_type = Output;
+
+  /// Log a whole output.
+  static void log_output(const output_type &value) { emit(value); }
+
+  /// Log one member of a struct output. The members are logged by one call
+  /// each, in the order of their declaration, and the compiler checks that the
+  /// types of the values are the types of the members.
+  template <typename Member>
+    requires(detail::is_struct_output<Output>::value &&
+             detail::is_loggable_scalar_v<Member>)
+  static void log_output(const Member &value) {
+    emit(value);
+  }
+
+private:
+  /// Library mode has no compiler and no output channel: the kernel is an
+  /// ordinary function on the host, and logging is printing, as `printf` is.
+  /// Anywhere else a kernel is lowered, and a call reached on the host is an
+  /// error.
+  template <typename T>
+  static void emit(const T &value) {
+#ifdef CUDAQ_LIBRARY_MODE
+    print(value);
+    std::cout << '\n';
+#else
+    (void)value;
+    throw std::runtime_error(detail::kQpuOnlyHostScopeError);
+#endif
+  }
+
+#ifdef CUDAQ_LIBRARY_MODE
+  template <typename T>
+  static void print(const T &value) {
+    if constexpr (std::is_same_v<T, bool>) {
+      std::cout << (value ? "true" : "false");
+    } else if constexpr (requires { value.begin(); value.end(); }) {
+      std::cout << '[';
+      bool first = true;
+      for (auto element : value) {
+        if (!first)
+          std::cout << ", ";
+        first = false;
+        print(element);
+      }
+      std::cout << ']';
+    } else if constexpr (requires { std::cout << value; }) {
+      std::cout << value;
+    } else {
+      // A struct output: print the members.
+      std::cout << "{...}";
+    }
+  }
+#endif
+};
+
+/// What a launcher requires of a kernel: it declares the type of its output.
+/// Anything that does models the concept, whether or not it derives from
+/// `EntryPoint`.
+template <typename K>
+concept EntryPointKernel =
+    requires { typename std::remove_cvref_t<K>::output_type; };
+
+/// A kernel whose output has the type \p Output.
+template <typename K, typename Output>
+concept EntryPointFor =
+    EntryPointKernel<K> &&
+    std::same_as<typename std::remove_cvref_t<K>::output_type, Output>;
+
+/// What the `self` of a kernel provides: a way to log toward the output.
+template <typename S, typename Output>
+concept OutputChannelFor =
+    std::same_as<typename std::remove_cvref_t<S>::output_type, Output> &&
+    requires(const typename std::remove_cvref_t<S>::output_type &value) {
+      { std::remove_cvref_t<S>::log_output(value) } -> std::same_as<void>;
+    };
+
+/// Gives a function or a lambda an output type, which it cannot inherit. The
+/// callable takes the entry point as its first argument, `self`, and logs
+/// through it. The wrapper holds the callable and passes a channel to it, as it
+/// has no need to be one:
+///
+///   auto k = cudaq::make_entry_point<int>(
+///       [](cudaq::EntryPoint<int> &self, double d) __qpu__ {
+///         self.log_output(1);
+///       });
+template <typename Output, typename F>
+class EntryPointWrapper {
+  [[no_unique_address]] F function_;
+
+public:
+  using output_type = Output;
+
+  explicit EntryPointWrapper(F function) : function_(std::move(function)) {}
+
+  /// Call the kernel as it is written. The return value is the kernel's own,
+  /// and is never output.
+  template <typename... Args>
+    requires std::invocable<F &, EntryPoint<Output> &, Args...>
+  decltype(auto) operator()(Args &&...args) & {
+    EntryPoint<Output> self; // the channel: it has no data, only static members
+    return std::invoke(function_, self, std::forward<Args>(args)...);
+  }
+
+  /// A temporary wrapper is called as well, so a launcher that takes its kernel
+  /// by forwarding reference can check it is invocable.
+  template <typename... Args>
+    requires std::invocable<F &, EntryPoint<Output> &, Args...>
+  decltype(auto) operator()(Args &&...args) && {
+    EntryPoint<Output> self;
+    return std::invoke(function_, self, std::forward<Args>(args)...);
+  }
+};
+
+/// Wrap a function or a lambda as an entry-point kernel with the output type
+/// \p Output.
+template <typename Output, typename F>
+auto make_entry_point(F &&function) {
+  return EntryPointWrapper<Output, std::decay_t<F>>(std::forward<F>(function));
 }
 
 // QEC kernel-side operations: `cudaq::detector`, `cudaq::logical_observable`,

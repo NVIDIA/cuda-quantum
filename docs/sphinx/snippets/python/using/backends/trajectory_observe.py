@@ -17,10 +17,11 @@ from cudaq import spin
 cudaq.set_target("nvidia")
 
 
-@cudaq.kernel
+@cudaq.kernel(output=list[bool])
 def kernel():
     q = cudaq.qubit()
     x(q)
+    cudaq.log_output([bool(mz(q))])
 
 
 # Add a simple bit-flip noise channel to X gate

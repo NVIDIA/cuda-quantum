@@ -11,6 +11,7 @@ set(CUDAQ_RUNTIME_TEST_SOURCES
   integration/adjoint_tester.cpp
   integration/builder_tester.cpp
   integration/ccnot_tester.cpp
+  integration/entry_point_tester.cpp
   integration/deuteron_variational_tester.cpp
   integration/draw_tester.cpp
   integration/ghz_nisq_tester.cpp

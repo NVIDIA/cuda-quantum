@@ -19,7 +19,7 @@ def run_and_clear_registries():
     cudaq.__clearKernelRegistries()
 
 
-def test_registered_cpp_caller_requires_typed_run_entry():
+def test_registered_cpp_caller_requires_declared_output():
     native = pytest.importorskip('cudaq_test_cpp_dem',
                                  exc_type=ModuleNotFoundError)
     from cudaq._experimental import CompileTarget, CustomTarget, RuntimeEndpoint
@@ -29,7 +29,8 @@ def test_registered_cpp_caller_requires_typed_run_entry():
 
         def run(self, module, args, **kwargs):
             pytest.fail(
-                'native caller reached Python endpoint without a return schema')
+                'native caller reached Python endpoint without an output schema'
+            )
 
     cudaq.set_target('qpp-cpu')
     try:
@@ -37,9 +38,8 @@ def test_registered_cpp_caller_requires_typed_run_entry():
         cudaq.set_target(
             CustomTarget(runtime_endpoint=Endpoint(),
                          compile_target=CompileTarget(fully_specialize=False)))
-        with pytest.raises(
-                RuntimeError,
-                match=r'compiled \.run entry with return type metadata'):
+        with pytest.raises(RuntimeError,
+                           match=r'declares the type of its output'):
             native.run_native_bit()
     finally:
         cudaq.reset_target()
@@ -471,14 +471,15 @@ def test_cpp_kernel_from_builder_apply_call():
     from cudaq_test_cpp_algo import qstd
 
     @cudaq.kernel(defer_compilation=False, disable_quantum_optimization=True)
-    def cppCaller():
-        q = cudaq.qvector(4)
+    def cppCaller(q: cudaq.qview):
         qstd.qft(q)
         h(q)
         qstd.another(q, 2)
 
-    kernel = cudaq.make_kernel()
-    kernel.apply_call(cppCaller)
+    kernel = cudaq.make_kernel(output=list[bool])
+    qubits = kernel.qalloc(4)
+    kernel.apply_call(cppCaller, qubits)
+    kernel.log_output(kernel.mz(qubits))
 
     counts = cudaq.sample(kernel)
     print(counts)

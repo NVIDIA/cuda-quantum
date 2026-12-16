@@ -34,7 +34,8 @@ __qpu__ void oracle(cudaq::qview<> qvector, cudaq::qubit &auxillary_qubit,
   }
 }
 
-__qpu__ void bernstein_vazirani(std::vector<int> &hidden_bitstring) {
+__qpu__ void bernstein_vazirani(cudaq::EntryPoint<std::vector<bool>> &self,
+                                std::vector<int> &hidden_bitstring) {
   // Allocate the specified number of qubits - this
   // corresponds to the length of the hidden bitstring.
   cudaq::qvector qvector(hidden_bitstring.size());
@@ -56,7 +57,7 @@ __qpu__ void bernstein_vazirani(std::vector<int> &hidden_bitstring) {
 
   // Apply measurement gates to just the `qubits`
   // (excludes the auxillary qubit).
-  mz(qvector);
+  self.log_output(cudaq::to_bools(mz(qvector)));
 }
 
 int main() {
@@ -66,7 +67,9 @@ int main() {
   // Generate a bitstring to encode and recover with our algorithm.
   auto hidden_bitstring = random_bitstring(5);
 
-  auto result = cudaq::sample(bernstein_vazirani, hidden_bitstring);
+  auto result = cudaq::sample(
+      cudaq::make_entry_point<std::vector<bool>>(bernstein_vazirani),
+      hidden_bitstring);
   result.dump();
 
   std::cout << "Encoded bitstring = ";

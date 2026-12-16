@@ -158,9 +158,6 @@ static constexpr IntrinsicCode intrinsicTable[] = {
     {cudaq::runtime::registerLinkableKernel, {}, R"#(
   func.func private @__cudaq_registerLinkableKernel(!cc.ptr<i8>, !cc.ptr<i8>, !cc.ptr<i8>) -> ()
 )#"},
-    {cudaq::runtime::registerRunnableKernel, {}, R"#(
-  func.func private @__cudaq_registerRunnableKernel(!cc.ptr<i8>, !cc.ptr<i8>) -> ()
-)#"},
 
     {cudaq::createCudaqStateFromDataComplexF32, {}, R"#(
   func.func private @__cudaq_stateCreateFromDataComplexF32(%p : !cc.ptr<i8>, %s : i64) -> !cc.ptr<!quake.state>
@@ -670,6 +667,14 @@ static constexpr IntrinsicCode intrinsicTable[] = {
   }
 )#"},
 
+    {cudaq::opt::QIRBoolRecordMeasured, {}, R"#(
+  func.func private @__quantum__qis__bool_record_output(i1 {llvm.zeroext}, !cc.ptr<i8>, i64)
+)#"},
+    {cudaq::opt::QIRBoolSpanRecordMeasured,
+     {cudaq::opt::QIRArrayRecordOutput, cudaq::opt::QIRBoolRecordOutput},
+     R"#(
+  func.func private @__quantum__qis__bool_span_record_output(!cc.ptr<i8>, i64, !cc.ptr<i64>)
+)#"},
     {cudaq::opt::QISTrap, {}, R"#(
   func.func private @__quantum__qis__trap(i64)
 )#"},

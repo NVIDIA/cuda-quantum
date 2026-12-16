@@ -293,9 +293,13 @@ bool hasSRet(mlir::func::FuncOp funcOp);
 
 /// Convert the function type \p funcTy to a signature compatible with the code
 /// on the host side. This will add hidden arguments, such as the `this`
-/// pointer, convert some results to `sret` pointers, etc.
+/// pointer, convert some results to `sret` pointers, etc. \p numObjectPtrs is
+/// the number of leading object pointers, `this` and `self`, which is 0 for a
+/// plain function, 1 for a member function, and 1 more for a kernel with a
+/// `self` argument.
 mlir::FunctionType toHostSideFuncType(mlir::FunctionType funcTy,
-                                      bool addThisPtr, mlir::ModuleOp module);
+                                      unsigned numObjectPtrs,
+                                      mlir::ModuleOp module);
 
 /// Convert device type, \p ty, to host side type.
 mlir::Type convertToHostSideType(mlir::Type ty, mlir::ModuleOp module);

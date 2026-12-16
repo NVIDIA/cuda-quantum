@@ -14,8 +14,8 @@
 #include <cudaq.h>
 #include <iostream>
 
-struct kernel {
-  bool operator()(const int n_iter) __qpu__ {
+struct kernel : cudaq::EntryPoint<bool> {
+  void operator()(const int n_iter) __qpu__ {
     cudaq::qubit q0;
     cudaq::qubit q1;
     std::vector<int> resultVector(n_iter);
@@ -25,8 +25,8 @@ struct kernel {
       if (resultVector[i])
         x(q1); // toggle q1 on every q0 coin toss that lands heads
     }
-    return mz(q1); // the measured q1 should contain the parity bit for
-                   // the q0 measurements
+    log_output(static_cast<bool>(mz(q1))); // the measured q1 should contain the
+                                           // parity bit for the q0 measurements
   }
 };
 
@@ -36,7 +36,8 @@ int main() {
   int nIter = 5;
   cudaq::set_random_seed(13);
 
-  auto results = cudaq::run(/*shots=*/nShots, kernel{}, nIter);
+  auto results = cudaq::launch(cudaq::policy::run<bool>{/*shots=*/nShots},
+                               kernel{}, nIter);
 
   std::size_t q1result_0 =
       std::ranges::count_if(results, [](const auto &r) { return r == 0; });

@@ -68,7 +68,6 @@ def test_bug_1777():
 # CHECK:           } else {
 # CHECK:             cc.continue %[[UNDEF_0]] : !cc.sequence<!quake.measure>
 # CHECK:           }
-# CHECK:           quake.evince %[[ALLOCA_0]] : (!quake.veq<2>) -> ()
 # CHECK:           quake.dealloc %[[ALLOCA_0]] : !quake.veq<2>
 # CHECK:           return
 # CHECK:         }

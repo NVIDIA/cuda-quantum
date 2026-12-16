@@ -51,8 +51,8 @@ print(result_async.get())
 
 # [Begin Run]
 # Define a quantum kernel that returns an integer
-@cudaq.kernel
-def simple_ghz(num_qubits: int) -> int:
+@cudaq.kernel(output=int)
+def simple_ghz(num_qubits: int):
     # Allocate qubits
     qubits = cudaq.qvector(num_qubits)
 
@@ -67,7 +67,7 @@ def simple_ghz(num_qubits: int) -> int:
         if mz(qubits[i]):
             res += 1
 
-    return res
+    cudaq.log_output(res)
 
 
 # Execute the kernel 20 times
@@ -109,8 +109,8 @@ class MeasurementResult:
     total_ones: int
 
 
-@cudaq.kernel
-def bell_pair_with_data() -> MeasurementResult:
+@cudaq.kernel(output=MeasurementResult)
+def bell_pair_with_data():
     # Create a bell pair
     qubits = cudaq.qvector(2)
     h(qubits[0])
@@ -127,7 +127,10 @@ def bell_pair_with_data() -> MeasurementResult:
     if last_result:
         total = total + 1
 
-    return MeasurementResult(first_result, last_result, total)
+    cudaq.log_output(bool(first_result))
+    cudaq.log_output(bool(last_result))
+    cudaq.log_output(total)
+    return
 
 
 # Run the kernel 10 times and get all results
@@ -167,11 +170,11 @@ Correlated measurements: 10/10 (100.0%)
 # [Begin `RunAsync`]
 # Example of `run_async` with a simple integer return type
 # Define a quantum kernel that returns an integer
-@cudaq.kernel
-def simple_count(angle: float) -> int:
+@cudaq.kernel(output=int)
+def simple_count(angle: float):
     q = cudaq.qubit()
     rx(angle, q)
-    return int(mz(q))
+    cudaq.log_output(int(mz(q)))
 
 
 # Execute asynchronously with different parameters
@@ -205,12 +208,13 @@ from cudaq import spin
 hamiltonian = spin.z(0) + spin.y(1) + spin.x(0) * spin.z(0)
 
 
-@cudaq.kernel
+@cudaq.kernel(output=list[bool])
 def kernel1(n_qubits: int):
     qubits = cudaq.qvector(n_qubits)
     h(qubits[0])
     for i in range(1, n_qubits):
         x.ctrl(qubits[0], qubits[i])
+    cudaq.log_output(cudaq.to_bools(mz(qubits)))
 
 
 # Compute the expectation value given the state prepared by the kernel.
@@ -263,7 +267,7 @@ Bell state vector:
 
 # [Begin `ObserveAsync`]
 # Define a quantum kernel function.
-@cudaq.kernel
+@cudaq.kernel(output=list[bool])
 def kernel1(qubit_count: int):
     qvector = cudaq.qvector(qubit_count)
 
@@ -271,6 +275,7 @@ def kernel1(qubit_count: int):
     h(qvector[0])
     for i in range(1, qubit_count):
         x.ctrl(qvector[0], qvector[i])
+    cudaq.log_output(cudaq.to_bools(mz(qvector)))
 
 
 # Measuring the expectation value of 2 different Hamiltonians in parallel

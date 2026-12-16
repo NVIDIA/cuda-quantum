@@ -16,8 +16,8 @@
 #include <algorithm>
 #include <iostream>
 
-struct kernel {
-  int operator()(const int n_iter) __qpu__ {
+struct kernel : cudaq::EntryPoint<int> {
+  void operator()(const int n_iter) __qpu__ {
     cudaq::qubit q0;
     bool keepGoing = true;
     int stoppedAt = n_iter; // default to max if never stops
@@ -31,7 +31,7 @@ struct kernel {
         }
       }
     }
-    return stoppedAt;
+    log_output(stoppedAt);
   }
 };
 
@@ -41,7 +41,8 @@ int main() {
   int nIter = 20;
   cudaq::set_random_seed(13);
 
-  auto results = cudaq::run(/*shots=*/nShots, kernel{}, nIter);
+  auto results =
+      cudaq::launch(cudaq::policy::run<int>{/*shots=*/nShots}, kernel{}, nIter);
 
   // Find the maximum number of iterations it took
   int nIterRan = *std::ranges::max_element(results);

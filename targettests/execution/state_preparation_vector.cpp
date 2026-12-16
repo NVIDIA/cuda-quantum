@@ -39,9 +39,11 @@ __qpu__ void test_complex_constant_array_floating_point() {
       std::vector<std::complex<cudaq::real>>({M_SQRT1_2, M_SQRT1_2, 0., 0.}));
 }
 
-__qpu__ void test_complex_constant_array2() {
+__qpu__ void
+test_complex_constant_array2(cudaq::EntryPoint<std::vector<bool>> &self) {
   cudaq::qvector v(std::vector<cudaq::complex>{M_SQRT1_2, M_SQRT1_2, 0., 0., 0.,
                                                0., M_SQRT1_2, M_SQRT1_2});
+  self.log_output(cudaq::to_bools(mz(v)));
 }
 
 __qpu__ void test_complex_constant_array3() {
@@ -49,30 +51,41 @@ __qpu__ void test_complex_constant_array3() {
                     cudaq::complex(0.0), cudaq::complex(0.0)});
 }
 
-__qpu__ void test_complex_array_param(std::vector<cudaq::complex> inState) {
+__qpu__ void
+test_complex_array_param(cudaq::EntryPoint<std::vector<bool>> &self,
+                         std::vector<cudaq::complex> inState) {
   cudaq::qvector q1{inState};
+  self.log_output(cudaq::to_bools(mz(q1)));
 }
 
 __qpu__ void test_complex_array_param_floating_point(
+    cudaq::EntryPoint<std::vector<bool>> &self,
     std::vector<std::complex<cudaq::real>> inState) {
   cudaq::qvector q1{inState};
+  self.log_output(cudaq::to_bools(mz(q1)));
 }
 
-__qpu__ void test_real_constant_array() {
+__qpu__ void
+test_real_constant_array(cudaq::EntryPoint<std::vector<bool>> &self) {
   cudaq::qvector v({M_SQRT1_2, M_SQRT1_2, 0., 0.});
+  self.log_output(cudaq::to_bools(mz(v)));
 }
 
 __qpu__ void test_real_constant_array_floating_point() {
   cudaq::qvector v(std::vector<cudaq::real>({M_SQRT1_2, M_SQRT1_2, 0., 0.}));
 }
 
-__qpu__ void test_real_array_param(std::vector<cudaq::real> inState) {
+__qpu__ void test_real_array_param(cudaq::EntryPoint<std::vector<bool>> &self,
+                                   std::vector<cudaq::real> inState) {
   cudaq::qvector q1{inState};
+  self.log_output(cudaq::to_bools(mz(q1)));
 }
 
 __qpu__ void
-test_real_array_param_floating_point(std::vector<cudaq::real> inState) {
+test_real_array_param_floating_point(cudaq::EntryPoint<std::vector<bool>> &self,
+                                     std::vector<cudaq::real> inState) {
   cudaq::qvector q1{inState};
+  self.log_output(cudaq::to_bools(mz(q1)));
 }
 
 __qpu__ void test_negative_amplitudes() {
@@ -118,7 +131,8 @@ int main() {
 
   {
     std::cout << "test4\n";
-    auto counts = cudaq::sample(test_complex_constant_array2);
+    auto counts = cudaq::sample(cudaq::make_entry_point<std::vector<bool>>(
+        test_complex_constant_array2));
     printCounts(counts);
   }
 
@@ -137,7 +151,8 @@ int main() {
   // CHECK: 10
 
   {
-    auto counts = cudaq::sample(test_real_constant_array);
+    auto counts = cudaq::sample(
+        cudaq::make_entry_point<std::vector<bool>>(test_real_constant_array));
     printCounts(counts);
   }
 
@@ -157,13 +172,17 @@ int main() {
     std::vector<cudaq::complex> vec1{0., 0., M_SQRT1_2, M_SQRT1_2};
     {
       // Passing state data as argument (kernel mode)
-      auto counts = cudaq::sample(test_complex_array_param, vec);
+      auto counts = cudaq::sample(
+          cudaq::make_entry_point<std::vector<bool>>(test_complex_array_param),
+          vec);
       printCounts(counts);
 
       // CHECK: 00
       // CHECK: 10
 
-      counts = cudaq::sample(test_complex_array_param, vec1);
+      counts = cudaq::sample(
+          cudaq::make_entry_point<std::vector<bool>>(test_complex_array_param),
+          vec1);
       printCounts(counts);
 
       // CHECK: 01
@@ -171,13 +190,17 @@ int main() {
     }
     {
       // Passing state data as argument (kernel mode)
-      auto counts = cudaq::sample(test_complex_array_param_floating_point, vec);
+      auto counts = cudaq::sample(cudaq::make_entry_point<std::vector<bool>>(
+                                      test_complex_array_param_floating_point),
+                                  vec);
       printCounts(counts);
 
       // CHECK: 00
       // CHECK: 10
 
-      counts = cudaq::sample(test_complex_array_param_floating_point, vec1);
+      counts = cudaq::sample(cudaq::make_entry_point<std::vector<bool>>(
+                                 test_complex_array_param_floating_point),
+                             vec1);
       printCounts(counts);
 
       // CHECK: 01
@@ -208,13 +231,17 @@ int main() {
     std::vector<cudaq::real> vec1{0., 0., M_SQRT1_2, M_SQRT1_2};
     {
       // Passing state data as argument (kernel mode)
-      auto counts = cudaq::sample(test_real_array_param, vec);
+      auto counts = cudaq::sample(
+          cudaq::make_entry_point<std::vector<bool>>(test_real_array_param),
+          vec);
       printCounts(counts);
 
       // CHECK: 00
       // CHECK: 10
 
-      counts = cudaq::sample(test_real_array_param, vec1);
+      counts = cudaq::sample(
+          cudaq::make_entry_point<std::vector<bool>>(test_real_array_param),
+          vec1);
       printCounts(counts);
 
       // CHECK: 01
@@ -222,13 +249,17 @@ int main() {
     }
     {
       // Passing state data as argument (kernel mode)
-      auto counts = cudaq::sample(test_real_array_param_floating_point, vec);
+      auto counts = cudaq::sample(cudaq::make_entry_point<std::vector<bool>>(
+                                      test_real_array_param_floating_point),
+                                  vec);
       printCounts(counts);
 
       // CHECK: 00
       // CHECK: 10
 
-      counts = cudaq::sample(test_real_array_param_floating_point, vec1);
+      counts = cudaq::sample(cudaq::make_entry_point<std::vector<bool>>(
+                                 test_real_array_param_floating_point),
+                             vec1);
       printCounts(counts);
 
       // CHECK: 01

@@ -22,7 +22,7 @@
 // and are passed to the kernel as arguments. A write to a member in the kernel
 // only changes the kernel's copy.
 
-struct Flip {
+struct Flip : cudaq::EntryPoint<std::vector<bool>> {
   char padding = 1;
   int count = 2;
   double angle = 3.14159265358979;
@@ -31,12 +31,12 @@ struct Flip {
     count = count + 1;
     for (int k = 0; k < count; ++k)
       rx(angle, q[k]);
-    mz(q);
+    log_output(cudaq::to_bools(mz(q)));
   }
 };
 
 // A `bool` member is a byte in the object and an `i1` in the kernel.
-struct Gate {
+struct Gate : cudaq::EntryPoint<std::vector<bool>> {
   bool on = true;
   int target = 1;
   bool off = false;
@@ -46,7 +46,7 @@ struct Gate {
       x(q[target]);
     if (off)
       x(q[0]);
-    mz(q);
+    log_output(cudaq::to_bools(mz(q)));
   }
 };
 

@@ -11,32 +11,30 @@
 #include <cudaq.h>
 #include <iostream>
 
-// The entry point that `cudaq::run` calls does not have the object of a kernel
-// class, so it cannot read the data members. A kernel class with data members
-// can be sampled but not run. Running it must be an error, and not a run with
-// the wrong values.
+// The launcher calls the kernel as it is written, on the object it is given, so
+// a kernel class with data members reads them, as it does when it is sampled.
 
-struct WithMembers {
+struct WithMembers : cudaq::EntryPoint<int> {
   int n = 4;
-  int operator()() __qpu__ { return n + 1; }
+  void operator()() __qpu__ { log_output(n + 1); }
 };
 
-struct WithoutMembers {
-  int operator()() __qpu__ { return 7; }
+struct WithoutMembers : cudaq::EntryPoint<int> {
+  void operator()() __qpu__ { log_output(7); }
 };
 
 int main() {
-  auto ok = cudaq::run(2, WithoutMembers{});
-  std::cout << "without members: " << ok[0] << '\n';
-  try {
-    auto bad = cudaq::run(2, WithMembers{});
-    std::cout << "ran with " << bad[0] << '\n';
-  } catch (const std::exception &e) {
-    std::cout << "error: " << e.what() << '\n';
-  }
+  auto without = cudaq::launch(cudaq::policy::run<int>{2}, WithoutMembers{});
+  std::cout << "without members: " << without[0] << '\n';
+  auto with = cudaq::launch(cudaq::policy::run<int>{2}, WithMembers{});
+  std::cout << "with members: " << with[0] << '\n';
+  WithMembers changed;
+  changed.n = 10;
+  auto other = cudaq::launch(cudaq::policy::run<int>{2}, changed);
+  std::cout << "changed members: " << other[0] << '\n';
   return 0;
 }
 
 // CHECK: without members: 7
-// CHECK: error: {{.*}}cannot be called by cudaq::run
-// CHECK-NOT: ran with
+// CHECK: with members: 5
+// CHECK: changed members: 11

@@ -112,10 +112,8 @@ public:
 };
 
 /// Whether a stage into \p profile compiles for a simulator. `gate-count` is
-/// the cost model for simulators. `get_state` returns every qubit the kernel
-/// allocates, so such a stage keeps the implicit output that holds them.
-// TODO: This choice does not belong to the cost model. Erase the implicit
-// output per launch instead, for the launches that do not read idle qubits.
+/// the cost model for simulators. Such a stage keeps the register names of the
+/// kernel, and does not map qubits to a device.
 inline bool
 compilesForSimulator(const cudaq::config::QuakeUnmappedProfile &profile) {
   return profile.costModel == cudaq::config::CostModel::gate_count;
@@ -129,10 +127,8 @@ compilesForSimulator(const cudaq::config::QuakeUnmappedProfile &profile) {
 /// qubit from a new wire set, which `qubit-mapping` needs. With \p
 /// decomposeExpPauli, it decomposes each `exp_pauli` whose Pauli word is known.
 /// Otherwise `exp_pauli` and its qubits stay on references. When \p profile
-/// compiles for a simulator, the kernel keeps the implicit output that holds
-/// every qubit, so that `dqe` removes no idle qubit. The kernel also keeps its
-/// register names, so that a register measured as several bits stays one
-/// register.
+/// compiles for a simulator, the kernel keeps its register names, so that a
+/// register measured as several bits stays one register.
 void addConvertToWires(mlir::OpPassManager &pm,
                        const cudaq::config::QuakeUnmappedProfile &profile,
                        bool addWireSet = false, bool decomposeExpPauli = true);

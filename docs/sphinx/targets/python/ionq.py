@@ -8,11 +8,12 @@ cudaq.set_target("ionq")
 
 
 # Create the kernel we'd like to execute on IonQ.
-@cudaq.kernel
+@cudaq.kernel(output=list[bool])
 def kernel():
     qvector = cudaq.qvector(2)
     h(qvector[0])
     x.ctrl(qvector[0], qvector[1])
+    cudaq.log_output(cudaq.to_bools(mz(qvector)))
 
 
 # Note: All qubits will be measured at the end upon performing

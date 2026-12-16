@@ -79,11 +79,6 @@ void __cudaq_registerLinkableKernel(void *hostSideFunc, const char *kernelName,
                                           deviceSideFunc);
 }
 
-void __cudaq_registerRunnableKernel(const char *kernelName,
-                                    void *runnableEntry) {
-  cudaq::registry::registerRunnableKernel(kernelName, runnableEntry);
-}
-
 std::intptr_t __cudaq_getLinkableKernelKey(void *p) {
   return cudaq::registry::getLinkableKernelKey(p);
 }

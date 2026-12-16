@@ -643,19 +643,23 @@ def test_run_errors():
     def simple_no_return(numQubits: int):
         qubits = cudaq.qvector(numQubits)
 
-    @cudaq.kernel
-    def simple_no_args() -> int:
+    @cudaq.kernel(output=int)
+    def simple_no_args():
         qubits = cudaq.qvector(2)
-        return 1
+        _cudaq_result = 1
+        cudaq.log_output(_cudaq_result)
+        return
 
-    @cudaq.kernel
-    def simple(numQubits: int) -> int:
+    @cudaq.kernel(output=int)
+    def simple(numQubits: int):
         qubits = cudaq.qvector(numQubits)
-        return 1
+        _cudaq_result = 1
+        cudaq.log_output(_cudaq_result)
+        return
 
     with pytest.raises(RuntimeError) as e:
         cudaq.run(simple_no_return, 2)
-    assert 'a runnable kernel must return a value.' in repr(e)
+    assert 'declares the type of its output' in repr(e)
 
     with pytest.raises(RuntimeError) as e:
         cudaq.run(simple, 2, shots_count=-1)

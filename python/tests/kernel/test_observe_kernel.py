@@ -28,12 +28,13 @@ def run_and_clear_registries():
 def test_simple_observe():
     """Test that we can create parameterized kernels and call observe."""
 
-    @cudaq.kernel
+    @cudaq.kernel(output=list[bool])
     def ansatz(angle: float):
         q = cudaq.qvector(2)
         x(q[0])
         ry(angle, q[1])
         x.ctrl(q[1], q[0])
+        cudaq.log_output(cudaq.to_bools(mz(q)))
 
     hamiltonian = 5.907 - 2.1433 * spin.x(0) * spin.x(1) - 2.1433 * spin.y(
         0) * spin.y(1) + .21829 * spin.z(0) - 6.125 * spin.z(1)
@@ -46,12 +47,13 @@ def test_simple_observe():
 def test_optimization():
     """Test that we can optimize over a parameterized kernel."""
 
-    @cudaq.kernel
+    @cudaq.kernel(output=list[bool])
     def ansatz(angle: float):
         q = cudaq.qvector(2)
         x(q[0])
         ry(angle, q[1])
         x.ctrl(q[1], q[0])
+        cudaq.log_output(cudaq.to_bools(mz(q)))
 
     hamiltonian = 5.907 - 2.1433 * spin.x(0) * spin.x(1) - 2.1433 * spin.y(
         0) * spin.y(1) + .21829 * spin.z(0) - 6.125 * spin.z(1)
@@ -77,12 +79,13 @@ def test_broadcast():
 
     angles = np.linspace(-np.pi, np.pi, 50)
 
-    @cudaq.kernel
+    @cudaq.kernel(output=list[bool])
     def ansatz(angle: float):
         q = cudaq.qvector(2)
         x(q[0])
         ry(angle, q[1])
         x.ctrl(q[1], q[0])
+        cudaq.log_output(cudaq.to_bools(mz(q)))
 
     results = cudaq.observe(ansatz, hamiltonian, angles)
     energies = np.array([r.expectation() for r in results])
@@ -113,7 +116,7 @@ def test_broadcast():
             1) + 9.625 - 9.625 * spin.z(2) - 3.913119 * spin.x(1) * spin.x(
                 2) - 3.913119 * spin.y(1) * spin.y(2)
 
-    @cudaq.kernel
+    @cudaq.kernel(output=list[bool])
     def kernel(theta: float, phi: float):
         qubits = cudaq.qvector(3)
         x(qubits[0])
@@ -124,6 +127,7 @@ def test_broadcast():
         ry(theta * -1., qubits[1])
         x.ctrl(qubits[0], qubits[1])
         x.ctrl(qubits[1], qubits[0])
+        cudaq.log_output(cudaq.to_bools(mz(qubits)))
 
     np.random.seed(13)
     runtimeAngles = np.random.uniform(low=-np.pi, high=np.pi, size=(50, 2))
@@ -135,7 +139,7 @@ def test_broadcast():
     print(energies)
     assert len(energies) == 50
 
-    @cudaq.kernel
+    @cudaq.kernel(output=list[bool])
     def kernel(thetas: List[float]):
         qubits = cudaq.qvector(3)
         x(qubits[0])
@@ -146,6 +150,7 @@ def test_broadcast():
         ry(thetas[0] * -1., qubits[1])
         x.ctrl(qubits[0], qubits[1])
         x.ctrl(qubits[1], qubits[0])
+        cudaq.log_output(cudaq.to_bools(mz(qubits)))
 
     runtimeAngles = np.random.uniform(low=-np.pi, high=np.pi, size=(50, 2))
     print(runtimeAngles)
@@ -166,11 +171,12 @@ def test_broadcast():
                                                    size=(sample_count,
                                                          parameter_count))
 
-    @cudaq.kernel
+    @cudaq.kernel(output=list[bool])
     def kernel(qubit_count: int, parameters: List[float]):
         qvector = cudaq.qvector(qubit_count)
         for i in range(qubit_count - 1):
             rx(parameters[i], qvector[i])
+        cudaq.log_output(cudaq.to_bools(mz(qvector)))
 
     # Has to fail, user passed a single `qubit_count` with a broadcast call
     with pytest.raises(RuntimeError) as e:
@@ -183,7 +189,7 @@ def test_broadcast():
 
 def test_broadcast_py39Plus():
 
-    @cudaq.kernel
+    @cudaq.kernel(output=list[bool])
     def kernel(thetas: list[float]):
         qubits = cudaq.qvector(3)
         x(qubits[0])
@@ -194,6 +200,7 @@ def test_broadcast_py39Plus():
         ry(thetas[0] * -1., qubits[1])
         x.ctrl(qubits[0], qubits[1])
         x.ctrl(qubits[1], qubits[0])
+        cudaq.log_output(cudaq.to_bools(mz(qubits)))
 
     hamiltonian = 5.907 - 2.1433 * spin.x(0) * spin.x(1) - 2.1433 * spin.y(
         0) * spin.y(1) + .21829 * spin.z(0) - 6.125 * spin.z(
@@ -262,12 +269,13 @@ def test_observe_async():
 # terms.
 def test_empty_spin_op():
 
-    @cudaq.kernel
+    @cudaq.kernel(output=list[bool])
     def circuit(theta: float):
         q = cudaq.qvector(2)
         x(q[0])
         ry(theta, q[1])
         x.ctrl(q[1], q[0])
+        cudaq.log_output(cudaq.to_bools(mz(q)))
 
     h = spin.empty()
     h += spin.z(0)
@@ -279,10 +287,11 @@ def test_empty_spin_op():
 @skipIfNoTensorNet
 def test_empty_spin_op_tensornet():
 
-    @cudaq.kernel
+    @cudaq.kernel(output=list[bool])
     def circuit():
         q = cudaq.qvector(2)
         h(q[0])
+        cudaq.log_output(cudaq.to_bools(mz(q)))
 
     cudaq.set_target('tensornet')
     try:
@@ -338,16 +347,18 @@ def test_pack_args_pauli_list():
             observable += h * cudaq.SpinOperator.from_word(p)
         return observable
 
-    @cudaq.kernel
+    @cudaq.kernel(output=list[bool])
     def gqeCirc1(N: int, thetas: list[float], one_pauli: cudaq.pauli_word):
         q = cudaq.qvector(N)
         exp_pauli(thetas[0], q, one_pauli)
+        cudaq.log_output(cudaq.to_bools(mz(q)))
 
-    @cudaq.kernel
+    @cudaq.kernel(output=list[bool])
     def gqeCirc2(N: int, thetas: list[float], paulis: list[cudaq.pauli_word]):
         q = cudaq.qvector(N)
         for i in range(len(paulis)):
             exp_pauli(thetas[i], q, paulis[i])
+        cudaq.log_output(cudaq.to_bools(mz(q)))
 
     numQubits = 4
     numPaulis = 8
@@ -371,9 +382,10 @@ def test_pack_args_pauli_list():
 
 def test_observe_list_multi_term_operators():
 
-    @cudaq.kernel
+    @cudaq.kernel(output=list[bool])
     def simple_kernel():
         q = cudaq.qvector(2)
+        cudaq.log_output(cudaq.to_bools(mz(q)))
 
     op_multi1 = spin.z(0) + spin.x(0)
     op_multi2 = spin.y(1) + spin.z(1)

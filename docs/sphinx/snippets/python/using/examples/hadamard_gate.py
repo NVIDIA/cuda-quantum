@@ -10,7 +10,7 @@
 import cudaq
 
 
-@cudaq.kernel
+@cudaq.kernel(output=list[bool])
 def kernel():
     # A single qubit initialized to the ground/ zero state.
     qubit = cudaq.qubit()
@@ -19,7 +19,7 @@ def kernel():
     h(qubit)
 
     # Measurement operator.
-    mz(qubit)
+    cudaq.log_output([bool(mz(qubit))])
 
 
 result = cudaq.sample(kernel)

@@ -35,6 +35,7 @@ struct plain_workload {
   }
 };
 
+// `draw` logs nothing, so it uses kernels without an output type.
 struct atomic_round_trip {
   void operator()() __qpu__ {
     cudaq::qarray<3> q;
@@ -51,8 +52,34 @@ struct plain_round_trip {
   }
 };
 
-struct measured_atomic_round_trip {
-  int operator()() __qpu__ {
+struct atomic_sampled : cudaq::EntryPoint<std::vector<bool>> {
+  void operator()() __qpu__ {
+    cudaq::qarray<3> q;
+    atomic_workload{}(q);
+    cudaq::adjoint(atomic_workload{}, q);
+    bool b0 = mz(q[0]);
+    bool b1 = mz(q[1]);
+    bool b2 = mz(q[2]);
+    std::vector<bool> bits = {b0, b1, b2};
+    log_output(bits);
+  }
+};
+
+struct plain_sampled : cudaq::EntryPoint<std::vector<bool>> {
+  void operator()() __qpu__ {
+    cudaq::qarray<3> q;
+    plain_workload{}(q);
+    cudaq::adjoint(plain_workload{}, q);
+    bool b0 = mz(q[0]);
+    bool b1 = mz(q[1]);
+    bool b2 = mz(q[2]);
+    std::vector<bool> bits = {b0, b1, b2};
+    log_output(bits);
+  }
+};
+
+struct measured_atomic_round_trip : cudaq::EntryPoint<int> {
+  void operator()() __qpu__ {
     cudaq::qarray<3> q;
     atomic_workload{}(q);
     cudaq::adjoint(atomic_workload{}, q);
@@ -63,12 +90,12 @@ struct measured_atomic_round_trip {
       result += 2;
     if (mz(q[2]))
       result += 4;
-    return result;
+    log_output(result);
   }
 };
 
-struct measured_plain_round_trip {
-  int operator()() __qpu__ {
+struct measured_plain_round_trip : cudaq::EntryPoint<int> {
+  void operator()() __qpu__ {
     cudaq::qarray<3> q;
     plain_workload{}(q);
     cudaq::adjoint(plain_workload{}, q);
@@ -79,7 +106,7 @@ struct measured_plain_round_trip {
       result += 2;
     if (mz(q[2]))
       result += 4;
-    return result;
+    log_output(result);
   }
 };
 
@@ -100,8 +127,8 @@ int main() {
 
   // Sample
   const cudaq::sample_options sampleOptions{.shots = shots, .noise = noise};
-  auto atomicCounts = cudaq::sample(sampleOptions, atomic_round_trip{});
-  auto plainCounts = cudaq::sample(sampleOptions, plain_round_trip{});
+  auto atomicCounts = cudaq::sample(sampleOptions, atomic_sampled{});
+  auto plainCounts = cudaq::sample(sampleOptions, plain_sampled{});
 
   assert(atomicCounts.count("011") == shots);
   assert(plainCounts.count("000") == shots);
@@ -109,16 +136,20 @@ int main() {
   // Observe
   const cudaq::observe_options observeOptions{.noise = noise};
   auto atomicObservation =
-      cudaq::observe(observeOptions, atomic_round_trip{}, cudaq::spin_op::z(1));
+      cudaq::observe(observeOptions, atomic_sampled{}, cudaq::spin_op::z(1));
   auto plainObservation =
-      cudaq::observe(observeOptions, plain_round_trip{}, cudaq::spin_op::z(1));
+      cudaq::observe(observeOptions, plain_sampled{}, cudaq::spin_op::z(1));
 
   assert(std::abs(atomicObservation.expectation() + 1.0) < 1e-6);
   assert(std::abs(plainObservation.expectation() - 1.0) < 1e-6);
 
   // Run
-  auto atomicValues = cudaq::run(shots, noise, measured_atomic_round_trip{});
-  auto plainValues = cudaq::run(shots, noise, measured_plain_round_trip{});
+  auto atomicValues =
+      cudaq::launch(cudaq::policy::run<int>{shots}.with_noise(noise),
+                    measured_atomic_round_trip{});
+  auto plainValues =
+      cudaq::launch(cudaq::policy::run<int>{shots}.with_noise(noise),
+                    measured_plain_round_trip{});
 
   assert(std::count(atomicValues.begin(), atomicValues.end(), 6) == shots);
   assert(std::count(plainValues.begin(), plainValues.end(), 0) == shots);

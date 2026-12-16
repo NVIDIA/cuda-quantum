@@ -19,7 +19,7 @@
 #include <map>
 #include <vector>
 
-struct ansatz_handcoded {
+struct ansatz_handcoded : cudaq::EntryPoint<std::vector<bool>> {
   void operator()(double theta) __qpu__ {
     cudaq::qvector q(4);
     x(q[0]);
@@ -39,6 +39,7 @@ struct ansatz_handcoded {
     h(q[2]);
     h(q[1]);
     rx(-M_PI_2, q[0]);
+    log_output(cudaq::to_bools(mz(q)));
   }
 };
 

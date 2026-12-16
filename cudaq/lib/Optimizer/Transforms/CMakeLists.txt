@@ -50,7 +50,6 @@ add_cudaq_library(OptTransforms
   GenDeviceCodeLoader.cpp
   GetConcreteMatrix.cpp
   GlobalizeArrayValues.cpp
-  InjectImplicitOutput.cpp
   LambdaLifting.cpp
   LiftArrayAlloc.cpp
   LinearCtrlRelations.cpp
@@ -73,6 +72,8 @@ add_cudaq_library(OptTransforms
   ObserveAnsatz.cpp
   OutlinePartitions.cpp
   OutlineUnitaries.cpp
+  OutputProvenance.cpp
+  VerifyOutputConstruction.cpp
   PhaseFolding.cpp
   Pipelines.cpp
   PruneCtrlRelations.cpp
@@ -89,7 +90,6 @@ add_cudaq_library(OptTransforms
   ReplaceStateWithKernel.cpp
   ResetBeforeReuse.cpp
   ResourceCountPreprocess.cpp
-  RunSemanticsHackery.cpp
   SROA.cpp
   ShrinkWrap.cpp
   SingleQubitChain.cpp

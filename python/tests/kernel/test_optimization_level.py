@@ -23,6 +23,14 @@ def bell() -> bool:
     return mz(q[0])
 
 
+@cudaq.kernel(output=bool)
+def bell_output():
+    q = cudaq.qvector(2)
+    h(q[0])
+    x.ctrl(q[0], q[1])
+    cudaq.log_output(bool(mz(q[0])))
+
+
 @cudaq.kernel
 def empty():
     q = cudaq.qvector(2)
@@ -57,9 +65,10 @@ LAUNCHES = {
         lambda l: cudaq.observe_async(
             empty, op, shots_count=10, optimization_level=l),
     "run":
-        lambda l: cudaq.run(bell, shots_count=10, optimization_level=l),
+        lambda l: cudaq.run(bell_output, shots_count=10, optimization_level=l),
     "run_async":
-        lambda l: cudaq.run_async(bell, shots_count=10, optimization_level=l),
+        lambda l: cudaq.run_async(
+            bell_output, shots_count=10, optimization_level=l),
     "get_state":
         lambda l: cudaq.get_state(empty, optimization_level=l),
     "get_state_async":
@@ -123,28 +132,23 @@ def test_kernel_level_0_wins_over_launch_level():
 
 
 @pytest.mark.parametrize("level", OPT_LEVELS)
-def test_run_entry_point_has_launch_level(level):
-    # `cudaq.run` launches the `.run` entry point, not the kernel itself.
-    _, module = bell.prepare_call(optimization_level=level)
-    assert get_optimization_level_attr(module, bell.uniqName + ".run") == level
-    assert len(cudaq.run(bell, shots_count=2, optimization_level=level)) == 2
+def test_run_launches_the_kernel_at_the_launch_level(level):
+    # `cudaq.run` launches the kernel as it is written.
+    _, module = bell_output.prepare_call(optimization_level=level)
+    assert get_optimization_level_attr(module, bell_output.uniqName) == level
+    assert len(cudaq.run(bell_output, shots_count=2,
+                         optimization_level=level)) == 2
 
 
-def test_run_entry_point_has_kernel_level_0():
+def test_run_keeps_the_kernel_level_0():
 
-    @cudaq.kernel(disable_quantum_optimization=True)
-    def marked() -> bool:
+    @cudaq.kernel(disable_quantum_optimization=True, output=bool)
+    def marked():
         q = cudaq.qubit()
         h(q)
         h(q)
-        return mz(q)
+        cudaq.log_output(bool(mz(q)))
 
     _, module = marked.prepare_call(optimization_level=2)
-    assert get_optimization_level_attr(module, marked.uniqName + ".run") == 0
+    assert get_optimization_level_attr(module, marked.uniqName) == 0
     assert cudaq.run(marked, shots_count=2) == [False, False]
-
-
-# leave for gdb debugging
-if __name__ == "__main__":
-    loc = os.path.abspath(__file__)
-    pytest.main([loc, "-rP"])

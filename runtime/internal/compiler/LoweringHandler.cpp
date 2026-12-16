@@ -37,13 +37,10 @@ void cudaq_internal::compiler::addConvertToWires(
   unrollOptions.threshold = profile.maxUnrollIterations;
   unrollOptions.unrollOnlyIndexUseLoops =
       profile.unrollLoops == cudaq::config::LoopUnrolling::index_use;
-  // When the profile compiles for a simulator, the kernel keeps the implicit
-  // output that holds every qubit, so that `dqe` removes no idle qubit, and
-  // keeps its register names, so that a register measured as several bits
-  // stays one register.
+  // When the profile compiles for a simulator, the kernel keeps its register
+  // names, so that a register measured as several bits stays one register.
   const bool forSimulator = compilesForSimulator(profile);
   cudaq::opt::addPrepareForWiresetPipeline(
       pm, unrollOptions, addWireSet, decomposeExpPauli,
-      /*eraseImplicitOutput=*/!forSimulator,
       /*uniqueRegisterNames=*/!forSimulator);
 }

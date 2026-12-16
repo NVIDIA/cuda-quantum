@@ -21,7 +21,7 @@ add_cudaq_library(OptCodeGen
   ConvertToQIR.cpp
   ConvertToQIRAPI.cpp
   DelayMeasurements.cpp
-  EraseCGEvince.cpp
+  LogOrderMeasurements.cpp
   OptUtils.cpp
   Passes.cpp
   Pipelines.cpp
@@ -49,6 +49,7 @@ add_cudaq_library(OptCodeGen
     
   LINK_LIBS PUBLIC
     CCDialect
+    OptAnalysis
     OptimBuilder
     QECDialect
     QuakeDialect

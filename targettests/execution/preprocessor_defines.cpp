@@ -17,19 +17,25 @@
 #include "cudaq.h"
 
 #ifdef CUDAQ_HELLO_WORLD
-struct test {
+struct test : cudaq::EntryPoint<std::vector<bool>> {
   void operator()() __qpu__ {
     cudaq::qubit q;
     h(q);
-    mz(q);
+    bool bits_0 = mz(q);
+    std::vector<bool> bits(1);
+    bits[0] = bits_0;
+    log_output(bits);
   }
 };
 #else
-struct test {
+struct test : cudaq::EntryPoint<std::vector<bool>> {
   void operator()() __qpu__ {
     cudaq::qubit q;
     x(q);
-    mz(q);
+    bool bits_0 = mz(q);
+    std::vector<bool> bits(1);
+    bits[0] = bits_0;
+    log_output(bits);
   }
 };
 #endif

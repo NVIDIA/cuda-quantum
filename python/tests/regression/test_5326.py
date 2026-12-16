@@ -19,12 +19,12 @@ def flip_on_slice(v: cudaq.qview, n: int):
     x.ctrl(v[1:n + 1], v[0])
 
 
-@cudaq.kernel
+@cudaq.kernel(output=list[bool])
 def controlled_slice(n: int):
     q = cudaq.qvector(n + 2)
     h(q)
     cudaq.control(flip_on_slice, q[n + 1], q[0:n + 1], n)
-    mz(q)
+    cudaq.log_output(cudaq.to_bools(mz(q)))
 
 
 @skip_if_nvidia_unavailable

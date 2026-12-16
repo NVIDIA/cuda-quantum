@@ -290,7 +290,9 @@ To execute a program on the :code:`stim` target, use the following commands:
     This allows for conditional gate execution (i.e. full control flow), but it
     can be slower than executing Stim a single time and generating all the shots
     from that single execution.
-    Set the `explicit_measurements` flag with `sample` API for efficient execution.
+    A kernel that declares its output and logs the measured bits with
+    `log_output` is sampled by executing Stim a single time when none of the
+    logged qubits is used again after its measurement.
 
 
 .. _custabilizer-backend:
@@ -311,8 +313,9 @@ This backend requires an NVIDIA GPU and a CUDA-Q installation with the
 
     GPU acceleration is intended for batched :code:`cudaq.sample` execution.
     Mid-circuit measurements can be sampled in a batch when their results do
-    not control subsequent operations; use :code:`explicit_measurements=True`
-    to retain all measurements in chronological order. Use :code:`cudaq.run`
+    not control subsequent operations; declare the output of the kernel and log
+    the measured bits with :code:`log_output` to count them in the order they
+    are logged. Use :code:`cudaq.run`
     for kernels with conditional operations based on measurement results.
     Single-shot execution is not a suitable workload for cuStabilizer's
     batched GPU acceleration, so the backend uses the CPU Stim frame simulator

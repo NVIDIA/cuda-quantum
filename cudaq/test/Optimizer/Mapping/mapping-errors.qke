@@ -308,7 +308,7 @@ quake.wire_set @wires_08[10]
 // The mapper cannot choose one body when borrowed wires span the run entry and
 // its wrapper scope.
 // expected-error@+1 {{mapper requires all borrow_wire operations in a run entry to be in its selected body block}}
-func.func @test_08.run() attributes {quake.cudaq_run = [i1]} {
+func.func @test_08.run() attributes {"cudaq-output-type" = i1} {
   %0 = quake.borrow_wire @wires_08[0] : !quake.wire
   cc.scope {
     %1 = quake.borrow_wire @wires_08[1] : !quake.wire

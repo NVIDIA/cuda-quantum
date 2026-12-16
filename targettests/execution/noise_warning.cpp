@@ -13,12 +13,12 @@
 #include <cstdio>
 #include <cudaq.h>
 
-struct bell_sample {
+struct bell_sample : cudaq::EntryPoint<std::vector<bool>> {
   void operator()() __qpu__ {
     cudaq::qvector q(2);
     h(q[0]);
     x<cudaq::ctrl>(q[0], q[1]);
-    mz(q);
+    log_output(cudaq::to_bools(mz(q)));
   }
 };
 

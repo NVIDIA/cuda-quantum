@@ -16,8 +16,12 @@
 #include "cudaq/algorithms/optimizer.h"
 #include "cudaq/operators.h"
 #include <exception>
+#include <memory>
 #include <optional>
+#include <set>
 #include <string_view>
+#include <variant>
+#include <vector>
 
 namespace cudaq {
 
@@ -25,13 +29,124 @@ class SimulationState;
 class ExecutionManager;
 class KernelArgs;
 
+/// Where the output that a kernel logs goes. A kernel logs its output the same
+/// way whoever launches it, and the launch decides what that means: `run`
+/// collects the values of each shot in a log, while `sample` reads its result
+/// off the state of the simulator and has no use for the values. The runtime
+/// functions that a logged value reaches (`__quantum__rt__*_record_output`)
+/// call the channel of the current execution context.
+class OutputChannel {
+public:
+  virtual ~OutputChannel() = default;
+
+  /// One logged value: the kind of record (`BOOL`, `INT`, `DOUBLE`, `TUPLE` or
+  /// `ARRAY`), its text, and its label.
+  virtual void record(std::string_view type, const std::string &value,
+                      const char *label) = 0;
+
+  /// One logged bit that is the outcome of a measurement, with the qubit that
+  /// was measured (negative if the compiler could not say which). The kernel
+  /// makes this call for every bit it logs, whoever launched it: a launch that
+  /// collects values logs \p value, and a launch that counts measured qubits
+  /// reads \p qubit.
+  virtual void recordBit(bool value, std::int64_t qubit, const char *label) {
+    record("BOOL", value ? "true" : "false", label);
+  }
+};
+
+/// The channel of a `sample` launch. A kernel that declares its output logs the
+/// bits that `sample` counts, and `sample` does not run the kernel once per
+/// shot: it defers the measurements to the end of the kernel, and counts the
+/// qubits that were logged, in the order they were logged. This channel
+/// collects that order. It also notes whether the deferral was sound: a bit
+/// whose qubit is unknown, a classical value that is not a measurement, or a
+/// qubit that is used after its measurement is logged make the shots depend on
+/// each other's order, and the launch has to run the kernel once per shot.
+class SampleOutputChannel final : public OutputChannel {
+public:
+  void record(std::string_view type, const std::string &,
+              const char *) override {
+    // The structure records (array, tuple) carry no value. A bit that arrives
+    // without its qubit cannot be counted by deferring.
+    if (type == "BOOL" || type == "INT" || type == "DOUBLE")
+      logs = true, sampleable = false;
+  }
+  void recordBit(bool, std::int64_t qubit, const char *) override {
+    logs = true;
+    if (qubit < 0)
+      sampleable = false;
+    else
+      logged.push_back(static_cast<std::size_t>(qubit));
+  }
+
+  /// A gate, a reset or another measurement acts on \p qubits.
+  void touch(const std::vector<std::size_t> &qubits) {
+    for (auto q : qubits)
+      if (measured.count(q))
+        sampleable = false;
+  }
+
+  /// The qubits that were logged, in the order they were logged.
+  std::vector<std::size_t> logged;
+  /// The qubits whose measurement the simulator deferred.
+  std::set<std::size_t> measured;
+  /// The kernel logged a bit. A kernel that did not leaves the counting to the
+  /// simulator, which counts what the kernel measured.
+  bool logs = false;
+  /// The deferral gave the same result as running every shot.
+  bool sampleable = true;
+};
+
+/// The observable of an `observe` of a kernel that logs its output: the index of
+/// a term of the observable is the position of a logged measurement, in the order
+/// the kernel logged them. Return the observable over the qubits that were
+/// measured, or the reason there is none.
+inline std::variant<cudaq::spin_op, std::string>
+remapToLoggedQubits(const cudaq::spin_op &H,
+                    const std::vector<std::size_t> &logged) {
+  {
+    std::set<std::size_t> seen;
+    for (auto q : logged)
+      if (!seen.insert(q).second)
+        return std::string("a qubit is logged more than once");
+  }
+  cudaq::spin_op out = cudaq::spin_op::empty();
+  for (const auto &term : H) {
+    cudaq::spin_op mapped = cudaq::spin_op::identity();
+    for (const auto &p : term) {
+      auto position = p.target();
+      if (position >= logged.size())
+        return "the observable acts on position " + std::to_string(position) +
+               ", and the kernel logs " + std::to_string(logged.size()) +
+               " measurement(s)";
+      auto q = logged[position];
+      switch (p.as_pauli()) {
+      case cudaq::pauli::X:
+        mapped *= cudaq::spin_op::x(q);
+        break;
+      case cudaq::pauli::Y:
+        mapped *= cudaq::spin_op::y(q);
+        break;
+      case cudaq::pauli::Z:
+        mapped *= cudaq::spin_op::z(q);
+        break;
+      case cudaq::pauli::I:
+        break;
+      }
+    }
+    mapped *= term.evaluate_coefficient();
+    out += mapped;
+  }
+  return out;
+}
+
 /// The ExecutionContext is an abstraction to indicate how a CUDA-Q kernel
 /// should be executed.
 class ExecutionContext {
 public:
   /// @brief The Constructor, takes the name of the context
   /// @param n The name of the context
-  ExecutionContext(const std::string &n) : name(n) {}
+  ExecutionContext(const std::string &n) : name(n) { chooseOutputChannel(); }
 
   /// @brief The constructor, takes the name and the number of shots.
   /// @param n The name of the context
@@ -39,12 +154,19 @@ public:
   /// @param qpu_id The ID of the QPU that this execution context is running on.
   ExecutionContext(const std::string &n, std::size_t shots_,
                    std::size_t qpu_id = 0)
-      : name(n), shots(shots_), qpuId(qpu_id) {}
+      : name(n), shots(shots_), qpuId(qpu_id) {
+    chooseOutputChannel();
+  }
 
   ~ExecutionContext() = default;
 
   /// @brief The name of the context ({basic, sampling, observe})
   const std::string name;
+
+  /// @brief Where the output that the kernel logs goes. Empty means the log of
+  /// the simulator, which is what a `run` collects. A `sample` context has a
+  /// channel that discards the output, because what it counts is measured.
+  std::shared_ptr<OutputChannel> output;
 
   /// @brief The number of execution shots
   std::size_t shots = 0;
@@ -115,6 +237,14 @@ public:
   bool explicitMeasurements = false;
 
   /// @cond HIDDEN_MEMBERS
+  /// Pick the output channel that the launch the name stands for needs.
+  void chooseOutputChannel() {
+    // `sample` counts the qubits a kernel logs, and `observe` measures the
+    // observable on them: both need the qubits, in the order they are logged.
+    if (name == "sample" || name == "observe")
+      output = std::make_shared<SampleOutputChannel>();
+  }
+
   /// @brief Pointer to the execution manager for the current execution context,
   /// if it exists.
   ExecutionManager *executionManager = nullptr;

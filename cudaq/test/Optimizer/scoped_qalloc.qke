@@ -9,7 +9,7 @@
 // RUN: cudaq-opt --lower-to-cfg --combine-quantum-alloc --canonicalize --symbol-dce %s | FileCheck %s
 
 module {
-  func.func @__nvqpp__mlirgen__main_kernel..0x71bec5c78650.run(%arg0: !cc.callable<() -> i64>) attributes {"cudaq-entrypoint", "cudaq-kernel", no_this, quake.cudaq_run = [i64]} {
+  func.func @__nvqpp__mlirgen__main_kernel..0x71bec5c78650.run(%arg0: !cc.callable<() -> i64>) attributes {"cudaq-entrypoint", "cudaq-kernel", no_this, "cudaq-output-type" = i64} {
     %0 = cc.scope -> (i64) {
       %5 = quake.alloca !quake.veq<10>
       %6 = quake.extract_ref %5[0] : (!quake.veq<10>) -> !quake.ref
