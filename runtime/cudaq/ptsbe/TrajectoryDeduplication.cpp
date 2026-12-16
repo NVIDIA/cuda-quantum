@@ -34,6 +34,8 @@ struct ContentHash {
     std::size_t h = 0;
     for (const auto &sel : t.kraus_selections)
       detail::hashCombine(h, hashKrausSelection(sel));
+    detail::hashCombine(h,
+                        std::hash<std::vector<bool>>{}(t.measurement_outcomes));
     return h;
   }
 };
@@ -41,7 +43,8 @@ struct ContentHash {
 struct ContentEqual {
   bool operator()(const cudaq::KrausTrajectory &a,
                   const cudaq::KrausTrajectory &b) const {
-    return a.kraus_selections == b.kraus_selections;
+    return a.kraus_selections == b.kraus_selections &&
+           a.measurement_outcomes == b.measurement_outcomes;
   }
 };
 

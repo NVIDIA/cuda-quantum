@@ -58,6 +58,14 @@ struct KrausTrajectory {
   /// For exhaustive strategies this equals the trajectory probability.
   double weight = 0.0;
 
+  /// @brief Outcome of each mid-circuit measurement on this trajectory, in
+  /// the order they happen. Empty for a kernel without one.
+  std::vector<bool> measurement_outcomes;
+
+  /// @brief Probability of each entry of `measurement_outcomes`, given the
+  /// selections and the outcomes before it.
+  std::vector<double> branch_probabilities;
+
   /// @brief The measurement results for this specific trajectory
   CountsDictionary measurement_counts;
   /// @brief Probability of each outcome, given this trajectory. Only filled
@@ -85,11 +93,12 @@ struct KrausTrajectory {
 
   /// @brief Equality comparison for testing
   /// @param other KrausTrajectory to compare with
-  /// @return true if trajectory_id, selections, probability, num_shots, and
-  /// multiplicity match
+  /// @return true if trajectory_id, selections, measurement outcomes,
+  /// probability, num_shots, and multiplicity match
   constexpr bool operator==(const KrausTrajectory &other) const {
     return trajectory_id == other.trajectory_id &&
            kraus_selections == other.kraus_selections &&
+           measurement_outcomes == other.measurement_outcomes &&
            std::abs(probability - other.probability) < PROBABILITY_EPSILON &&
            num_shots == other.num_shots && multiplicity == other.multiplicity;
   }
@@ -117,6 +126,8 @@ private:
   std::size_t id_ = 0;
   std::vector<KrausSelection> selections_;
   double probability_ = 0.0;
+  std::vector<bool> measurement_outcomes_;
+  std::vector<double> branch_probabilities_;
 
 public:
   /// @brief Set the trajectory identifier
@@ -144,17 +155,36 @@ public:
     return *this;
   }
 
+  /// @brief Set the mid-circuit measurement outcomes
+  /// @param outcomes Outcome of each mid-circuit measurement, in order
+  /// @param probabilities Probability of each outcome
+  /// @return Reference to this builder for chaining
+  KrausTrajectoryBuilder &
+  setMeasurementOutcomes(std::vector<bool> outcomes,
+                         std::vector<double> probabilities) {
+    measurement_outcomes_ = std::move(outcomes);
+    branch_probabilities_ = std::move(probabilities);
+    return *this;
+  }
+
   /// @brief Build the KrausTrajectory
   /// @return Constructed KrausTrajectory with num_shots = 0
-  /// @throws std::logic_error if probability is invalid
+  /// @throws std::logic_error if probability is invalid, or the measurement
+  /// outcomes and their probabilities differ in number
   [[nodiscard]] KrausTrajectory build() const {
     // Validate probability
     if (probability_ < 0.0 || probability_ > 1.0) {
       throw std::logic_error("Trajectory probability must be in range [0, 1]");
     }
+    if (measurement_outcomes_.size() != branch_probabilities_.size())
+      throw std::logic_error(
+          "Trajectory needs one probability per measurement outcome");
 
-    return KrausTrajectory(id_, std::vector<KrausSelection>(selections_),
-                           probability_, 0);
+    KrausTrajectory trajectory(id_, std::vector<KrausSelection>(selections_),
+                               probability_, 0);
+    trajectory.measurement_outcomes = measurement_outcomes_;
+    trajectory.branch_probabilities = branch_probabilities_;
+    return trajectory;
   }
 };
 
