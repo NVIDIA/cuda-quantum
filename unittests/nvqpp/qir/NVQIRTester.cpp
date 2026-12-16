@@ -18,7 +18,9 @@
 #include <complex>
 #include <cstdint>
 #include <limits>
+#include <stdexcept>
 #include <thread>
+#include <tuple>
 #include <utility>
 #include <vector>
 
@@ -208,6 +210,46 @@ CUDAQ_TEST(NVQIRTester, checkArrayIndexBoundsBeforeByteOffset) {
                  std::runtime_error);
     __quantum__rt__array_release(empty);
   }
+}
+
+CUDAQ_TEST(NVQIRTester, checkArraySliceStepBounds) {
+  constexpr auto maxStep = std::numeric_limits<std::int64_t>::max();
+  constexpr auto minStep = std::numeric_limits<std::int64_t>::min();
+  auto *array = __quantum__rt__array_create_1d(sizeof(Qubit *), 4);
+  for (std::uint64_t i = 0; i < 4; ++i)
+    *reinterpret_cast<Qubit **>(__quantum__rt__array_get_element_ptr_1d(
+        array, i)) = reinterpret_cast<Qubit *>(i + 1);
+  const auto elementAt = [](Array *a, std::uint64_t i) {
+    return *reinterpret_cast<Qubit **>(
+        __quantum__rt__array_get_element_ptr_1d(a, i));
+  };
+
+  EXPECT_THROW(__quantum__rt__array_slice_1d(array, 0, 0, 3),
+               std::invalid_argument);
+  EXPECT_THROW(__quantum__rt__array_slice_1d(array, 3, 0, 0),
+               std::invalid_argument);
+
+  using Case =
+      std::tuple<std::int64_t, std::int64_t, std::int64_t, std::uintptr_t>;
+  for (auto [start, step, end, expected] :
+       {Case{3, maxStep, 3, 4}, Case{0, maxStep, 3, 1}, Case{0, minStep, 0, 1},
+        Case{3, minStep, 0, 4}}) {
+    SCOPED_TRACE(step);
+    auto *slice = __quantum__rt__array_slice_1d(array, start, step, end);
+    ASSERT_EQ(__quantum__rt__array_get_size_1d(slice), 1);
+    EXPECT_EQ(elementAt(slice, 0), reinterpret_cast<Qubit *>(expected));
+    __quantum__rt__array_release(slice);
+  }
+
+  auto *forward = __quantum__rt__array_slice_1d(array, 0, 2, 3);
+  ASSERT_EQ(__quantum__rt__array_get_size_1d(forward), 2);
+  EXPECT_EQ(elementAt(forward, 1), reinterpret_cast<Qubit *>(3));
+  auto *backward = __quantum__rt__array_slice_1d(array, 3, -2, 0);
+  ASSERT_EQ(__quantum__rt__array_get_size_1d(backward), 2);
+  EXPECT_EQ(elementAt(backward, 1), reinterpret_cast<Qubit *>(2));
+  __quantum__rt__array_release(backward);
+  __quantum__rt__array_release(forward);
+  __quantum__rt__array_release(array);
 }
 
 CUDAQ_TEST(NVQIRTester, checkArrayTrackingAcrossReleaseAndCleanup) {

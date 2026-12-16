@@ -118,6 +118,8 @@ Array::~Array() { clear(); }
 // Slice a range of qubits from an array.
 // Note: the qubits are referenced (copy pointers), not created new ones.
 Array *sliceArrayRange(Array *in_array, const Range &in_range) {
+  if (in_range.step == 0)
+    throw std::invalid_argument("Array slice step cannot be zero.");
   const bool is_fwd_range = in_range.step > 0;
 
   const auto convertIndex = [&](std::int64_t in_rawIdx) -> std::int64_t {
@@ -138,32 +140,19 @@ Array *sliceArrayRange(Array *in_array, const Range &in_range) {
   const auto end_idx = convertIndex(in_range.end);
   Array *result = new Array(0, sizeof(Qubit *));
   nvqir::ArrayTracker::getInstance().track(result);
-  if (is_fwd_range) {
-    if (start_idx > end_idx) {
-      return result;
-    }
-
-    assert(in_range.step > 0);
-
-    for (std::int64_t i = start_idx; i <= end_idx; i += in_range.step) {
-      Qubit *qubit = *reinterpret_cast<Qubit **>((*in_array)[i]);
-      result->add_element();
-      auto arrayPtr = (*result)[result->size() - 1];
-      *reinterpret_cast<Qubit **>(arrayPtr) = qubit;
-    }
+  if (is_fwd_range ? start_idx > end_idx : start_idx < end_idx)
     return result;
-  }
 
-  if (start_idx < end_idx) {
-    return result;
-  }
-
-  assert(in_range.step < 0);
-  for (std::int64_t i = start_idx; i >= end_idx; i += in_range.step) {
+  // Both indices are nonnegative, so `end_idx - i` cannot overflow. Stop before
+  // an increment would step past `end_idx` (and possibly overflow `i`).
+  for (std::int64_t i = start_idx;; i += in_range.step) {
     auto qubit = *reinterpret_cast<Qubit **>((*in_array)[i]);
     result->add_element();
     auto arrayPtr = (*result)[result->size() - 1];
     *reinterpret_cast<Qubit **>(arrayPtr) = qubit;
+    if (is_fwd_range ? end_idx - i < in_range.step
+                     : end_idx - i > in_range.step)
+      break;
   }
   return result;
 }
