@@ -15,6 +15,7 @@
 #include <bit>
 #include <cmath>
 #include <iostream>
+#include <limits>
 #include <map>
 #include <numeric>
 #include <qpp.h>
@@ -623,11 +624,13 @@ public:
     for (std::size_t i = 0; i < numStates(); ++i)
       if (keeps(i))
         kept += std::norm(state(i));
-    if (kept <= 0.)
+    const double total = state.squaredNorm();
+    // Rounding can leave a tiny weight on an outcome that should be impossible.
+    if (kept <= std::numeric_limits<double>::epsilon() * total)
       throw std::runtime_error("[qpp] cannot project qubit " +
                                std::to_string(qubit) +
-                               " onto an outcome of probability 0.");
-    const double probability = kept / state.squaredNorm();
+                               " onto an outcome of probability near 0.");
+    const double probability = kept / total;
     const double scale = 1. / std::sqrt(kept);
     for (std::size_t i = 0; i < numStates(); ++i)
       state(i) = keeps(i) ? state(i) * scale : 0.;

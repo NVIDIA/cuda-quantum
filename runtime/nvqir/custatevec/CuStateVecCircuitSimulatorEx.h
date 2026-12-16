@@ -154,14 +154,16 @@ public:
 
   double project(std::size_t qubit, bool outcome) override {
     const auto weights = outcomeWeights(qubit);
+    const double total = weights[0] + weights[1];
     const double kept = weights[outcome];
-    if (kept <= 0.)
+    // Rounding can leave a tiny weight on an outcome that should be impossible.
+    if (kept <= std::numeric_limits<Scalar>::epsilon() * total)
       throw std::runtime_error("[custatevec] cannot project qubit " +
                                std::to_string(qubit) +
-                               " onto an outcome of probability 0.");
+                               " onto an outcome of probability near 0.");
     const Scalar scale = 1. / std::sqrt(kept);
     scaleOutcomes(qubit, outcome ? 0 : scale, outcome ? scale : 0);
-    return kept / (weights[0] + weights[1]);
+    return kept / total;
   }
 
   void normalize() override {

@@ -154,6 +154,25 @@ CUDAQ_TEST(WalkerSimulatorTest, ProjectRejectsZeroProbability) {
   EXPECT_ANY_THROW(cudaq::get_state(kernel));
 }
 
+/// A probability that rounding could leave on an impossible outcome is
+/// rejected too.
+CUDAQ_TEST(WalkerSimulatorTest, ProjectRejectsTinyProbability) {
+  auto kernel = []() __qpu__ {
+    cudaq::qubit q;
+    // The probability of |1> is about 2.5e-19.
+    ry(1e-9, q);
+    walker().project(0, true);
+  };
+  try {
+    cudaq::get_state(kernel);
+    FAIL() << "Expected an exception";
+  } catch (const std::runtime_error &e) {
+    EXPECT_NE(std::string(e.what()).find("probability near 0"),
+              std::string::npos)
+        << e.what();
+  }
+}
+
 /// `normalize` scales the state to norm 1 and keeps its direction.
 CUDAQ_TEST(WalkerSimulatorTest, NormalizeScalesToNormOne) {
   auto kernel = [&]() __qpu__ {

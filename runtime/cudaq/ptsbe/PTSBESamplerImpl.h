@@ -68,7 +68,8 @@ struct WalkerSimulator {
 
   /// @brief Project `qubit` onto `outcome`, normalize the state, and return
   /// the probability of `outcome` before the projection.
-  /// @throws std::runtime_error if that probability is 0
+  /// @throws std::runtime_error if that probability is at most the machine
+  /// epsilon of the simulator's precision
   virtual double project(std::size_t qubit, bool outcome) = 0;
 
   /// @brief Scale the state to norm 1.
