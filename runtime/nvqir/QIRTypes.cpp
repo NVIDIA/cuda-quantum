@@ -14,13 +14,30 @@
 #include <cassert>
 #include <cstdint>
 #include <cstring>
+#include <limits>
 #include <memory>
 #include <sstream>
+#include <stdexcept>
 
 extern "C" {
 extern bool initialized;
 extern bool verbose;
 }
+
+namespace {
+std::size_t checkedByteSize(std::size_t itemCount, int itemSize) {
+  if (itemSize <= 0)
+    throw std::invalid_argument("Array element size must be positive.");
+
+  const auto elementSize = static_cast<std::size_t>(itemSize);
+  const auto maxStorageSize = std::vector<std::int8_t>().max_size();
+  if (itemCount > maxStorageSize / elementSize)
+    throw std::length_error(
+        "Array byte size exceeds the maximum supported size.");
+
+  return itemCount * elementSize;
+}
+} // namespace
 
 nvqir::ArrayTracker &nvqir::ArrayTracker::getInstance() {
   static thread_local nvqir::ArrayTracker instance;
@@ -92,9 +109,7 @@ std::int8_t *Array::operator[](std::size_t index) {
 Array::Array(std::size_t _nitems, int _item_size)
     : element_size_bytes(_item_size),
       // Initialized to zero
-      storage(_nitems * _item_size, 0) {
-  assert(element_size_bytes > 0);
-};
+      storage(checkedByteSize(_nitems, _item_size), 0) {}
 
 Array::Array(const Array &other)
     : element_size_bytes(other.element_size_bytes), storage(other.storage) {}
@@ -107,7 +122,14 @@ void Array::append(const Array &other) {
   storage.insert(storage.end(), other.storage.begin(), other.storage.end());
 }
 
-void Array::add_element() { storage.resize((1 + size()) * element_size_bytes); }
+void Array::add_element() {
+  const auto elementSize = static_cast<std::size_t>(element_size_bytes);
+  const auto maxStorageSize = storage.max_size();
+  if (elementSize > maxStorageSize ||
+      storage.size() > maxStorageSize - elementSize)
+    throw std::length_error("Array size exceeds the maximum supported size.");
+  storage.resize(storage.size() + elementSize);
+}
 
 std::size_t Array::size() const { return storage.size() / element_size_bytes; }
 void Array::clear() { storage.clear(); }
@@ -176,7 +198,15 @@ extern "C" {
 
 Array *__quantum__rt__array_create_1d(std::int32_t itemSizeInBytes,
                                       std::int64_t count_items) {
-  auto *array = new Array(count_items, itemSizeInBytes);
+  if (count_items < 0)
+    throw std::invalid_argument("Array element count cannot be negative.");
+  if (static_cast<std::uint64_t>(count_items) >
+      std::numeric_limits<std::size_t>::max())
+    throw std::length_error(
+        "Array element count exceeds the maximum supported size.");
+
+  auto *array =
+      new Array(static_cast<std::size_t>(count_items), itemSizeInBytes);
   nvqir::ArrayTracker::getInstance().track(array);
   return array;
 }
