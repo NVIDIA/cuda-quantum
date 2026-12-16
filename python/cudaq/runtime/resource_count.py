@@ -51,6 +51,7 @@ def estimate(kernel, *args, **kwargs):
         decorator = kernel
     else:
         decorator = mk_decorator(kernel)
+    decorator._validate_argument_count(len(args), "estimate")
     processedArgs, module = decorator.prepare_call(
         *args, optimization_level=kwargs.get("optimization_level", None))
     choice = kwargs.get("choice", None)
