@@ -206,6 +206,16 @@ void expectRuntimeError(Call &&call, const std::string &text) {
   }
 }
 
+// Only kernels that return void are accepted.
+template <typename Kernel>
+concept PTSBESampleCallable =
+    requires(const cudaq::noise_model &noise, Kernel kernel) {
+      cudaq::ptsbe::sample(noise, 10, kernel);
+      cudaq::ptsbe::sample_async(noise, 10, kernel);
+    };
+static_assert(PTSBESampleCallable<void (*)()>);
+static_assert(!PTSBESampleCallable<bool (*)()>);
+
 CUDAQ_TEST(PTSBESampleTest, SampleRejectsReset) {
   cudaq::noise_model noise;
   noise.add_all_qubit_channel("h", cudaq::depolarization_channel(0.01));

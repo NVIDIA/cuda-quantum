@@ -398,12 +398,6 @@ namespace cudaq::ptsbe {
 /// @brief Public return type for asynchronous PTSBE sampling
 using async_sample_result = std::future<sample_result>;
 
-/// @brief The kernel takes the given arguments and returns nothing.
-template <typename QuantumKernel, typename... Args>
-concept SampleCallValid =
-    ValidArgumentsPassed<QuantumKernel, Args...> &&
-    HasVoidReturnType<std::invoke_result_t<QuantumKernel, Args...>>;
-
 /// @brief Sample options for PTSBE execution
 ///
 /// @param shots Number of shots to run for the given kernel

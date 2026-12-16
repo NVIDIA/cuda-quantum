@@ -41,13 +41,6 @@ inline bool hasConditionalFeedback(const std::string &kernelName,
 }
 } // namespace detail
 
-/// @brief Define a combined sample function validation concept.
-/// These concepts provide much better error messages than old-school SFINAE
-template <typename QuantumKernel, typename... Args>
-concept SampleCallValid =
-    ValidArgumentsPassed<QuantumKernel, Args...> &&
-    HasVoidReturnType<std::invoke_result_t<QuantumKernel, Args...>>;
-
 namespace detail {
 
 /// @brief Validate sampling arguments, populate the given execution context
