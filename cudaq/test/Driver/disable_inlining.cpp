@@ -9,6 +9,7 @@
 // Verify that nvq++ forwards --disable-inlining to cudaq-quake, cudaq-opt and
 // cudaq-translate when inlining is turned off.
 
+// clang-format off
 // RUN: nvq++ -c %s -v -fno-inlining -o %t.o | FileCheck %s --check-prefix=OFF
 
 // -fno-aggressive-inline is the same option.
@@ -17,6 +18,7 @@
 // Inlining is on by default, and the last option wins.
 // RUN: nvq++ -c %s -v -o %t.o | FileCheck %s --check-prefix=ON
 // RUN: nvq++ -c %s -v -fno-inlining -finlining -o %t.o | FileCheck %s --check-prefix=ON
+// clang-format on
 
 // OFF: cudaq-quake {{.*}}--disable-inlining
 // OFF: cudaq-opt {{.*}}--disable-inlining
