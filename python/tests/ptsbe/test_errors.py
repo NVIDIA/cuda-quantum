@@ -226,6 +226,23 @@ def test_kernel_with_return_value_rejected(depol_noise):
         cudaq.ptsbe.sample(returns_bit, noise_model=depol_noise)
 
 
+def test_named_measurement_result_rejected(depol_noise):
+
+    @cudaq.kernel
+    def named():
+        q = cudaq.qvector(2)
+        x(q[0])
+        r = mz(q[0])
+        mz(q[1])
+
+    message = "Kernel 'named' stores a measurement in 'r'"
+    with pytest.raises(RuntimeError, match=message):
+        cudaq.ptsbe.sample(named, noise_model=depol_noise)
+    future = cudaq.ptsbe.sample_async(named, noise_model=depol_noise)
+    with pytest.raises(RuntimeError, match=message):
+        future.get()
+
+
 def test_reset_rejected(depol_noise, reset_kernel):
     with pytest.raises(RuntimeError, match="does not support `reset` yet"):
         cudaq.ptsbe.sample(reset_kernel, noise_model=depol_noise)

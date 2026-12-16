@@ -22,13 +22,18 @@
 
 namespace cudaq::ptsbe::detail {
 
+/// Kernel name without the Python id suffix.
+static std::string displayName(const std::string &kernelName) {
+  return kernelName.substr(0, kernelName.find(".."));
+}
+
 void validatePTSBEKernel(const std::string &kernelName,
                          const ExecutionContext &ctx) {
   if (cudaq::detail::hasConditionalFeedback(kernelName, &ctx)) {
     throw std::runtime_error(
         "PTSBE does not support operations that depend on a measurement "
         "result. Kernel '" +
-        kernelName +
+        displayName(kernelName) +
         "' contains conditional logic based on measurement outcomes. "
         "The gate sequence must be deterministic for pre-trajectory sampling.");
   }
@@ -41,7 +46,7 @@ void validatePTSBETrace(const std::string &kernelName,
   for (const auto &inst : trace)
     if (inst.type == TraceInstructionType::Reset)
       throw std::runtime_error("PTSBE does not support `reset` yet. Kernel '" +
-                               kernelName + "' resets qubit " +
+                               displayName(kernelName) + "' resets qubit " +
                                std::to_string(inst.targets.front()) + ".");
 
   const auto midCircuit = findMidCircuitMeasurements(trace);
@@ -52,10 +57,11 @@ void validatePTSBETrace(const std::string &kernelName,
     throw std::runtime_error(
         "PTSBE needs the `explicit_measurements` option for a kernel with "
         "mid-circuit measurements. Kernel '" +
-        kernelName + "' measures qubit " + qubit + " and then uses it again.");
+        displayName(kernelName) + "' measures qubit " + qubit +
+        " and then uses it again.");
   throw std::runtime_error(
       "PTSBE does not support mid-circuit measurements yet. Kernel '" +
-      kernelName + "' measures qubit " + qubit +
+      displayName(kernelName) + "' measures qubit " + qubit +
       " and then uses it again. Use `cudaq::run` (`cudaq.run` in Python) "
       "for this kernel.");
 }
@@ -76,7 +82,7 @@ void validatePTSBEAsyncTrace(const std::string &kernelName,
     if (inst.type == TraceInstructionType::Reset)
       throw std::runtime_error(
           "PTSBE `sample_async` does not support `reset`. Kernel '" +
-          kernelName + "' resets qubit " +
+          displayName(kernelName) + "' resets qubit " +
           std::to_string(inst.targets.front()) + ".");
 
   const auto midCircuit = findMidCircuitMeasurements(trace);
@@ -84,7 +90,7 @@ void validatePTSBEAsyncTrace(const std::string &kernelName,
     throw std::runtime_error(
         "PTSBE `sample_async` does not support mid-circuit measurements. "
         "Kernel '" +
-        kernelName + "' measures qubit " +
+        displayName(kernelName) + "' measures qubit " +
         std::to_string(trace[midCircuit.front()].targets.front()) +
         " and then uses it again.");
 }
@@ -97,8 +103,8 @@ void validatePTSBEAsyncNoise(const std::string &kernelName,
       throw std::runtime_error(
           "PTSBE `sample_async` does not support noise channels that are not "
           "unitary mixtures. Kernel '" +
-          kernelName + "' has channel '" + trace[i].name + "' at trace index " +
-          std::to_string(i) + ".");
+          displayName(kernelName) + "' has channel '" + trace[i].name +
+          "' at trace index " + std::to_string(i) + ".");
 }
 
 void validateNamedRegisters(const std::string &kernelName,
@@ -108,7 +114,8 @@ void validateNamedRegisters(const std::string &kernelName,
         inst.register_name && *inst.register_name != "__global__")
       throw std::runtime_error(
           "PTSBE does not support named measurement results. Kernel '" +
-          kernelName + "' stores a measurement in '" + *inst.register_name +
+          displayName(kernelName) + "' stores a measurement in '" +
+          *inst.register_name +
           "'. PTSBE returns a single global register. Use `cudaq::run` "
           "(`cudaq.run` in Python) to get individual measurement results.");
 }

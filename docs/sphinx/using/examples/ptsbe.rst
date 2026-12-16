@@ -403,9 +403,9 @@ PTSBE rejects the following with an error that names the cause:
    * - A kernel that returns a value
      - PTSBE only has ``sample``. Use ``cudaq.run`` (``cudaq::run``). In C++
        this is a compile error.
-   * - A named measurement result in C++
-     - For example ``auto r = mz(q[0]);``. PTSBE returns a single global
-       register.
+   * - A measurement result stored in a variable
+     - For example ``r = mz(q[0])`` (``auto r = mz(q[0]);``), even if it is
+       not used. PTSBE returns a single global register.
    * - ``reset`` or a mid-circuit measurement
      - Not supported yet. A mid-circuit measurement also needs
        ``explicit_measurements``.
