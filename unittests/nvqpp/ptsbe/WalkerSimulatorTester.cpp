@@ -8,7 +8,8 @@
 
 // Tests of the `ptsbe::WalkerSimulator` implementations, run on each simulator
 // that has one.
-#if !defined(CUDAQ_BACKEND_STIM) && !defined(CUDAQ_BACKEND_TENSORNET)
+#if !defined(CUDAQ_BACKEND_DM) && !defined(CUDAQ_BACKEND_STIM) &&              \
+    !defined(CUDAQ_BACKEND_TENSORNET)
 
 #include "CUDAQTestUtils.h"
 #include "cudaq/ptsbe/PTSBESamplerImpl.h"
@@ -37,9 +38,6 @@ cudaq::ptsbe::WalkerSimulator &walker() {
 /// index is qubit q.
 std::complex<double> element(cudaq::state &state, std::size_t row,
                              std::size_t column) {
-#ifdef CUDAQ_BACKEND_DM
-  return state(row, column);
-#else
   // `operator[]` does not use this bit order on every simulator, but
   // `amplitude` takes the value of each qubit.
   const auto amplitude = [&](std::size_t index) {
@@ -49,7 +47,6 @@ std::complex<double> element(cudaq::state &state, std::size_t row,
     return state.amplitude(bits);
   };
   return amplitude(row) * std::conj(amplitude(column));
-#endif
 }
 
 /// Shrinks the |1> amplitude of a qubit by half, leaving the state

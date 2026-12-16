@@ -8,7 +8,8 @@
 
 // Simulators without a `ptsbe::WalkerSimulator` implementation give a clear
 // error.
-#if defined(CUDAQ_BACKEND_STIM) || defined(CUDAQ_BACKEND_TENSORNET)
+#if defined(CUDAQ_BACKEND_DM) || defined(CUDAQ_BACKEND_STIM) ||                \
+    defined(CUDAQ_BACKEND_TENSORNET)
 
 #include "CUDAQTestUtils.h"
 #include "cudaq/ptsbe/PTSBESamplerImpl.h"

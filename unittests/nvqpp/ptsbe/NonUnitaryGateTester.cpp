@@ -9,7 +9,8 @@
 // The PTSBE walker applies projectors and Kraus operators with `applyGate`.
 // Check that the simulators it targets apply a matrix that is not unitary as
 // given, without normalizing the state.
-#if !defined(CUDAQ_BACKEND_STIM) && !defined(CUDAQ_BACKEND_TENSORNET)
+#if !defined(CUDAQ_BACKEND_DM) && !defined(CUDAQ_BACKEND_STIM) &&              \
+    !defined(CUDAQ_BACKEND_TENSORNET)
 
 #include "CUDAQTestUtils.h"
 #include "nvqir/CircuitSimulator.h"
@@ -52,11 +53,7 @@ cudaq::state applyToPlus(const std::vector<std::complex<Scalar>> &matrix) {
 /// The (row, column) element of a one-qubit state as a density matrix.
 std::complex<double> element(cudaq::state &state, std::size_t row,
                              std::size_t column) {
-#ifdef CUDAQ_BACKEND_DM
-  return state(row, column);
-#else
   return state[row] * std::conj(state[column]);
-#endif
 }
 
 } // namespace

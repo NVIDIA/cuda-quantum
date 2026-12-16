@@ -18,8 +18,7 @@
 using namespace cudaq;
 
 // Use QPP simulator for testing samplePTSBE
-using QppSimulator =
-    QppCircuitSimulatorTester<nvqir::QppCircuitSimulator<qpp::ket>>;
+using QppSimulator = QppCircuitSimulatorTester<nvqir::QppStateVectorSimulator>;
 
 const ptsbe::PTSBETrace kHadamardTrace = {
     {ptsbe::TraceInstructionType::Gate, "h", {0}, {}, {}}};
