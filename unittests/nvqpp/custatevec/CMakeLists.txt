@@ -77,6 +77,22 @@ gtest_discover_tests(custatevec_trajectory_fp64
   PROPERTIES LABELS "gpu_required" RESOURCE_LOCK "gpu"
   DISCOVERY_TIMEOUT 120)
 
+# The runtime tests cover the walker on fp32 only.
+add_custatevec_backend_test(custatevec_walker_fp64
+  "../ptsbe/WalkerSimulatorTester.cpp;../ptsbe/WalkerSnapshotsTester.cpp"
+  custatevec-fp64 FP64)
+gtest_discover_tests(custatevec_walker_fp64
+  TEST_PREFIX "CuStateVecEx.fp64."
+  PROPERTIES LABELS "gpu_required" RESOURCE_LOCK "gpu"
+  DISCOVERY_TIMEOUT 120)
+# The walker tests above use the default fused engine; run them with gates
+# applied one at a time too.
+add_test(NAME CuStateVecEx.fp64.WalkerDirectGates
+  COMMAND ${CMAKE_COMMAND} -E env CUDAQ_FUSION_MAX_QUBITS=0
+  $<TARGET_FILE:custatevec_walker_fp64>)
+set_tests_properties(CuStateVecEx.fp64.WalkerDirectGates
+  PROPERTIES LABELS "gpu_required" RESOURCE_LOCK "gpu")
+
 
 # Gives HostDeviceTester.cpp the simulator's own memory-capacity queries.
 function(link_state_vector_memory_probe target)
