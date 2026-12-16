@@ -89,7 +89,7 @@ public:
 
   bool isStateVectorSimulator() const override { return true; }
 
-  // `cudaq::ptsbe::WalkerSimulator`. Wire q is qubit q.
+  // `cudaq::ptsbe::WalkerSimulator`.
 
   void applyOperator(const std::vector<std::complex<double>> &matrix,
                      const std::vector<std::size_t> &targets) override {
