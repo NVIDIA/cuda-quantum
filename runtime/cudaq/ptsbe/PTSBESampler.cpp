@@ -60,6 +60,27 @@ std::size_t PTSBatch::totalShots() const {
 
 namespace cudaq::ptsbe::detail {
 
+namespace {
+/// The `Interface` of `simulator`, or nullptr if it has none.
+template <typename Interface>
+Interface *findInterface(nvqir::CircuitSimulator &simulator) {
+  return dynamic_cast<Interface *>(&simulator);
+}
+} // namespace
+
+WalkerSimulator &getWalkerSimulator(nvqir::CircuitSimulator &simulator) {
+  if (auto *walker = findInterface<WalkerSimulator>(simulator))
+    return *walker;
+  throw std::runtime_error(
+      "PTSBE does not support mid-circuit measurement, reset or general noise "
+      "on the '" +
+      simulator.name() + "' simulator.");
+}
+
+WalkerSnapshots *getWalkerSnapshots(nvqir::CircuitSimulator &simulator) {
+  return findInterface<WalkerSnapshots>(simulator);
+}
+
 std::vector<std::size_t>
 splitQubitBatches(std::size_t numQubits,
                   const std::vector<std::size_t> &batchSizes,
