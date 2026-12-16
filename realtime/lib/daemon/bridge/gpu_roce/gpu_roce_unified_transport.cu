@@ -170,13 +170,17 @@ gpu_roce_dev_enter_kernel(void *storage, void *ctx,
   s.sq_wqe_idx = 0;
 
   // Receive WQEs are pre-posted by the host (GpuRoceTransceiverPrepareKernel
-  // in start() on dGPU, or gpu_roce_prepare_receive_send() on iGPU); only the
-  // send side is prepared here.  Sends read from the TX ring, so its key is
-  // the one the WQE needs.
+  // in start() on dGPU, or gpu_roce_prepare_receive_send() on iGPU).  Sends
+  // read from the TX ring, so its key is the one the WQE needs: the BlueFlame
+  // WQE in shared memory gets it here, and on iGPU,
+  // gpu_roce_prepare_receive_send() gave it to the WQEs of the send queue.
+  // Do not call prepare_receive_send() here: it would post a 65th receive to
+  // the queue of 64.  DOCA waits for the first request before it posts that
+  // receive, so the kernel could not stop without traffic, and 65 requests
+  // could then complete before the kernel reads the first completion, which
+  // the 65th would overwrite.
   if (s.use_bf)
     prepare_send_shared(qp, s.wqe_sh, s.frame_size, tctx->tx_ring_mkey);
-  else
-    prepare_receive_send(qp, s.frame_size, tctx->tx_ring_mkey);
 
   return &s;
 }
