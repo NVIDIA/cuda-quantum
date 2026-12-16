@@ -18,8 +18,7 @@
 using namespace cudaq;
 
 // Use QPP simulator for testing samplePTSBE
-using QppSimulator =
-    QppCircuitSimulatorTester<nvqir::QppCircuitSimulator<qpp::ket>>;
+using QppSimulator = QppCircuitSimulatorTester<nvqir::QppStateVectorSimulator>;
 
 const ptsbe::PTSBETrace kHadamardTrace = {
     {ptsbe::TraceInstructionType::Gate, "h", {0}, {}, {}}};
@@ -427,4 +426,11 @@ CUDAQ_TEST(ExecutePTSBETest, LifecycleDispatchProducesCorrectResults) {
 
   EXPECT_EQ(results.size(), 1u);
   EXPECT_EQ(results[0].count("1"), 10u);
+}
+
+/// qpp implements the walker interface, so it is returned as is.
+CUDAQ_TEST(ExecutePTSBETest, GetWalkerSimulatorReturnsImplementation) {
+  QppSimulator sim;
+  EXPECT_EQ(&ptsbe::detail::getWalkerSimulator(sim),
+            static_cast<ptsbe::WalkerSimulator *>(&sim));
 }
