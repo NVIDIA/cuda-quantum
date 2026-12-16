@@ -258,6 +258,11 @@ CUDAQ_TEST(PTSBESampleTest, ExplicitMeasurementsMatchSample) {
   EXPECT_EQ(result.to_map(), expected.to_map());
   EXPECT_EQ(result.count("010"), 20);
   EXPECT_EQ(result.sequential_data(), expected.sequential_data());
+
+  // Without the option the bits are by qubit index.
+  const auto sorted = sample(sample_options{.shots = 20}, kernel);
+  EXPECT_EQ(sorted.to_map(), cudaq::sample(20, kernel).to_map());
+  EXPECT_EQ(sorted.count("100"), 20);
 }
 
 CUDAQ_TEST(PTSBESampleTest, ExplicitMeasurementsNeedMeasurement) {
@@ -280,7 +285,7 @@ CUDAQ_TEST(PTSBESampleTest, ExplicitMeasureQubitsKeepDuplicates) {
       {Type::Measurement, "mz", {0}, {}, {}},
       {Type::Measurement, "mz", {1}, {}, {}}};
   EXPECT_EQ(detail::extractMeasureQubits(trace),
-            (std::vector<std::size_t>{1, 0}));
+            (std::vector<std::size_t>{0, 1}));
   EXPECT_EQ(detail::extractMeasureQubits(trace, true),
             (std::vector<std::size_t>{1, 0, 1}));
 }
@@ -418,7 +423,7 @@ CUDAQ_TEST(PTSBESampleTest, PTSBatchTrajectoriesEmptyForPOC) {
 
 // Kernel allocates 4 qubits but only measures q[0] and q[2].
 // extractMeasureQubits derives the list from Measurement entries,
-// so only the actually-measured qubits appear, in kernel order.
+// so only the actually-measured qubits appear, by qubit index.
 CUDAQ_TEST(PTSBESampleTest, PTSBatchSeparatedMeasureQubits) {
   auto batch = detail::tracePTSBatch(separatedMeasureKernel);
   EXPECT_EQ(batch.measureQubits.size(), 2);

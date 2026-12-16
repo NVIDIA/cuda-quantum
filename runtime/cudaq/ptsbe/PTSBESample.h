@@ -119,14 +119,13 @@ void validatePTSBEOptions(const PTSBEOptions &options);
 
 /// @brief Extract measured qubit IDs from the trace's Measurement entries.
 ///
-/// Scans the trace for Measurement instructions and collects their target
-/// qubit IDs in the order they first appear. Duplicates are suppressed so
-/// each qubit appears at most once while preserving the kernel's measurement
-/// ordering.
+/// Each measured qubit appears once, sorted by qubit index, as in
+/// `cudaq::sample`.
 ///
 /// @param trace PTSBE trace containing Gate, Noise, and Measurement entries
-/// @param explicitMeasurements Keep duplicates: one entry per measurement
-/// @return Ordered vector of measured qubit indices
+/// @param explicitMeasurements One entry per measurement, in the order they
+///        happen
+/// @return Measured qubit indices
 std::vector<std::size_t>
 extractMeasureQubits(std::span<const TraceInstruction> trace,
                      bool explicitMeasurements = false);

@@ -139,6 +139,11 @@ def test_explicit_measurements_match_sample():
     assert dict(result.items()) == dict(expected.items()) == {"010": 20}
     assert result.get_sequential_data() == expected.get_sequential_data()
 
+    # Without the option the bits are by qubit index.
+    result = cudaq.ptsbe.sample(kernel, shots_count=20)
+    expected = cudaq.sample(kernel, shots_count=20)
+    assert dict(result.items()) == dict(expected.items()) == {"100": 20}
+
 
 def test_explicit_measurements_need_measurement():
 

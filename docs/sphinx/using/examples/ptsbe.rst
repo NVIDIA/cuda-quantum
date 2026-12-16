@@ -320,10 +320,11 @@ weight of the sampled trajectories, which can be used to weight its counts.
 Explicit Measurements
 ~~~~~~~~~~~~~~~~~~~~~~
 
-Set ``explicit_measurements`` to get every measurement in the order it
-happened, as with the same option of ``cudaq.sample`` (``cudaq::sample``). It
-also populates the sequential data. A kernel without a measurement is
-rejected with this option.
+By default the result has one bit per measured qubit, ordered by qubit index,
+as with ``cudaq.sample`` (``cudaq::sample``). Set ``explicit_measurements`` to
+get every measurement in the order it happened instead, as with the same
+option of ``cudaq.sample``. It also populates the sequential data. A kernel
+without a measurement is rejected with this option.
 
 .. tab:: Python
 
@@ -343,6 +344,12 @@ rejected with this option.
       options.ptsbe.explicit_measurements = true;
       auto result = cudaq::ptsbe::sample(options, kernel);
       auto shots = result.sequential_data();
+
+.. note::
+
+   Earlier versions ordered the bits by the first measurement of each qubit.
+   A kernel that measures its qubits out of index order now gives its bits by
+   qubit index unless ``explicit_measurements`` is set.
 
 Inspecting Execution Data
 ~~~~~~~~~~~~~~~~~~~~~~~~~~

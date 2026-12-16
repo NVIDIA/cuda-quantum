@@ -185,8 +185,9 @@ def sample(kernel,
       include_sequential_data (bool): Populate per-shot sequential bitstring
           data on the result. Defaults to ``False``.
       explicit_measurements (bool): List every measurement in the order it
-          happened, as in ``cudaq.sample``. Also populates the sequential
-          data. Defaults to ``False``.
+          happened, as in ``cudaq.sample``, instead of one bit per measured
+          qubit by qubit index. Also populates the sequential data. Defaults
+          to ``False``.
       qubit_batch_sizes (int, list of int or ``None``): Number of qubits
           sampled at a time on the ``tensornet`` target. In a list, the last
           entry repeats. With ``None``, only trajectories with few shots are

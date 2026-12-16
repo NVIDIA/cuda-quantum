@@ -146,6 +146,9 @@ extractMeasureQubits(std::span<const TraceInstruction> trace,
         qubits.push_back(id);
     }
   }
+  // As in `cudaq::sample`: by qubit index unless the measurements are explicit.
+  if (!explicitMeasurements)
+    std::ranges::sort(qubits);
   return qubits;
 }
 
