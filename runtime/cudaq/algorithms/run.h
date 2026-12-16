@@ -62,7 +62,7 @@ namespace detail {
 template <typename Kernel, typename... Args>
 CUDAQ_RUN_ADAPTOR_ATTR void run_adaptor(Kernel kernel, Args... args) {
   auto result = kernel(args...);
-  cudaq::log_output(result);
+  cudaq::detail::log_output(result);
 }
 
 /// A kernel class with data members can't be run: the adaptor is launched

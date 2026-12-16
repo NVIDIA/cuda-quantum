@@ -241,7 +241,7 @@ def EvinceToOutputLog : Pass<"evince-to-output-log", "mlir::ModuleOp"> {
   let summary = "Lower quake.evince to the QIR output logging functions.";
   let description = [{
     A kernel publishes a classical result with `quake.evince`, such as the
-    value that `cudaq::log_output` logs. This pass converts each `quake.evince`
+    value that `cudaq::detail::log_output` logs. This pass converts each `quake.evince`
     into calls to the QIR output recording functions, with the label that
     identifies the type of the value, so a kernel can run as a batch of shots
     on the QPU and produce a log of the data from each execution.

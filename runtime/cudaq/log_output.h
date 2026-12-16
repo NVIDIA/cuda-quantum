@@ -11,9 +11,12 @@
 #include <type_traits>
 #include <vector>
 
-namespace cudaq {
+namespace cudaq::detail {
 
-namespace detail {
+// NOTE: `log_output` is an implementation detail of the compiler and of
+// `cudaq::run`. It is not part of the CUDA-Q API. Users should not call it, and
+// it may change or be removed without notice.
+
 /// A value that a kernel may log is a value that it may return: an arithmetic
 /// type, a `std::vector` of such a value, or a struct of such values, nested
 /// as deeply as the kernel likes, and bottoming out at arithmetic types.
@@ -28,14 +31,15 @@ struct is_loggable
                          (std::is_class_v<T> && std::is_aggregate_v<T>)> {};
 template <typename T, typename Alloc>
 struct is_loggable<std::vector<T, Alloc>> : is_loggable<std::remove_cv_t<T>> {};
-} // namespace detail
 
 /// A type that `log_output` takes.
 template <typename T>
-concept LoggableOutput = detail::is_loggable<std::remove_cvref_t<T>>::value;
+concept LoggableOutput = is_loggable<std::remove_cvref_t<T>>::value;
 
 /// Make \p value observable to the outside of a kernel. The value is recorded
 /// to the output of the kernel's launch, as the value that a kernel returns is.
+///
+/// For internal use only; users should not call this function.
 ///
 /// In a kernel, the bridge lowers a call of this function to `quake.evince`.
 /// This is how a kernel written in C++ says that a value is part of its
@@ -47,4 +51,4 @@ void log_output(const T &value) {
   (void)value;
 }
 
-} // namespace cudaq
+} // namespace cudaq::detail

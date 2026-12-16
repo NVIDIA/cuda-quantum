@@ -2136,11 +2136,11 @@ bool QuakeBridgeVisitor::lowerCall(clang::CallExpr *x, OperandStack &stack) {
     }
 
     if (funcName == "log_output") {
-      // `cudaq::log_output(value)` makes the value observable, as a kernel's
-      // returned value is. See `runtime/cudaq/log_output.h`. The callee has no
-      // body on the device, so only its argument was evaluated. Only a
-      // classical value is output: the bridge does not measure a qubit and does
-      // not silently discriminate a measurement handle.
+      // `cudaq::detail::log_output(value)` makes the value observable, as a
+      // kernel's returned value is. See `runtime/cudaq/log_output.h`. The
+      // callee has no body on the device, so only its argument was evaluated.
+      // Only a classical value is output: the bridge does not measure a qubit
+      // and does not silently discriminate a measurement handle.
       if (args.size() != 1) {
         reportClangError(x, mangler, "log_output takes exactly one argument");
         return false;

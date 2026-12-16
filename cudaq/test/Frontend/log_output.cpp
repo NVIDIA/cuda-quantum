@@ -12,7 +12,7 @@
 // RUN: not cudaq-quake -D CUDAQ_SIMULATION_SCALAR_FP64 -D LOG_A_HANDLE %s 2>&1 | FileCheck --check-prefix=HANDLE %s
 // clang-format on
 
-// A kernel makes a value observable with `cudaq::log_output`, without
+// A kernel makes a value observable with `cudaq::detail::log_output`, without
 // returning it. The value is of a type that a kernel may return: arithmetic, a
 // vector of such a type, or a struct of such types.
 
@@ -32,7 +32,7 @@ struct Nested {
 struct LogQubit {
   void operator()() __qpu__ {
     cudaq::qubit q;
-    cudaq::log_output(q);
+    cudaq::detail::log_output(q);
   }
 };
 // The type is not one that a kernel may log: the call does not match.
@@ -44,7 +44,7 @@ struct LogHandle {
   void operator()() __qpu__ {
     cudaq::qubit q;
     auto h = mz(q);
-    cudaq::log_output(h);
+    cudaq::detail::log_output(h);
   }
 };
 // HANDLE: no matching function for call to 'log_output'
@@ -55,37 +55,37 @@ struct LogScalar {
     cudaq::qubit q;
     x(q);
     bool b = mz(q);
-    cudaq::log_output(b);
+    cudaq::detail::log_output(b);
   }
 };
 
 struct LogInt {
   void operator()(int n) __qpu__ {
     int twice = n + n;
-    cudaq::log_output(twice);
+    cudaq::detail::log_output(twice);
   }
 };
 
 struct LogDouble {
-  void operator()(double d) __qpu__ { cudaq::log_output(d); }
+  void operator()(double d) __qpu__ { cudaq::detail::log_output(d); }
 };
 
 struct LogVector {
-  void operator()(std::vector<int> v) __qpu__ { cudaq::log_output(v); }
+  void operator()(std::vector<int> v) __qpu__ { cudaq::detail::log_output(v); }
 };
 
 struct LogVectorOfVectors {
   void operator()(std::vector<std::vector<double>> v) __qpu__ {
-    cudaq::log_output(v);
+    cudaq::detail::log_output(v);
   }
 };
 
 struct LogStruct {
-  void operator()(Pair p) __qpu__ { cudaq::log_output(p); }
+  void operator()(Pair p) __qpu__ { cudaq::detail::log_output(p); }
 };
 
 struct LogNested {
-  void operator()(Nested n) __qpu__ { cudaq::log_output(n); }
+  void operator()(Nested n) __qpu__ { cudaq::detail::log_output(n); }
 };
 
 // clang-format off
