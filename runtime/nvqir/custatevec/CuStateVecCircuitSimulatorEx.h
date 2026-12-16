@@ -133,8 +133,10 @@ public:
     const auto wires = detail::toInt32(
         std::vector<std::size_t>(targets.rbegin(), targets.rend()));
     std::vector<double2> values(matrices.size());
+    syncWalkerState();
     HANDLE_CUSTATEVEC_ERROR(custatevecExComputeExpectation(
-        /*stateVector=*/walkerState(), /*expectationValues=*/values.data(),
+        /*stateVector=*/state().descriptor(),
+        /*expectationValues=*/values.data(),
         /*matrices=*/concatenated.data(), /*matrixDataType=*/CUDA_C_64F,
         /*layout=*/CUSTATEVEC_MATRIX_LAYOUT_ROW,
         /*numMatrices=*/static_cast<std::int32_t>(matrices.size()),
@@ -175,7 +177,7 @@ public:
 
   std::unique_ptr<cudaq::ptsbe::WalkerSnapshots::Snapshot>
   saveState() override {
-    walkerState();
+    syncWalkerState();
     auto snapshot =
         std::make_unique<Snapshot>(nQubitsAllocated, state().cloneEmpty());
     snapshot->state.copyFrom(state());
@@ -193,7 +195,7 @@ public:
       throw std::invalid_argument(
           "[custatevec] the snapshot has " + std::to_string(saved->numQubits) +
           " qubits, the state has " + std::to_string(nQubitsAllocated) + ".");
-    walkerState();
+    syncWalkerState();
     state().copyFrom(saved->state);
     state().synchronize();
   }
@@ -510,13 +512,12 @@ protected:
     CuStateVecState<Scalar> state;
   };
 
-  /// The state after the queued gates.
-  custatevecExStateVectorDescriptor_t walkerState() {
+  /// Applies the queued gates, so the walker sees the current state.
+  void syncWalkerState() {
     rejectNoisyWalker();
     flushPendingQubits();
     flushGateQueue();
     synchronize();
-    return state().descriptor();
   }
 
   void checkQubit(std::size_t qubit) const {
@@ -530,8 +531,9 @@ protected:
     checkQubit(qubit);
     const auto wire = static_cast<std::int32_t>(qubit);
     std::array<double, 2> weights{};
+    syncWalkerState();
     HANDLE_CUSTATEVEC_ERROR(custatevecExAbs2SumArray(
-        /*stateVector=*/walkerState(), /*abs2sum=*/weights.data(),
+        /*stateVector=*/state().descriptor(), /*abs2sum=*/weights.data(),
         /*outputOrdering=*/&wire, /*outputOrderingLen=*/1,
         /*maskBitString=*/nullptr, /*maskWireOrdering=*/nullptr,
         /*maskLen=*/0));
