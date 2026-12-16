@@ -36,6 +36,7 @@
 #include "common/NoiseModel.h"
 #include "cudaq/algorithms/broadcast.h"
 #include "cudaq/algorithms/launch.h"
+#include "cudaq/concepts.h"
 #include "cudaq/platform.h"
 #include "cudaq/platform/QuantumExecutionQueue.h"
 #include "cudaq/runtime/logger/logger.h"
@@ -400,6 +401,12 @@ namespace cudaq::ptsbe {
 /// @brief Public return type for asynchronous PTSBE sampling
 using async_sample_result = std::future<sample_result>;
 
+/// @brief The kernel takes the given arguments and returns nothing.
+template <typename QuantumKernel, typename... Args>
+concept SampleCallValid =
+    ValidArgumentsPassed<QuantumKernel, Args...> &&
+    HasVoidReturnType<std::invoke_result_t<QuantumKernel, Args...>>;
+
 /// @brief Sample options for PTSBE execution
 ///
 /// @param shots Number of shots to run for the given kernel
@@ -419,6 +426,7 @@ struct sample_options {
 /// @param args The variadic concrete arguments for evaluation of the kernel
 /// @return ptsbe::sample_result with optional execution data
 template <typename QuantumKernel, typename... Args>
+  requires SampleCallValid<QuantumKernel, Args...>
 sample_result sample(const cudaq::noise_model &noise, std::size_t shots,
                      QuantumKernel &&kernel, Args &&...args) {
   auto &platform = cudaq::get_platform();
@@ -441,6 +449,7 @@ sample_result sample(const cudaq::noise_model &noise, std::size_t shots,
 /// @return ptsbe::sample_result with measurement counts and optional execution
 ///         data
 template <typename QuantumKernel, typename... Args>
+  requires SampleCallValid<QuantumKernel, Args...>
 sample_result sample(const sample_options &options, QuantumKernel &&kernel,
                      Args &&...args) {
   auto &platform = cudaq::get_platform();
@@ -463,6 +472,7 @@ sample_result sample(const sample_options &options, QuantumKernel &&kernel,
 /// @param args The variadic concrete arguments for evaluation of the kernel
 /// @return future resolving to ptsbe::sample_result
 template <typename QuantumKernel, typename... Args>
+  requires SampleCallValid<QuantumKernel, Args...>
 async_sample_result sample_async(const cudaq::noise_model &noise,
                                  std::size_t shots, QuantumKernel &&kernel,
                                  Args &&...args) {
@@ -481,6 +491,7 @@ async_sample_result sample_async(const cudaq::noise_model &noise,
 /// @param args The variadic concrete arguments for evaluation of the kernel
 /// @return future resolving to ptsbe::sample_result
 template <typename QuantumKernel, typename... Args>
+  requires SampleCallValid<QuantumKernel, Args...>
 async_sample_result sample_async(const sample_options &options,
                                  QuantumKernel &&kernel, Args &&...args) {
   auto &platform = cudaq::get_platform();

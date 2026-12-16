@@ -207,8 +207,23 @@ def test_ptsbe_sample_wrong_arity_single_argument_raises(
 
 
 def test_mcm_kernel_rejected(depol_noise, mcm_kernel):
-    with pytest.raises(RuntimeError, match="conditional feedback|measurement"):
+    message = "PTSBE does not support operations that depend on a measurement"
+    with pytest.raises(RuntimeError, match=message):
         cudaq.ptsbe.sample(mcm_kernel, noise_model=depol_noise)
+    with pytest.raises(RuntimeError, match=message):
+        cudaq.ptsbe.sample_async(mcm_kernel, noise_model=depol_noise)
+
+
+def test_kernel_with_return_value_rejected(depol_noise):
+
+    @cudaq.kernel
+    def returns_bit() -> bool:
+        q = cudaq.qubit()
+        h(q)
+        return mz(q)
+
+    with pytest.raises(RuntimeError, match="PTSBE has no `run`"):
+        cudaq.ptsbe.sample(returns_bit, noise_model=depol_noise)
 
 
 def test_reset_rejected(depol_noise, reset_kernel):

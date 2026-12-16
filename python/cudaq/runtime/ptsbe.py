@@ -8,10 +8,11 @@
 
 from cudaq.mlir._mlir_libs._quakeDialects import cudaq_runtime
 from cudaq.kernel.kernel_decorator import (mk_decorator, isa_kernel_decorator)
-from cudaq.runtime.sample import (_detail_check_conditionals_on_measure,
-                                  AsyncSampleResult)
+from cudaq.kernel.utils import mlirTypeToPyType
+from cudaq.runtime.sample import AsyncSampleResult
 from cudaq.util import trace
-from .utils import __isBroadcast, __createArgumentSet
+from .utils import (__isBroadcast, __createArgumentSet,
+                    _kernel_has_conditionals_on_measure)
 
 from cudaq.mlir._mlir_libs._quakeDialects.cudaq_runtime.ptsbe import *
 
@@ -115,9 +116,25 @@ def _validate_ptsbe_args(kernel, args, shots_count, noise_model,
             raise RuntimeError(
                 "Invalid `max_trajectories`. Must be a positive integer.")
 
-    _detail_check_conditionals_on_measure(decorator)
+    _check_unsupported_kernel(decorator)
 
     return decorator
+
+
+def _check_unsupported_kernel(kernel):
+    """Reject a kernel that returns a value or branches on a measurement."""
+    if kernel.return_type is not None:
+        raise RuntimeError(
+            f"`cudaq.ptsbe.sample` only supports kernels that return None. "
+            f"Kernel '{kernel.name}' has return type "
+            f"'{mlirTypeToPyType(kernel.return_type)}'. PTSBE has no `run`; "
+            f"use `cudaq.run` for kernels that return values.")
+
+    if _kernel_has_conditionals_on_measure(kernel):
+        raise RuntimeError(
+            f"PTSBE does not support operations that depend on a measurement "
+            f"result. Kernel '{kernel.name}' uses conditional feedback. Use "
+            f"`cudaq.run` or `cudaq.run_async` instead.")
 
 
 @trace.traced
