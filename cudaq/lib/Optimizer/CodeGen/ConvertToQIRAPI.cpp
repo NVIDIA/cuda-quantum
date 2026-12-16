@@ -19,6 +19,9 @@
 #include "cudaq/Optimizer/CodeGen/QuakeToExecMgr.h"
 #include "cudaq/Optimizer/Dialect/QEC/QECOps.h"
 #include "cudaq/Optimizer/Transforms/Passes.h" // for GlobalizeArrayValues
+#include "llvm/IR/Constants.h"
+#include "llvm/IR/DerivedTypes.h"
+#include "llvm/IR/Module.h"
 #include "llvm/Support/Debug.h"
 #include "mlir/Pass/PassManager.h"
 #include "mlir/Pass/PassOptions.h"
@@ -3244,10 +3247,141 @@ struct QuakeToQIRAPIFinalPass
                     AnnotateKernelsWithMeasurementStringsPattern>(ctx);
     if (failed(applyPatternsGreedily(module, std::move(patterns))))
       signalPassFailure();
+    // The profiles are fully known here, so record what the program requires.
+    cudaq::opt::setQIRProfileModuleFlags(module, api);
   }
 };
 
 } // namespace
+
+/// Does any call in \p module target a kernel that the module also defines?
+/// Declarations, and the helpers loaded as part of the QIR API, are not
+/// kernels.
+static bool callsDefinedKernel(ModuleOp module) {
+  SymbolTable symTab(module);
+  return module
+      .walk([&](CallOpInterface call) {
+        auto callee =
+            dyn_cast_if_present<SymbolRefAttr>(call.getCallableForCallee());
+        if (!callee)
+          return WalkResult::advance();
+        auto func =
+            symTab.lookup<FunctionOpInterface>(callee.getLeafReference());
+        if (func && !func.isExternal() && func->hasAttr(cudaq::kernelAttrName))
+          return WalkResult::interrupt();
+        return WalkResult::advance();
+      })
+      .wasInterrupted();
+}
+
+void cudaq::opt::setQIRProfileModuleFlags(ModuleOp module,
+                                          StringRef transport) {
+  SmallVector<StringRef> fields;
+  splitTransportTriple(fields, transport);
+  if (fields.empty())
+    return;
+  const bool isBase = fields[0] == "base-profile" || fields[0] == "qir-base";
+  const bool isAdaptive =
+      fields[0] == "adaptive-profile" || fields[0] == "qir-adaptive";
+  if (!isBase && !isAdaptive)
+    return;
+
+  StringRef version = fields.size() > 1 ? fields[1] : "";
+  bool intComputations = false;
+  bool floatComputations = false;
+  bool irFunctions = false;
+  if (isAdaptive && fields.size() > 2) {
+    SmallVector<StringRef> options;
+    fields[2].split(options, ',');
+    for (auto option : options) {
+      intComputations |= option == "int_computations";
+      floatComputations |= option == "float_computations";
+      irFunctions |= option == "ir_profile";
+    }
+  }
+  // An adaptive profile program that calls other kernels needs the functions.
+  if (isAdaptive && callsDefinedKernel(module))
+    irFunctions = true;
+
+  auto *ctx = module.getContext();
+  Builder builder(ctx);
+  auto i1Ty = builder.getI1Type();
+  auto i2Ty = builder.getIntegerType(2);
+  auto i32Ty = builder.getI32Type();
+  SmallVector<Attribute> flags;
+  auto add = [&](LLVM::ModFlagBehavior behavior, StringRef key,
+                 Attribute value) {
+    flags.push_back(LLVM::ModuleFlagAttr::get(
+        ctx, behavior, builder.getStringAttr(key), value));
+  };
+  auto flag = [&](StringRef key, bool value) {
+    add(LLVM::ModFlagBehavior::Error, key, builder.getIntegerAttr(i1Ty, value));
+  };
+
+  // Both profiles report the version they were asked for. With none given, it
+  // is QIR 0.1, as `CodeGenConfig` defaults it. The base profile must not claim
+  // to be QIR 1.0 unless the user requested "1.0".
+  const bool v1_0 = version == "1.0";
+  add(LLVM::ModFlagBehavior::Error, QIRMajorVersionFlagName,
+      builder.getIntegerAttr(i32Ty, v1_0 ? 1 : 0));
+  add(LLVM::ModFlagBehavior::Max, QIRMinorVersionFlagName,
+      builder.getIntegerAttr(i32Ty, v1_0 ? 0 : 1));
+  flag(QIRDynamicQubitsManagementFlagName, false);
+  flag(QIRDynamicResultManagementFlagName, false);
+  if (isAdaptive) {
+    if (!v1_0) {
+      flag(qir0_1::QubitResettingFlagName, true);
+      // The target says which classical computations it supports.
+      flag(qir0_1::ClassicalIntsFlagName, intComputations);
+      flag(qir0_1::ClassicalFloatsFlagName, floatComputations);
+      flag(qir0_1::ClassicalFixedPointsFlagName, false);
+      flag(qir0_1::UserFunctionsFlagName, irFunctions);
+      flag(qir0_1::DynamicFloatArgsFlagName, false);
+      flag(qir0_1::ExternFunctionsFlagName, false);
+      flag(qir0_1::BackwardsBranchingFlagName, false);
+    } else {
+      if (intComputations)
+        add(LLVM::ModFlagBehavior::Error, qir1_0::IntComputationsFlagName,
+            builder.getStringAttr("i64"));
+      if (floatComputations)
+        add(LLVM::ModFlagBehavior::Error, qir1_0::FloatComputationsFlagName,
+            builder.getStringAttr("f64"));
+      if (irFunctions)
+        flag(qir1_0::IrFunctionsFlagName, true);
+      add(LLVM::ModFlagBehavior::Error, qir1_0::BackwardsBranchingFlagName,
+          builder.getIntegerAttr(i2Ty, 0));
+    }
+  }
+  module->setAttr(QIRModuleFlagsAttrName, builder.getArrayAttr(flags));
+}
+
+void cudaq::opt::applyQIRModuleFlags(Operation *module,
+                                     llvm::Module &llvmModule) {
+  auto flags = module->getAttrOfType<ArrayAttr>(QIRModuleFlagsAttrName);
+  if (!flags)
+    return;
+  auto &llvmCtx = llvmModule.getContext();
+  for (auto attr : flags) {
+    auto flag = cast<LLVM::ModuleFlagAttr>(attr);
+    llvm::Constant *value = nullptr;
+    // The attribute types are the types of the flag values. Unlike MLIR's own
+    // translation of module flags, which widens integers, this preserves them.
+    if (auto intAttr = dyn_cast<IntegerAttr>(flag.getValue()))
+      value = llvm::ConstantInt::get(
+          llvm::IntegerType::get(llvmCtx,
+                                 intAttr.getType().getIntOrFloatBitWidth()),
+          intAttr.getValue());
+    else if (auto strAttr = dyn_cast<StringAttr>(flag.getValue()))
+      value = llvm::ConstantDataArray::getString(llvmCtx, strAttr.getValue(),
+                                                 /*AddNull=*/false);
+    if (!value)
+      continue;
+    // The LLVM and MLIR enumerators have the same values.
+    llvmModule.addModuleFlag(
+        static_cast<llvm::Module::ModFlagBehavior>(flag.getBehavior()),
+        flag.getKey().getValue(), value);
+  }
+}
 
 bool cudaq::opt::qirAPISupportsNegatedControls(StringRef api) {
   SmallVector<StringRef> apiFields;
