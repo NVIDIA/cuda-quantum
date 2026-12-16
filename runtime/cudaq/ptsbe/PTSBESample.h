@@ -64,6 +64,22 @@ void validatePTSBEKernel(const std::string &kernelName,
 void validatePTSBETrace(const std::string &kernelName,
                         std::span<const TraceInstruction> trace);
 
+/// @brief Reject a reset or a mid-circuit measurement under `sample_async`
+///
+/// @param kernelName Name of the kernel, for the error message
+/// @param trace PTSBE trace of the kernel
+/// @throws std::runtime_error if the trace has either
+void validatePTSBEAsyncTrace(const std::string &kernelName,
+                             std::span<const TraceInstruction> trace);
+
+/// @brief Reject residual noise under `sample_async`
+///
+/// @param kernelName Name of the kernel, for the error message
+/// @param trace PTSBE trace of the batch, after channel preprocessing
+/// @throws std::runtime_error if a channel is not a unitary mixture
+void validatePTSBEAsyncNoise(const std::string &kernelName,
+                             std::span<const TraceInstruction> trace);
+
 /// @brief Warn if kernel uses named measurement registers.
 /// @param kernelName Name of the kernel being validated
 /// @param ctx ExecutionContext populated after kernel tracing
@@ -183,6 +199,8 @@ PTSBatch buildPTSBatchFromTrace(PTSBETrace &&trace, const PTSBEOptions &options,
 /// @param kernelName Name of the kernel (for diagnostics and MCM detection)
 /// @param shots Number of shots for trajectory allocation
 /// @param options PTSBE configuration options
+/// @param isAsync True when called from `sample_async`, which has its own
+///        limits
 /// @return ptsbe::sample_result with optional execution data
 /// @throws std::runtime_error if platform is not a simulator, noise model is
 ///         missing, or the kernel has feedback, a reset or a mid-circuit
@@ -191,7 +209,8 @@ template <typename KernelFunctor>
 sample_result runSamplingPTSBE(KernelFunctor &&wrappedKernel,
                                quantum_platform &platform,
                                const std::string &kernelName, std::size_t shots,
-                               const PTSBEOptions &options = PTSBEOptions{}) {
+                               const PTSBEOptions &options = PTSBEOptions{},
+                               bool isAsync = false) {
   validatePTSBEPreconditions(platform);
   validatePTSBEOptions(options);
 
@@ -221,10 +240,14 @@ sample_result runSamplingPTSBE(KernelFunctor &&wrappedKernel,
 
   // Stage 2: build the PTSBE trace once, shared between execution data + batch
   auto ptsbeTrace = buildPTSBETrace(traceCtx.kernelTrace, noiseModel);
+  if (isAsync)
+    validatePTSBEAsyncTrace(kernelName, ptsbeTrace);
   validatePTSBETrace(kernelName, ptsbeTrace);
 
   // Stage 3: build the PTSBatch (trajectory generation + shot allocation)
   auto batch = buildPTSBatchFromTrace(std::move(ptsbeTrace), options, shots);
+  if (isAsync)
+    validatePTSBEAsyncNoise(kernelName, batch.trace);
   batch.includeSequentialData = options.include_sequential_data;
   std::optional<PTSBEExecutionData> executionData;
   if (options.return_execution_data) {
@@ -308,7 +331,9 @@ using async_sample_result = std::future<sample_result>;
 /// @param qpu_id The QPU ID to execute on
 /// @param noise Optional noise model. Copied into the asynchronous task to
 ///        ensure proper lifetime. When absent, executes without noise.
-/// @return future resolving to ptsbe::sample_result
+/// @return future resolving to ptsbe::sample_result. Getting it throws
+///         std::runtime_error if the kernel has a reset, a mid-circuit
+///         measurement or residual noise.
 /// @throws std::runtime_error if platform is remote (PTSBE is local-only)
 template <typename KernelFunctor>
 async_sample_result
@@ -334,7 +359,8 @@ runSamplingAsyncPTSBE(KernelFunctor &&wrappedKernel, quantum_platform &platform,
           if (hasNoise)
             platform.set_noise(&noise.value());
           auto result =
-              runSamplingPTSBE(kernel, platform, kernelName, shots, options);
+              runSamplingPTSBE(kernel, platform, kernelName, shots, options,
+                               /*isAsync=*/true);
           if (hasNoise)
             platform.reset_noise();
           p.set_value(std::move(result));

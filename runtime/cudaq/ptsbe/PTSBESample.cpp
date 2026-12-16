@@ -53,6 +53,38 @@ void validatePTSBETrace(const std::string &kernelName,
         "for this kernel.");
 }
 
+// TODO remove both once `sample_async` supports these.
+void validatePTSBEAsyncTrace(const std::string &kernelName,
+                             std::span<const TraceInstruction> trace) {
+  for (const auto &inst : trace)
+    if (inst.type == TraceInstructionType::Reset)
+      throw std::runtime_error(
+          "PTSBE `sample_async` does not support `reset`. Kernel '" +
+          kernelName + "' resets qubit " +
+          std::to_string(inst.targets.front()) + ".");
+
+  const auto midCircuit = findMidCircuitMeasurements(trace);
+  if (!midCircuit.empty())
+    throw std::runtime_error(
+        "PTSBE `sample_async` does not support mid-circuit measurements. "
+        "Kernel '" +
+        kernelName + "' measures qubit " +
+        std::to_string(trace[midCircuit.front()].targets.front()) +
+        " and then uses it again.");
+}
+
+void validatePTSBEAsyncNoise(const std::string &kernelName,
+                             std::span<const TraceInstruction> trace) {
+  for (std::size_t i = 0; i < trace.size(); ++i)
+    if (trace[i].type == TraceInstructionType::Noise && trace[i].channel &&
+        !trace[i].channel->is_unitary_mixture())
+      throw std::runtime_error(
+          "PTSBE `sample_async` does not support noise channels that are not "
+          "unitary mixtures. Kernel '" +
+          kernelName + "' has channel '" + trace[i].name + "' at trace index " +
+          std::to_string(i) + ".");
+}
+
 bool warnNamedRegisters(const std::string &kernelName, ExecutionContext &ctx) {
   for (const auto &inst : ctx.kernelTrace) {
     if (inst.type == cudaq::TraceInstructionType::Measurement &&

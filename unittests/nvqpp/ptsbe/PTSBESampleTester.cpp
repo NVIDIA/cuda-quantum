@@ -225,15 +225,61 @@ CUDAQ_TEST(PTSBESampleTest, SampleAsyncRejectsReset) {
   noise.add_all_qubit_channel("h", cudaq::depolarization_channel(0.01));
   auto future = sample_async(noise, 10, resetKernel);
   expectRuntimeError([&] { future.get(); },
-                     "PTSBE does not support `reset` yet");
+                     "`sample_async` does not support `reset`");
 }
 
 CUDAQ_TEST(PTSBESampleTest, SampleAsyncRejectsMidCircuitMeasurement) {
   cudaq::noise_model noise;
   noise.add_all_qubit_channel("h", cudaq::depolarization_channel(0.01));
   auto future = sample_async(noise, 10, measureTwiceKernel);
-  expectRuntimeError([&] { future.get(); },
-                     "PTSBE does not support mid-circuit measurements yet");
+  expectRuntimeError(
+      [&] { future.get(); },
+      "`sample_async` does not support mid-circuit measurements");
+}
+
+/// `sample_async` has its own check for reset and mid-circuit measurement.
+CUDAQ_TEST(PTSBESampleTest, AsyncTraceCheck) {
+  using Type = TraceInstructionType;
+  const std::vector<TraceInstruction> withReset{
+      {Type::Gate, "x", {0}, {}, {}},
+      {Type::Reset, "reset", {0}, {}, {}},
+      {Type::Measurement, "mz", {0}, {}, {}}};
+  expectRuntimeError([&] { detail::validatePTSBEAsyncTrace("k", withReset); },
+                     "`sample_async` does not support `reset`");
+
+  const std::vector<TraceInstruction> measuredTwice{
+      {Type::Measurement, "mz", {0}, {}, {}},
+      {Type::Gate, "h", {0}, {}, {}},
+      {Type::Measurement, "mz", {0}, {}, {}}};
+  expectRuntimeError(
+      [&] { detail::validatePTSBEAsyncTrace("k", measuredTwice); },
+      "`sample_async` does not support mid-circuit measurements");
+
+  const std::vector<TraceInstruction> plain{
+      {Type::Gate, "h", {0}, {}, {}}, {Type::Measurement, "mz", {0}, {}, {}}};
+  EXPECT_NO_THROW(detail::validatePTSBEAsyncTrace("k", plain));
+}
+
+/// `sample_async` rejects a channel that is not a unitary mixture.
+CUDAQ_TEST(PTSBESampleTest, AsyncNoiseCheckRejectsResidualNoise) {
+  using Type = TraceInstructionType;
+  auto mixture = cudaq::depolarization_channel(0.1);
+  mixture.generateUnitaryParameters();
+  const std::vector<TraceInstruction> unitary{
+      {Type::Gate, "h", {0}, {}, {}},
+      {Type::Noise, "depolarization", {0}, {}, {}, mixture},
+      {Type::Measurement, "mz", {0}, {}, {}}};
+  EXPECT_NO_THROW(detail::validatePTSBEAsyncNoise("k", unitary));
+
+  auto damping = cudaq::amplitude_damping_channel(0.2);
+  damping.generateUnitaryParameters();
+  ASSERT_FALSE(damping.is_unitary_mixture());
+  const std::vector<TraceInstruction> residual{
+      {Type::Gate, "h", {0}, {}, {}},
+      {Type::Noise, "amplitude_damping", {0}, {}, {}, damping},
+      {Type::Measurement, "mz", {0}, {}, {}}};
+  expectRuntimeError([&] { detail::validatePTSBEAsyncNoise("k", residual); },
+                     "`sample_async` does not support noise channels");
 }
 
 CUDAQ_TEST(PTSBESampleTest, ValidateKernelNoThrowForValidContext) {

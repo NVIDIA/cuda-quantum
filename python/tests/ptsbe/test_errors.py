@@ -224,7 +224,8 @@ def test_mid_circuit_measurement_rejected(depol_noise, measure_twice_kernel):
 
 def test_sample_async_reset_rejected(depol_noise, reset_kernel):
     future = cudaq.ptsbe.sample_async(reset_kernel, noise_model=depol_noise)
-    with pytest.raises(RuntimeError, match="does not support `reset` yet"):
+    with pytest.raises(RuntimeError,
+                       match="`sample_async` does not support `reset`"):
         future.get()
 
 
@@ -232,6 +233,7 @@ def test_sample_async_mid_circuit_measurement_rejected(depol_noise,
                                                        measure_twice_kernel):
     future = cudaq.ptsbe.sample_async(measure_twice_kernel,
                                       noise_model=depol_noise)
-    with pytest.raises(RuntimeError,
-                       match="does not support mid-circuit measurements yet"):
+    with pytest.raises(
+            RuntimeError,
+            match="`sample_async` does not support mid-circuit measurements"):
         future.get()

@@ -272,7 +272,9 @@ def sample_async(kernel,
           ``SampleResult``.
 
     Raises:
-      RuntimeError: If the kernel is invalid or arguments are invalid.
+      RuntimeError: If the kernel is invalid or arguments are invalid. From
+          ``.get()``: if the kernel has a ``reset``, a mid-circuit
+          measurement or a noise channel that is not a unitary mixture.
     """
     decorator = _validate_ptsbe_args(kernel, args, shots_count, noise_model,
                                      max_trajectories)
