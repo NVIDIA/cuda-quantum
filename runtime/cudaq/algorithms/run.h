@@ -50,9 +50,17 @@ namespace detail {
 /// resulting output log (see `convertToRunResultSpan`). The adaptor has no
 /// shot loop: `launchRun` repeats the launch, or posts it once with the shot
 /// count when the target runs shots natively.
+#if defined(__clang__)
+// `__qpu__` is not visible in the runtime's translation units, so spell out the
+// attribute. Only the clang inside `cudaq-quake` reads it; GCC rejects an
+// `annotate` attribute on a function template (`-Wattributes`, an error under
+// `-Werror`), and a GCC-built runtime never lowers the adaptor anyway.
+#define CUDAQ_RUN_ADAPTOR_ATTR __attribute__((annotate("quantum")))
+#else
+#define CUDAQ_RUN_ADAPTOR_ATTR
+#endif
 template <typename Kernel, typename... Args>
-__attribute__((annotate("quantum"))) void run_adaptor(Kernel kernel,
-                                                      Args... args) {
+CUDAQ_RUN_ADAPTOR_ATTR void run_adaptor(Kernel kernel, Args... args) {
   auto result = kernel(args...);
   cudaq::log_output(result);
 }
