@@ -178,8 +178,13 @@ gpu_roce_dev_enter_kernel(void *storage, void *ctx,
   s.shutdown_flag = shutdown_flag;
   s.polls = 0;
 
-  s.cq_ticket = 0;
-  s.sq_wqe_idx = 0;
+  // start() after stop() launches the kernel again on the same QP, so resume
+  // where the last launch left: 0 on the first one.  Each request taken got
+  // one send or one NOP, at the send index equal to its completion index,
+  // and poll_receive() leaves without taking a CQE.  So the sends posted,
+  // which the QP counts in sq_ready_index, are also the CQEs taken.
+  s.sq_wqe_idx = qp->sq_ready_index;
+  s.cq_ticket = s.sq_wqe_idx;
 
   // Receive WQEs are pre-posted by the host (GpuRoceTransceiverPrepareKernel
   // in start() on dGPU, or gpu_roce_prepare_receive_send() on iGPU).  Sends
