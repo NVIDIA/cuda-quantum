@@ -23,15 +23,8 @@ llvm.initialize_native_target()
 llvm.initialize_native_asmprinter()
 target = llvm.Target.from_default_triple()
 targetMachine = target.create_target_machine()
-
-
-def makeEngine():
-    # A new engine for every job. Each job's entry point is named after the
-    # generic `cudaq::run` adaptor, so all kernels with one signature use the
-    # same symbol name. A long-lived engine keeps the first object's symbol
-    # after `remove_module`, and a later job would execute the first kernel.
-    return llvm.create_mcjit_compiler(llvm.parse_assembly(""), targetMachine)
-
+backing_mod = llvm.parse_assembly("")
+engine = llvm.create_mcjit_compiler(backing_mod, targetMachine)
 
 # CUDA-Q loads `libnvqir` RTLD_LOCAL. Expose its QIR runtime to the JIT.
 ctypes.CDLL("libnvqir.dylib" if sys.platform == "darwin" else "libnvqir.so",
@@ -374,8 +367,23 @@ async def postJob(request: Request):
         f"shots={payload['shots']} qir-digest={digest}",
         flush=True)
 
+    # Every kernel run through `cudaq::run` is launched through the same generic
+    # adaptor, so all kernels with one signature have the same entry point name.
+    # The engine outlives each job and looks symbols up by name, so give this
+    # job's entry point a name of its own.
+    uniqueName = f"{kernelFunctionName}.{newId}"
+    qir_code = re.sub(
+        r'(?<![\w.$-])' + re.escape(kernelFunctionName) + r'(?![\w.$-])',
+        uniqueName, qir_code)
+    m = llvm.parse_assembly(qir_code)
+    m.verify()
+    function = getKernelFunction(m)
+    if function == None or function.name != uniqueName:
+        raise Exception(
+            f"Could not rename the kernel function {kernelFunctionName}")
+    kernelFunctionName = function.name
+
     # JIT Compile and get Function Pointer
-    engine = makeEngine()
     engine.add_module(m)
     engine.finalize_object()
     engine.run_static_constructors()
