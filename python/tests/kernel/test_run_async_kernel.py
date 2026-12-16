@@ -6,6 +6,7 @@
 # the terms of the Apache License 2.0 which accompanies this distribution.     #
 # ============================================================================ #
 
+import math
 import os
 import time
 from dataclasses import dataclass
@@ -255,6 +256,37 @@ def test_return_float():
     assert len(results) == 2
     assert results[0] == 3.0
     assert results[1] == 3.0
+
+
+def test_return_float_precision():
+
+    @cudaq.kernel
+    def echo_float(x: float) -> float:
+        return x
+
+    for value in [
+            math.pi,
+            1234.5678,
+            1000001.0,
+            -0.12345678901234567,
+            float("inf"),
+            float("-inf"),
+    ]:
+        results = cudaq.run_async(echo_float, value, shots_count=2).get()
+        assert results == [value, value]
+
+    nan_results = cudaq.run_async(echo_float, float("nan"), shots_count=2).get()
+    assert len(nan_results) == 2
+    assert all(math.isnan(r) for r in nan_results)
+
+    @cudaq.kernel
+    def echo_float_list(xs: list[float]) -> list[float]:
+        return xs
+
+    expected = [1000.875, math.pi, -1234.5678]
+    list_results = cudaq.run_async(echo_float_list, expected,
+                                   shots_count=2).get()
+    assert list_results == [expected, expected]
 
 
 def test_return_float32():
