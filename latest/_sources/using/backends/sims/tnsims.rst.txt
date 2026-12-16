@@ -214,6 +214,10 @@ Specific aspects of the simulation can be configured by defining the following e
     Users may encounter runtime errors, e.g., insufficient workspace or CUDA memory allocation errors,
     when setting `CUDAQ_TENSORNET_SCRATCH_SIZE_PERCENTAGE` toward its limits.
 
+    The scratch space can also be limited to a number of bytes with the
+    `CUDAQ_TENSORNET_SCRATCH_SIZE_MAX_BYTES` environment variable.
+    If the scratch space is too small to sample a circuit, a separate workspace is allocated for the sampling.
+
 
 .. note::
 

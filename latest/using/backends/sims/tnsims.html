@@ -1322,6 +1322,9 @@ This ratio can be customized using the <code class="code docutils literal notran
 Valid setting must be between 5% and 95%.
 Users may encounter runtime errors, e.g., insufficient workspace or CUDA memory allocation errors,
 when setting <code class="code docutils literal notranslate"><span class="pre">CUDAQ_TENSORNET_SCRATCH_SIZE_PERCENTAGE</span></code> toward its limits.</p>
+<p>The scratch space can also be limited to a number of bytes with the
+<code class="code docutils literal notranslate"><span class="pre">CUDAQ_TENSORNET_SCRATCH_SIZE_MAX_BYTES</span></code> environment variable.
+If the scratch space is too small to sample a circuit, a separate workspace is allocated for the sampling.</p>
 </div>
 <div class="admonition note">
 <p class="admonition-title">Note</p>
