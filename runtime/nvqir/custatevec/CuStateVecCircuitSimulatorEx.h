@@ -20,6 +20,7 @@
 #include "Gates.h"
 #include "cudaq/ptsbe/PTSBESamplerImpl.h"
 #include <algorithm>
+#include <array>
 #include <bit>
 #include <cassert>
 #include <cmath>
@@ -39,7 +40,9 @@ namespace cudaq::cusv {
 /// @brief Single-process `cuStateVecEx` circuit simulator.
 template <typename Scalar>
 class CuStateVecCircuitSimulator : public nvqir::CircuitSimulatorBase<Scalar>,
-                                   public cudaq::ptsbe::BatchSimulator {
+                                   public cudaq::ptsbe::BatchSimulator,
+                                   public cudaq::ptsbe::WalkerSimulator,
+                                   public cudaq::ptsbe::WalkerSnapshots {
 protected:
   using Base = nvqir::CircuitSimulatorBase<Scalar>;
   using GateApplicationTask = typename Base::GateApplicationTask;
@@ -85,6 +88,119 @@ public:
   NVQIR_SIMULATOR_CLONE_IMPL(CuStateVecCircuitSimulator<Scalar>)
 
   bool isStateVectorSimulator() const override { return true; }
+
+  // `cudaq::ptsbe::WalkerSimulator`.
+
+  void applyOperator(const std::vector<std::complex<double>> &matrix,
+                     const std::vector<std::size_t> &targets) override {
+    rejectNoisyWalker();
+    flushGateQueue();
+    // The caller's targets[0] is the most significant bit of the matrix index;
+    // cuStateVec takes it as the least significant.
+    applyGate(GateApplicationTask(
+        "operator",
+        std::vector<std::complex<Scalar>>(matrix.begin(), matrix.end()), {},
+        {targets.rbegin(), targets.rend()}, {}));
+  }
+
+  std::vector<double>
+  expectations(const std::vector<std::vector<std::complex<double>>> &matrices,
+               const std::vector<std::size_t> &targets) override {
+    const std::size_t numTargets = targets.size();
+    const std::size_t dim = std::size_t{1} << numTargets;
+    const std::size_t expectedSize = dim * dim;
+    for (const auto &matrix : matrices)
+      if (matrix.size() != expectedSize)
+        throw std::invalid_argument(
+            "[custatevec] expectation matrix does not match its targets.");
+    for (const auto target : targets)
+      checkQubit(target);
+    if (matrices.empty())
+      return {};
+    if (targets.empty()) {
+      std::vector<double> result;
+      for (const auto &matrix : matrices)
+        result.push_back(matrix[0].real());
+      return result;
+    }
+
+    std::vector<std::complex<double>> concatenated;
+    concatenated.reserve(matrices.size() * expectedSize);
+    for (const auto &matrix : matrices)
+      concatenated.insert(concatenated.end(), matrix.begin(), matrix.end());
+    // The caller's targets[0] is the most significant bit of the matrix index;
+    // cuStateVec takes it as the least significant.
+    const auto wires = detail::toInt32(
+        std::vector<std::size_t>(targets.rbegin(), targets.rend()));
+    std::vector<double2> values(matrices.size());
+    syncWalkerState();
+    HANDLE_CUSTATEVEC_ERROR(custatevecExComputeExpectation(
+        /*stateVector=*/state().descriptor(),
+        /*expectationValues=*/values.data(),
+        /*matrices=*/concatenated.data(), /*matrixDataType=*/CUDA_C_64F,
+        /*layout=*/CUSTATEVEC_MATRIX_LAYOUT_ROW,
+        /*numMatrices=*/static_cast<std::int32_t>(matrices.size()),
+        /*basisWires=*/wires.data(),
+        /*numBasisWires=*/static_cast<std::int32_t>(wires.size())));
+
+    const auto weights = outcomeWeights(targets[0]);
+    const double norm = weights[0] + weights[1];
+    std::vector<double> result;
+    result.reserve(values.size());
+    for (const auto &value : values)
+      result.push_back(value.x / norm);
+    return result;
+  }
+
+  double project(std::size_t qubit, bool outcome) override {
+    const auto weights = outcomeWeights(qubit);
+    const double total = weights[0] + weights[1];
+    const double kept = weights[outcome];
+    // Rounding can leave a tiny weight on an outcome that should be impossible.
+    if (kept <= std::numeric_limits<Scalar>::epsilon() * total)
+      throw std::runtime_error("[custatevec] cannot project qubit " +
+                               std::to_string(qubit) +
+                               " onto an outcome of probability near 0.");
+    const Scalar scale = 1. / std::sqrt(kept);
+    scaleOutcomes(qubit, outcome ? 0 : scale, outcome ? scale : 0);
+    return kept / total;
+  }
+
+  void normalize() override {
+    if (nQubitsAllocated == 0)
+      return;
+    const auto weights = outcomeWeights(0);
+    const Scalar scale = 1. / std::sqrt(weights[0] + weights[1]);
+    scaleOutcomes(0, scale, scale);
+  }
+
+  // `cudaq::ptsbe::WalkerSnapshots`. A copy has the layout of the state, so
+  // it stays on the GPU when the state does.
+
+  std::unique_ptr<cudaq::ptsbe::WalkerSnapshots::Snapshot>
+  saveState() override {
+    syncWalkerState();
+    auto snapshot =
+        std::make_unique<Snapshot>(nQubitsAllocated, state().cloneEmpty());
+    snapshot->state.copyFrom(state());
+    snapshot->state.synchronize();
+    return snapshot;
+  }
+
+  void restoreState(
+      const cudaq::ptsbe::WalkerSnapshots::Snapshot &snapshot) override {
+    const auto *saved = dynamic_cast<const Snapshot *>(&snapshot);
+    if (!saved)
+      throw std::invalid_argument(
+          "[custatevec] the snapshot is from another simulator.");
+    if (saved->numQubits != nQubitsAllocated)
+      throw std::invalid_argument(
+          "[custatevec] the snapshot has " + std::to_string(saved->numQubits) +
+          " qubits, the state has " + std::to_string(nQubitsAllocated) + ".");
+    syncWalkerState();
+    state().copyFrom(saved->state);
+    state().synchronize();
+  }
 
   /// Run PTSBE trajectories in batches when they have compatible gate
   /// structure and fit on one device; otherwise use the generic sequential
@@ -381,6 +497,54 @@ protected:
           "Mid-circuit measurement is not supported in `sample` mode: a "
           "measurement must be the final operation on the qubits. Use "
           "`explicit_measurements=true` or `cudaq::run` instead.");
+  }
+
+  /// A noise model defers gates for trajectory replay, which the walker
+  /// cannot read.
+  void rejectNoisyWalker() const {
+    if (isNoisySimulation())
+      throw std::runtime_error(
+          "[custatevec] the PTSBE walker cannot run with a noise model.");
+  }
+
+  struct Snapshot : cudaq::ptsbe::WalkerSnapshots::Snapshot {
+    Snapshot(std::size_t numQubits, CuStateVecState<Scalar> state)
+        : numQubits(numQubits), state(std::move(state)) {}
+    std::size_t numQubits;
+    CuStateVecState<Scalar> state;
+  };
+
+  /// Applies the queued gates, so the walker sees the current state.
+  void syncWalkerState() {
+    rejectNoisyWalker();
+    flushPendingQubits();
+    flushGateQueue();
+    synchronize();
+  }
+
+  void checkQubit(std::size_t qubit) const {
+    if (qubit >= nQubitsAllocated)
+      throw std::invalid_argument("[custatevec] qubit " +
+                                  std::to_string(qubit) + " is not allocated.");
+  }
+
+  /// Squared norms of the parts where `qubit` is 0 and 1.
+  std::array<double, 2> outcomeWeights(std::size_t qubit) {
+    checkQubit(qubit);
+    const auto wire = static_cast<std::int32_t>(qubit);
+    std::array<double, 2> weights{};
+    syncWalkerState();
+    HANDLE_CUSTATEVEC_ERROR(custatevecExAbs2SumArray(
+        /*stateVector=*/state().descriptor(), /*abs2sum=*/weights.data(),
+        /*outputOrdering=*/&wire, /*outputOrderingLen=*/1,
+        /*maskBitString=*/nullptr, /*maskWireOrdering=*/nullptr,
+        /*maskLen=*/0));
+    return weights;
+  }
+
+  /// Multiplies the parts where `qubit` is 0 and 1 by `zero` and `one`.
+  void scaleOutcomes(std::size_t qubit, Scalar zero, Scalar one) {
+    applyGate(GateApplicationTask("scale", {zero, 0, 0, one}, {}, {qubit}, {}));
   }
 
   bool measureQubit(std::size_t qubit) override {
