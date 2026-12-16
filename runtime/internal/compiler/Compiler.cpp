@@ -22,6 +22,7 @@
 #include "nlohmann/json.hpp"
 #include "cudaq/Optimizer/Builder/OptimizationLevel.h"
 #include "cudaq/Optimizer/Builder/Runtime.h"
+#include "cudaq/Optimizer/CodeGen/Passes.h"
 #include "cudaq/Optimizer/CodeGen/QIRAttributeNames.h"
 #include "cudaq/Optimizer/Dialect/Quake/QuakeInterfaces.h"
 #include "cudaq/Optimizer/Transforms/AddMetadata.h"
@@ -275,6 +276,10 @@ cudaq_internal::compiler::Compiler::prepareModule(const std::string &kernelName,
           cudaq::opt::createQuakeSynthesizer(kernelName, packed->data.data()));
     }
     pm.addPass(mlir::createCanonicalizerPass());
+    // A result that is logged was copied to the heap by the kernel that
+    // returned it. Now that the kernel is inlined, the copy can go. A target
+    // that is sent the Quake code cannot be given `malloc` or `memcpy`.
+    pm.addNestedPass<mlir::func::FuncOp>(cudaq::opt::createElideEvinceCopy());
     if (printEachPass != cudaq::PrintEachPassMode::None)
       moduleOp.dump();
     // For ArgSynthesis mode, enable per-pass IR printing on this pipeline only.
@@ -788,6 +793,14 @@ mlir::ModuleOp cudaq_internal::compiler::Compiler::lowerQuakeCodeBuildModule(
         auto clonedFunc = lfunc.clone();
         if (clonedFunc.getName() != func.getName())
           clonedFunc.setPrivate();
+        else
+          // The entry point of the module being compiled must be external upon
+          // JIT compilation. The AOT step marks a `cudaq::run` adaptor
+          // `linkonce_odr` so that several translation units can define it, but
+          // nothing in this cloned JIT module references the entry, so an
+          // unreferenced function would be deleted by the LLVM optimizer and
+          // erase the `entry_point`.
+          clonedFunc->removeAttr("llvm.linkage");
         moduleOp.push_back(std::move(clonedFunc));
       }
     } else {

@@ -18,6 +18,7 @@
 
 namespace cudaq::opt {
 #define GEN_PASS_DEF_EVINCETOOUTPUTLOG
+#define GEN_PASS_DEF_ELIDEEVINCECOPY
 #include "cudaq/Optimizer/CodeGen/Passes.h.inc"
 } // namespace cudaq::opt
 
@@ -397,6 +398,31 @@ struct EvinceToOutputLogPass
     if (failed(applyPatternsGreedily(module, std::move(patterns))))
       signalPassFailure();
     LLVM_DEBUG(llvm::dbgs() << "After evince to output logging:\n" << module);
+  }
+};
+
+/// Apply only the `ElideEvinceCopy` rewrite. Nothing else in the function is
+/// folded or simplified.
+struct ElideEvinceCopyPass
+    : public cudaq::opt::impl::ElideEvinceCopyBase<ElideEvinceCopyPass> {
+  using ElideEvinceCopyBase::ElideEvinceCopyBase;
+
+  void runOnOperation() override {
+    auto func = getOperation();
+    bool hasEvince = false;
+    func.walk([&](cudaq::quake::EvinceOp) {
+      hasEvince = true;
+      return WalkResult::interrupt();
+    });
+    if (!hasEvince)
+      return;
+    RewritePatternSet patterns(&getContext());
+    patterns.insert<ElideEvinceCopy>(&getContext());
+    GreedyRewriteConfig config;
+    config.enableFolding(false).setRegionSimplificationLevel(
+        GreedySimplifyRegionLevel::Disabled);
+    if (failed(applyPatternsGreedily(func, std::move(patterns), config)))
+      signalPassFailure();
   }
 };
 

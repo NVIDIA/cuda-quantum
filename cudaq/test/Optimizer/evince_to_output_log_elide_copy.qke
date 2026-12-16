@@ -7,6 +7,7 @@
 // ========================================================================== //
 
 // RUN: cudaq-opt --evince-to-output-log %s | FileCheck %s
+// RUN: cudaq-opt --elide-evince-copy %s | FileCheck --check-prefix=PASS %s
 
 // A vector that a kernel returned by copying it to the heap does not need the
 // copy to be logged, once the kernel is inlined into the function that logs it.
@@ -45,3 +46,13 @@ func.func private @malloc(i64) -> !cc.ptr<i8>
 // CHECK-LABEL: func.func @copy_kept()
 // CHECK: call @malloc
 // CHECK: call @llvm.memcpy
+
+// The standalone pass removes the same copy and leaves the log in place.
+// PASS-LABEL: func.func @copy_elided()
+// PASS-NOT: call @malloc
+// PASS-NOT: call @llvm.memcpy
+// PASS: quake.evince
+// PASS-LABEL: func.func @copy_kept()
+// PASS: call @malloc
+// PASS: call @llvm.memcpy
+// PASS: quake.evince

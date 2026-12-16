@@ -8,7 +8,7 @@
 
 import cudaq
 from fastapi import FastAPI, HTTPException, Request
-import uvicorn, uuid, base64, ctypes, sys, re, os
+import uvicorn, uuid, base64, ctypes, sys, re, os, hashlib
 from llvmlite import binding as llvm
 from cudaq.mlir.passmanager import PassManager
 from cudaq.mlir.ir import Module
@@ -23,8 +23,16 @@ llvm.initialize_native_target()
 llvm.initialize_native_asmprinter()
 target = llvm.Target.from_default_triple()
 targetMachine = target.create_target_machine()
-backing_mod = llvm.parse_assembly("")
-engine = llvm.create_mcjit_compiler(backing_mod, targetMachine)
+
+
+def makeEngine():
+    # A new engine for every job. Each job's entry point is named after the
+    # generic `cudaq::run` adaptor, so all kernels with one signature use the
+    # same symbol name. A long-lived engine keeps the first object's symbol
+    # after `remove_module`, and a later job would execute the first kernel.
+    return llvm.create_mcjit_compiler(llvm.parse_assembly(""), targetMachine)
+
+
 # CUDA-Q loads `libnvqir` RTLD_LOCAL. Expose its QIR runtime to the JIT.
 ctypes.CDLL("libnvqir.dylib" if sys.platform == "darwin" else "libnvqir.so",
             mode=os.RTLD_GLOBAL | os.RTLD_NOLOAD)
@@ -300,7 +308,7 @@ async def postJob(request: Request):
        re.search(r'@(llvm\.)?memcpy\b', decoded_payload):
         raise RuntimeError(
             "Input MLIR contains malloc or memcpy calls. These should have been"
-            " eliminated by the eliminate-dead-heap-copy pass.")
+            " eliminated by the elide-evince-copy pass.")
 
     ctx = getMLIRContext()
     recovered_mod = Module.parse(decoded_payload, context=ctx)
@@ -357,11 +365,22 @@ async def postJob(request: Request):
     # Job ID
     newId = str(uuid.uuid4())
 
+    # Diagnostics for the CI log: which entry is being run, and a digest of the
+    # code that is about to execute, to tell jobs for different kernels apart.
+    digest = hashlib.sha1(qir_code.encode("utf-8")).hexdigest()[:12]
+    print(
+        f"[mock-server] job {newId}: entry={kernelFunctionName} "
+        f"qubits={numQubitsRequired} results={numResultsRequired} "
+        f"shots={payload['shots']} qir-digest={digest}",
+        flush=True)
+
     # JIT Compile and get Function Pointer
+    engine = makeEngine()
     engine.add_module(m)
     engine.finalize_object()
     engine.run_static_constructors()
     funcPtr = engine.get_function_address(kernelFunctionName)
+    print(f"[mock-server] job {newId}: address={hex(funcPtr)}", flush=True)
     kernel = ctypes.CFUNCTYPE(None)(funcPtr)
     qir_log = f"HEADER\tschema_id\tlabeled\nHEADER\tschema_version\t1.0\nSTART\nMETADATA\tentry_point\nMETADATA\tqir_profiles\tadaptive_profile\nMETADATA\trequired_num_qubits\t{numQubitsRequired}\nMETADATA\trequired_num_results\t{numResultsRequired}\n"
 
@@ -374,6 +393,10 @@ async def postJob(request: Request):
         qir_log += "END\t0\n"
 
     engine.remove_module(m)
+    print(
+        f"[mock-server] job {newId}: log-digest="
+        f"{hashlib.sha1(qir_log.encode('utf-8')).hexdigest()[:12]}",
+        flush=True)
     createdJobs[newId] = qir_log
     # Job "created", return the id
     return ({"id": newId}, 201)

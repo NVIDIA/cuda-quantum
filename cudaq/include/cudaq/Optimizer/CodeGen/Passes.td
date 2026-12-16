@@ -262,6 +262,24 @@ def EvinceToOutputLog : Pass<"evince-to-output-log", "mlir::ModuleOp"> {
   ];
 }
 
+def ElideEvinceCopy : Pass<"elide-evince-copy", "mlir::func::FuncOp"> {
+  let summary = "Remove the heap copy of a result that is logged.";
+  let description = [{
+    A kernel returns a vector by copying its data to the heap, as the data
+    would otherwise vanish with the kernel's stack frame. Once the kernel is
+    inlined into the function that logs its result with `quake.evince`, the data
+    stays alive until that function returns, so the copy is not needed to log
+    it. This pass removes the `malloc` and the `memcpy`, and logs the original
+    data.
+
+    The same rewrite is part of `evince-to-output-log`. This pass applies only
+    that rewrite and leaves `quake.evince` in place, for a target that receives
+    the Quake code and logs the result itself. Such a target cannot be given
+    heap allocation calls.
+  }];
+  let dependentDialects = ["cudaq::cc::CCDialect", "mlir::func::FuncDialect"];
+}
+
 def WireSetToNullWires : Pass<"wireset-to-null-wires", "mlir::ModuleOp"> {
   let summary = "Replace wires borrowed from wire sets with null wires";
   let description = [{
