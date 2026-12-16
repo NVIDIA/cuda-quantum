@@ -553,11 +553,6 @@ int cudaq_host_ringbuffer_slot_available(const cudaq_ringbuffer_t *rb,
 void cudaq_host_ringbuffer_clear_slot(const cudaq_ringbuffer_t *rb,
                                       uint32_t slot_idx);
 
-// Force eager CUDA module loading for dispatch kernels (occupancy query).
-// Call before cudaq_dispatcher_start() to avoid lazy-loading deadlocks.
-cudaError_t cudaq_dispatch_kernel_query_occupancy(int *out_blocks,
-                                                  uint32_t threads_per_block);
-
 // Push the shared_ring_mode flag into the DEVICE_LOOP kernel's __constant__
 // memory.  Must be called BEFORE cudaq_dispatcher_start() launches the
 // device kernel; otherwise the kernel will start with shared_ring_mode=0.
