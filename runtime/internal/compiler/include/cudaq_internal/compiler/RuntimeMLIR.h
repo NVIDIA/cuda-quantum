@@ -18,6 +18,14 @@
 #include <optional>
 #include <string>
 
+namespace llvm {
+class Module;
+}
+
+namespace cudaq {
+struct CodeGenConfig;
+}
+
 namespace mlir {
 class Dialect;
 class MLIRContext;
@@ -128,5 +136,12 @@ void setRunPassManagerHook(RunPassManagerHook hook);
 
 /// Configure the pass manager according to environment variables
 void configurePassManagerFromEnv(mlir::PassManager &pm);
+
+/// Filter out the code patterns of \p llvmModule that the QIR consumer must not
+/// see, as \p config selects: stack bounding calls, result recording calls.
+/// Throws `std::runtime_error` if a call has no known callee, since it cannot
+/// be classified.
+mlir::LogicalResult filterSpecificCodePatterns(llvm::Module *llvmModule,
+                                               cudaq::CodeGenConfig &config);
 
 } // namespace cudaq_internal::compiler

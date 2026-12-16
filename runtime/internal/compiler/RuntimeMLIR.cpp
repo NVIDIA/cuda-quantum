@@ -420,8 +420,8 @@ static LogicalResult verifyQubitAndResultRanges(llvm::Module *llvmModule) {
 }
 
 /// Filter out code patterns that do not meet the accepted QIR specification.
-static LogicalResult filterSpecificCodePatterns(llvm::Module *llvmModule,
-                                                cudaq::CodeGenConfig &config) {
+LogicalResult cudaq_internal::compiler::filterSpecificCodePatterns(
+    llvm::Module *llvmModule, cudaq::CodeGenConfig &config) {
   bool erasePatterns = config.outputLog;
   bool eraseStackBounding = config.eraseStackBounding;
   bool eraseResultRecordCalls = config.eraseRecordCalls;
@@ -433,6 +433,10 @@ static LogicalResult filterSpecificCodePatterns(llvm::Module *llvmModule,
         for (llvm::Instruction &inst : block)
           if (auto *call = llvm::dyn_cast<llvm::CallInst>(&inst)) {
             auto *calledFunc = call->getCalledFunction();
+            if (!calledFunc)
+              throw std::runtime_error(
+                  "Cannot follow an indirect call while filtering QIR code "
+                  "patterns.");
             auto name = calledFunc->getName();
             if (eraseStackBounding && calledFunc->isIntrinsic() &&
                 (name == cudaq::llvmStackSave ||
@@ -580,7 +584,8 @@ qirProfileTranslationFunction(const std::string &qirProfile, Operation *op,
 
   // There are certain function calls that may be produced that we want to drop
   // on the floor instead of passing to the QIR consumer.
-  if (failed(filterSpecificCodePatterns(llvmModule.get(), config)))
+  if (failed(cudaq_internal::compiler::filterSpecificCodePatterns(
+          llvmModule.get(), config)))
     return failure();
 
   // Note: LLVM 22 no longer infers nonnull attributes on GEP arguments to
