@@ -188,6 +188,18 @@ CUDAQ_TEST(PTSBESampleTest, ValidateTraceRejectsMidCircuitMeasurement) {
     FAIL() << "Expected an exception for a mid-circuit measurement";
   } catch (const std::runtime_error &e) {
     EXPECT_NE(std::string(e.what()).find(
+                  "PTSBE needs the `explicit_measurements` option for a "
+                  "kernel with mid-circuit measurements. "
+                  "Kernel 'testKernel' measures qubit 0"),
+              std::string::npos)
+        << e.what();
+  }
+  try {
+    detail::validatePTSBETrace("testKernel", trace,
+                               /*explicitMeasurements=*/true);
+    FAIL() << "Expected an exception for a mid-circuit measurement";
+  } catch (const std::runtime_error &e) {
+    EXPECT_NE(std::string(e.what()).find(
                   "PTSBE does not support mid-circuit measurements yet. "
                   "Kernel 'testKernel' measures qubit 0"),
               std::string::npos)
@@ -217,7 +229,60 @@ CUDAQ_TEST(PTSBESampleTest, SampleRejectsMidCircuitMeasurement) {
   cudaq::noise_model noise;
   noise.add_all_qubit_channel("h", cudaq::depolarization_channel(0.01));
   expectRuntimeError([&] { sample(noise, 10, measureTwiceKernel); },
+                     "PTSBE needs the `explicit_measurements` option");
+
+  // TODO with the option, the kernel runs.
+  sample_options options{.shots = 10, .noise = noise};
+  options.ptsbe.explicit_measurements = true;
+  expectRuntimeError([&] { sample(options, measureTwiceKernel); },
                      "PTSBE does not support mid-circuit measurements yet");
+}
+
+/// `explicit_measurements` gives the bits in measurement order, as in
+/// `cudaq::sample`.
+CUDAQ_TEST(PTSBESampleTest, ExplicitMeasurementsMatchSample) {
+  auto kernel = []() __qpu__ {
+    cudaq::qvector q(3);
+    x(q[0]);
+    mz(q[2]);
+    mz(q[0]);
+    mz(q[1]);
+  };
+  const auto expected = cudaq::sample(
+      cudaq::sample_options{.shots = 20, .explicit_measurements = true},
+      kernel);
+
+  sample_options options{.shots = 20};
+  options.ptsbe.explicit_measurements = true;
+  const auto result = sample(options, kernel);
+  EXPECT_EQ(result.to_map(), expected.to_map());
+  EXPECT_EQ(result.count("010"), 20);
+  EXPECT_EQ(result.sequential_data(), expected.sequential_data());
+}
+
+CUDAQ_TEST(PTSBESampleTest, ExplicitMeasurementsNeedMeasurement) {
+  auto kernel = []() __qpu__ {
+    cudaq::qvector q(2);
+    h(q[0]);
+  };
+  sample_options options{.shots = 10};
+  options.ptsbe.explicit_measurements = true;
+  expectRuntimeError([&] { sample(options, kernel); },
+                     "not supported on a kernel without any measurement");
+}
+
+/// With `explicit_measurements`, a qubit measured twice is listed twice.
+CUDAQ_TEST(PTSBESampleTest, ExplicitMeasureQubitsKeepDuplicates) {
+  using Type = TraceInstructionType;
+  const std::vector<TraceInstruction> trace{
+      {Type::Measurement, "mz", {1}, {}, {}},
+      {Type::Gate, "h", {1}, {}, {}},
+      {Type::Measurement, "mz", {0}, {}, {}},
+      {Type::Measurement, "mz", {1}, {}, {}}};
+  EXPECT_EQ(detail::extractMeasureQubits(trace),
+            (std::vector<std::size_t>{1, 0}));
+  EXPECT_EQ(detail::extractMeasureQubits(trace, true),
+            (std::vector<std::size_t>{1, 0, 1}));
 }
 
 CUDAQ_TEST(PTSBESampleTest, SampleAsyncRejectsReset) {

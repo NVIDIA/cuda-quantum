@@ -60,9 +60,18 @@ void validatePTSBEKernel(const std::string &kernelName,
 ///
 /// @param kernelName Name of the kernel, for the error message
 /// @param trace PTSBE trace of the kernel
+/// @param explicitMeasurements The `explicit_measurements` option, which a
+///        mid-circuit measurement needs
 /// @throws std::runtime_error if the trace has either
 void validatePTSBETrace(const std::string &kernelName,
-                        std::span<const TraceInstruction> trace);
+                        std::span<const TraceInstruction> trace,
+                        bool explicitMeasurements = false);
+
+/// @brief Reject `explicit_measurements` for a kernel with no measurement
+///
+/// @param kernelTrace Trace of the kernel, before implicit measurements
+/// @throws std::runtime_error if the trace has no measurement
+void validatePTSBEExplicitMeasurements(const Trace &kernelTrace);
 
 /// @brief Reject a reset or a mid-circuit measurement under `sample_async`
 ///
@@ -114,9 +123,11 @@ void validatePTSBEOptions(const PTSBEOptions &options);
 /// ordering.
 ///
 /// @param trace PTSBE trace containing Gate, Noise, and Measurement entries
-/// @return Ordered, de-duplicated vector of measured qubit indices
+/// @param explicitMeasurements Keep duplicates: one entry per measurement
+/// @return Ordered vector of measured qubit indices
 std::vector<std::size_t>
-extractMeasureQubits(std::span<const TraceInstruction> trace);
+extractMeasureQubits(std::span<const TraceInstruction> trace,
+                     bool explicitMeasurements = false);
 
 /// @brief Find the mid-circuit measurements in a PTSBE trace
 ///
@@ -236,19 +247,22 @@ sample_result runSamplingPTSBE(KernelFunctor &&wrappedKernel,
 
   // Stage 1: validate kernel eligibility (no dynamic circuits)
   validatePTSBEKernel(kernelName, traceCtx);
+  if (options.explicit_measurements)
+    validatePTSBEExplicitMeasurements(traceCtx.kernelTrace);
   warnNamedRegisters(kernelName, traceCtx);
 
   // Stage 2: build the PTSBE trace once, shared between execution data + batch
   auto ptsbeTrace = buildPTSBETrace(traceCtx.kernelTrace, noiseModel);
   if (isAsync)
     validatePTSBEAsyncTrace(kernelName, ptsbeTrace);
-  validatePTSBETrace(kernelName, ptsbeTrace);
+  validatePTSBETrace(kernelName, ptsbeTrace, options.explicit_measurements);
 
   // Stage 3: build the PTSBatch (trajectory generation + shot allocation)
   auto batch = buildPTSBatchFromTrace(std::move(ptsbeTrace), options, shots);
   if (isAsync)
     validatePTSBEAsyncNoise(kernelName, batch.trace);
-  batch.includeSequentialData = options.include_sequential_data;
+  batch.includeSequentialData =
+      options.include_sequential_data || options.explicit_measurements;
   std::optional<PTSBEExecutionData> executionData;
   if (options.return_execution_data) {
     executionData = PTSBEExecutionData{};

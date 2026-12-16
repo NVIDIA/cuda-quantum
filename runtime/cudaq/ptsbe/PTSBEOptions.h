@@ -107,6 +107,10 @@ struct PTSBEOptions {
   /// (default), only aggregated counts are produced.
   bool include_sequential_data = false;
 
+  /// List every measurement in the order it happened, as in `cudaq::sample`.
+  /// Also populates the sequential data. Default false.
+  bool explicit_measurements = false;
+
   /// Maximum number of unique trajectories to generate. When `nullopt`,
   /// defaults to the number of shots.
   std::optional<std::size_t> max_trajectories = std::nullopt;

@@ -35,7 +35,8 @@ void validatePTSBEKernel(const std::string &kernelName,
 }
 
 void validatePTSBETrace(const std::string &kernelName,
-                        std::span<const TraceInstruction> trace) {
+                        std::span<const TraceInstruction> trace,
+                        bool explicitMeasurements) {
   // TODO remove once the walker supports reset and mid-circuit measurement.
   for (const auto &inst : trace)
     if (inst.type == TraceInstructionType::Reset)
@@ -44,13 +45,28 @@ void validatePTSBETrace(const std::string &kernelName,
                                std::to_string(inst.targets.front()) + ".");
 
   const auto midCircuit = findMidCircuitMeasurements(trace);
-  if (!midCircuit.empty())
+  if (midCircuit.empty())
+    return;
+  const auto qubit = std::to_string(trace[midCircuit.front()].targets.front());
+  if (!explicitMeasurements)
     throw std::runtime_error(
-        "PTSBE does not support mid-circuit measurements yet. Kernel '" +
-        kernelName + "' measures qubit " +
-        std::to_string(trace[midCircuit.front()].targets.front()) +
-        " and then uses it again. Use `cudaq::run` (`cudaq.run` in Python) "
-        "for this kernel.");
+        "PTSBE needs the `explicit_measurements` option for a kernel with "
+        "mid-circuit measurements. Kernel '" +
+        kernelName + "' measures qubit " + qubit + " and then uses it again.");
+  throw std::runtime_error(
+      "PTSBE does not support mid-circuit measurements yet. Kernel '" +
+      kernelName + "' measures qubit " + qubit +
+      " and then uses it again. Use `cudaq::run` (`cudaq.run` in Python) "
+      "for this kernel.");
+}
+
+void validatePTSBEExplicitMeasurements(const Trace &kernelTrace) {
+  for (const auto &inst : kernelTrace)
+    if (inst.type == cudaq::TraceInstructionType::Measurement)
+      return;
+  throw std::runtime_error(
+      "The sampling option `explicit_measurements` is not supported on a "
+      "kernel without any measurement operation.");
 }
 
 // TODO remove both once `sample_async` supports these.
@@ -116,13 +132,15 @@ void validatePTSBEPreconditions(quantum_platform &platform,
 }
 
 std::vector<std::size_t>
-extractMeasureQubits(std::span<const TraceInstruction> trace) {
+extractMeasureQubits(std::span<const TraceInstruction> trace,
+                     bool explicitMeasurements) {
   std::vector<std::size_t> qubits;
   for (const auto &inst : trace) {
     if (inst.type != TraceInstructionType::Measurement)
       continue;
     for (auto id : inst.targets) {
-      if (std::find(qubits.begin(), qubits.end(), id) == qubits.end())
+      if (explicitMeasurements ||
+          std::find(qubits.begin(), qubits.end(), id) == qubits.end())
         qubits.push_back(id);
     }
   }
@@ -383,7 +401,8 @@ PTSBatch buildPTSBatchFromTrace(PTSBETrace &&trace, const PTSBEOptions &options,
       .last_qubit_batch_threshold = options.last_qubit_batch_threshold};
 
   batch.trace = std::move(trace);
-  batch.measureQubits = extractMeasureQubits(batch.trace);
+  batch.measureQubits =
+      extractMeasureQubits(batch.trace, options.explicit_measurements);
   auto noiseResult = extractNoiseSites(batch.trace, options.kraus_remixing);
   for (const auto &site : noiseResult.noise_sites) {
     // TODO: Remove this check once sampling and execution support general
