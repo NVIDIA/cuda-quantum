@@ -8,6 +8,7 @@
 
 from cudaq.mlir._mlir_libs._quakeDialects import cudaq_runtime
 from cudaq.kernel.kernel_decorator import (mk_decorator, isa_kernel_decorator)
+from cudaq.kernel.kernel_builder import isa_dynamic_kernel
 from cudaq.kernel.utils import mlirTypeToPyType
 from cudaq.util import trace
 from .utils import (__isBroadcast, __createArgumentSet,
@@ -155,6 +156,14 @@ def sample(kernel,
     _detail_check_conditionals_on_measure(kernel)
 
     _detail_check_explicit_measurements(explicit_measurements)
+
+    # Zero shots and empty broadcasts can return without invoking the kernel.
+    if isa_kernel_decorator(kernel) and kernel.supports_compilation():
+        kernel._validate_argument_count(len(args), "sample")
+    elif isa_dynamic_kernel(kernel) and len(args) != len(kernel.mlirArgTypes):
+        raise RuntimeError(
+            f"Invalid number of arguments passed to sample. "
+            f"{len(args)} given and {len(kernel.mlirArgTypes)} expected.")
 
     set_noise_for_call = noise_model is not None
     previous_noise = cudaq_runtime.get_noise() if set_noise_for_call else None

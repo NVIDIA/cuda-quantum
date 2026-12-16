@@ -681,6 +681,21 @@ def test_return_dynamics_measure_results():
                     assert res[i] == False
 
 
+@pytest.mark.parametrize("pair", [(5,), (5, 7, 9)])
+def test_run_tuple_argument_length(pair):
+
+    @cudaq.kernel
+    def second(values: tuple[int, int]) -> int:
+        q = cudaq.qubit()
+        x(q)
+        return values[1]
+
+    assert cudaq.run(second, (5, 7), shots_count=2) == [7, 7]
+    with pytest.raises(RuntimeError,
+                       match=f"tuple.*{len(pair)} given and 2 expected"):
+        cudaq.run(second, pair, shots_count=2)
+
+
 def test_return_tuple_int_float():
 
     @cudaq.kernel
