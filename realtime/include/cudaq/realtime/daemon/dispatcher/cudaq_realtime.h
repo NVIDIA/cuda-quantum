@@ -484,15 +484,13 @@ cudaq_dispatcher_set_unified_launch(cudaq_dispatcher_t *dispatcher,
                                     cudaq_unified_launch_fn_t unified_launch_fn,
                                     void *transport_ctx);
 
-// DEPRECATED for bridge-backed dispatchers: use cudaq_dispatcher_set_bridge,
-// which makes this call itself.
-//
 // CPU data-plane wiring for the host unified path. `cpu_dataplane` is a
 // `cudaq_cpu_dataplane_t*` obtained from the bridge. When set, the dispatcher
 // runs the single-thread unified loop over it.  The struct is copied, as
 // cudaq_dispatcher_set_ringbuffer copies its ring; the provider state its
 // `ctx` points to must outlive the dispatcher.
-cudaq_status_t
+__attribute__((deprecated(
+    "this is now achieved with cudaq_dispatcher_set_bridge"))) cudaq_status_t
 cudaq_dispatcher_set_cpu_dataplane(cudaq_dispatcher_t *dispatcher,
                                    void *cpu_dataplane);
 
