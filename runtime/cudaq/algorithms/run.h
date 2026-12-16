@@ -59,7 +59,7 @@ __attribute__((annotate("quantum"))) void run_adaptor(Kernel kernel,
 
 /// A kernel class with data members can't be run: the adaptor is launched
 /// without the object, so the members would have no values. (A lambda is
-/// excluded by the default-constructibility test: its captures are passed as
+/// excluded by the default-`constructibility` test: its captures are passed as
 /// arguments instead.)
 template <typename Kernel>
 void checkKernelCanBeRun(const Kernel &) {
