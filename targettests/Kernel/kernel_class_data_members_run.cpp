@@ -6,7 +6,10 @@
  * the terms of the Apache License 2.0 which accompanies this distribution.    *
  ******************************************************************************/
 
-// RUN: nvq++ %s -o %t && %t | FileCheck %s
+// RUN: nvq++ %s -o %t && %t | FileCheck %s -check-prefix=LOOP
+// RUN: if %quantinuum_avail; then nvq++ --target quantinuum
+// --quantinuum-machine Helios-1SC --emulate %s -o %t && %t | FileCheck %s
+// -check-prefix=LOG; fi
 
 #include <cudaq.h>
 #include <iostream>
@@ -37,6 +40,13 @@ int main() {
   return 0;
 }
 
-// CHECK: without members: 7
-// CHECK: error: {{.*}}cannot be called by cudaq::run
-// CHECK-NOT: ran with
+// A target that runs the kernel directly calls the object, so the members have
+// their values.
+// LOOP: without members: 7
+// LOOP: ran with 5
+//
+// A target that reports results through an output log launches an entry point
+// that does not have the object, so it refuses the kernel.
+// LOG: without members: 7
+// LOG: error: {{.*}}cannot be called by cudaq::run
+// LOG-NOT: ran with

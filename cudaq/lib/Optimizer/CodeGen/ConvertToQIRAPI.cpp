@@ -2868,7 +2868,7 @@ struct QuakeToQIRAPIPass
     target.addIllegalDialect<cudaq::quake::QuakeDialect,
                              cudaq::codegen::CodeGenDialect,
                              cudaq::qec::QECDialect>();
-    // quake.evince is lowered by ReturnToOutputLog (which runs after this
+    // quake.evince is lowered by EvinceToOutputLog (which runs after this
     // pass), not by QuakeToQIRAPI, so mark it legal to pass through unchanged.
     target.addLegalOp<cudaq::quake::EvinceOp>();
     target.addLegalOp<cudaq::codegen::MaterializeConstantArrayOp>();

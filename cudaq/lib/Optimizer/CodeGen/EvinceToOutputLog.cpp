@@ -17,18 +17,92 @@
 #include "mlir/Transforms/Passes.h"
 
 namespace cudaq::opt {
-#define GEN_PASS_DEF_RETURNTOOUTPUTLOG
+#define GEN_PASS_DEF_EVINCETOOUTPUTLOG
 #include "cudaq/Optimizer/CodeGen/Passes.h.inc"
 } // namespace cudaq::opt
 
-#define DEBUG_TYPE "return-to-output-log"
+#define DEBUG_TYPE "evince-to-output-log"
 
 using namespace mlir;
 
 namespace {
-class ReturnRewrite : public OpRewritePattern<cudaq::quake::EvinceOp> {
+/// A kernel returns a vector by copying its data to the heap, as the data would
+/// otherwise vanish with the kernel's stack frame. When the kernel has been
+/// inlined into the function that logs the result, the data stays alive until
+/// that function returns, so the copy (and the allocation, which a device does
+/// not have) is not needed to log it.
+///
+/// ```
+///   %p = call @malloc(%n)
+///   call @llvm.memcpy(%p, %src, %n, %false)
+///   %v = cc.sequence_init %p, %count
+///   quake.evince %v
+/// ```
+/// is rewritten to log `cc.sequence_init %src, %count` directly. The copy is
+/// only removed if nothing between it and the log could modify the source.
+class ElideEvinceCopy : public OpRewritePattern<cudaq::quake::EvinceOp> {
 public:
-  ReturnRewrite(MLIRContext *ctx, bool allowDynamic)
+  using OpRewritePattern::OpRewritePattern;
+
+  LogicalResult matchAndRewrite(cudaq::quake::EvinceOp log,
+                                PatternRewriter &rewriter) const override {
+    bool changed = false;
+    for (auto operand : log.getOperands()) {
+      auto seqInit = operand.getDefiningOp<cudaq::cc::SequenceInitOp>();
+      if (!seqInit || seqInit->getBlock() != log->getBlock())
+        continue;
+      auto alloc = seqInit.getBuffer().getDefiningOp<func::CallOp>();
+      if (!alloc || alloc.getCallee() != "malloc" ||
+          alloc.getNumOperands() != 1)
+        continue;
+      // The allocation is used by exactly one copy and by the sequence.
+      func::CallOp copy;
+      bool onlyUses = true;
+      for (auto *user : alloc.getResult(0).getUsers()) {
+        if (user == seqInit.getOperation())
+          continue;
+        auto call = dyn_cast<func::CallOp>(user);
+        if (call && !copy && call.getCallee() == "llvm.memcpy.p0.p0.i64" &&
+            call.getNumOperands() == 4 &&
+            call.getOperand(0) == alloc.getResult(0) &&
+            call.getOperand(2) == alloc.getOperand(0) &&
+            call->getBlock() == log->getBlock()) {
+          copy = call;
+          continue;
+        }
+        onlyUses = false;
+      }
+      if (!onlyUses || !copy)
+        continue;
+      Value src = copy.getOperand(1);
+      if (src.getType() != seqInit.getBuffer().getType() ||
+          !seqInit->isBeforeInBlock(log) || !copy->isBeforeInBlock(seqInit))
+        continue;
+      // Nothing between the copy and the log may write memory.
+      bool clean = true;
+      for (Operation *op = copy->getNextNode(); op != log.getOperation();
+           op = op->getNextNode())
+        if (op != seqInit.getOperation() && !isMemoryEffectFree(op))
+          clean = false;
+      if (!clean)
+        continue;
+      rewriter.setInsertionPoint(seqInit);
+      auto elided = cudaq::cc::SequenceInitOp::create(
+          rewriter, seqInit.getLoc(), seqInit.getSequence().getType(), src,
+          seqInit.getLength());
+      rewriter.replaceOp(seqInit, elided.getSequence());
+      rewriter.eraseOp(copy);
+      rewriter.eraseOp(alloc);
+      changed = true;
+      break;
+    }
+    return success(changed);
+  }
+};
+
+class EvinceRewrite : public OpRewritePattern<cudaq::quake::EvinceOp> {
+public:
+  EvinceRewrite(MLIRContext *ctx, bool allowDynamic)
       : OpRewritePattern(ctx), allowDynamic(allowDynamic) {}
 
   // This is where the heavy lifting is done. We take the return op's operand(s)
@@ -222,7 +296,7 @@ public:
           } else {
             // Unsupported element type — trap.
             LLVM_DEBUG(llvm::dbgs()
-                       << "ReturnToOutputLog -- unsupported element type: "
+                       << "EvinceToOutputLog -- unsupported element type: "
                        << eleTy << "\n");
             Value one = arith::ConstantIntOp::create(rewriter, loc, 1, 64);
             func::CallOp::create(rewriter, loc, TypeRange{},
@@ -283,9 +357,9 @@ public:
   bool allowDynamic;
 };
 
-struct ReturnToOutputLogPass
-    : public cudaq::opt::impl::ReturnToOutputLogBase<ReturnToOutputLogPass> {
-  using ReturnToOutputLogBase::ReturnToOutputLogBase;
+struct EvinceToOutputLogPass
+    : public cudaq::opt::impl::EvinceToOutputLogBase<EvinceToOutputLogPass> {
+  using EvinceToOutputLogBase::EvinceToOutputLogBase;
 
   void runOnOperation() override {
     auto module = getOperation();
@@ -317,11 +391,12 @@ struct ReturnToOutputLogPass
     }
 
     RewritePatternSet patterns(ctx);
-    patterns.insert<ReturnRewrite>(ctx, allowDynamicResult);
-    LLVM_DEBUG(llvm::dbgs() << "Before return to output logging:\n" << module);
+    patterns.insert<EvinceRewrite>(ctx, allowDynamicResult);
+    patterns.insert<ElideEvinceCopy>(ctx, /*benefit=*/2);
+    LLVM_DEBUG(llvm::dbgs() << "Before evince to output logging:\n" << module);
     if (failed(applyPatternsGreedily(module, std::move(patterns))))
       signalPassFailure();
-    LLVM_DEBUG(llvm::dbgs() << "After return to output logging:\n" << module);
+    LLVM_DEBUG(llvm::dbgs() << "After evince to output logging:\n" << module);
   }
 };
 

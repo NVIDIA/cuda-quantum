@@ -1115,7 +1115,7 @@ LogicalResult GraphLowering::lowerReturn(qlx::phys::ReturnOp op) {
   // storage that the caller owns, because the `cc.alloca` buffer does not
   // outlive the entry point.
   // Note: Keep the `!cc.array<i1 x N>` buffer and its constant length. Core
-  // folds that length through to `ReturnToOutputLog`, which records the list
+  // folds that length through to `EvinceToOutputLog`, which records the list
   // on QIR profiles. A buffer cast to `!cc.ptr<i1>` loses the length there,
   // and profile output then drops the list without a diagnostic.
   auto i1Type = builder.getI1Type();

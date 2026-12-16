@@ -8,6 +8,7 @@
 
 #include "cudaq/Frontend/nvqpp/ASTBridge.h"
 #include "cudaq/Frontend/nvqpp/QisBuilder.h"
+#include "cudaq/Optimizer/Builder/CompilerNames.h"
 #include "cudaq/Optimizer/Builder/Intrinsics.h"
 #include "cudaq/Optimizer/Builder/Marshal.h"
 #include "cudaq/Optimizer/Dialect/QEC/QECOps.h"
@@ -2134,6 +2135,42 @@ bool QuakeBridgeVisitor::lowerCall(clang::CallExpr *x, OperandStack &stack) {
           cudaq::quake::MzOp::create(builder, loc, measTy, args).getMeasOut());
     }
 
+    if (funcName == "log_output") {
+      // `cudaq::log_output(value)` makes the value observable, as a kernel's
+      // returned value is. See `runtime/cudaq/log_output.h`. The callee has no
+      // body on the device, so only its argument was evaluated. Only a
+      // classical value is output: the bridge does not measure a qubit and does
+      // not silently discriminate a measurement handle.
+      if (args.size() != 1) {
+        reportClangError(x, mangler, "log_output takes exactly one argument");
+        return false;
+      }
+      Value value = loadHandleVectorIfPointer(builder, loc, args[0]);
+      if (isa<cc::PointerType>(value.getType()))
+        value = cc::LoadOp::create(builder, loc, value);
+      auto seqTy = dyn_cast<cc::SequenceType>(value.getType());
+      if (isa<quake::RefType, quake::VeqType, quake::MeasureType>(
+              value.getType()) ||
+          (seqTy && isa<quake::MeasureType>(seqTy.getElementType()))) {
+        reportClangError(x, mangler,
+                         "`log_output` takes a classical value; measure with "
+                         "`mz` and log the resulting bit");
+        return false;
+      }
+      cudaq::quake::EvinceOp::create(builder, loc, ValueRange{value});
+      // Mark the enclosing kernel as a run entry, recording the logged type
+      // so the QIR passes and the output-log parser see the same layout as
+      // for a generated `.run` kernel.
+      auto *parent = builder.getInsertionBlock()->getParentOp();
+      auto fn = dyn_cast<func::FuncOp>(parent);
+      if (!fn)
+        fn = parent->getParentOfType<func::FuncOp>();
+      if (fn && !fn->hasAttr(cudaq::runtime::enableCudaqRun))
+        fn->setAttr(cudaq::runtime::enableCudaqRun,
+                    builder.getArrayAttr({TypeAttr::get(value.getType())}));
+      return true;
+    }
+
     if (funcName == "to_bools") {
       // `cudaq::to_bools(std::vector<cudaq::measure_handle>)` is the bulk
       // counterpart to `measure_handle::operator bool()`. Lower to a
@@ -3809,8 +3846,12 @@ bool QuakeBridgeVisitor::lowerConstruct(clang::CXXConstructExpr *x,
                          "Default std::vector<T> constructor within quantum "
                          "kernel is not allowed (cannot resize the vector).");
 
-      if (ctor->isMoveConstructor()) {
-        // Just use the !cc.sequence<T> value at TOS.
+      if (ctor->isCopyOrMoveConstructor()) {
+        // Just use the !cc.sequence<T> value at TOS. On the QPU side there is
+        // no vector, only a span: a (pointer, length) pair. Copying a span
+        // does not duplicate the elements, as the device has no memory to
+        // spend on that, so a vector passed by value to a kernel shares the
+        // caller's buffer.
         return true;
       }
     }
@@ -3843,12 +3884,11 @@ bool QuakeBridgeVisitor::lowerConstruct(clang::CXXConstructExpr *x,
     }
     if (isa<quake::MeasureType>(ctorTy))
       return stack.push(loadHandleIfPointer(builder, loc, stack.pop()));
-    if (ctor->isMoveConstructor() && isa<cc::StructType>(ctorTy) &&
-        cc::isDynamicType(ctorTy)) {
-      // Move constructor on a struct that has a dynamic member, such as a
-      // std::vector. As for the move constructor of a std::vector itself, the
-      // object is moved from, so its value is used as is. (A copy would be
-      // wrong, as the copy and the original would share the vector's storage.)
+    if (isa<cc::StructType>(ctorTy) && cc::isDynamicType(ctorTy)) {
+      // Copy or move constructor on a struct that has a dynamic member, such
+      // as a std::vector. As for the constructors of a std::vector itself, the
+      // value is used as is: the device side holds only spans, and copying
+      // the elements is not something the device has the memory to do.
       Value from = stack.pop();
       if (isa<cc::PointerType>(from.getType()))
         from = cc::LoadOp::create(builder, loc, from);

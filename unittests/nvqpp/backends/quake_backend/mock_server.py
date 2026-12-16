@@ -34,7 +34,7 @@ createdJobs = {}
 
 SERVER_EXECUTION_PIPELINE = (
     "builtin.module("
-    "canonicalize,qir-device-call,cse,return-to-output-log,"
+    "canonicalize,qir-device-call,cse,evince-to-output-log,"
     "func.func("
     "memtoreg,canonicalize,cc-loop-normalize,"
     "cc-loop-unroll{maximum-iterations=1024 "
