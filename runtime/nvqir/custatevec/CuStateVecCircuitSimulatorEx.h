@@ -108,8 +108,9 @@ public:
                const std::vector<std::size_t> &targets) override {
     const std::size_t numTargets = targets.size();
     const std::size_t dim = std::size_t{1} << numTargets;
+    const std::size_t expectedSize = dim * dim;
     for (const auto &matrix : matrices)
-      if (matrix.size() != dim * dim)
+      if (matrix.size() != expectedSize)
         throw std::invalid_argument(
             "[custatevec] expectation matrix does not match its targets.");
     for (const auto target : targets)
