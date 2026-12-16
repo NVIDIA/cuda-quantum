@@ -61,12 +61,9 @@ void validatePTSBEKernel(const std::string &kernelName,
 ///
 /// @param kernelName Name of the kernel, for the error message
 /// @param trace PTSBE trace of the kernel
-/// @param explicitMeasurements The `explicit_measurements` option, which a
-///        mid-circuit measurement needs
 /// @throws std::runtime_error if the trace has either
 void validatePTSBETrace(const std::string &kernelName,
-                        std::span<const TraceInstruction> trace,
-                        bool explicitMeasurements = false);
+                        std::span<const TraceInstruction> trace);
 
 /// @brief Reject `explicit_measurements` for a kernel with no measurement
 ///
@@ -259,7 +256,7 @@ sample_result runSamplingPTSBE(KernelFunctor &&wrappedKernel,
   auto ptsbeTrace = buildPTSBETrace(traceCtx.kernelTrace, noiseModel);
   if (isAsync)
     validatePTSBEAsyncTrace(kernelName, ptsbeTrace);
-  validatePTSBETrace(kernelName, ptsbeTrace, options.explicit_measurements);
+  validatePTSBETrace(kernelName, ptsbeTrace);
 
   // Stage 3: build the PTSBatch (trajectory generation + shot allocation)
   auto batch = buildPTSBatchFromTrace(std::move(ptsbeTrace), options, shots);

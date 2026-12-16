@@ -249,11 +249,10 @@ def test_reset_rejected(depol_noise, reset_kernel):
 
 
 def test_mid_circuit_measurement_rejected(depol_noise, measure_twice_kernel):
-    with pytest.raises(RuntimeError,
-                       match="needs the `explicit_measurements` option"):
+    message = "does not support mid-circuit measurements yet"
+    with pytest.raises(RuntimeError, match=message):
         cudaq.ptsbe.sample(measure_twice_kernel, noise_model=depol_noise)
-    with pytest.raises(RuntimeError,
-                       match="does not support mid-circuit measurements yet"):
+    with pytest.raises(RuntimeError, match=message):
         cudaq.ptsbe.sample(measure_twice_kernel,
                            noise_model=depol_noise,
                            explicit_measurements=True)

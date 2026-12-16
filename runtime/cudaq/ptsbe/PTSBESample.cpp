@@ -40,8 +40,7 @@ void validatePTSBEKernel(const std::string &kernelName,
 }
 
 void validatePTSBETrace(const std::string &kernelName,
-                        std::span<const TraceInstruction> trace,
-                        bool explicitMeasurements) {
+                        std::span<const TraceInstruction> trace) {
   // TODO remove once the walker supports reset and mid-circuit measurement.
   for (const auto &inst : trace)
     if (inst.type == TraceInstructionType::Reset)
@@ -49,21 +48,15 @@ void validatePTSBETrace(const std::string &kernelName,
                                displayName(kernelName) + "' resets qubit " +
                                std::to_string(inst.targets.front()) + ".");
 
+  // Once supported, they will need the `explicit_measurements` option.
   const auto midCircuit = findMidCircuitMeasurements(trace);
-  if (midCircuit.empty())
-    return;
-  const auto qubit = std::to_string(trace[midCircuit.front()].targets.front());
-  if (!explicitMeasurements)
+  if (!midCircuit.empty())
     throw std::runtime_error(
-        "PTSBE needs the `explicit_measurements` option for a kernel with "
-        "mid-circuit measurements. Kernel '" +
-        displayName(kernelName) + "' measures qubit " + qubit +
-        " and then uses it again.");
-  throw std::runtime_error(
-      "PTSBE does not support mid-circuit measurements yet. Kernel '" +
-      displayName(kernelName) + "' measures qubit " + qubit +
-      " and then uses it again. Use `cudaq::run` (`cudaq.run` in Python) "
-      "for this kernel.");
+        "PTSBE does not support mid-circuit measurements yet. Kernel '" +
+        displayName(kernelName) + "' measures qubit " +
+        std::to_string(trace[midCircuit.front()].targets.front()) +
+        " and then uses it again. Use `cudaq::run` (`cudaq.run` in Python) "
+        "for this kernel.");
 }
 
 void validatePTSBEExplicitMeasurements(const Trace &kernelTrace) {

@@ -188,18 +188,6 @@ CUDAQ_TEST(PTSBESampleTest, ValidateTraceRejectsMidCircuitMeasurement) {
     FAIL() << "Expected an exception for a mid-circuit measurement";
   } catch (const std::runtime_error &e) {
     EXPECT_NE(std::string(e.what()).find(
-                  "PTSBE needs the `explicit_measurements` option for a "
-                  "kernel with mid-circuit measurements. "
-                  "Kernel 'testKernel' measures qubit 0"),
-              std::string::npos)
-        << e.what();
-  }
-  try {
-    detail::validatePTSBETrace("testKernel", trace,
-                               /*explicitMeasurements=*/true);
-    FAIL() << "Expected an exception for a mid-circuit measurement";
-  } catch (const std::runtime_error &e) {
-    EXPECT_NE(std::string(e.what()).find(
                   "PTSBE does not support mid-circuit measurements yet. "
                   "Kernel 'testKernel' measures qubit 0"),
               std::string::npos)
@@ -229,9 +217,9 @@ CUDAQ_TEST(PTSBESampleTest, SampleRejectsMidCircuitMeasurement) {
   cudaq::noise_model noise;
   noise.add_all_qubit_channel("h", cudaq::depolarization_channel(0.01));
   expectRuntimeError([&] { sample(noise, 10, measureTwiceKernel); },
-                     "PTSBE needs the `explicit_measurements` option");
+                     "PTSBE does not support mid-circuit measurements yet");
 
-  // TODO with the option, the kernel runs.
+  // The same with `explicit_measurements`.
   sample_options options{.shots = 10, .noise = noise};
   options.ptsbe.explicit_measurements = true;
   expectRuntimeError([&] { sample(options, measureTwiceKernel); },

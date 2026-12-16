@@ -414,8 +414,7 @@ PTSBE rejects the following with an error that names the cause:
      - For example ``r = mz(q[0])`` (``auto r = mz(q[0]);``), even if it is
        not used. PTSBE returns a single global register.
    * - ``reset`` or a mid-circuit measurement
-     - Not supported yet. A mid-circuit measurement also needs
-       ``explicit_measurements``.
+     - Not supported yet.
    * - A noise channel that is not a unitary mixture
      - Not supported yet. For example an amplitude damping channel.
 
