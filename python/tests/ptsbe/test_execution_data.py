@@ -183,6 +183,22 @@ def test_execution_data_includes_apply_noise(kernel_with_apply_noise):
     assert len(noises) >= 1
 
 
+def test_trajectory_fields(execution_data):
+    # Trajectories without shots are not listed, so compare ratios.
+    trajectories = execution_data.trajectories
+    first = trajectories[0]
+    assert 0 < sum(t.estimated_probability for t in trajectories) <= 1 + 1e-12
+    for trajectory in trajectories:
+        assert trajectory.estimated_probability * first.multiplicity == (
+            pytest.approx(first.estimated_probability *
+                          trajectory.multiplicity))
+        # Filled once mid-circuit measurements are supported.
+        assert trajectory.measurement_outcomes == []
+        assert trajectory.branch_probabilities == []
+        for selection in trajectory.kraus_selections:
+            assert selection.is_residual is False
+
+
 def test_trace_instruction_type_has_reset():
     types = cudaq.ptsbe.TraceInstructionType
     assert types.Reset not in (types.Gate, types.Noise, types.Measurement)

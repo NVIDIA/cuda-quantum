@@ -129,6 +129,34 @@ CUDAQ_TEST(KrausTrajectoryTest, CheckEquality) {
   KrausTrajectory traj2(1, sels2, 0.5, 100);
 
   EXPECT_TRUE(traj1 == traj2);
+
+  // Mid-circuit outcomes are part of the trajectory.
+  traj1.measurement_outcomes = {true};
+  EXPECT_FALSE(traj1 == traj2);
+  traj2.measurement_outcomes = {true};
+  EXPECT_TRUE(traj1 == traj2);
+}
+
+CUDAQ_TEST(KrausTrajectoryTest, BuilderMeasurementOutcomes) {
+  auto traj = KrausTrajectory::builder()
+                  .setId(3)
+                  .setProbability(0.5)
+                  .setMeasurementOutcomes({true, false}, {0.25, 0.5})
+                  .build();
+  EXPECT_EQ(traj.measurement_outcomes, (std::vector<bool>{true, false}));
+  EXPECT_EQ(traj.branch_probabilities, (std::vector<double>{0.25, 0.5}));
+
+  // Empty by default.
+  auto plain = KrausTrajectory::builder().setProbability(0.5).build();
+  EXPECT_TRUE(plain.measurement_outcomes.empty());
+  EXPECT_TRUE(plain.branch_probabilities.empty());
+
+  // One probability per outcome.
+  EXPECT_THROW(KrausTrajectory::builder()
+                   .setProbability(0.5)
+                   .setMeasurementOutcomes({true, false}, {0.25})
+                   .build(),
+               std::logic_error);
 }
 
 CUDAQ_TEST(KrausTrajectoryTest, OrderingValidation) {

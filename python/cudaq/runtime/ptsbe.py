@@ -8,10 +8,11 @@
 
 from cudaq.mlir._mlir_libs._quakeDialects import cudaq_runtime
 from cudaq.kernel.kernel_decorator import (mk_decorator, isa_kernel_decorator)
-from cudaq.runtime.sample import (_detail_check_conditionals_on_measure,
-                                  AsyncSampleResult)
+from cudaq.kernel.utils import mlirTypeToPyType
+from cudaq.runtime.sample import AsyncSampleResult
 from cudaq.util import trace
-from .utils import __isBroadcast, __createArgumentSet
+from .utils import (__isBroadcast, __createArgumentSet,
+                    _kernel_has_conditionals_on_measure)
 
 from cudaq.mlir._mlir_libs._quakeDialects.cudaq_runtime.ptsbe import *
 
@@ -115,9 +116,26 @@ def _validate_ptsbe_args(kernel, args, shots_count, noise_model,
             raise RuntimeError(
                 "Invalid `max_trajectories`. Must be a positive integer.")
 
-    _detail_check_conditionals_on_measure(decorator)
+    _check_unsupported_kernel(decorator)
 
     return decorator
+
+
+def _check_unsupported_kernel(kernel):
+    """Reject a kernel that returns a value or branches on a measurement."""
+    if kernel.return_type is not None:
+        raise RuntimeError(
+            f"`cudaq.ptsbe.sample` only supports kernels that return None. "
+            f"Kernel '{kernel.name}' has return type "
+            f"'{mlirTypeToPyType(kernel.return_type)}'. PTSBE has no `run`; "
+            f"use `cudaq.run` or `cudaq.run_async` for kernels that return "
+            f"values.")
+
+    if _kernel_has_conditionals_on_measure(kernel):
+        raise RuntimeError(
+            f"PTSBE does not support operations that depend on a measurement "
+            f"result. Kernel '{kernel.name}' uses conditional feedback. Use "
+            f"`cudaq.run` or `cudaq.run_async` instead.")
 
 
 @trace.traced
@@ -130,6 +148,7 @@ def sample(kernel,
            shot_allocation=None,
            return_execution_data=False,
            include_sequential_data=False,
+           explicit_measurements=False,
            qubit_batch_sizes=None,
            last_qubit_batch_size=None,
            proportional=True,
@@ -166,6 +185,10 @@ def sample(kernel,
           returned result. Defaults to ``False``.
       include_sequential_data (bool): Populate per-shot sequential bitstring
           data on the result. Defaults to ``False``.
+      explicit_measurements (bool): List every measurement in the order it
+          happened, as in ``cudaq.sample``, instead of one bit per measured
+          qubit by qubit index. Also populates the sequential data. Defaults
+          to ``False``.
       qubit_batch_sizes (int, list of int or ``None``): Number of qubits
           sampled at a time on the ``tensornet`` target. In a list, the last
           entry repeats. With ``None``, only trajectories with few shots are
@@ -214,7 +237,7 @@ def sample(kernel,
                 decorator.uniqName, module, cache, shots_count, noise_model,
                 max_trajectories, sampling_strategy, shot_allocation,
                 return_execution_data, include_sequential_data,
-                qubit_batch_options, *processedArgs)
+                explicit_measurements, qubit_batch_options, *processedArgs)
             results.append(result)
         return results
 
@@ -223,8 +246,8 @@ def sample(kernel,
     return cudaq_runtime.ptsbe.sample_impl(
         decorator.uniqName, module, cache, shots_count, noise_model,
         max_trajectories, sampling_strategy, shot_allocation,
-        return_execution_data, include_sequential_data, qubit_batch_options,
-        *processedArgs)
+        return_execution_data, include_sequential_data, explicit_measurements,
+        qubit_batch_options, *processedArgs)
 
 
 @trace.traced
@@ -237,6 +260,7 @@ def sample_async(kernel,
                  shot_allocation=None,
                  return_execution_data=False,
                  include_sequential_data=False,
+                 explicit_measurements=False,
                  qubit_batch_sizes=None,
                  last_qubit_batch_size=None,
                  proportional=True,
@@ -258,6 +282,7 @@ def sample_async(kernel,
           allocating shots across trajectories.
       return_execution_data (bool): Include execution data in the result.
       include_sequential_data (bool): Populate per-shot sequential data.
+      explicit_measurements (bool): Same as in ``sample``.
       qubit_batch_sizes (int, list of int or ``None``): Number of qubits
           sampled at a time on the ``tensornet`` target. Same values as in
           ``sample``: ``None`` for the default, 0 for no batches.
@@ -272,7 +297,9 @@ def sample_async(kernel,
           ``SampleResult``.
 
     Raises:
-      RuntimeError: If the kernel is invalid or arguments are invalid.
+      RuntimeError: If the kernel is invalid or arguments are invalid. From
+          ``.get()``: if the kernel has a ``reset``, a mid-circuit
+          measurement or a noise channel that is not a unitary mixture.
     """
     decorator = _validate_ptsbe_args(kernel, args, shots_count, noise_model,
                                      max_trajectories)
@@ -293,6 +320,6 @@ def sample_async(kernel,
         decorator.uniqName, module, decorator.compiledModuleCache(),
         shots_count, noise_model, max_trajectories, sampling_strategy,
         shot_allocation, return_execution_data, include_sequential_data,
-        qubit_batch_options, *processedArgs)
+        explicit_measurements, qubit_batch_options, *processedArgs)
 
     return AsyncSampleResult(impl, module)
