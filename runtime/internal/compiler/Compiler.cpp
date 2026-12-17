@@ -470,20 +470,25 @@ static bool hasConditionalsOnMeasureResults(mlir::ModuleOp moduleOp) {
   });
 }
 
-/// The error for a kernel that records but is not started with `launch`.
+/// The error for a kernel that publishes records but is not started with
+/// `launch`.
 static std::string recordRequiresLaunch(const std::string &kernelName) {
   return "Kernel '" + kernelName +
-         "' calls cudaq::record, directly or through a helper, so it can only "
-         "be started with cudaq::launch; it cannot be used with "
-         "cudaq::sample, cudaq::observe or cudaq::run.";
+         "' calls cudaq::record or cudaq::batch, directly or through a "
+         "helper, so it can only be started with cudaq::launch; it cannot be "
+         "used with cudaq::sample, cudaq::observe or cudaq::run.";
 }
 
-/// Whether \p moduleOp has an explicit record (`cudaq::record`), which is a
-/// `quake.evince` with the `record` attribute.
+/// Whether \p moduleOp publishes explicit output: a record (`cudaq::record`),
+/// which is a `quake.evince` with the `record` attribute, or a batch
+/// (`cudaq::batch`), which is a `quake.batch`.
 static bool moduleHasExplicitRecords(mlir::ModuleOp moduleOp) {
   bool found = false;
-  moduleOp.walk([&](cudaq::quake::EvinceOp op) {
-    if (!op.getRecord())
+  moduleOp.walk([&](mlir::Operation *op) {
+    bool explicitOutput = isa<cudaq::quake::BatchOp>(op);
+    if (auto evince = dyn_cast<cudaq::quake::EvinceOp>(op))
+      explicitOutput = evince.getRecord();
+    if (!explicitOutput)
       return mlir::WalkResult::advance();
     found = true;
     return mlir::WalkResult::interrupt();
@@ -824,7 +829,7 @@ mlir::ModuleOp cudaq_internal::compiler::Compiler::lowerQuakeCodeBuildModule(
 
 /// Whether the Quake of kernel \p kernelName, as registered by `nvq++`, has an
 /// explicit record (`cudaq::record`), which is a `quake.evince` with the
-/// `record` attribute.
+/// `record` attribute, or a batch (`cudaq::batch`).
 /// The answer is cached, as it only depends on the program.
 static bool kernelHasExplicitRecords(const std::string &kernelName) {
   static std::mutex mutex;
@@ -837,8 +842,11 @@ static bool kernelHasExplicitRecords(const std::string &kernelName) {
   bool found = false;
   try {
     auto quake = cudaq::get_quake_by_name(kernelName);
+    // A batch prints as `quake.batch @callee(...)`.
+    found = quake.find("quake.batch @") != std::string::npos;
     std::size_t pos = 0;
-    while ((pos = quake.find("quake.evince", pos)) != std::string::npos) {
+    while (!found &&
+           (pos = quake.find("quake.evince", pos)) != std::string::npos) {
       auto eol = quake.find('\n', pos);
       // The attribute prints as a bare `record` in the attribute dictionary.
       // Only an explicit record has a label, so text in a label that looks

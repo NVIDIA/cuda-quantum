@@ -3048,6 +3048,19 @@ struct QuakeToQIRAPIPass
     QIRAPITypeConverter typeConverter(opaquePtr);
     SmallVector<StringRef> apiField;
     splitTransportTriple(apiField, api);
+    // Only the full QIR runtime runs a batch. A profile needs it decomposed.
+    if (apiField[0] == "base-profile" || apiField[0] == "adaptive-profile") {
+      auto result = getOperation()->walk([&](cudaq::quake::BatchOp batch) {
+        batch.emitError("a batch cannot be lowered to the '")
+            << apiField[0] << "' profile; run the decompose-batch pass before "
+            << "this conversion";
+        return WalkResult::interrupt();
+      });
+      if (result.wasInterrupted()) {
+        signalPassFailure();
+        return;
+      }
+    }
     if (apiField[0] == "full") {
       if (opaquePtr)
         processOperation<FullQIR</*opaquePtr=*/true>>(typeConverter);

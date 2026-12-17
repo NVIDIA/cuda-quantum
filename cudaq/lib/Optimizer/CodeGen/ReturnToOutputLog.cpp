@@ -7,6 +7,7 @@
  ******************************************************************************/
 
 #include "PassDetails.h"
+#include "cudaq/Optimizer/Builder/Factory.h"
 #include "cudaq/Optimizer/Builder/Intrinsics.h"
 #include "cudaq/Optimizer/Builder/Runtime.h"
 #include "cudaq/Optimizer/CodeGen/Passes.h"
@@ -335,12 +336,7 @@ public:
 
   static Value makeLabel(Location loc, PatternRewriter &rewriter,
                          StringRef label) {
-    auto strLitTy = cudaq::cc::PointerType::get(cudaq::cc::ArrayType::get(
-        rewriter.getContext(), rewriter.getI8Type(), label.size() + 1));
-    Value lit = cudaq::cc::CreateStringLiteralOp::create(
-        rewriter, loc, strLitTy, rewriter.getStringAttr(label));
-    auto i8PtrTy = cudaq::cc::PointerType::get(rewriter.getI8Type());
-    return cudaq::cc::CastOp::create(rewriter, loc, i8PtrTy, lit);
+    return cudaq::opt::factory::createCStringLiteral(rewriter, loc, label);
   }
 
   bool allowDynamic;

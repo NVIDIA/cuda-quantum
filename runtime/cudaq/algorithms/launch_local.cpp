@@ -83,8 +83,7 @@ launch_result detail::launchLocal(const CompiledModule &module,
 
   try {
     auto decoded = records::decode(log, decodedRecordBudgetBytes);
-    for (auto &rec : decoded.records)
-      result.records.push_back({std::move(rec.label), std::move(rec.value)});
+    result.records = std::move(decoded.records);
     if (!failure && decoded.error)
       failure = "could not decode the kernel's output: " + *decoded.error;
     if (!failure && decoded.truncated)

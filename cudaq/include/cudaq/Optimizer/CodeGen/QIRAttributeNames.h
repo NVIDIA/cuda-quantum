@@ -67,4 +67,11 @@ static constexpr const char MultipleReturnPointsFlagName[] =
 /// envelope's label is this text, a `:`, and the percent-encoded user label.
 static constexpr const char RecordEnvelopeLabel[] = "cudaq.record.v1";
 
+/// Reserved labels of the one-element tuples that frame a batch, begin a shot,
+/// and end a shot in the output log. Each is followed by an integer. Must match
+/// `cudaq::records` in the runtime.
+static constexpr const char BatchFrameLabel[] = "cudaq.batch.v1";
+static constexpr const char ShotBeginLabel[] = "cudaq.shot.v1";
+static constexpr const char ShotEndLabel[] = "cudaq.shot.end.v1";
+
 } // namespace cudaq::opt

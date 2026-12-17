@@ -20,6 +20,10 @@ __qpu__ int records_and_returns() {
   recordFromHelper();
   return 3;
 }
+__qpu__ int batches_and_returns() {
+  cudaq::batch(recordFromHelper, 2);
+  return 3;
+}
 // `record` only has a meaning under `launch`; the other APIs reject a kernel
 // that records, also through a helper.
 template <typename Callable>
@@ -34,6 +38,8 @@ bool rejectsRecord(Callable call) {
 
 inline void testRunRejectsRecord() {
   assert(rejectsRecord([] { (void)cudaq::run(2, records_and_returns); }));
+  // So does `batch`, which publishes the shots it runs.
+  assert(rejectsRecord([] { (void)cudaq::run(2, batches_and_returns); }));
 }
 
 // `launch` runs only on local simulators so far.

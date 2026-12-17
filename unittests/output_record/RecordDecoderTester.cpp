@@ -9,6 +9,7 @@
 #include "CUDAQTestUtils.h"
 #include "common/RecordDecoder.h"
 #include "nvqir/CircuitSimulator.h"
+#include "cudaq/Optimizer/CodeGen/QIRAttributeNames.h"
 #include <cmath>
 #include <limits>
 
@@ -43,6 +44,16 @@ std::string intRecord(int value, std::optional<std::string> label = {}) {
   return env(label) + "OUTPUT\tINT\t" + std::to_string(value) + "\n";
 }
 } // namespace
+
+// The compiler writes these labels and the decoder reads them.
+static_assert(std::string_view(cudaq::opt::RecordEnvelopeLabel) ==
+              cudaq::records::envelopeLabel);
+static_assert(std::string_view(cudaq::opt::BatchFrameLabel) ==
+              cudaq::records::batchLabel);
+static_assert(std::string_view(cudaq::opt::ShotBeginLabel) ==
+              cudaq::records::shotLabel);
+static_assert(std::string_view(cudaq::opt::ShotEndLabel) ==
+              cudaq::records::shotEndLabel);
 
 CUDAQ_TEST(RecordDecoder, scalars) {
   std::string log = env("flag") + "OUTPUT\tBOOL\ttrue\ti1\n" + env("n") +
@@ -271,6 +282,11 @@ CUDAQ_TEST(RecordDecoder, batchesKeepTheirShotsAndPosition) {
   ASSERT_EQ(batch.value.shots[0].records.size(), 2u);
   EXPECT_EQ(batch.value.shots[0].records[0].label, "m");
   EXPECT_EQ(batch.value.shots[0].records[1].value.i, 2);
+  // The records of a shot read back as typed values, as the others do.
+  EXPECT_EQ(batch.value.shots[0].records[1].as<int>(), 2);
+  EXPECT_THROW(batch.value.shots[0].records[1].as<bool>(), std::runtime_error);
+  // A batch is not a value of a type.
+  EXPECT_THROW(batch.as<int>(), std::runtime_error);
   // A shot may publish nothing; a shot that failed keeps what it published.
   EXPECT_TRUE(batch.value.shots[1].succeeded);
   EXPECT_TRUE(batch.value.shots[1].records.empty());

@@ -2091,6 +2091,65 @@ bool QuakeBridgeVisitor::lowerCall(clang::CallExpr *x, OperandStack &stack) {
       return true;
     }
 
+    if (funcName == "batch") {
+      // cudaq::batch(kernel, count, args...) runs the kernel `count` times. The
+      // kernel must be named, so that it is a symbol and not a value.
+      auto error = [&](const auto &msg) {
+        reportClangError(x, mangler, msg);
+        return false;
+      };
+      if (args.size() < 2)
+        return error("cudaq::batch takes a kernel and a number of executions");
+      Value calleeValue = args[0];
+      FlatSymbolRefAttr calleeSymbol;
+      FunctionType calleeTy;
+      Type calleeObjTy = calleeValue.getType();
+      if (auto ptrTy = dyn_cast<cc::PointerType>(calleeObjTy))
+        calleeObjTy = ptrTy.getElementType();
+      if (isa<cc::StructType>(calleeObjTy)) {
+        // A functor: the kernel is its call operator.
+        auto *classDecl = classDeclFromTemplateArgument(*func, 0, *astContext);
+        auto *callOper = classDecl ? findCallOperator(classDecl) : nullptr;
+        if (!callOper || !isKernelEntryPoint(callOper))
+          return error("the kernel of cudaq::batch must be a __qpu__ function "
+                       "or functor");
+        auto name = generateCudaqKernelName(callOper);
+        calleeSymbol = FlatSymbolRefAttr::get(builder.getContext(), name);
+        auto kernelFunc = module.lookupSymbol<func::FuncOp>(name);
+        if (!kernelFunc)
+          return error("cannot find the kernel of cudaq::batch");
+        calleeTy = kernelFunc.getFunctionType();
+      } else if (auto ref = calleeValue.getDefiningOp<func::ConstantOp>()) {
+        // A reference to a function.
+        calleeSymbol = cast<FlatSymbolRefAttr>(ref.getValueAttr());
+        calleeTy = cast<FunctionType>(ref.getType());
+      } else {
+        // Any other callable, such as a lambda, is a value that is only known
+        // when the kernel runs.
+        return error("the kernel of cudaq::batch must be a direct reference "
+                     "to a __qpu__ function or functor");
+      }
+      if (calleeTy.getNumResults() != 0) {
+        auto &de = mangler->getASTContext().getDiagnostics();
+        auto id = de.getCustomDiagID(
+            clang::DiagnosticsEngine::Warning,
+            "cudaq::batch discards the value that the kernel returns; use "
+            "cudaq::record in the kernel to publish it");
+        de.Report(x->getBeginLoc(), id);
+      }
+      Value count = args[1];
+      if (isa<cc::PointerType>(count.getType()))
+        count = cc::LoadOp::create(builder, loc, count);
+      if (count.getType() != builder.getI64Type())
+        count = cc::CastOp::create(builder, loc, builder.getI64Type(), count,
+                                   cc::CastOpMode::Unsigned);
+      auto kernelArgs =
+          convertKernelArgs(loc, 2, args, calleeTy.getInputs(), x);
+      cudaq::quake::BatchOp::create(builder, loc, calleeSymbol, kernelArgs,
+                                    count, ArrayAttr{}, ArrayAttr{});
+      return true;
+    }
+
     if (funcName == "exp_pauli") {
       assert(args.size() > 2);
       SmallVector<Value> parameters;
