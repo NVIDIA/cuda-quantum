@@ -253,6 +253,15 @@ build_sphinx_docs() (
         echo "Failed to stage the Doxygen reference."
         return 10
     fi
+    # The realtime pages include copies of realtime/docs staged here. Their
+    # diagrams are rendered beforehand, where Docker is available, with
+    # `realtime/scripts/stage_sphinx_docs.py render`.
+    if ! python3 "$repo_root/realtime/scripts/stage_sphinx_docs.py" stage \
+        --diagrams "${CUDAQ_REALTIME_DIAGRAMS:-$build_dir/docs/realtime-diagrams}" \
+        --out sphinx/_mdgen/realtime; then
+        echo "Failed to stage the realtime docs."
+        return 10
+    fi
     if [ "$build_compiler_developer_docs" = "1" ]; then
         mkdir -p sphinx/_mdgen/Dialects
         for pass_reference_name in "${compiler_pass_reference_names[@]}"; do
@@ -377,10 +386,11 @@ if [ "$docs_exit_code" -eq "0" ]; then
 
         # Generate llms-full.txt from the markdown llms.txt links to. Paths are
         # read with or without a version prefix, so either link style works.
+        # Links containing a colon (external URLs such as https://...) are skipped.
         if [ -f "$DOCS_INSTALL_PREFIX/llms.txt" ]; then
             llms_full_file="$DOCS_INSTALL_PREFIX/llms-full.txt"
             rm -f "$llms_full_file"
-            grep -oE '\]\([^)]+\.md\)' "$DOCS_INSTALL_PREFIX/llms.txt" | \
+            grep -oE '\]\([^):]+\.md\)' "$DOCS_INSTALL_PREFIX/llms.txt" | \
             sed -e 's|^](||' -e 's|)$||' -e 's|^latest/||' | while read -r md_path; do
                 if [ -f "$DOCS_INSTALL_PREFIX/$md_path" ]; then
                     printf '\n\n<!-- Source: %s -->\n\n' "$md_path" >> "$llms_full_file"

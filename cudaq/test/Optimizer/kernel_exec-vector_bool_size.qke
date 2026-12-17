@@ -1,0 +1,32 @@
+// ========================================================================== //
+// Copyright (c) 2026 NVIDIA Corporation & Affiliates.                        //
+// All rights reserved.                                                       //
+//                                                                            //
+// This source code and the accompanying materials are made available under   //
+// the terms of the Apache License 2.0 which accompanies this distribution.   //
+// ========================================================================== //
+
+// RUN: cudaq-opt -kernel-execution %s | FileCheck %s
+
+// The padding is the module's `cc.sizeof_vector_bool` minus a pointer.
+
+module attributes {cc.sizeof_vector_bool = 24 : i64,
+quake.mangled_name_map = {
+__nvqpp__mlirgen__function_flags = "flags"}} {
+
+  func.func @__nvqpp__mlirgen__function_flags(%arg0: !cc.sequence<i1>) attributes {"cudaq-entrypoint", "cudaq-kernel", no_this} {
+    %0 = quake.alloca !quake.ref
+    return
+  }
+
+  // dummy definition of C++ entry-point.
+  func.func @flags(%0: !cc.ptr<!cc.struct<{!cc.ptr<i1>, !cc.array<i8 x 16>}>>) {
+    return
+  }
+}
+
+// CHECK-LABEL:   func.func @flags(
+// CHECK-SAME:      %[[VAL_0:.*]]: !cc.ptr<!cc.struct<{!cc.ptr<i1>, !cc.array<i8 x 16>}>>)
+// CHECK:           call @__cudaq_vectorBoolToInitializerList(%{{.*}}, %[[VAL_0]], %{{.*}}) : (!cc.ptr<!cc.struct<{!cc.ptr<i1>, !cc.ptr<i1>, !cc.ptr<i1>}>>, !cc.ptr<!cc.struct<{!cc.ptr<i1>, !cc.array<i8 x 16>}>>, !cc.ptr<!cc.ptr<i8>>) -> ()
+
+// CHECK:         func.func private @__cudaq_vectorBoolToInitializerList(!cc.ptr<!cc.struct<{!cc.ptr<i1>, !cc.ptr<i1>, !cc.ptr<i1>}>>, !cc.ptr<!cc.struct<{!cc.ptr<i1>, !cc.array<i8 x 16>}>>, !cc.ptr<!cc.ptr<i8>>)

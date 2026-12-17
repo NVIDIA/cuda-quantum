@@ -20,6 +20,9 @@ using namespace mlir;
 
 namespace cudaq::opt {
 
+// The number of bits in a byte.
+static constexpr unsigned BitsInByte = 8;
+
 // The common small struct limit for architectures cudaq is supporting.
 static constexpr unsigned CommonSmallStructSize = 128;
 
@@ -339,13 +342,23 @@ cc::LoopOp factory::createMonotonicLoop(
 
 cc::ArrayType factory::genHostStringType(ModuleOp mod) {
   auto *ctx = mod.getContext();
-  auto i8Ty = IntegerType::get(ctx, 8);
-  auto sizeAttr = mod->getAttr(cudaq::runtime::sizeofStringAttrName);
-  if (sizeAttr) {
-    auto size = cast<IntegerAttr>(sizeAttr).getInt();
-    return cc::ArrayType::get(ctx, i8Ty, size);
-  }
-  return cc::ArrayType::get(ctx, i8Ty, sizeof(std::string));
+  std::size_t size = sizeof(std::string);
+  if (auto sizeAttr = mod->getAttr(cudaq::runtime::sizeofStringAttrName))
+    size = cast<IntegerAttr>(sizeAttr).getInt();
+  std::size_t align = alignof(std::string);
+  if (auto alignAttr = mod->getAttr(cudaq::runtime::alignofStringAttrName))
+    align = cast<IntegerAttr>(alignAttr).getInt();
+  // An array of integers as wide as the alignment, so a string member of a
+  // struct is placed where the C++ object has it.
+  auto wordTy = IntegerType::get(ctx, align * BitsInByte);
+  return cc::ArrayType::get(ctx, wordTy, size / align);
+}
+
+std::size_t factory::getStdVecBoolPaddingSize(ModuleOp mod) {
+  std::size_t size = sizeof(std::vector<bool>);
+  if (auto sizeAttr = mod->getAttr(cudaq::runtime::sizeofVectorBoolAttrName))
+    size = cast<IntegerAttr>(sizeAttr).getInt();
+  return size - sizeof(void *);
 }
 
 // FIXME: We should get the underlying structure of a std::vector from the
@@ -359,7 +372,7 @@ cc::StructType factory::stlVectorType(Type eleTy) {
 // Note that this is the raw host type, where std::vector<bool> is distinct.
 // When converting to the device side, the distinction is deliberately removed
 // making std::vector<bool> the same format as std::vector<char>.
-static cc::StructType stlHostVectorType(Type eleTy) {
+static cc::StructType stlHostVectorType(Type eleTy, ModuleOp mod) {
   MLIRContext *ctx = eleTy.getContext();
   if (eleTy != IntegerType::get(ctx, 1)) {
     // std::vector<T> where T != bool.
@@ -368,30 +381,9 @@ static cc::StructType stlHostVectorType(Type eleTy) {
   // std::vector<bool> is a different type than std::vector<T>.
   auto ptrTy = cc::PointerType::get(eleTy);
   auto i8Ty = IntegerType::get(ctx, 8);
-  auto padout = cc::ArrayType::get(ctx, i8Ty, factory::stdVecBoolPaddingSize);
+  auto padout =
+      cc::ArrayType::get(ctx, i8Ty, factory::getStdVecBoolPaddingSize(mod));
   return cc::StructType::get(ctx, ArrayRef<Type>{ptrTy, padout});
-}
-
-bool factory::isStlVectorBoolHostType(Type ty) {
-  auto strTy = dyn_cast<cc::StructType>(ty);
-  if (!strTy)
-    return false;
-  if (strTy.getMembers().size() != 2)
-    return false;
-  auto ptrTy = dyn_cast<cc::PointerType>(strTy.getMember(0));
-  if (!ptrTy)
-    return false;
-  if (ptrTy.getElementType() != IntegerType::get(ty.getContext(), 1))
-    return false;
-  auto arrTy = dyn_cast<cc::ArrayType>(strTy.getMember(1));
-  if (!arrTy)
-    return false;
-  if (arrTy.getElementType() != IntegerType::get(ty.getContext(), 8))
-    return false;
-  if (arrTy.isUnknownSize() ||
-      (arrTy.getSize() != factory::stdVecBoolPaddingSize))
-    return false;
-  return true;
 }
 
 // FIXME: Give these front-end names so we can disambiguate more types.
@@ -416,14 +408,14 @@ Type factory::getSRetElementType(FunctionType funcTy, ModuleOp module) {
     // dynamic element, the raw device element type (a span) is not the real
     // host storage type.
     return stlHostVectorType(
-        convertToHostSideType(spanTy.getElementType(), module));
+        convertToHostSideType(spanTy.getElementType(), module), module);
   return funcTy.getResult(0);
 }
 
 Type factory::convertToHostSideType(Type ty, ModuleOp mod) {
   if (auto memrefTy = dyn_cast<cc::SequenceType>(ty))
     return stlHostVectorType(
-        convertToHostSideType(memrefTy.getElementType(), mod));
+        convertToHostSideType(memrefTy.getElementType(), mod), mod);
   if (isa<cc::IndirectCallableType>(ty))
     return cc::PointerType::get(IntegerType::get(ty.getContext(), 8));
   if (auto csTy = dyn_cast<cc::CharspanType>(ty))
@@ -446,6 +438,63 @@ Type factory::convertToHostSideType(Type ty, ModuleOp mod) {
         IntegerType::get(ctx, /*FIXME sizeof a pointer?*/ 64)));
   }
   return ty;
+}
+
+// The alignment of \p ty in bits.
+static unsigned alignmentInBits(Type ty) {
+  if (auto strTy = dyn_cast<cc::StructType>(ty)) {
+    if (auto align = strTy.getAlignment())
+      return align * BitsInByte;
+    unsigned align = BitsInByte;
+    for (auto mem : strTy.getMembers())
+      align = std::max(align, alignmentInBits(mem));
+    return align;
+  }
+  if (isa<IntegerType, FloatType>(ty))
+    return std::min(
+        static_cast<unsigned>(llvm::PowerOf2Ceil(ty.getIntOrFloatBitWidth())),
+        64u);
+  return 64;
+}
+
+// Split the members of \p structTy into the first 8 bytes (\p set1) and the
+// second 8 bytes (\p set2), flattening nested structs. \p used1 and \p used2
+// are the bits used in each half. Returns false if the struct cannot be passed
+// in registers.
+static bool
+splitStructMembers(cc::StructType structTy, unsigned &bits,
+                   SmallVectorImpl<Type> &set1, unsigned &used1,
+                   SmallVectorImpl<Type> &set2, unsigned &used2,
+                   llvm::function_ref<unsigned(unsigned)> scaleBits) {
+  for (auto ty : structTy.getMembers()) {
+    if (auto strTy = dyn_cast<cc::StructType>(ty)) {
+      if (strTy.isEmpty() || strTy.getPacked())
+        return false;
+      auto align = alignmentInBits(strTy);
+      bits = llvm::alignTo(bits, align);
+      if (!splitStructMembers(strTy, bits, set1, used1, set2, used2, scaleBits))
+        return false;
+      bits = llvm::alignTo(bits, align);
+      continue;
+    }
+    if (!isa<IntegerType, FloatType>(ty))
+      return false;
+    unsigned addBits = ty.getIntOrFloatBitWidth();
+    if (isa<IntegerType>(ty))
+      addBits = scaleBits(addBits);
+    if (bits + addBits <= 64) {
+      bits += addBits;
+      set1.push_back(ty);
+      used1 = bits;
+    } else {
+      bits = std::max(bits, 64u) + addBits;
+      set2.push_back(ty);
+      used2 = bits - 64;
+    }
+    if (bits > CommonSmallStructSize)
+      return false;
+  }
+  return true;
 }
 
 // This code intends to simulate the X86_64ABIInfo::classify() function. That
@@ -472,31 +521,12 @@ static bool shouldExpand(SmallVectorImpl<Type> &packedTys,
   // First split the members into a "lo" set and a "hi" set.
   SmallVector<Type> set1;
   SmallVector<Type> set2;
-  for (auto ty : structTy.getMembers()) {
-    if (auto intTy = dyn_cast<IntegerType>(ty)) {
-      auto addBits = scaleBits(intTy.getWidth());
-      if (bits + addBits <= 64) {
-        bits += addBits;
-        set1.push_back(ty);
-      } else {
-        bits = std::max(bits, 64u) + addBits;
-        set2.push_back(ty);
-      }
-    } else if (auto fltTy = dyn_cast<FloatType>(ty)) {
-      auto addBits = fltTy.getWidth();
-      if (bits + addBits <= 64) {
-        bits += addBits;
-        set1.push_back(ty);
-      } else {
-        bits = std::max(bits, 64u) + addBits;
-        set2.push_back(ty);
-      }
-    } else {
-      return false;
-    }
-    if (bits > CommonSmallStructSize)
-      return false;
-  }
+  unsigned used1 = 0;
+  unsigned used2 = 0;
+  if (!splitStructMembers(structTy, bits, set1, used1, set2, used2,
+                          scaleBits) ||
+      set1.empty())
+    return false;
 
   // Process the sets. If the set has anything integral, use integer. If the set
   // has one float or double, use it. Otherwise the set has 2 floats, and we use
@@ -507,15 +537,8 @@ static bool shouldExpand(SmallVectorImpl<Type> &packedTys,
         return true;
     return false;
   };
-  auto intSetSize = [&](auto theSet) {
-    unsigned size = 0;
-    for (auto ty : theSet)
-      size += scaleBits(ty.getIntOrFloatBitWidth());
-    return size;
-  };
-  auto processMembers = [&](auto theSet, unsigned packIdx) {
+  auto processMembers = [&](auto theSet, unsigned size, unsigned packIdx) {
     if (useInt(theSet)) {
-      auto size = intSetSize(theSet);
       if (size <= 32)
         packedTys[packIdx] = IntegerType::get(ctx, size);
       else
@@ -530,10 +553,10 @@ static bool shouldExpand(SmallVectorImpl<Type> &packedTys,
   };
   assert(!set1.empty() && "struct must have members");
   packedTys.resize(set2.empty() ? 1 : 2);
-  processMembers(set1, 0);
+  processMembers(set1, used1, 0);
   if (set2.empty())
     return false;
-  processMembers(set2, 1);
+  processMembers(set2, used2, 1);
   return true;
 }
 
@@ -596,6 +619,10 @@ static bool onlyArithmeticMembers(cc::StructType structTy) {
     // FIXME: check complex type
     if (isa<IntegerType, FloatType>(t))
       continue;
+    // Look through nested structs.
+    if (auto nestedTy = dyn_cast<cc::StructType>(t))
+      if (!nestedTy.isEmpty() && onlyArithmeticMembers(nestedTy))
+        continue;
     return false;
   }
   return true;
@@ -605,11 +632,32 @@ static bool onlyArithmeticMembers(cc::StructType structTy) {
 static unsigned getLargestWidth(cc::StructType structTy) {
   unsigned largest = 8;
   for (auto ty : structTy.getMembers()) {
-    auto width = ty.getIntOrFloatBitWidth();
+    auto width = isa<cc::StructType>(ty)
+                     ? getLargestWidth(cast<cc::StructType>(ty))
+                     : ty.getIntOrFloatBitWidth();
     if (width > largest)
       largest = width;
   }
   return largest;
+}
+
+// Returns true if \p structTy flattens to 1 to 4 floats or doubles, all of the
+// same type. The flattened members are added to \p leaves.
+static bool isHomogeneousFloatAggregate(cc::StructType structTy,
+                                        SmallVectorImpl<Type> &leaves) {
+  for (auto ty : structTy.getMembers()) {
+    if (auto nestedTy = dyn_cast<cc::StructType>(ty)) {
+      if (!isHomogeneousFloatAggregate(nestedTy, leaves))
+        return false;
+      continue;
+    }
+    if (!isa<FloatType>(ty) || (!leaves.empty() && ty != leaves[0]))
+      return false;
+    leaves.push_back(ty);
+    if (leaves.size() > 4)
+      return false;
+  }
+  return !leaves.empty();
 }
 
 // When the kernel comes from a class, there is always a default `this` argument
@@ -660,6 +708,14 @@ FunctionType factory::toHostSideFuncType(FunctionType funcTy, bool addThisPtr,
               // must reinterpret this raw [2 x i64] value via a memory
               // round-trip rather than assume the shapes coincide.)
               resultTy = cc::ArrayType::get(ctx, i64Ty, 2);
+          } else {
+            // The members cannot be split into at most two registers, e.g.
+            // {i1, i32, i64}. A composite of up to 128 bits is still returned
+            // in x0 and x1 as its memory image. Returning the struct as is
+            // would be lowered to one register per member, and the caller
+            // would then read its fields from the wrong registers.
+            unsigned words = (strTy.getBitSize() + 63) / 64;
+            resultTy = cc::ArrayType::get(ctx, i64Ty, words);
           }
         }
       }
@@ -684,10 +740,41 @@ FunctionType factory::toHostSideFuncType(FunctionType funcTy, bool addThisPtr,
   if (addThisPtr)
     inputTys.push_back(ptrTy);
 
+  // On x86_64, count the argument registers that are still free. A struct is
+  // passed in registers only if all of its registers are free. The hidden
+  // arguments are pointers.
+  int freeIntRegs = 6 - static_cast<int>(inputTys.size());
+  int freeSSERegs = 8;
+  auto takeRegs = [&](ArrayRef<Type> tys, bool allOrNone) {
+    int needInt = 0;
+    int needSSE = 0;
+    for (auto ty : tys) {
+      if (isa<IntegerType, cc::PointerType>(ty))
+        needInt++;
+      else if (auto cplxTy = dyn_cast<ComplexType>(ty))
+        needSSE += cplxTy.getElementType() == Float32Type::get(ctx) ? 1 : 2;
+      else
+        needSSE++;
+    }
+    if (allOrNone && (needInt > freeIntRegs || needSSE > freeSSERegs))
+      return false;
+    freeIntRegs = std::max(freeIntRegs - needInt, 0);
+    freeSSERegs = std::max(freeSSERegs - needSSE, 0);
+    return true;
+  };
+
   // Add all the explicit (not hidden) arguments after the hidden ones.
   for (auto kernelTy : funcTy.getInputs()) {
     auto hostTy = convertToHostSideType(kernelTy, module);
     if (auto strTy = dyn_cast<cc::StructType>(hostTy)) {
+      // On aarch64, a struct of 1 to 4 floats or doubles is passed as [N x T]
+      // in floating-point registers, even if it is larger than 128 bits.
+      SmallVector<Type, 4> leaves;
+      if (isAArch64(module) && strTy.getBitSize() != 0 &&
+          isHomogeneousFloatAggregate(strTy, leaves)) {
+        inputTys.push_back(cc::ArrayType::get(ctx, leaves[0], leaves.size()));
+        continue;
+      }
       // On x86_64 and aarch64, a struct that is smaller than 128 bits may be
       // passed in registers as separate arguments. See classifyArgumentType()
       // in CodeGen/TargetInfo.cpp.
@@ -695,11 +782,13 @@ FunctionType factory::toHostSideFuncType(FunctionType funcTy, bool addThisPtr,
           strTy.getBitSize() <= CommonSmallStructSize) {
         if (isX86_64(module)) {
           SmallVector<Type, 2> packedTys;
-          if (shouldExpand(packedTys, strTy)) {
-            for (auto ty : packedTys)
-              inputTys.push_back(ty);
-            continue;
-          } else if (!packedTys.empty()) {
+          // A struct in one register has the same layout on the stack. A
+          // struct in two registers is passed in memory if both are not free.
+          if (shouldExpand(packedTys, strTy)
+                  ? takeRegs(packedTys, /*allOrNone=*/true)
+                  : !packedTys.empty()) {
+            if (packedTys.size() == 1)
+              takeRegs(packedTys, /*allOrNone=*/false);
             for (auto ty : packedTys)
               inputTys.push_back(ty);
             continue;
@@ -707,17 +796,9 @@ FunctionType factory::toHostSideFuncType(FunctionType funcTy, bool addThisPtr,
         } else {
           assert(isAArch64(module) && "aarch64 expected");
           if (onlyArithmeticMembers(strTy)) {
-            // Empirical evidence shows that on aarch64, arguments are packed
-            // into a single i64 or a [2 x i64] typed value based on the size
-            // of the struct. The exception is when there are 2 elements and
-            // they are both float or both double.
-            if ((strTy.getMembers().size() == 2) &&
-                (strTy.getMember(0) == strTy.getMember(1)) &&
-                ((strTy.getMember(0) == Float32Type::get(ctx)) ||
-                 (strTy.getMember(0) == Float64Type::get(ctx))))
-              inputTys.push_back(
-                  cc::ArrayType::get(ctx, strTy.getMember(0), 2));
-            else if (strTy.getBitSize() > 64)
+            // Any other struct is packed into an i64 or a [2 x i64], based on
+            // its size.
+            if (strTy.getBitSize() > 64)
               inputTys.push_back(cc::ArrayType::get(ctx, i64Ty, 2));
             else
               inputTys.push_back(i64Ty);
@@ -725,11 +806,19 @@ FunctionType factory::toHostSideFuncType(FunctionType funcTy, bool addThisPtr,
           }
         }
       }
-      // Pass a struct as a byval pointer.
+      // Pass a struct as a byval pointer. A byval struct is in memory and uses
+      // no register. A struct that is dynamic or has no known size is passed
+      // as a pointer in a register.
       hostTy = cc::PointerType::get(hostTy);
+      if (!isa<cc::StructType>(kernelTy) || cc::isDynamicType(kernelTy) ||
+          strTy.getBitSize() == 0)
+        takeRegs({hostTy}, /*allOrNone=*/false);
     } else if (isa<cc::ArrayType>(hostTy)) {
       // Pass a raw data block as a pointer. (It's a struct passed as a blob.)
       hostTy = cc::PointerType::get(hostTy);
+      takeRegs({hostTy}, /*allOrNone=*/false);
+    } else {
+      takeRegs({hostTy}, /*allOrNone=*/false);
     }
     inputTys.push_back(hostTy);
   }

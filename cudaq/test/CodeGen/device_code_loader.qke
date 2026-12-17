@@ -55,7 +55,7 @@ func.func @__nvqpp__mlirgen__second() attributes {"cudaq-entrypoint", "cudaq-ker
   return
 }
 
-// CHECK-LABEL: llvm.mlir.global private constant @firstCodeHolder.extract_device_code
+// CHECK-LABEL: cc.global constant private @firstCodeHolder.extract_device_code
 // CHECK-SAME: func.func @__nvqpp__mlirgen__first
 // CHECK-SAME: func.func private @direct
 // CHECK-NOT: func.func private @direct
@@ -64,7 +64,7 @@ func.func @__nvqpp__mlirgen__second() attributes {"cudaq-entrypoint", "cudaq-ker
 // CHECK-SAME: func.func private @closure
 // CHECK-NOT: func.func private @unrelated
 // CHECK-SAME: func.func private @external
-// CHECK-LABEL: llvm.mlir.global private constant @secondCodeHolder.extract_device_code
+// CHECK-LABEL: cc.global constant private @secondCodeHolder.extract_device_code
 // CHECK-SAME: func.func @__nvqpp__mlirgen__second
 // CHECK-SAME: func.func private @direct
 // CHECK-NOT: func.func private @direct

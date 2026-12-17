@@ -9,7 +9,10 @@
 #include "tensornet_utils.h"
 #include "common/FmtCore.h"
 #include "cudaq/runtime/logger/logger.h"
+#include <algorithm>
+#include <charconv>
 #include <cstdint>
+#include <cstring>
 
 std::vector<double> randomValues(std::uint64_t num_samples, double max_value,
                                  std::mt19937 &randomEngine) {
@@ -21,6 +24,13 @@ std::vector<double> randomValues(std::uint64_t num_samples, double max_value,
   }
   std::sort(rs.begin(), rs.end());
   return rs;
+}
+
+std::size_t usableFreeDeviceMemory() {
+  std::size_t freeSize{0}, totalSize{0};
+  HANDLE_CUDA_ERROR(cudaMemGetInfo(&freeSize, &totalSize));
+  const auto usable = static_cast<std::size_t>(freeSize * 0.9);
+  return usable - (usable % 4096);
 }
 
 ScratchDeviceMem::ScratchDeviceMem() {
@@ -44,6 +54,19 @@ ScratchDeviceMem::ScratchDeviceMem() {
     freeMemRatio = static_cast<double>(envIntVal) / 100.0;
     CUDAQ_INFO("Setting scratch size ratio to {}.", freeMemRatio);
   }
+
+  if (auto *maxBytes = std::getenv("CUDAQ_TENSORNET_SCRATCH_SIZE_MAX_BYTES")) {
+    std::size_t value = 0;
+    const char *end = maxBytes + std::strlen(maxBytes);
+    const auto [ptr, ec] = std::from_chars(maxBytes, end, value);
+    if (ec != std::errc() || ptr != end || value == 0)
+      throw std::runtime_error(fmt::format(
+          "Invalid CUDAQ_TENSORNET_SCRATCH_SIZE_MAX_BYTES environment "
+          "variable setting. Expecting a positive integer, got '{}'.",
+          maxBytes));
+    maxScratchSize = value;
+    CUDAQ_INFO("Setting maximum scratch size to {} bytes.", value);
+  }
 }
 
 // Compute the scratch size to allocate.
@@ -54,6 +77,8 @@ void ScratchDeviceMem::computeScratchSize() {
   scratchSize =
       (freeSize - (freeSize % 4096)) *
       freeMemRatio; // use a set proportion available memory with alignment
+  if (maxScratchSize)
+    scratchSize = std::min(scratchSize, *maxScratchSize);
 }
 
 // Allocate scratch device memory based on available memory

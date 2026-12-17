@@ -9,6 +9,7 @@
 #pragma once
 
 #include "cudaq/Target/Profile/AllProfiles.h"
+#include <functional>
 #include <memory>
 #include <optional>
 #include <string>
@@ -18,7 +19,14 @@ namespace cudaq {
 struct CompileOptions;
 }
 
+namespace mlir {
+class OpPassManager;
+}
+
 namespace cudaq_internal::compiler {
+
+/// Append a selection of passes to the pass manager.
+using AddPassesFn = std::function<void(mlir::OpPassManager &)>;
 
 /// The passes one compilation stage adds to the JIT pipeline. The pipeline
 /// runs `canonicalize`, prep, deploy, and finalize once for the whole target,
@@ -41,11 +49,11 @@ namespace cudaq_internal::compiler {
 /// limit.
 struct StagePasses {
   /// Passes that run after prep and before deploy.
-  std::string preDeployPasses{};
+  AddPassesFn preDeployPasses;
   /// Passes that run after deploy and before finalize.
-  std::string postDeployPasses{};
+  AddPassesFn postDeployPasses;
   /// Passes that run after finalize.
-  std::string postFinalizePasses{};
+  AddPassesFn postFinalizePasses;
   /// The stage's output is limited to a basis, so prep and deploy lower the
   /// gates that hardware lacks: custom unitaries, state initialization, `u3`,
   /// and multi-controlled gates.
@@ -113,33 +121,21 @@ compilesForSimulator(const cudaq::config::QuakeUnmappedProfile &profile) {
   return profile.costModel == cudaq::config::CostModel::gate_count;
 }
 
-/// Pipeline text for `prepare-for-wireset`, which unrolls the loops that
-/// \p profile selects, up to its limit, and moves the kernel's qubits onto
-/// wires. A qubit picked by a longer loop or a run-time index stays a
-/// reference. Stages run it at every optimization level, since the level only
-/// changes how much we optimize, not the representation. With \p addWireSet,
-/// it also borrows every qubit from a new wire set, which `qubit-mapping`
-/// needs. With \p decomposeExpPauli, it decomposes each `exp_pauli` whose
-/// Pauli word is known. Otherwise `exp_pauli` and its qubits stay on
-/// references. When \p profile compiles for a simulator, the kernel keeps the
-/// implicit output that holds every qubit, so that `dqe` removes no idle
-/// qubit. The kernel also keeps its register names, so that a register measured
-/// as several bits stays one register.
-inline std::string
-convertToWires(const cudaq::config::QuakeUnmappedProfile &profile,
-               bool addWireSet, bool decomposeExpPauli) {
-  return std::string("prepare-for-wireset{") +
-         (addWireSet ? "add-wireset=true " : "") +
-         "maximum-iterations=" + std::to_string(profile.maxUnrollIterations) +
-         (profile.unrollLoops == cudaq::config::LoopUnrolling::index_use
-              ? " unroll-only-index-use-loops=true"
-              : "") +
-         (decomposeExpPauli ? "" : " decompose-exp-pauli=false") +
-         (compilesForSimulator(profile)
-              ? " erase-implicit-output=false unique-register-names=false"
-              : "") +
-         "}";
-}
+/// Append `prepare-for-wireset`, which unrolls the loops that \p profile
+/// selects, up to its limit, and moves the kernel's qubits onto wires. A qubit
+/// picked by a longer loop or a run-time index stays a reference. Stages run it
+/// at every optimization level, since the level only changes how much we
+/// optimize, not the representation. With \p addWireSet, it also borrows every
+/// qubit from a new wire set, which `qubit-mapping` needs. With \p
+/// decomposeExpPauli, it decomposes each `exp_pauli` whose Pauli word is known.
+/// Otherwise `exp_pauli` and its qubits stay on references. When \p profile
+/// compiles for a simulator, the kernel keeps the implicit output that holds
+/// every qubit, so that `dqe` removes no idle qubit. The kernel also keeps its
+/// register names, so that a register measured as several bits stays one
+/// register.
+void addConvertToWires(mlir::OpPassManager &pm,
+                       const cudaq::config::QuakeUnmappedProfile &profile,
+                       bool addWireSet = false, bool decomposeExpPauli = true);
 
 /// Return the first handler in \p handlers supporting the conversion
 /// \p input -> \p output, or nullptr if none does.

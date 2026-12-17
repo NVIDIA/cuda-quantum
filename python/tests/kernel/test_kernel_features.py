@@ -2040,6 +2040,25 @@ def test_bad_attr_call_error():
     assert "offending source -> kernel.h(q[0])" in repr(e)
 
 
+def test_bad_attr_call_error_unloadable_module(tmp_path, monkeypatch):
+    # A module that fails to load is reported as an unknown call.
+    module = tmp_path / "unloadable_module.py"
+    module.write_text("raise ImportError('cannot load unloadable_module')\n")
+    monkeypatch.syspath_prepend(str(tmp_path))
+
+    with pytest.raises(RuntimeError) as e:
+
+        @cudaq.kernel
+        def test_state(N: int):
+            q = cudaq.qvector(N)
+            unloadable_module.h(q[0])
+
+        test_state.compile()
+
+    assert "unknown function call" in repr(e)
+    assert "offending source -> unloadable_module.h(q[0])" in repr(e)
+
+
 def test_bad_return_value_with_sequence_arg():
 
     @cudaq.kernel

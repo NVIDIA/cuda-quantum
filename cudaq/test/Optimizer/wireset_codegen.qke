@@ -195,8 +195,8 @@ func.func @__nvqpp__mlirgen__comprehensive() attributes {"cudaq-entrypoint", "cu
 // BASE:       %[[VAL_34:.*]] = cc.cast %[[VAL_33]] : (!cc.ptr<none>) -> !cc.ptr<none>
 // BASE:       call @__quantum__qis__mz__body(%[[VAL_13]], %[[VAL_34]]) : (!cc.ptr<none>, !cc.ptr<none>) -> ()
 // BASE:       %[[VAL_35:.*]] = cc.cast %[[VAL_34]] : (!cc.ptr<none>) -> i64
-// BASE:       %[[VAL_36:.*]] = cc.address_of @cstr.73696E676C65746F6E00 : !cc.ptr<!llvm.array<10 x i8>>
-// BASE:       %[[VAL_37:.*]] = cc.cast %[[VAL_36]] : (!cc.ptr<!llvm.array<10 x i8>>) -> !cc.ptr<i8>
+// BASE:       %[[VAL_36:.*]] = cc.address_of @cstr.73696E676C65746F6E00 : !cc.ptr<!cc.array<i8 x 10>>
+// BASE:       %[[VAL_37:.*]] = cc.cast %[[VAL_36]] : (!cc.ptr<!cc.array<i8 x 10>>) -> !cc.ptr<i8>
 // BASE:       call @__quantum__rt__result_record_output(%[[VAL_34]], %[[VAL_37]]) : (!cc.ptr<none>, !cc.ptr<i8>) -> ()
 // BASE:       %[[VAL_38:.*]] = cc.alloca i8
 // BASE:       %[[VAL_39:.*]] = cc.cast %[[VAL_35]] : (i64) -> !cc.ptr<none>
@@ -209,8 +209,8 @@ func.func @__nvqpp__mlirgen__comprehensive() attributes {"cudaq-entrypoint", "cu
 // BASE:       %[[VAL_45:.*]] = cc.cast %[[VAL_44]] : (!cc.ptr<none>) -> !cc.ptr<none>
 // BASE:       call @__quantum__qis__mz__body(%[[VAL_16]], %[[VAL_45]]) : (!cc.ptr<none>, !cc.ptr<none>) -> ()
 // BASE:       %[[VAL_46:.*]] = cc.cast %[[VAL_45]] : (!cc.ptr<none>) -> i64
-// BASE:       %[[VAL_47:.*]] = cc.address_of @cstr.65696E7300 : !cc.ptr<!llvm.array<5 x i8>>
-// BASE:       %[[VAL_48:.*]] = cc.cast %[[VAL_47]] : (!cc.ptr<!llvm.array<5 x i8>>) -> !cc.ptr<i8>
+// BASE:       %[[VAL_47:.*]] = cc.address_of @cstr.65696E7300 : !cc.ptr<!cc.array<i8 x 5>>
+// BASE:       %[[VAL_48:.*]] = cc.cast %[[VAL_47]] : (!cc.ptr<!cc.array<i8 x 5>>) -> !cc.ptr<i8>
 // BASE:       call @__quantum__rt__result_record_output(%[[VAL_45]], %[[VAL_48]]) : (!cc.ptr<none>, !cc.ptr<i8>) -> ()
 // BASE:       %[[VAL_49:.*]] = cc.cast %[[VAL_46]] : (i64) -> !cc.ptr<none>
 // BASE:       %[[VAL_50:.*]] = call @__quantum__qis__read_result__body(%[[VAL_49]]) : (!cc.ptr<none>) -> i1
@@ -223,8 +223,8 @@ func.func @__nvqpp__mlirgen__comprehensive() attributes {"cudaq-entrypoint", "cu
 // BASE:       %[[VAL_56:.*]] = cc.cast %[[VAL_55]] : (!cc.ptr<none>) -> !cc.ptr<none>
 // BASE:       call @__quantum__qis__mz__body(%[[VAL_19]], %[[VAL_56]]) : (!cc.ptr<none>, !cc.ptr<none>) -> ()
 // BASE:       %[[VAL_57:.*]] = cc.cast %[[VAL_56]] : (!cc.ptr<none>) -> i64
-// BASE:       %[[VAL_58:.*]] = cc.address_of @cstr.64756200 : !cc.ptr<!llvm.array<4 x i8>>
-// BASE:       %[[VAL_59:.*]] = cc.cast %[[VAL_58]] : (!cc.ptr<!llvm.array<4 x i8>>) -> !cc.ptr<i8>
+// BASE:       %[[VAL_58:.*]] = cc.address_of @cstr.64756200 : !cc.ptr<!cc.array<i8 x 4>>
+// BASE:       %[[VAL_59:.*]] = cc.cast %[[VAL_58]] : (!cc.ptr<!cc.array<i8 x 4>>) -> !cc.ptr<i8>
 // BASE:       call @__quantum__rt__result_record_output(%[[VAL_56]], %[[VAL_59]]) : (!cc.ptr<none>, !cc.ptr<i8>) -> ()
 // BASE:       %[[VAL_60:.*]] = cc.cast %[[VAL_57]] : (i64) -> !cc.ptr<none>
 // BASE:       %[[VAL_61:.*]] = call @__quantum__qis__read_result__body(%[[VAL_60]]) : (!cc.ptr<none>) -> i1
@@ -236,8 +236,8 @@ func.func @__nvqpp__mlirgen__comprehensive() attributes {"cudaq-entrypoint", "cu
 // BASE:       %[[VAL_66:.*]] = cc.cast %[[VAL_65]] : (!cc.ptr<none>) -> !cc.ptr<none>
 // BASE:       call @__quantum__qis__mz__body(%[[VAL_22]], %[[VAL_66]]) : (!cc.ptr<none>, !cc.ptr<none>) -> ()
 // BASE:       %[[VAL_67:.*]] = cc.cast %[[VAL_66]] : (!cc.ptr<none>) -> i64
-// BASE:       %[[VAL_68:.*]] = cc.address_of @cstr.64756200 : !cc.ptr<!llvm.array<4 x i8>>
-// BASE:       %[[VAL_69:.*]] = cc.cast %[[VAL_68]] : (!cc.ptr<!llvm.array<4 x i8>>) -> !cc.ptr<i8>
+// BASE:       %[[VAL_68:.*]] = cc.address_of @cstr.64756200 : !cc.ptr<!cc.array<i8 x 4>>
+// BASE:       %[[VAL_69:.*]] = cc.cast %[[VAL_68]] : (!cc.ptr<!cc.array<i8 x 4>>) -> !cc.ptr<i8>
 // BASE:       call @__quantum__rt__result_record_output(%[[VAL_66]], %[[VAL_69]]) : (!cc.ptr<none>, !cc.ptr<i8>) -> ()
 // BASE:       %[[VAL_70:.*]] = cc.cast %[[VAL_67]] : (i64) -> !cc.ptr<none>
 // BASE:       %[[VAL_71:.*]] = call @__quantum__qis__read_result__body(%[[VAL_70]]) : (!cc.ptr<none>) -> i1
@@ -250,8 +250,8 @@ func.func @__nvqpp__mlirgen__comprehensive() attributes {"cudaq-entrypoint", "cu
 // BASE:       %[[VAL_77:.*]] = cc.cast %[[VAL_76]] : (!cc.ptr<none>) -> !cc.ptr<none>
 // BASE:       call @__quantum__qis__mz__body(%[[VAL_25]], %[[VAL_77]]) : (!cc.ptr<none>, !cc.ptr<none>) -> ()
 // BASE:       %[[VAL_78:.*]] = cc.cast %[[VAL_77]] : (!cc.ptr<none>) -> i64
-// BASE:       %[[VAL_79:.*]] = cc.address_of @cstr.7472697000 : !cc.ptr<!llvm.array<5 x i8>>
-// BASE:       %[[VAL_80:.*]] = cc.cast %[[VAL_79]] : (!cc.ptr<!llvm.array<5 x i8>>) -> !cc.ptr<i8>
+// BASE:       %[[VAL_79:.*]] = cc.address_of @cstr.7472697000 : !cc.ptr<!cc.array<i8 x 5>>
+// BASE:       %[[VAL_80:.*]] = cc.cast %[[VAL_79]] : (!cc.ptr<!cc.array<i8 x 5>>) -> !cc.ptr<i8>
 // BASE:       call @__quantum__rt__result_record_output(%[[VAL_77]], %[[VAL_80]]) : (!cc.ptr<none>, !cc.ptr<i8>) -> ()
 // BASE:       %[[VAL_81:.*]] = cc.cast %[[VAL_78]] : (i64) -> !cc.ptr<none>
 // BASE:       %[[VAL_82:.*]] = call @__quantum__qis__read_result__body(%[[VAL_81]]) : (!cc.ptr<none>) -> i1
@@ -263,8 +263,8 @@ func.func @__nvqpp__mlirgen__comprehensive() attributes {"cudaq-entrypoint", "cu
 // BASE:       %[[VAL_87:.*]] = cc.cast %[[VAL_86]] : (!cc.ptr<none>) -> !cc.ptr<none>
 // BASE:       call @__quantum__qis__mz__body(%[[VAL_28]], %[[VAL_87]]) : (!cc.ptr<none>, !cc.ptr<none>) -> ()
 // BASE:       %[[VAL_88:.*]] = cc.cast %[[VAL_87]] : (!cc.ptr<none>) -> i64
-// BASE:       %[[VAL_89:.*]] = cc.address_of @cstr.7472697000 : !cc.ptr<!llvm.array<5 x i8>>
-// BASE:       %[[VAL_90:.*]] = cc.cast %[[VAL_89]] : (!cc.ptr<!llvm.array<5 x i8>>) -> !cc.ptr<i8>
+// BASE:       %[[VAL_89:.*]] = cc.address_of @cstr.7472697000 : !cc.ptr<!cc.array<i8 x 5>>
+// BASE:       %[[VAL_90:.*]] = cc.cast %[[VAL_89]] : (!cc.ptr<!cc.array<i8 x 5>>) -> !cc.ptr<i8>
 // BASE:       call @__quantum__rt__result_record_output(%[[VAL_87]], %[[VAL_90]]) : (!cc.ptr<none>, !cc.ptr<i8>) -> ()
 // BASE:       %[[VAL_91:.*]] = cc.cast %[[VAL_88]] : (i64) -> !cc.ptr<none>
 // BASE:       %[[VAL_92:.*]] = call @__quantum__qis__read_result__body(%[[VAL_91]]) : (!cc.ptr<none>) -> i1
@@ -276,8 +276,8 @@ func.func @__nvqpp__mlirgen__comprehensive() attributes {"cudaq-entrypoint", "cu
 // BASE:       %[[VAL_97:.*]] = cc.cast %[[VAL_96]] : (!cc.ptr<none>) -> !cc.ptr<none>
 // BASE:       call @__quantum__qis__mz__body(%[[VAL_31]], %[[VAL_97]]) : (!cc.ptr<none>, !cc.ptr<none>) -> ()
 // BASE:       %[[VAL_98:.*]] = cc.cast %[[VAL_97]] : (!cc.ptr<none>) -> i64
-// BASE:       %[[VAL_99:.*]] = cc.address_of @cstr.7472697000 : !cc.ptr<!llvm.array<5 x i8>>
-// BASE:       %[[VAL_100:.*]] = cc.cast %[[VAL_99]] : (!cc.ptr<!llvm.array<5 x i8>>) -> !cc.ptr<i8>
+// BASE:       %[[VAL_99:.*]] = cc.address_of @cstr.7472697000 : !cc.ptr<!cc.array<i8 x 5>>
+// BASE:       %[[VAL_100:.*]] = cc.cast %[[VAL_99]] : (!cc.ptr<!cc.array<i8 x 5>>) -> !cc.ptr<i8>
 // BASE:       call @__quantum__rt__result_record_output(%[[VAL_97]], %[[VAL_100]]) : (!cc.ptr<none>, !cc.ptr<i8>) -> ()
 // BASE:       %[[VAL_101:.*]] = cc.cast %[[VAL_98]] : (i64) -> !cc.ptr<none>
 // BASE:       %[[VAL_102:.*]] = call @__quantum__qis__read_result__body(%[[VAL_101]]) : (!cc.ptr<none>) -> i1
@@ -364,8 +364,8 @@ func.func @__nvqpp__mlirgen__comprehensive() attributes {"cudaq-entrypoint", "cu
 // ADAPT:       %[[VAL_34:.*]] = cc.cast %[[VAL_33]] : (!cc.ptr<none>) -> !cc.ptr<none>
 // ADAPT:       call @__quantum__qis__mz__body(%[[VAL_13]], %[[VAL_34]]) : (!cc.ptr<none>, !cc.ptr<none>) -> ()
 // ADAPT:       %[[VAL_35:.*]] = cc.cast %[[VAL_34]] : (!cc.ptr<none>) -> i64
-// ADAPT:       %[[VAL_36:.*]] = cc.address_of @cstr.73696E676C65746F6E00 : !cc.ptr<!llvm.array<10 x i8>>
-// ADAPT:       %[[VAL_37:.*]] = cc.cast %[[VAL_36]] : (!cc.ptr<!llvm.array<10 x i8>>) -> !cc.ptr<i8>
+// ADAPT:       %[[VAL_36:.*]] = cc.address_of @cstr.73696E676C65746F6E00 : !cc.ptr<!cc.array<i8 x 10>>
+// ADAPT:       %[[VAL_37:.*]] = cc.cast %[[VAL_36]] : (!cc.ptr<!cc.array<i8 x 10>>) -> !cc.ptr<i8>
 // ADAPT:       call @__quantum__rt__result_record_output(%[[VAL_34]], %[[VAL_37]]) : (!cc.ptr<none>, !cc.ptr<i8>) -> ()
 // ADAPT:       %[[VAL_38:.*]] = cc.alloca i8
 // ADAPT:       %[[VAL_39:.*]] = cc.cast %[[VAL_35]] : (i64) -> !cc.ptr<none>
@@ -378,8 +378,8 @@ func.func @__nvqpp__mlirgen__comprehensive() attributes {"cudaq-entrypoint", "cu
 // ADAPT:       %[[VAL_45:.*]] = cc.cast %[[VAL_44]] : (!cc.ptr<none>) -> !cc.ptr<none>
 // ADAPT:       call @__quantum__qis__mz__body(%[[VAL_16]], %[[VAL_45]]) : (!cc.ptr<none>, !cc.ptr<none>) -> ()
 // ADAPT:       %[[VAL_46:.*]] = cc.cast %[[VAL_45]] : (!cc.ptr<none>) -> i64
-// ADAPT:       %[[VAL_47:.*]] = cc.address_of @cstr.65696E7300 : !cc.ptr<!llvm.array<5 x i8>>
-// ADAPT:       %[[VAL_48:.*]] = cc.cast %[[VAL_47]] : (!cc.ptr<!llvm.array<5 x i8>>) -> !cc.ptr<i8>
+// ADAPT:       %[[VAL_47:.*]] = cc.address_of @cstr.65696E7300 : !cc.ptr<!cc.array<i8 x 5>>
+// ADAPT:       %[[VAL_48:.*]] = cc.cast %[[VAL_47]] : (!cc.ptr<!cc.array<i8 x 5>>) -> !cc.ptr<i8>
 // ADAPT:       call @__quantum__rt__result_record_output(%[[VAL_45]], %[[VAL_48]]) : (!cc.ptr<none>, !cc.ptr<i8>) -> ()
 // ADAPT:       %[[VAL_49:.*]] = cc.cast %[[VAL_46]] : (i64) -> !cc.ptr<none>
 // ADAPT:       %[[VAL_50:.*]] = call @__quantum__qis__read_result__body(%[[VAL_49]]) : (!cc.ptr<none>) -> i1
@@ -392,8 +392,8 @@ func.func @__nvqpp__mlirgen__comprehensive() attributes {"cudaq-entrypoint", "cu
 // ADAPT:       %[[VAL_56:.*]] = cc.cast %[[VAL_55]] : (!cc.ptr<none>) -> !cc.ptr<none>
 // ADAPT:       call @__quantum__qis__mz__body(%[[VAL_19]], %[[VAL_56]]) : (!cc.ptr<none>, !cc.ptr<none>) -> ()
 // ADAPT:       %[[VAL_57:.*]] = cc.cast %[[VAL_56]] : (!cc.ptr<none>) -> i64
-// ADAPT:       %[[VAL_58:.*]] = cc.address_of @cstr.64756200 : !cc.ptr<!llvm.array<4 x i8>>
-// ADAPT:       %[[VAL_59:.*]] = cc.cast %[[VAL_58]] : (!cc.ptr<!llvm.array<4 x i8>>) -> !cc.ptr<i8>
+// ADAPT:       %[[VAL_58:.*]] = cc.address_of @cstr.64756200 : !cc.ptr<!cc.array<i8 x 4>>
+// ADAPT:       %[[VAL_59:.*]] = cc.cast %[[VAL_58]] : (!cc.ptr<!cc.array<i8 x 4>>) -> !cc.ptr<i8>
 // ADAPT:       call @__quantum__rt__result_record_output(%[[VAL_56]], %[[VAL_59]]) : (!cc.ptr<none>, !cc.ptr<i8>) -> ()
 // ADAPT:       %[[VAL_60:.*]] = cc.cast %[[VAL_57]] : (i64) -> !cc.ptr<none>
 // ADAPT:       %[[VAL_61:.*]] = call @__quantum__qis__read_result__body(%[[VAL_60]]) : (!cc.ptr<none>) -> i1
@@ -405,8 +405,8 @@ func.func @__nvqpp__mlirgen__comprehensive() attributes {"cudaq-entrypoint", "cu
 // ADAPT:       %[[VAL_66:.*]] = cc.cast %[[VAL_65]] : (!cc.ptr<none>) -> !cc.ptr<none>
 // ADAPT:       call @__quantum__qis__mz__body(%[[VAL_22]], %[[VAL_66]]) : (!cc.ptr<none>, !cc.ptr<none>) -> ()
 // ADAPT:       %[[VAL_67:.*]] = cc.cast %[[VAL_66]] : (!cc.ptr<none>) -> i64
-// ADAPT:       %[[VAL_68:.*]] = cc.address_of @cstr.64756200 : !cc.ptr<!llvm.array<4 x i8>>
-// ADAPT:       %[[VAL_69:.*]] = cc.cast %[[VAL_68]] : (!cc.ptr<!llvm.array<4 x i8>>) -> !cc.ptr<i8>
+// ADAPT:       %[[VAL_68:.*]] = cc.address_of @cstr.64756200 : !cc.ptr<!cc.array<i8 x 4>>
+// ADAPT:       %[[VAL_69:.*]] = cc.cast %[[VAL_68]] : (!cc.ptr<!cc.array<i8 x 4>>) -> !cc.ptr<i8>
 // ADAPT:       call @__quantum__rt__result_record_output(%[[VAL_66]], %[[VAL_69]]) : (!cc.ptr<none>, !cc.ptr<i8>) -> ()
 // ADAPT:       %[[VAL_70:.*]] = cc.cast %[[VAL_67]] : (i64) -> !cc.ptr<none>
 // ADAPT:       %[[VAL_71:.*]] = call @__quantum__qis__read_result__body(%[[VAL_70]]) : (!cc.ptr<none>) -> i1
@@ -419,8 +419,8 @@ func.func @__nvqpp__mlirgen__comprehensive() attributes {"cudaq-entrypoint", "cu
 // ADAPT:       %[[VAL_77:.*]] = cc.cast %[[VAL_76]] : (!cc.ptr<none>) -> !cc.ptr<none>
 // ADAPT:       call @__quantum__qis__mz__body(%[[VAL_25]], %[[VAL_77]]) : (!cc.ptr<none>, !cc.ptr<none>) -> ()
 // ADAPT:       %[[VAL_78:.*]] = cc.cast %[[VAL_77]] : (!cc.ptr<none>) -> i64
-// ADAPT:       %[[VAL_79:.*]] = cc.address_of @cstr.7472697000 : !cc.ptr<!llvm.array<5 x i8>>
-// ADAPT:       %[[VAL_80:.*]] = cc.cast %[[VAL_79]] : (!cc.ptr<!llvm.array<5 x i8>>) -> !cc.ptr<i8>
+// ADAPT:       %[[VAL_79:.*]] = cc.address_of @cstr.7472697000 : !cc.ptr<!cc.array<i8 x 5>>
+// ADAPT:       %[[VAL_80:.*]] = cc.cast %[[VAL_79]] : (!cc.ptr<!cc.array<i8 x 5>>) -> !cc.ptr<i8>
 // ADAPT:       call @__quantum__rt__result_record_output(%[[VAL_77]], %[[VAL_80]]) : (!cc.ptr<none>, !cc.ptr<i8>) -> ()
 // ADAPT:       %[[VAL_81:.*]] = cc.cast %[[VAL_78]] : (i64) -> !cc.ptr<none>
 // ADAPT:       %[[VAL_82:.*]] = call @__quantum__qis__read_result__body(%[[VAL_81]]) : (!cc.ptr<none>) -> i1
@@ -432,8 +432,8 @@ func.func @__nvqpp__mlirgen__comprehensive() attributes {"cudaq-entrypoint", "cu
 // ADAPT:       %[[VAL_87:.*]] = cc.cast %[[VAL_86]] : (!cc.ptr<none>) -> !cc.ptr<none>
 // ADAPT:       call @__quantum__qis__mz__body(%[[VAL_28]], %[[VAL_87]]) : (!cc.ptr<none>, !cc.ptr<none>) -> ()
 // ADAPT:       %[[VAL_88:.*]] = cc.cast %[[VAL_87]] : (!cc.ptr<none>) -> i64
-// ADAPT:       %[[VAL_89:.*]] = cc.address_of @cstr.7472697000 : !cc.ptr<!llvm.array<5 x i8>>
-// ADAPT:       %[[VAL_90:.*]] = cc.cast %[[VAL_89]] : (!cc.ptr<!llvm.array<5 x i8>>) -> !cc.ptr<i8>
+// ADAPT:       %[[VAL_89:.*]] = cc.address_of @cstr.7472697000 : !cc.ptr<!cc.array<i8 x 5>>
+// ADAPT:       %[[VAL_90:.*]] = cc.cast %[[VAL_89]] : (!cc.ptr<!cc.array<i8 x 5>>) -> !cc.ptr<i8>
 // ADAPT:       call @__quantum__rt__result_record_output(%[[VAL_87]], %[[VAL_90]]) : (!cc.ptr<none>, !cc.ptr<i8>) -> ()
 // ADAPT:       %[[VAL_91:.*]] = cc.cast %[[VAL_88]] : (i64) -> !cc.ptr<none>
 // ADAPT:       %[[VAL_92:.*]] = call @__quantum__qis__read_result__body(%[[VAL_91]]) : (!cc.ptr<none>) -> i1
@@ -445,8 +445,8 @@ func.func @__nvqpp__mlirgen__comprehensive() attributes {"cudaq-entrypoint", "cu
 // ADAPT:       %[[VAL_97:.*]] = cc.cast %[[VAL_96]] : (!cc.ptr<none>) -> !cc.ptr<none>
 // ADAPT:       call @__quantum__qis__mz__body(%[[VAL_31]], %[[VAL_97]]) : (!cc.ptr<none>, !cc.ptr<none>) -> ()
 // ADAPT:       %[[VAL_98:.*]] = cc.cast %[[VAL_97]] : (!cc.ptr<none>) -> i64
-// ADAPT:       %[[VAL_99:.*]] = cc.address_of @cstr.7472697000 : !cc.ptr<!llvm.array<5 x i8>>
-// ADAPT:       %[[VAL_100:.*]] = cc.cast %[[VAL_99]] : (!cc.ptr<!llvm.array<5 x i8>>) -> !cc.ptr<i8>
+// ADAPT:       %[[VAL_99:.*]] = cc.address_of @cstr.7472697000 : !cc.ptr<!cc.array<i8 x 5>>
+// ADAPT:       %[[VAL_100:.*]] = cc.cast %[[VAL_99]] : (!cc.ptr<!cc.array<i8 x 5>>) -> !cc.ptr<i8>
 // ADAPT:       call @__quantum__rt__result_record_output(%[[VAL_97]], %[[VAL_100]]) : (!cc.ptr<none>, !cc.ptr<i8>) -> ()
 // ADAPT:       %[[VAL_101:.*]] = cc.cast %[[VAL_98]] : (i64) -> !cc.ptr<none>
 // ADAPT:       %[[VAL_102:.*]] = call @__quantum__qis__read_result__body(%[[VAL_101]]) : (!cc.ptr<none>) -> i1

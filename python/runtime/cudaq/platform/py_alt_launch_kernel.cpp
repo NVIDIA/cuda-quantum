@@ -15,6 +15,7 @@
 #include "common/Environment.h"
 #include "common/Timing.h"
 #include "cudaq_internal/compiler/ArgumentConversion.h"
+#include "cudaq_internal/compiler/ArgumentLayout.h"
 #include "cudaq_internal/compiler/CompiledModuleHelper.h"
 #include "cudaq_internal/compiler/Compiler.h"
 #include "cudaq_internal/compiler/LayoutInfo.h"
@@ -43,6 +44,7 @@
 #include "llvm/Target/TargetMachine.h"
 #include "llvm/TargetParser/Host.h"
 #include "llvm/TargetParser/SubtargetFeature.h"
+#include "mlir/Bytecode/BytecodeWriter.h"
 #include "mlir/CAPI/ExecutionEngine.h"
 #include "mlir/Dialect/Func/IR/FuncOps.h"
 #include "mlir/ExecutionEngine/OptUtils.h"
@@ -223,17 +225,13 @@ void cudaq::handleStructMemberVariable(void *data, std::size_t offset,
         // into the struct.
         auto asList = nanobind::cast<nanobind::list>(value);
         void *values = handleVectorElements<style>(ty.getElementType(), asList);
-        // synthesis reads only a {ptr, size} span prefix (element-type
-        // independent); argsCreator copies the full host std::vector header,
-        // and std::vector<bool> is bit-packed and larger than
-        // std::vector<char>, so bool is sized separately.
-        std::size_t copySize;
-        if constexpr (style == cudaq::PackingStyle::synthesis)
-          copySize = sizeof(std::pair<char *, std::size_t>);
-        else
-          copySize = ty.getElementType().isInteger(1)
-                         ? sizeof(std::vector<bool>)
-                         : sizeof(std::vector<char>);
+        // Copy the std::vector header into the struct. For synthesis a
+        // vector of bools is a std::vector<char>, like any other vector. For
+        // argsCreator it is a std::vector<bool>, which is larger.
+        std::size_t copySize = sizeof(std::vector<char>);
+        if constexpr (style == cudaq::PackingStyle::argsCreator)
+          if (ty.getElementType().isInteger(1))
+            copySize = sizeof(std::vector<bool>);
         std::memcpy(((char *)data) + offset, values, copySize);
       })
       .Default([&](mlir::Type ty) {
@@ -497,16 +495,29 @@ void cudaq::packArgs(
         })
         .Case([&](cc::StructType ty) {
           auto mod = kernelFuncOp->getParentOfType<mlir::ModuleOp>();
-          cc::StructType layoutTy = ty;
+          // Lay the members out as the reader expects. The `argsCreator`
+          // thunk reads the C++ struct. Argument synthesis reads the same,
+          // except that a vector of bools is like any other vector.
+          cc::StructType layoutTy;
           if constexpr (style == cudaq::PackingStyle::argsCreator)
             layoutTy = cast<cc::StructType>(
                 cudaq::opt::factory::convertToHostSideType(ty, mod));
+          else
+            layoutTy = cast<cc::StructType>(
+                cudaq_internal::compiler::getArgumentLayoutType(ty, mod));
           auto [size, offsets] =
               cudaq_internal::compiler::getTargetLayout(mod, layoutTy);
           auto memberTys = ty.getMembers();
           auto allocatedArg = std::malloc(size);
+          argData.emplace_back(allocatedArg, [](void *ptr) { std::free(ptr); });
           if (ty.getName() == "tuple") {
-            auto elements = nanobind::cast<nanobind::tuple>(arg);
+            const auto elements = nanobind::cast<nanobind::tuple>(arg);
+            if (elements.size() != memberTys.size()) {
+              throw std::runtime_error(fmt::format(
+                  "Invalid tuple length for kernel argument {}. {} given and "
+                  "{} expected.",
+                  i, elements.size(), memberTys.size()));
+            }
             for (std::size_t i = 0; i < offsets.size(); i++)
               handleStructMemberVariable<style>(allocatedArg, offsets[i],
                                                 memberTys[i], elements[i]);
@@ -525,7 +536,6 @@ void cudaq::packArgs(
               i++;
             }
           }
-          argData.emplace_back(allocatedArg, [](void *ptr) { std::free(ptr); });
         })
         .Case([&](cc::SequenceType ty) {
           checkArgumentType<nanobind::list>(arg, i);
@@ -672,13 +682,13 @@ cudaq::OpaqueArguments *cudaq::toOpaqueArgs(nanobind::args &args,
                                             MlirModule mod,
                                             const std::string &name) {
   auto kernelFunc = getKernelFuncOp(mod, name);
-  auto *argData = new cudaq::OpaqueArguments();
+  auto argData = std::make_unique<cudaq::OpaqueArguments>();
   args = simplifiedValidateInputArguments(args);
   setDataLayout(mod);
   cudaq::packArgs(
       *argData, args, kernelFunc,
       [](OpaqueArguments &, nanobind::object &, unsigned) { return false; });
-  return argData;
+  return argData.release();
 }
 
 /// Append result buffer to \p runtimeArgs.
@@ -1062,6 +1072,12 @@ appendResultToArgsVector(cudaq::OpaqueArguments &runtimeArgs, Type returnType,
   return runtimeArgs.getArgs();
 }
 
+void cudaq::append_result_to_arguments(ModuleOp mod, func::FuncOp kernelFunc,
+                                       OpaqueArguments &args) {
+  Type retTy = cudaq::runtime::getReturnType(kernelFunc);
+  appendResultToArgsVector(args, retTy, mod, kernelFunc.getName().str());
+}
+
 cudaq::KernelThunkResultType
 cudaq::clean_launch_module(const std::string &name, ModuleOp mod,
                            cudaq::OpaqueArguments &args,
@@ -1425,6 +1441,26 @@ static MlirModule clonePythonOwnedModule(mlir::ModuleOp mod) {
   return wrapped;
 }
 
+static std::optional<nanobind::bytes>
+getMlirBytecode(const cudaq::CompiledModule &cm,
+                std::optional<std::int64_t> desiredVersion) {
+  auto artifact = cm.getMlir();
+  if (!artifact)
+    return std::nullopt;
+  auto module = cudaq_internal::compiler::CompiledModuleHelper::getMlirModuleOp(
+      *artifact);
+  mlir::BytecodeWriterConfig config;
+  if (desiredVersion)
+    config.setDesiredBytecodeVersion(*desiredVersion);
+  std::string bytecode;
+  llvm::raw_string_ostream output(bytecode);
+  if (mlir::failed(mlir::writeBytecodeToFile(module, output, config)))
+    throw std::invalid_argument(
+        fmt::format("Could not write MLIR bytecode version {}.",
+                    config.getDesiredBytecodeVersion()));
+  return nanobind::bytes(bytecode.data(), bytecode.size());
+}
+
 void cudaq::bindAltLaunchKernel(nanobind::module_ &mod,
                                 std::function<std::string()> &&getTL) {
   getTransportLayer = std::move(getTL);
@@ -1463,6 +1499,10 @@ void cudaq::bindAltLaunchKernel(nanobind::module_ &mod,
           },
           "The MLIR module for this compiled kernel, or None if this module "
           "carries no MLIR artifact.")
+      .def("get_mlir_bytecode", getMlirBytecode, nanobind::kw_only(),
+           nanobind::arg("desired_version") = nanobind::none(),
+           "Return the kernel's MLIR artifact as bytes, or None if absent. "
+           "Defaults to MLIR's current bytecode version.")
       .def_prop_ro("resource_counts",
                    [](const cudaq::CompiledModule &cm)
                        -> std::optional<cudaq::Resources> {

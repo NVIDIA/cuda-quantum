@@ -278,6 +278,7 @@ thread_local static std::size_t cudaq_random_seed = 0;
 /// will not be repeatable for those operations.
 void set_random_seed(std::size_t seed) {
   cudaq_random_seed = seed;
+  quantum_platform::prepareCurrentWorkerForSeed();
   nvqir::setRandomSeed(seed);
   auto &platform = cudaq::get_platform();
   // Notify the platform that a new random seed value is set.

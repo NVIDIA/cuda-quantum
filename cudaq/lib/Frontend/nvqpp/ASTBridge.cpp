@@ -649,6 +649,36 @@ public:
                         IntegerAttr::get(i64Ty, sizeofString));
       }
     }
+    if (cudaq::isInNamespace(x, "cudaq") && cudaq::isInNamespace(x, "detail") &&
+        x->getName() == "_nvqpp_alignof") {
+      // This constexpr is the alignof a pauli_word and a std::string.
+      auto opt =
+          x->getAnyInitializer()->getIntegerConstantExpr(x->getASTContext());
+      assert(opt && "must compute the alignof a cudaq::pauli_word");
+      if (!module->getAttr(cudaq::runtime::alignofStringAttrName))
+        module->setAttr(
+            cudaq::runtime::alignofStringAttrName,
+            IntegerAttr::get(IntegerType::get(module.getContext(), 64),
+                             opt->getZExtValue()));
+    }
+    if (cudaq::isInNamespace(x, "cudaq") && cudaq::isInNamespace(x, "detail") &&
+        x->getName() == "_nvqpp_sizeof_vector_bool") {
+      // This constexpr is the sizeof a std::vector<bool>.
+      auto opt =
+          x->getAnyInitializer()->getIntegerConstantExpr(x->getASTContext());
+      assert(opt && "must compute the sizeof a std::vector<bool>");
+      auto sizeofVectorBool = opt->getZExtValue();
+      auto sizeAttr = module->getAttr(cudaq::runtime::sizeofVectorBoolAttrName);
+      if (sizeAttr) {
+        assert(sizeofVectorBool == static_cast<std::uint64_t>(
+                                       cast<IntegerAttr>(sizeAttr).getInt()));
+      } else {
+        auto *ctx = module.getContext();
+        auto i64Ty = IntegerType::get(ctx, 64);
+        module->setAttr(cudaq::runtime::sizeofVectorBoolAttrName,
+                        IntegerAttr::get(i64Ty, sizeofVectorBool));
+      }
+    }
     // The check to make sure that quantum data types are only used in kernels
     // is done here for variables. (The parameters of a function are checked
     // with the function.)

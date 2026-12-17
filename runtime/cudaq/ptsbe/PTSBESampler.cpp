@@ -13,6 +13,7 @@
 #include "cudaq/ptsbe/policy.h"
 #include "cudaq/runtime/logger/logger.h"
 #include "cudaq/simulators.h"
+#include <algorithm>
 #include <numeric>
 #include <optional>
 #include <span>
@@ -25,35 +26,19 @@ std::vector<GateTask<ScalarType>>
 mergeTasksWithTrajectory(std::span<const TraceInstruction> ptsbeTrace,
                          const cudaq::KrausTrajectory &trajectory,
                          bool includeIdentity) {
-  const auto &selections = trajectory.kraus_selections;
-
   std::vector<GateTask<ScalarType>> merged;
   merged.reserve(ptsbeTrace.size());
-
-  std::size_t noiseIdx = 0;
-  for (std::size_t i = 0; i < ptsbeTrace.size(); ++i) {
-    const auto &inst = ptsbeTrace[i];
-
-    if (inst.type == TraceInstructionType::Gate)
-      merged.push_back(detail::convertToSimulatorTask<ScalarType>(inst));
-
-    while (noiseIdx < selections.size() &&
-           selections[noiseIdx].circuit_location == i) {
-      if (includeIdentity || selections[noiseIdx].is_error) {
-        merged.push_back(detail::krausSelectionToTask<ScalarType>(
-            selections[noiseIdx], inst));
-      }
-      ++noiseIdx;
-    }
-  }
-
-  if (noiseIdx < selections.size()) {
-    throw std::runtime_error(
-        "Invalid circuit_location: " +
-        std::to_string(selections[noiseIdx].circuit_location) +
-        " >= " + std::to_string(ptsbeTrace.size()));
-  }
-
+  detail::forEachTrajectoryOp(
+      ptsbeTrace, trajectory,
+      [&](const TraceInstruction &inst) {
+        merged.push_back(detail::convertToSimulatorTask<ScalarType>(inst));
+      },
+      [&](const cudaq::KrausSelection &selection,
+          const TraceInstruction &inst) {
+        if (includeIdentity || selection.is_error)
+          merged.push_back(
+              detail::krausSelectionToTask<ScalarType>(selection, inst));
+      });
   return merged;
 }
 
@@ -74,6 +59,29 @@ std::size_t PTSBatch::totalShots() const {
 } // namespace cudaq::ptsbe
 
 namespace cudaq::ptsbe::detail {
+
+std::vector<std::size_t>
+splitQubitBatches(std::size_t numQubits,
+                  const std::vector<std::size_t> &batchSizes,
+                  std::optional<std::size_t> lastBatchSize) {
+  if (batchSizes.empty() ||
+      std::ranges::find(batchSizes, 0u) != batchSizes.end() ||
+      lastBatchSize == 0u)
+    throw std::invalid_argument(
+        "Invalid qubit batch size, must be a positive integer.");
+  const std::size_t last =
+      lastBatchSize ? std::min(*lastBatchSize, numQubits) : 0;
+  std::vector<std::size_t> sizes;
+  for (std::size_t remaining = numQubits - last; remaining > 0;) {
+    const std::size_t size = std::min(
+        batchSizes[std::min(sizes.size(), batchSizes.size() - 1)], remaining);
+    sizes.push_back(size);
+    remaining -= size;
+  }
+  if (last > 0)
+    sizes.push_back(last);
+  return sizes;
+}
 
 template <typename ScalarType>
 GateTask<ScalarType> convertToSimulatorTask(const TraceInstruction &inst) {
@@ -251,8 +259,13 @@ std::vector<cudaq::sample_result> dispatchPTSBE(SimulatorType &sim,
   const bool forceGeneric =
       cudaq::getEnvBool("CUDAQ_PTSBE_FORCE_GENERIC", false);
 
+  auto *batchSim = dynamic_cast<BatchSimulator *>(&sim);
+  if (!batch.qubitBatchOptions.proportional &&
+      (forceGeneric || !batchSim || !batchSim->supportsNonProportionalPTSBE()))
+    throw std::runtime_error(
+        "Non-proportional PTSBE sampling is not supported on this target.");
+
   if (!forceGeneric) {
-    auto *batchSim = dynamic_cast<BatchSimulator *>(&sim);
     if (batchSim) {
       cudaq::info(
           "[ptsbe] Dispatching to BatchSimulator custom implementation");

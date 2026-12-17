@@ -307,12 +307,13 @@ static bool isRegistrationConstructor(Operation &op,
 /// `<kernel>`, of an entry kernel in `kernels`.
 static bool isKernelNameString(Operation &op,
                                const DenseSet<StringRef> &kernels) {
-  auto symbol = op.getAttrOfType<StringAttr>(SymbolTable::getSymbolAttrName());
-  auto value = op.getAttrOfType<StringAttr>("value");
-  if (op.getName().getStringRef() != "llvm.mlir.global" || !symbol || !value ||
-      !op.hasAttr("constant"))
+  auto global = dyn_cast<cudaq::cc::GlobalOp>(op);
+  if (!global || !global.getConstant())
     return false;
-  StringRef kernel = symbol.getValue();
+  auto value = dyn_cast_or_null<StringAttr>(global.getValueAttr());
+  if (!value)
+    return false;
+  StringRef kernel = global.getSymName();
   StringRef text = value.getValue();
   return kernel.consume_back(".kernelName") && kernels.contains(kernel) &&
          text.consume_back(StringRef("\0", 1)) && text == kernel;

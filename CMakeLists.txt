@@ -1044,6 +1044,7 @@ if (CUDAQ_REALTIME_DIR)
   endif()
 
   find_package(cudaq-realtime CONFIG REQUIRED
+    OPTIONAL_COMPONENTS cpu_roce_transport
     PATHS "${CUDAQ_REALTIME_DIR}"
     NO_DEFAULT_PATH)
 

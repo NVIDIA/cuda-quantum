@@ -7,6 +7,9 @@
  ******************************************************************************/
 
 #include "cudaq_internal/compiler/LoweringHandler.h"
+#include "cudaq/Optimizer/Transforms/Passes.h"
+#include "mlir/Dialect/Func/IR/FuncOps.h"
+#include "mlir/Pass/PassManager.h"
 
 namespace {
 
@@ -58,23 +61,25 @@ public:
     if (referenceProfile.measurementType ==
             cudaq::config::MeasurementForm::single_qubit ||
         referenceProfile.resetAfterMeasure)
-      passes.preDeployPasses = "expand-measurements";
+      passes.preDeployPasses = [](mlir::OpPassManager &pm) {
+        pm.addPass(cudaq::opt::createExpandMeasurementsPass());
+      };
 
     if (!referenceProfile.basisGates.empty()) {
-      passes.postDeployPasses = "basis-conversion{basis=";
-      bool first = true;
-      for (const auto &gate : referenceProfile.basisGates) {
-        if (!first)
-          passes.postDeployPasses += ",";
-        first = false;
-        passes.postDeployPasses += gate;
-      }
-      passes.postDeployPasses += "}";
+      passes.postDeployPasses =
+          [basis = referenceProfile.basisGates](mlir::OpPassManager &pm) {
+            cudaq::opt::BasisConversionOptions basisOptions;
+            basisOptions.basis.assign(basis.begin(), basis.end());
+            pm.addPass(cudaq::opt::createBasisConversion(basisOptions));
+          };
     }
 
     if (referenceProfile.resetAfterMeasure)
-      passes.postFinalizePasses =
-          "func.func(combine-quantum-alloc,qubit-reset-before-reuse)";
+      passes.postFinalizePasses = [](mlir::OpPassManager &pm) {
+        auto &funcPM = pm.nest<mlir::func::FuncOp>();
+        funcPM.addPass(cudaq::opt::createCombineQuantumAllocations());
+        funcPM.addPass(cudaq::opt::createQubitResetBeforeReuse());
+      };
 
     return passes;
   }

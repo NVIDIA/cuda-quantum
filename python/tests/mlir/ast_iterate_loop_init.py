@@ -26,21 +26,11 @@ def test_iterate_list_init():
 
 # CHECK-LABEL:   func.func @__nvqpp__mlirgen__kernel..
 # CHECK-SAME:      %[[VAL_0:.*]]: f64) attributes {"cudaq-entrypoint", "cudaq-kernel"} {
-# CHECK-DAG:       %[[VAL_1:.*]] = arith.constant 3 : i64
-# CHECK-DAG:       %[[VAL_2:.*]] = arith.constant 2 : i64
 # CHECK-DAG:       %[[VAL_3:.*]] = arith.constant 1 : i64
 # CHECK-DAG:       %[[VAL_4:.*]] = arith.constant 0 : i64
 # CHECK-DAG:       %[[VAL_5:.*]] = arith.constant 4 : i64
 # CHECK-DAG:       %[[VAL_7:.*]] = quake.alloca !quake.veq<4>
-# CHECK-DAG:       %[[VAL_8:.*]] = cc.alloca !cc.array<i64 x 4>
-# CHECK:           %[[VAL_9:.*]] = cc.cast %[[VAL_8]] : (!cc.ptr<!cc.array<i64 x 4>>) -> !cc.ptr<i64>
-# CHECK:           cc.store %[[VAL_4]], %[[VAL_9]] : !cc.ptr<i64>
-# CHECK:           %[[VAL_10:.*]] = cc.compute_ptr %[[VAL_8]][1] : (!cc.ptr<!cc.array<i64 x 4>>) -> !cc.ptr<i64>
-# CHECK:           cc.store %[[VAL_3]], %[[VAL_10]] : !cc.ptr<i64>
-# CHECK:           %[[VAL_11:.*]] = cc.compute_ptr %[[VAL_8]][2] : (!cc.ptr<!cc.array<i64 x 4>>) -> !cc.ptr<i64>
-# CHECK:           cc.store %[[VAL_2]], %[[VAL_11]] : !cc.ptr<i64>
-# CHECK:           %[[VAL_12:.*]] = cc.compute_ptr %[[VAL_8]][3] : (!cc.ptr<!cc.array<i64 x 4>>) -> !cc.ptr<i64>
-# CHECK:           cc.store %[[VAL_1]], %[[VAL_12]] : !cc.ptr<i64>
+# CHECK-DAG:       %[[VAL_8:.*]] = cc.address_of @{{.*}}.rodata_{{[0-9]+}} : !cc.ptr<!cc.array<i64 x 4>>
 # CHECK:           %[[VAL_13:.*]]:2 = cc.loop while ((%[[VAL_14:.*]] = %[[VAL_4]], %[[VAL_16:.*]] = %[[VAL_0]]) -> (i64, f64)) {
 # CHECK:             %[[VAL_17:.*]] = arith.cmpi slt, %[[VAL_14]], %[[VAL_5]] : i64
 # CHECK:             cc.condition %[[VAL_17]](%[[VAL_14]], %[[VAL_16]] : i64, f64)
@@ -62,3 +52,4 @@ def test_iterate_list_init():
 # CHECK:           quake.dealloc %[[VAL_7]] : !quake.veq<4>
 # CHECK:           return
 # CHECK:         }
+# CHECK:         cc.global constant private @{{.*}}.rodata_{{[0-9]+}} (dense<[0, 1, 2, 3]> : tensor<4xi64>) : !cc.array<i64 x 4>

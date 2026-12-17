@@ -53,14 +53,14 @@ struct Bystander {
 // CHECK-NOT:     @__quantum__qis__h
 // CHECK:         ret void
 
-// LOADER:      @CallerCodeHolder.extract_device_code("module attributes
+// LOADER:      @CallerCodeHolder.extract_device_code ("module attributes
 // LOADER-SAME:   func.func @__nvqpp__mlirgen__Caller() attributes {{\{[^}]*}}quake.optimizationLevel = 0 : i32}
-// LOADER:      @BystanderCodeHolder.extract_device_code("module attributes
+// LOADER:      @BystanderCodeHolder.extract_device_code ("module attributes
 // LOADER-SAME:   func.func @__nvqpp__mlirgen__Bystander() attributes {\22cudaq-entrypoint\22, \22cudaq-kernel\22}
 
 // With `-fquantum-opt-level=2`, every kernel without a level gets level 2. A
 // kernel that (transitively) calls a marked kernel keeps level 0.
-// LEVEL2:      @CallerCodeHolder.extract_device_code("module attributes
+// LEVEL2:      @CallerCodeHolder.extract_device_code ("module attributes
 // LEVEL2-SAME:   func.func @__nvqpp__mlirgen__Caller() attributes {{\{[^}]*}}quake.optimizationLevel = 0 : i32}
-// LEVEL2:      @BystanderCodeHolder.extract_device_code("module attributes
+// LEVEL2:      @BystanderCodeHolder.extract_device_code ("module attributes
 // LEVEL2-SAME:   func.func @__nvqpp__mlirgen__Bystander() attributes {{\{[^}]*}}quake.optimizationLevel = 2 : i32}

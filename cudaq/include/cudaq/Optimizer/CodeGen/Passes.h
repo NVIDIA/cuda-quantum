@@ -31,7 +31,28 @@ class LLVMStructType;
 }
 } // namespace mlir
 
+namespace llvm {
+class Module;
+}
+
 namespace cudaq::opt {
+
+/// Record on \p module the QIR module flags that a base or adaptive profile
+/// program requires, as the `QIRModuleFlagsAttrName` attribute. \p transport
+/// is the profile specification, `<name>[:<version>[:<options>]]`, where the
+/// name is `qir-base`, `qir-adaptive` or one of the QIR API names
+/// `base-profile` and `adaptive-profile`. Other names are ignored.
+///
+/// The flags follow from the profile, its version and options, and from the
+/// code. An adaptive profile program that calls a kernel defined in the module
+/// is not a flat circuit, so it gets the `user_functions` (QIR 0.1) or
+/// `ir_functions` (QIR 1.0) flag without the user asking for it.
+void setQIRProfileModuleFlags(mlir::ModuleOp module, llvm::StringRef transport);
+
+/// Add the flags recorded by `setQIRProfileModuleFlags` on \p module to
+/// \p llvmModule, which was translated from it. Does nothing when there are
+/// none.
+void applyQIRModuleFlags(mlir::Operation *module, llvm::Module &llvmModule);
 
 /// Convert (generic) QIR to the profile-specific QIR for a specific target.
 /// @param pm Pass Manager to add QIR passes to
@@ -86,6 +107,21 @@ void registerCodegenForQIRPipeline();
 /// Register the pipeline that prepares supported Quake IR for wire-set
 /// conversion.
 void registerPrepareForWiresetPipeline();
+
+struct LoopUnrollOptions;
+/// Append the `prepare-for-wireset` pipeline: unroll loops as
+/// \p loopUnrollOptions allows and convert to linear values. With
+/// \p addWireset, also borrow every qubit from a new wire set. With
+/// \p decomposeExpPauli, decompose each `exp_pauli` whose Pauli word is
+/// known. With \p eraseImplicitOutput, erase the implicit output, so that
+/// qubits the kernel never measures can be dropped. With
+/// \p uniqueRegisterNames, give each measurement that shares a register
+/// name a unique name.
+void addPrepareForWiresetPipeline(mlir::OpPassManager &pm,
+                                  const LoopUnrollOptions &loopUnrollOptions,
+                                  bool addWireset, bool decomposeExpPauli,
+                                  bool eraseImplicitOutput,
+                                  bool uniqueRegisterNames);
 
 void registerWireSetToProfileQIRPipeline();
 void populateCCTypeConversions(mlir::LLVMTypeConverter *converter);

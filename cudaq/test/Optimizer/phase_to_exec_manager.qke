@@ -34,5 +34,5 @@ func.func @phase_to_exec_manager() {
 // CHECK: %[[X1_ADDR:[a-zA-Z0-9_.$-]+]] = cc.address_of @[[X_GLOBAL]]
 // CHECK: %[[X1_NAME:[a-zA-Z0-9_.$-]+]] = cc.cast %[[X1_ADDR]]
 // CHECK: call @__nvqpp__cudaq_em_apply(%[[X1_NAME]], %[[ZERO]],
-// CHECK: llvm.mlir.global private constant @[[X_GLOBAL]]("x\00")
-// CHECK: llvm.mlir.global private constant @[[R1_GLOBAL]]("r1\00")
+// CHECK: cc.global constant private @[[X_GLOBAL]] ("x\00") : !cc.array<i8 x 2>
+// CHECK: cc.global constant private @[[R1_GLOBAL]] ("r1\00") : !cc.array<i8 x 3>
