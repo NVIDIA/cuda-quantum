@@ -103,6 +103,26 @@ def test_ptsbe_sample_async(bell_kernel):
     assert bell_counts >= shots * 0.8, "Most outcomes should be 00/11"
 
 
+def test_ptsbe_sample_async_explicit_measurements():
+
+    @cudaq.kernel
+    def kernel():
+        q = cudaq.qvector(3)
+        x(q[0])
+        mz(q[2])
+        mz(q[0])
+        mz(q[1])
+
+    result = cudaq.ptsbe.sample_async(kernel,
+                                      shots_count=20,
+                                      explicit_measurements=True).get()
+    assert dict(result.items()) == {"010": 20}
+    assert len(result.get_sequential_data()) == 20
+
+    result = cudaq.ptsbe.sample_async(kernel, shots_count=20).get()
+    assert dict(result.items()) == {"100": 20}
+
+
 def test_ptsbe_sample_async_many_no_race(bell_kernel):
     """Fire many async tasks and verify all succeed.
 
