@@ -74,26 +74,6 @@ public:
   /// supports parallel distribution of quantum tasks.
   virtual bool supports_task_distribution() const { return false; }
 
-  /// Specify the execution context for the current thread.
-  // [remove at]: runtime refactor release
-  [[deprecated("set_exec_ctx is deprecated - please use with_execution_context "
-               "instead.")]] void
-  set_exec_ctx(ExecutionContext *ctx);
-
-  /// Return the current execution context
-  // [remove at]: runtime refactor release
-  [[deprecated("get_exec_ctx is deprecated - please use "
-               "cudaq::getExecutionContext() instead.")]] ExecutionContext *
-  get_exec_ctx() const {
-    return getExecutionContext();
-  }
-
-  /// Reset the execution context for the current thread.
-  // [remove at]: runtime refactor release
-  [[deprecated("reset_exec_ctx is deprecated - please use "
-               "with_execution_context instead.")]] void
-  reset_exec_ctx();
-
   /// @brief Execute the given function within the given execution context.
   template <typename Callable, typename... Args>
   auto with_execution_context(ExecutionContext &ctx, Callable &&f,
@@ -308,6 +288,10 @@ protected:
 
 private:
   friend class detail::with_platform_in_library_mode;
+  friend void set_random_seed(std::size_t seed);
+
+  std::optional<std::size_t> getQpuIdForExecutionThread() const;
+  static void prepareCurrentWorkerForSeed();
 
   // Helper to validate QPU Id
   void validateQpuId(std::size_t qpuId) const;

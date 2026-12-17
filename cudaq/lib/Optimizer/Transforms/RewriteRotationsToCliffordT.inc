@@ -22,19 +22,16 @@ classifyCliffordTAngle(const llvm::APFloat &angle, double epsilon) {
 template <typename QOP>
 static Value emitSimplifiedRotation(PatternRewriter &rewriter, QOP rotation,
                                     std::int64_t quarterTurns) {
-  static_assert(llvm::is_one_of<QOP, cudaq::quake::R1Op,
-                                cudaq::quake::RxOp, cudaq::quake::RyOp,
-                                cudaq::quake::RzOp>::value);
+  static_assert(llvm::is_one_of<QOP, cudaq::quake::R1Op, cudaq::quake::RxOp,
+                                cudaq::quake::RyOp, cudaq::quake::RzOp>::value);
 
   const Location location = rotation.getLoc();
-  cudaq::opt::decomp::QuakeOperatorCreator creator(rewriter);
   Value target = rotation.getTarget();
   const unsigned rotationClass =
       static_cast<unsigned>(llvm::mod(quarterTurns, 8));
   const bool needsBasisChange =
       rotationClass != 0 && rotationClass != 4 &&
-      llvm::is_one_of<QOP, cudaq::quake::RxOp,
-                      cudaq::quake::RyOp>::value;
+      llvm::is_one_of<QOP, cudaq::quake::RxOp, cudaq::quake::RyOp>::value;
 
   // Non-`R1` rotations (`Rx`, `Ry`, and `Rz`) need a scalar
   // exp(-i*k*pi/8) to make their named-gate replacements exactly equal rather
@@ -47,27 +44,27 @@ static Value emitSimplifiedRotation(PatternRewriter &rewriter, QOP rotation,
       llvm::APFloat value = cudaq::opt::detail::canonicalMultipleOfPi(
           quarterTurns, /*denominator=*/4, phaseType.getFloatSemantics());
       // Divide the angle by two.
-      value =
-          llvm::scalbn(value, -1, llvm::APFloat::rmNearestTiesToEven);
+      value = llvm::scalbn(value, -1, llvm::APFloat::rmNearestTiesToEven);
       // Negate it for the required phase.
       value.changeSign();
       return value;
     }();
     const FloatAttr phaseAttr = rewriter.getFloatAttr(phaseType, phaseAngle);
-    const Value phaseValue = arith::ConstantOp::create(
-        rewriter, location, phaseType, phaseAttr);
+    const Value phaseValue =
+        arith::ConstantOp::create(rewriter, location, phaseType, phaseAttr);
     SmallVector<Value> noControls;
-    creator.create<cudaq::quake::PhaseOp>(
-        location, ValueRange{phaseValue}, noControls, target);
+    cudaq::quake::createGate<cudaq::quake::PhaseOp>(
+        rewriter, location, ValueRange{phaseValue}, noControls, target);
   }
 
   // Conjugate the remaining X/Y classes into the Z basis.
   if (needsBasisChange) {
     if constexpr (std::is_same_v<QOP, cudaq::quake::RxOp>) {
-      creator.create<cudaq::quake::HOp>(location, target);
+      cudaq::quake::createGate<cudaq::quake::HOp>(rewriter, location, target);
     } else if constexpr (std::is_same_v<QOP, cudaq::quake::RyOp>) {
-      creator.create<cudaq::quake::SOp>(location, true, target);
-      creator.create<cudaq::quake::HOp>(location, target);
+      cudaq::quake::createGate<cudaq::quake::SOp>(rewriter, location, true,
+                                                  target);
+      cudaq::quake::createGate<cudaq::quake::HOp>(rewriter, location, target);
     }
   }
 
@@ -75,33 +72,37 @@ static Value emitSimplifiedRotation(PatternRewriter &rewriter, QOP rotation,
   case 0: // `0`: identity.
     return target;
   case 1: // `pi/4`: `T`.
-    creator.create<cudaq::quake::TOp>(location, target);
+    cudaq::quake::createGate<cudaq::quake::TOp>(rewriter, location, target);
     break;
   case 2: // `pi/2`: `S`.
-    creator.create<cudaq::quake::SOp>(location, target);
+    cudaq::quake::createGate<cudaq::quake::SOp>(rewriter, location, target);
     break;
   case 3: // `3*pi/4`: `S` followed by `T`.
-    creator.create<cudaq::quake::SOp>(location, target);
-    creator.create<cudaq::quake::TOp>(location, target);
+    cudaq::quake::createGate<cudaq::quake::SOp>(rewriter, location, target);
+    cudaq::quake::createGate<cudaq::quake::TOp>(rewriter, location, target);
     break;
   case 4: // `pi`: direct Pauli gate; no basis change.
     if constexpr (std::is_same_v<QOP, cudaq::quake::RxOp>) {
-      creator.create<cudaq::quake::XOp>(location, target);
+      cudaq::quake::createGate<cudaq::quake::XOp>(rewriter, location, target);
     } else if constexpr (std::is_same_v<QOP, cudaq::quake::RyOp>) {
-      creator.create<cudaq::quake::YOp>(location, target);
+      cudaq::quake::createGate<cudaq::quake::YOp>(rewriter, location, target);
     } else {
-      creator.create<cudaq::quake::ZOp>(location, target);
+      cudaq::quake::createGate<cudaq::quake::ZOp>(rewriter, location, target);
     }
     break;
   case 5: // `5*pi/4`: adjoint `S` followed by adjoint `T`.
-    creator.create<cudaq::quake::SOp>(location, true, target);
-    creator.create<cudaq::quake::TOp>(location, true, target);
+    cudaq::quake::createGate<cudaq::quake::SOp>(rewriter, location, true,
+                                                target);
+    cudaq::quake::createGate<cudaq::quake::TOp>(rewriter, location, true,
+                                                target);
     break;
   case 6: // `3*pi/2`: adjoint `S`.
-    creator.create<cudaq::quake::SOp>(location, true, target);
+    cudaq::quake::createGate<cudaq::quake::SOp>(rewriter, location, true,
+                                                target);
     break;
   case 7: // `7*pi/4`: adjoint `T`.
-    creator.create<cudaq::quake::TOp>(location, true, target);
+    cudaq::quake::createGate<cudaq::quake::TOp>(rewriter, location, true,
+                                                target);
     break;
   default:
     llvm_unreachable("quarter-turn class must be reduced modulo eight");
@@ -110,10 +111,10 @@ static Value emitSimplifiedRotation(PatternRewriter &rewriter, QOP rotation,
   // Restore the original axis after the Z-basis gate sequence.
   if (needsBasisChange) {
     if constexpr (std::is_same_v<QOP, cudaq::quake::RxOp>) {
-      creator.create<cudaq::quake::HOp>(location, target);
+      cudaq::quake::createGate<cudaq::quake::HOp>(rewriter, location, target);
     } else if constexpr (std::is_same_v<QOP, cudaq::quake::RyOp>) {
-      creator.create<cudaq::quake::HOp>(location, target);
-      creator.create<cudaq::quake::SOp>(location, target);
+      cudaq::quake::createGate<cudaq::quake::HOp>(rewriter, location, target);
+      cudaq::quake::createGate<cudaq::quake::SOp>(rewriter, location, target);
     }
   }
   return target;
@@ -156,8 +157,8 @@ public:
 
   LogicalResult matchAndRewrite(QOP rotation,
                                 PatternRewriter &rewriter) const override {
-    if (!rotation.getControls().empty() ||
-        rotation.getNegatedQubitControls() || rotation.getTargets().size() != 1)
+    if (!rotation.getControls().empty() || rotation.getNegatedQubitControls() ||
+        rotation.getTargets().size() != 1)
       return failure();
 
     if (!isa<cudaq::quake::WireType>(rotation.getTarget().getType()))
@@ -176,7 +177,7 @@ private:
 
 [[maybe_unused]] static void
 populateRotationsToCliffordTPatterns(RewritePatternSet &patterns,
-                                    double epsilon, Pass::Statistic &stat) {
+                                     double epsilon, Pass::Statistic &stat) {
   patterns.add<RewriteRotationToCliffordT<cudaq::quake::R1Op>,
                RewriteRotationToCliffordT<cudaq::quake::RxOp>,
                RewriteRotationToCliffordT<cudaq::quake::RyOp>,

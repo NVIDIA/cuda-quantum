@@ -56,6 +56,22 @@ def test_synthesize_2():
     assert np.isclose(result.expectation(), -1.74, atol=1e-2)
 
 
+def test_synthesize_tuple_argument_length():
+
+    @cudaq.kernel
+    def flip(pair: tuple[int, int]):
+        q = cudaq.qubit()
+        if pair[0] < pair[1]:
+            x(q)
+
+    specialized = cudaq.synthesize(flip, (5, 7))
+    assert cudaq.sample(specialized, shots_count=10)["1"] == 10
+    for pair in [(), (5,), (5, 7, 9)]:
+        with pytest.raises(RuntimeError,
+                           match=f"tuple.*{len(pair)} given and 2 expected"):
+            cudaq.synthesize(flip, pair)
+
+
 def test_synthesize_param_list():
 
     @cudaq.kernel

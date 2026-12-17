@@ -96,6 +96,7 @@
 /// The processed count is only final once the dispatch loop has exited, so it
 /// is printed on the way out rather than served on request.
 
+#include "host_handlers.h"
 #include "cudaq/realtime/daemon/bridge/bridge_interface.h"
 #include "cudaq/realtime/daemon/dispatcher/cudaq_realtime.h"
 #include <algorithm>
@@ -106,6 +107,7 @@
 #include <cstring>
 #include <fstream>
 #include <iostream>
+#include <iterator>
 #include <string>
 #include <thread>
 
@@ -113,10 +115,6 @@
 #include "driver_launch.h"
 #include <cuda_runtime.h>
 #endif
-
-// Provided by init_rpc_increment_function_table_host.cpp.
-extern "C" void
-setup_rpc_increment_function_table_host(cudaq_function_entry_t *h_entries);
 
 #ifdef CUDAQ_REALTIME_TEST_SERVER_DEVICE_PATH
 // Provided by init_rpc_increment_function_table.cu (rpc_increment_ft): an init
@@ -452,12 +450,14 @@ int main(int argc, char **argv) {
   // [5] Function table: the single increment handler.  The table's entries
   //     are read by the dispatch loop, so on the device path they live in
   //     device memory.
-  cudaq_function_entry_t entries[1];
+  cudaq_function_entry_t entries[std::size(kHostHandlers)];
   cudaq_function_table_t table{};
   table.entries = entries;
   table.count = 1;
   if (!cfg.device) {
-    setup_rpc_increment_function_table_host(entries);
+    for (std::size_t i = 0; i < std::size(kHostHandlers); ++i)
+      kHostHandlers[i](&entries[i]);
+    table.count = static_cast<std::uint32_t>(std::size(kHostHandlers));
   } else {
 #ifdef CUDAQ_REALTIME_TEST_SERVER_DEVICE_PATH
     // [5d] The DEVICE_CALL handler, in a device table.

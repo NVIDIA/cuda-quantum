@@ -681,6 +681,21 @@ def test_return_dynamics_measure_results():
                     assert res[i] == False
 
 
+@pytest.mark.parametrize("pair", [(5,), (5, 7, 9)])
+def test_run_tuple_argument_length(pair):
+
+    @cudaq.kernel
+    def second(values: tuple[int, int]) -> int:
+        q = cudaq.qubit()
+        x(q)
+        return values[1]
+
+    assert cudaq.run(second, (5, 7), shots_count=2) == [7, 7]
+    with pytest.raises(RuntimeError,
+                       match=f"tuple.*{len(pair)} given and 2 expected"):
+        cudaq.run(second, pair, shots_count=2)
+
+
 def test_return_tuple_int_float():
 
     @cudaq.kernel
@@ -858,6 +873,27 @@ def test_return_dataclass_int_bool():
     assert results[1] == MyClass(-16, True)
     assert results[0].x == -16
     assert results[0].y == True
+
+
+def test_dataclass_arg_with_bool_list():
+
+    @dataclass(slots=True)
+    class Flags:
+        a: int
+        f: list[bool]
+        b: int
+
+    @cudaq.kernel
+    def read_flags(s: Flags) -> int:
+        r = 1000 * s.a + 100 * s.b + 10 * len(s.f)
+        if s.f[1]:
+            r += 1
+        return r
+
+    results = cudaq.run(read_flags,
+                        Flags(3, [False, True, True], 7),
+                        shots_count=1)
+    assert results[0] == 3731
 
 
 def test_return_dataclass_bool_int():

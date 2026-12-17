@@ -1,0 +1,104 @@
+// ========================================================================== //
+// Copyright (c) 2026 NVIDIA Corporation & Affiliates.                        //
+// All rights reserved.                                                       //
+//                                                                            //
+// This source code and the accompanying materials are made available under   //
+// the terms of the Apache License 2.0 which accompanies this distribution.   //
+// ========================================================================== //
+
+// RUN: cudaq-opt --normalize-1q-clifford-t %s | FileCheck %s
+
+// An atomic quantum region is a barrier for chains of exact Clifford+T gates.
+// Each `t` pair below would normalize to a single `s` if the pair formed one
+// chain. These tests cover cases that normalize_single_qubit_clifford_t.qke
+// does not: a wire that crosses two adjacent atomic regions, and chains of
+// controlled gates, whose controls must also thread through the same wires.
+
+// A wire that leaves one atomic region and enters the next crosses two
+// boundaries, so the two `t` gates do not combine.
+func.func @adjacent_atomic_scopes(%arg0: !quake.wire) -> !quake.wire {
+  %0 = cc.scope -> (!quake.wire) atomic {
+    %1 = quake.t %arg0 : (!quake.wire) -> !quake.wire
+    cc.continue %1 : !quake.wire
+  }
+  %2 = cc.scope -> (!quake.wire) atomic {
+    %3 = quake.t %0 : (!quake.wire) -> !quake.wire
+    cc.continue %3 : !quake.wire
+  }
+  return %2 : !quake.wire
+}
+
+// CHECK-LABEL: func.func @adjacent_atomic_scopes(
+// CHECK:         cc.scope -> (!quake.wire) atomic {
+// CHECK-NEXT:      %[[T0:.*]] = quake.t %arg0
+// CHECK-NEXT:      cc.continue %[[T0]]
+// CHECK-NEXT:    }
+// CHECK-NEXT:    %[[SECOND:.*]] = cc.scope -> (!quake.wire) atomic {
+// CHECK-NEXT:      %[[T1:.*]] = quake.t
+// CHECK-NEXT:      cc.continue %[[T1]]
+// CHECK-NEXT:    }
+// CHECK-NEXT:    return %[[SECOND]]
+
+// A chain of controlled gates inside an atomic region normalizes: the two
+// controlled `t` gates become one controlled `s`.
+func.func @controlled_chain_inside_atomic_scope(%control: !quake.wire,
+    %target: !quake.wire) -> (!quake.wire, !quake.wire) {
+  %0:2 = cc.scope -> (!quake.wire, !quake.wire) atomic {
+    %1:2 = quake.t [%control] %target : (!quake.wire, !quake.wire) -> (!quake.wire, !quake.wire)
+    %2:2 = quake.t [%1#0] %1#1 : (!quake.wire, !quake.wire) -> (!quake.wire, !quake.wire)
+    cc.continue %2#0, %2#1 : !quake.wire, !quake.wire
+  }
+  return %0#0, %0#1 : !quake.wire, !quake.wire
+}
+
+// CHECK-LABEL: func.func @controlled_chain_inside_atomic_scope(
+// CHECK:         cc.scope -> (!quake.wire, !quake.wire) atomic {
+// CHECK-NEXT:      quake.s [%arg0] %arg1
+// CHECK-NOT:       quake.t
+// CHECK:           cc.continue
+
+// The same controlled pair split by an atomic boundary is left as it is.
+func.func @controlled_chain_across_atomic_scope(%control: !quake.wire,
+    %target: !quake.wire) -> (!quake.wire, !quake.wire) {
+  %0:2 = quake.t [%control] %target : (!quake.wire, !quake.wire) -> (!quake.wire, !quake.wire)
+  %1:2 = cc.scope -> (!quake.wire, !quake.wire) atomic {
+    %2:2 = quake.t [%0#0] %0#1 : (!quake.wire, !quake.wire) -> (!quake.wire, !quake.wire)
+    cc.continue %2#0, %2#1 : !quake.wire, !quake.wire
+  }
+  return %1#0, %1#1 : !quake.wire, !quake.wire
+}
+
+// CHECK-LABEL: func.func @controlled_chain_across_atomic_scope(
+// CHECK:         %[[FIRST:.*]]:2 = quake.t [%arg0] %arg1
+// CHECK-NEXT:    %[[REGION:.*]]:2 = cc.scope -> (!quake.wire, !quake.wire) atomic {
+// CHECK-NEXT:      %[[SECOND:.*]]:2 = quake.t [%[[FIRST]]#0] %[[FIRST]]#1
+// CHECK-NEXT:      cc.continue %[[SECOND]]#0, %[[SECOND]]#1
+// CHECK-NEXT:    }
+// CHECK-NEXT:    return %[[REGION]]#0, %[[REGION]]#1
+
+// An ordinary scope nested in an atomic region is transparent, but the atomic
+// region around it is not: the `t` outside does not join the chain inside.
+// The two `t` gates inside, one in the ordinary scope, become one `s`.
+func.func @ordinary_scope_inside_atomic_scope(%arg0: !quake.wire) -> !quake.wire {
+  %0 = quake.t %arg0 : (!quake.wire) -> !quake.wire
+  %1 = cc.scope -> (!quake.wire) atomic {
+    %2 = quake.t %0 : (!quake.wire) -> !quake.wire
+    %3 = cc.scope -> (!quake.wire) {
+      %4 = quake.t %2 : (!quake.wire) -> !quake.wire
+      cc.continue %4 : !quake.wire
+    }
+    cc.continue %3 : !quake.wire
+  }
+  return %1 : !quake.wire
+}
+
+// CHECK-LABEL: func.func @ordinary_scope_inside_atomic_scope(
+// CHECK:         %[[OUTER:.*]] = quake.t %arg0
+// CHECK-NEXT:    %[[REGION:.*]] = cc.scope -> (!quake.wire) atomic {
+// CHECK-NEXT:      %[[S:.*]] = quake.s %[[OUTER]]
+// CHECK-NEXT:      %[[PLAIN:.*]] = cc.scope -> (!quake.wire) {
+// CHECK-NEXT:        cc.continue %[[S]]
+// CHECK-NEXT:      }
+// CHECK-NEXT:      cc.continue %[[PLAIN]]
+// CHECK-NEXT:    }
+// CHECK-NEXT:    return %[[REGION]]

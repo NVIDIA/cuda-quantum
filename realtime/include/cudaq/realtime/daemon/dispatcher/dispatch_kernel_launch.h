@@ -57,9 +57,6 @@ struct __attribute__((packed)) RPCResponse {
 ///                  kernel fills the remaining header fields (magic, status,
 ///                  request_id, ptp_timestamp) after the call and forces
 ///                  result_len to 0 when the returned status is non-zero.
-///                  On an in-place ring tx_slot aliases rx_slot (the two
-///                  headers share one layout), so read what you need from
-///                  the request before writing the response.
 /// @param slot_size Byte size of each slot (the TX stride on the device path).
 /// @return Status code (0 = success).  CUDAQ_DISPATCH_STATUS_TRIGGER_GRAPH
 ///         keeps its meaning (see cudaq_realtime.h).

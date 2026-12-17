@@ -167,6 +167,19 @@ def test_ionq_observe_broadcast():
     assert np.allclose([r.expectation() for r in results], expected, atol=0.1)
 
 
+def test_ionq_job_options():
+    url = "http://localhost:{}".format(port)
+    cudaq.set_target("ionq", url=url, noise="aria-1", debias=True, sharpen=True)
+
+    @cudaq.kernel
+    def kernel():
+        qubit = cudaq.qubit()
+        ry(0.6, qubit)
+
+    # The mock keeps only the most likely outcome when asked to sharpen.
+    assert len(cudaq.sample(kernel)) == 1
+
+
 def test_ionq_u3_decomposition():
 
     @cudaq.kernel

@@ -73,7 +73,7 @@ option(CUDAQ_REALTIME_BUILD_TESTS
 option(CUDAQ_REALTIME_BUILD_EXAMPLES
        "Generate build targets for the CUDAQ real-time example programs" ON)
 option(CUDAQ_REALTIME_ENABLE_HSB_TOOLS
-       "Build HSB bridge/emulator/playback tools (requires the holoscan-sensor-bridge libraries)."
+       "Build the CPU and GPU RoCE providers and the HSB bridge/emulator/playback tools (requires the holoscan-sensor-bridge libraries). When OFF, no RoCE is built."
        OFF)
 option(CUDAQ_REALTIME_ENABLE_SANITIZERS
        "Enable Address Sanitizer (ASan) and Undefined Behavior Sanitizer (UBSan)."
@@ -155,6 +155,23 @@ endif()
 
 find_package(Threads REQUIRED)
 
+# With HSB tools on, the CPU and GPU RoCE providers are both required, and
+# both come from the one HSB build named here; a missing dependency is a
+# configure error, not a silently dropped provider.
+if (CUDAQ_REALTIME_ENABLE_HSB_TOOLS)
+  if (NOT CUDA_FOUND)
+    message(FATAL_ERROR
+      "CUDAQ_REALTIME_ENABLE_HSB_TOOLS=ON requires CUDA: the GPU RoCE provider "
+      "and the bridge providers are built only with it.")
+  endif()
+  if (NOT HOLOSCAN_SENSOR_BRIDGE_SOURCE_DIR OR
+      NOT HOLOSCAN_SENSOR_BRIDGE_BUILD_DIR)
+    message(FATAL_ERROR
+      "CUDAQ_REALTIME_ENABLE_HSB_TOOLS=ON requires "
+      "HOLOSCAN_SENSOR_BRIDGE_SOURCE_DIR and HOLOSCAN_SENSOR_BRIDGE_BUILD_DIR.")
+  endif()
+endif()
+
 if(CUDAQ_REALTIME_STANDALONE_BUILD)
   # Standalone realtime owns its distribution linker policy. Integrated CUDA-Q
   # builds inherit the top-level CUDA-Q runtime/dependency link settings.
@@ -184,6 +201,16 @@ install(EXPORT cudaq-realtime-targets
   NAMESPACE cudaq::
   DESTINATION ${CMAKE_INSTALL_LIBDIR}/cmake/cudaq-realtime
   COMPONENT Development)
+
+# Provides a higher level API than libibverbs for cudaq to simulate
+# device_call
+if (CUDAQ_REALTIME_HAS_CPU_ROCE)
+  install(EXPORT cudaq-realtime-cpu-roce-targets
+    FILE cudaq-realtime-cpu-roce-targets.cmake
+    NAMESPACE cudaq::
+    DESTINATION ${CMAKE_INSTALL_LIBDIR}/cmake/cudaq-realtime
+    COMPONENT Development)
+endif()
 
 install(FILES
   ${CMAKE_CURRENT_BINARY_DIR}/cmake/cudaq-realtime-config.cmake

@@ -15,11 +15,13 @@ add_cudaq_unittest("OptimizerUnitTests" "optimizer-unit-tests"
         DecompositionPatternSelectionTest.cpp
         CliffordTSynthesisTester.cpp
         StatePreparationTest.cpp
+        SingleQubitChainTest.cpp
     INCLUDES
         ${CMAKE_SOURCE_DIR}/runtime
         ${CMAKE_SOURCE_DIR}/cudaq/lib/Optimizer/Transforms
     LINKED_LIBS
         MLIRArithDialect
+        MLIRControlFlowDialect
         MLIRFuncDialect
         MLIRTransforms
         MLIRParser

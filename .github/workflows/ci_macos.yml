@@ -130,9 +130,21 @@ jobs:
   # ============================================================================
   # Build and test CUDA-Q
   # ============================================================================
-  build_and_test:
-    name: Build & Test (arm64)
+  # The test suites are split across shards (targettests dominates), each
+  # building CUDA-Q itself. The Build & Test job below gates on all of them.
+  test_shard:
+    name: Test (arm64, shard ${{ matrix.shard }}/3)
     needs: [devdeps, metadata]
+    strategy:
+      matrix:
+        include:
+          - shard: 1
+            suites: ctest,targettests
+          - shard: 2
+            suites: lit,targettests
+          - shard: 3
+            suites: runtime,pymlir,interop,targettests
+      fail-fast: false
     runs-on: macos-26
     permissions:
       contents: read
@@ -215,7 +227,9 @@ jobs:
       - name: Build CUDA-Q
         run: bash scripts/build_cudaq.sh -v -- -DCUDAQ_TEST_OMP_SLOTS=2
 
+      # All shards build the same thing, so one push is enough.
       - name: Push ccache to GHCR
+        if: matrix.shard == 1
         uses: ./.github/actions/ccache-push
         with:
           cache-key: arm64-build
@@ -224,7 +238,23 @@ jobs:
           upload-log: 'true'
 
       - name: Run tests
-        run: bash scripts/run_tests.sh -v
+        run: bash scripts/run_tests.sh -v -t ${{ matrix.suites }} -s ${{ matrix.shard }}/3
+
+  # Keeps the name of the required status check stable.
+  build_and_test:
+    name: Build & Test (arm64)
+    needs: [test_shard]
+    if: ${{ always() }}
+    runs-on: ubuntu-latest
+    permissions: {}
+    steps:
+      - name: Check test shards
+        run: |
+          result="${{ needs.test_shard.result }}"
+          if [ "$result" = "failure" ] || [ "$result" = "cancelled" ]; then
+            echo "::error::Test shards finished with result $result"
+            exit 1
+          fi
 
   # ============================================================================
   # Build Python wheels for all supported Python versions

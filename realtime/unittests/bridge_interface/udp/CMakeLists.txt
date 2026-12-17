@@ -76,6 +76,7 @@ if (TARGET cudaq-realtime-test-server AND TARGET cudaq-realtime-udp-transport)
 
   target_link_libraries(test_udp_two_process PRIVATE
     GTest::gtest_main
+    cudaq-realtime-two-process
     cudaq-realtime-udp-transport
     Threads::Threads
   )

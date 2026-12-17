@@ -141,6 +141,10 @@ if (TARGET cudaq-realtime)
   add_subdirectory(test_server)
 endif()
 
+# The two-process tests' shared gtest layer; before the directories that use
+# it.
+add_subdirectory(two_process)
+
 if (CUDAQ_REALTIME_ENABLE_HSB_TOOLS)
   add_subdirectory(bridge_interface/gpu_roce)
 endif()

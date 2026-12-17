@@ -24,7 +24,7 @@ namespace cudaq {
 /// computation jobs.
 class IonQServerHelper : public ServerHelper {
   static constexpr const char *DEFAULT_URL = "https://api.ionq.co";
-  static constexpr const char *DEFAULT_VERSION = "v0.3";
+  static constexpr const char *DEFAULT_VERSION = "v0.4";
 
 public:
   /// @brief Returns the name of the server helper.
@@ -52,10 +52,6 @@ public:
   /// @brief Constructs the URL for retrieving a job based on a job ID.
   std::string constructGetJobPath(std::string &jobId) override;
 
-  /// @brief Constructs the URL for retrieving the results of a job based on the
-  /// server's response to a job submission.
-  std::string constructGetResultsPath(ServerMessage &postResponse);
-
   /// @brief Constructs the URL for retrieving the results of a job based on a
   /// job ID.
   std::string constructGetResultsPath(std::string &jobId);
@@ -75,9 +71,6 @@ public:
 private:
   /// @brief RestClient used for HTTP requests.
   RestClient client;
-
-  /// @brief Helper method to set the number of qubits based on the target.
-  int setQubits(const std::string &target);
 
   /// @brief Helper method to retrieve the value of an environment variable.
   std::string getEnvVar(const std::string &key, const std::string &defaultVal,
@@ -101,7 +94,6 @@ void IonQServerHelper::initialize(BackendConfig config) {
   backendConfig["version"] = DEFAULT_VERSION;
   backendConfig["user_agent"] = "cudaq/" + std::string(cudaq::getVersion());
   backendConfig["target"] = getValueOrDefault(config, "qpu", "simulator");
-  backendConfig["qubits"] = setQubits(backendConfig["target"]);
   // Retrieve the noise model setting (if provided)
   if (config.find("noise") != config.end())
     backendConfig["noise_model"] = config["noise"];
@@ -126,8 +118,6 @@ void IonQServerHelper::initialize(BackendConfig config) {
     backendConfig["debias"] = config["debias"];
   if (config.find("sharpen") != config.end())
     backendConfig["sharpen"] = config["sharpen"];
-  if (config.find("format") != config.end())
-    backendConfig["format"] = config["format"];
 }
 
 // Implementation of the getValueOrDefault function
@@ -155,26 +145,6 @@ std::string IonQServerHelper::getEnvVar(const std::string &key,
   return std::string(env_var);
 }
 
-// Helper function to get a value from a dictionary or return a default
-template <typename K, typename V>
-V getOrDefault(const std::unordered_map<K, V> &map, const K &key,
-               const V &defaultValue) {
-  auto it = map.find(key);
-  return (it != map.end()) ? it->second : defaultValue;
-}
-
-// Set the number of qubits based on the target
-int IonQServerHelper::setQubits(const std::string &target) {
-  static const std::unordered_map<std::string, int> qubitMap = {
-      {"simulator", 29},
-      {"qpu.harmony", 11},
-      {"qpu.aria-1", 25},
-      {"qpu.forte-enterprise-1", 36},
-      {"qpu.forte-enterprise-2", 36}};
-
-  return getOrDefault(qubitMap, target, 29); // 29 is the default value
-}
-
 // Check if a key exists in the backend configuration
 bool IonQServerHelper::keyExists(const std::string &key) const {
   return backendConfig.find(key) != backendConfig.end();
@@ -184,15 +154,16 @@ bool IonQServerHelper::keyExists(const std::string &key) const {
 ServerJobPayload
 IonQServerHelper::createJob(std::vector<KernelExecution> &circuitCodes) {
   // Check if the necessary keys exist in the configuration
-  if (!keyExists("target") || !keyExists("qubits") || !keyExists("job_path"))
+  if (!keyExists("target") || !keyExists("job_path"))
     throw std::runtime_error("Key doesn't exist in backendConfig.");
 
   std::vector<ServerMessage> jobs;
   for (auto &circuitCode : circuitCodes) {
     // Construct the job message
     ServerMessage job;
-    job["name"] = circuitCode.name;
-    job["target"] = backendConfig.at("target");
+    // The API rejects names longer than 100 characters.
+    job["name"] = circuitCode.name.substr(0, 100);
+    job["backend"] = backendConfig.at("target");
     // Add noise model config to the JSON job request if a noise model was
     // set and the IonQ 'simulator' target was selected.
     if (keyExists("noise_model") && backendConfig.at("target") == "simulator") {
@@ -201,16 +172,15 @@ IonQServerHelper::createJob(std::vector<KernelExecution> &circuitCodes) {
       job["noise"] = noiseModel;
     }
 
-    job["qubits"] = backendConfig.at("qubits");
     job["shots"] = shots;
-    job["input"]["format"] = "qir";
+    job["type"] = "ionq.qir.v1";
     job["input"]["data"] = circuitCode.code;
     // Include error mitigation configuration if set in backendConfig
     if (keyExists("debias")) {
       try {
         bool debiasValue =
             nlohmann::json::parse(backendConfig["debias"]).get<bool>();
-        job["error_mitigation"]["debias"] = debiasValue;
+        job["settings"]["error_mitigation"]["debiasing"] = debiasValue;
       } catch (const nlohmann::json::exception &e) {
         throw std::runtime_error(
             "Invalid value for 'debias'. It should be a boolean (true/false).");
@@ -238,18 +208,8 @@ std::string IonQServerHelper::extractJobId(ServerMessage &postResponse) {
 
 // Construct the path to get a job
 std::string IonQServerHelper::constructGetJobPath(ServerMessage &postResponse) {
-  // Check if the necessary keys exist in the response and the configuration
-  if (!postResponse.contains("results_url"))
-    throw std::runtime_error(
-        "ServerMessage doesn't contain 'results_url' key.");
-
-  if (!keyExists("url"))
-    throw std::runtime_error("Key 'url' doesn't exist in backendConfig.");
-
-  // Return the job path
-  auto ret = backendConfig.at("url") +
-             postResponse.at("results_url").get<std::string>();
-  return ret;
+  auto jobId = extractJobId(postResponse);
+  return constructGetJobPath(jobId);
 }
 
 // Overloaded version of constructGetJobPath for jobId input
@@ -258,63 +218,18 @@ std::string IonQServerHelper::constructGetJobPath(std::string &jobId) {
     throw std::runtime_error("Key 'job_path' doesn't exist in backendConfig.");
 
   // Return the job path
-  auto ret = backendConfig.at("job_path") + "?id=" + jobId;
+  auto ret = backendConfig.at("job_path") + "/" + jobId;
   return ret;
 }
 
-// Function to check if a URL already has query parameters
-bool hasQueryParameters(const std::string &url) {
-  return url.find("?") != std::string::npos;
-}
-
-// Function to append a query parameter to a URL
-void appendQueryParam(std::string &url, const std::string &param,
-                      const std::string &value) {
-  url += hasQueryParameters(url) ? "&" : "?";
-  url += param + "=" + value;
-}
-
 // Construct the path to get the results of a job
-std::string
-IonQServerHelper::constructGetResultsPath(ServerMessage &postResponse) {
-  // Check if the necessary keys exist in the response and the configuration
-  if (!postResponse.contains("jobs"))
-    throw std::runtime_error("ServerMessage doesn't contain 'jobs' key.");
-
-  auto &jobs = postResponse.at("jobs");
-
-  if (jobs.empty() || !jobs[0].contains("results_url"))
-    throw std::runtime_error("ServerMessage doesn't contain 'results_url' "
-                             "key in the first job.");
-
-  if (!keyExists("url"))
-    throw std::runtime_error("Key 'url' doesn't exist in backendConfig.");
-
-  std::string resultsPath =
-      backendConfig.at("url") + jobs[0].at("results_url").get<std::string>();
-
-  // If sharpen is true, add it to the query parameters
-  if (keyExists("sharpen") && backendConfig["sharpen"] == "true") {
-    appendQueryParam(resultsPath, "sharpen", "true");
-  }
-
-  // Get specific results format
-  if (keyExists("format")) {
-    appendQueryParam(resultsPath, "format", backendConfig["format"]);
-  } else {
-    appendQueryParam(resultsPath, "format", "qir.quantum-log.v0");
-  }
-
-  return resultsPath;
-}
-
-// Overloaded version of constructGetResultsPath for jobId input
 std::string IonQServerHelper::constructGetResultsPath(std::string &jobId) {
   if (!keyExists("job_path"))
     throw std::runtime_error("Key 'job_path' doesn't exist in backendConfig.");
 
   // Construct the results path
-  std::string resultsPath = backendConfig.at("job_path") + jobId + "/results";
+  std::string resultsPath =
+      backendConfig.at("job_path") + "/" + jobId + "/results/probabilities";
 
   // If sharpen is true, add it to the query parameters
   if (keyExists("sharpen") && backendConfig["sharpen"] == "true")
@@ -334,26 +249,21 @@ ServerMessage IonQServerHelper::getResults(std::string &resultsGetPath) {
 // Check if a job is done
 bool IonQServerHelper::jobIsDone(ServerMessage &getJobResponse) {
   // Check if the necessary keys exist in the response
-  if (!getJobResponse.contains("jobs"))
-    throw std::runtime_error("ServerMessage doesn't contain 'jobs' key.");
-
-  auto &jobs = getJobResponse.at("jobs");
-
-  if (jobs.empty() || !jobs[0].contains("status"))
-    throw std::runtime_error(
-        "ServerMessage doesn't contain 'status' key in the first job.");
+  if (!getJobResponse.contains("status"))
+    throw std::runtime_error("ServerMessage doesn't contain 'status' key.");
 
   // Throw a runtime error if the job has failed. Surface IonQ's reported
   // failure code/message when present so the actual cause lands in the logs.
-  if (jobs[0].at("status").get<std::string>() == "failed") {
+  if (getJobResponse.at("status").get<std::string>() == "failed") {
     std::string errorMessage;
-    // Ref: https://docs.ionq.com/api-reference/v0.3/jobs/get-jobs
-    if (jobs[0].contains("failure") && jobs[0].at("failure").is_object()) {
-      auto &failure = jobs[0].at("failure");
+    // Ref: https://docs.ionq.com/api-reference/v0.4/jobs/get-job
+    if (getJobResponse.contains("failure") &&
+        getJobResponse.at("failure").is_object()) {
+      auto &failure = getJobResponse.at("failure");
       std::string code =
           failure.contains("code") ? failure.at("code").get<std::string>() : "";
-      std::string message = failure.contains("error")
-                                ? failure.at("error").get<std::string>()
+      std::string message = failure.contains("message")
+                                ? failure.at("message").get<std::string>()
                                 : "";
       if (!code.empty() || !message.empty()) {
         errorMessage = " IonQ reported";
@@ -370,7 +280,7 @@ bool IonQServerHelper::jobIsDone(ServerMessage &getJobResponse) {
   }
 
   // Return whether the job is completed
-  return jobs[0].at("status").get<std::string>() == "completed";
+  return getJobResponse.at("status").get<std::string>() == "completed";
 }
 
 // Process the results from a job
@@ -378,19 +288,19 @@ cudaq::sample_result
 IonQServerHelper::processResults(ServerMessage &postJobResponse,
                                  std::string &jobID) {
   // Construct the path to get the results
-  auto resultsGetPath = constructGetResultsPath(postJobResponse);
+  auto resultsGetPath = constructGetResultsPath(jobID);
   // Get the results
   auto results = getResults(resultsGetPath);
 
   // Get the number of qubits. This assumes the all qubits are measured,
   // which is a safe assumption for now but may change in the future.
   CUDAQ_DBG("postJobResponse message: {}", postJobResponse.dump());
-  auto &jobs = postJobResponse.at("jobs");
-  if (!jobs[0].contains("qubits"))
+  if (!postJobResponse.contains("stats") ||
+      !postJobResponse.at("stats").contains("qubits"))
     throw std::runtime_error(
         "ServerMessage doesn't tell us how many qubits there were");
 
-  auto nQubits = jobs[0].at("qubits").get<int>();
+  auto nQubits = postJobResponse.at("stats").at("qubits").get<int>();
   if (nQubits <= 0 || nQubits > 64)
     throw std::runtime_error("Invalid number of qubits in ServerMessage: " +
                              std::to_string(nQubits));

@@ -348,7 +348,7 @@ module {
     return
   }
   // expected-error@+1 {{unexpected top-level operation at the Quake-to-P0 boundary}}
-  llvm.mlir.global external constant @other.kernelName("other\00") {addr_space = 0 : i32}
+  cc.global constant @other.kernelName ("other\00") : !cc.array<i8 x 6>
 }
 
 // -----
@@ -410,12 +410,12 @@ module {
   func.func private @__cudaq_registerKernelName(!cc.ptr<i8>)
   // expected-error@+1 {{unexpected top-level operation at the Quake-to-P0 boundary}}
   llvm.func @entry.kernelRegFunc() {
-    %0 = cc.address_of @other.kernelName : !cc.ptr<!llvm.array<6 x i8>>
-    %1 = cc.cast %0 : (!cc.ptr<!llvm.array<6 x i8>>) -> !cc.ptr<i8>
+    %0 = cc.address_of @other.kernelName : !cc.ptr<!cc.array<i8 x 6>>
+    %1 = cc.cast %0 : (!cc.ptr<!cc.array<i8 x 6>>) -> !cc.ptr<i8>
     func.call @__cudaq_registerKernelName(%1) : (!cc.ptr<i8>) -> ()
     llvm.return
   }
-  llvm.mlir.global external constant @other.kernelName("other\00") {addr_space = 0 : i32}
+  cc.global constant @other.kernelName ("other\00") : !cc.array<i8 x 6>
 }
 
 // -----
@@ -427,7 +427,7 @@ module {
     return
   }
   // expected-error@+1 {{unexpected top-level operation at the Quake-to-P0 boundary}}
-  llvm.mlir.global external constant @entry.kernelName("other\00") {addr_space = 0 : i32}
+  cc.global constant @entry.kernelName ("other\00") : !cc.array<i8 x 6>
 }
 
 // -----
@@ -438,7 +438,7 @@ module {
     return
   }
   // expected-error@+1 {{unexpected top-level operation at the Quake-to-P0 boundary}}
-  llvm.mlir.global internal constant @entry.kernelName(42 : i64) : i64
+  cc.global constant @entry.kernelName (42 : i64) : i64
 }
 
 // -----
@@ -449,5 +449,5 @@ module {
     return
   }
   // expected-error@+1 {{unexpected top-level operation at the Quake-to-P0 boundary}}
-  llvm.mlir.global external @entry.kernelName("entry\00") {addr_space = 0 : i32}
+  cc.global @entry.kernelName ("entry\00") : !cc.array<i8 x 6>
 }

@@ -1,0 +1,42 @@
+// ========================================================================== //
+// Copyright (c) 2026 NVIDIA Corporation & Affiliates.                        //
+// All rights reserved.                                                       //
+//                                                                            //
+// This source code and the accompanying materials are made available under   //
+// the terms of the Apache License 2.0 which accompanies this distribution.   //
+// ========================================================================== //
+
+// RUN: cudaq-opt -kernel-execution %s | FileCheck %s
+
+// Converting the `std::vector<bool>` member of a struct argument must also
+// copy the other members into the converted struct.
+
+module attributes {cc.sizeof_vector_bool = 40 : i64,
+quake.mangled_name_map = {
+__nvqpp__mlirgen__function_flags = "flags"}} {
+
+  func.func @__nvqpp__mlirgen__function_flags(%arg0: !cc.struct<{i32, !cc.sequence<i1>, i64}>) attributes {"cudaq-entrypoint", "cudaq-kernel", no_this} {
+    %0 = quake.alloca !quake.ref
+    return
+  }
+
+  // dummy definition of C++ entry-point.
+  func.func @flags(%0: !cc.ptr<!cc.struct<{i32, !cc.struct<{!cc.ptr<i1>, !cc.array<i8 x 32>}>, i64}>>) {
+    return
+  }
+}
+
+// CHECK-LABEL:   func.func @flags(
+// CHECK-SAME:      %[[ARG:.*]]: !cc.ptr<!cc.struct<{i32, !cc.struct<{!cc.ptr<i1>, !cc.array<i8 x 32>}>, i64}>>)
+// CHECK:           %[[TMP:.*]] = cc.alloca !cc.struct<{i32, !cc.struct<{!cc.ptr<i1>, !cc.ptr<i1>, !cc.ptr<i1>}>, i64}>
+// CHECK:           %[[FROM_A:.*]] = cc.compute_ptr %[[ARG]][0] : ({{.*}}) -> !cc.ptr<i32>
+// CHECK:           %[[TO_A:.*]] = cc.compute_ptr %[[TMP]][0] : ({{.*}}) -> !cc.ptr<i32>
+// CHECK:           %[[A:.*]] = cc.load %[[FROM_A]] : !cc.ptr<i32>
+// CHECK:           cc.store %[[A]], %[[TO_A]] : !cc.ptr<i32>
+// CHECK:           %[[FROM_F:.*]] = cc.compute_ptr %[[ARG]][1] :
+// CHECK:           %[[TO_F:.*]] = cc.compute_ptr %[[TMP]][1] :
+// CHECK:           call @__cudaq_vectorBoolToInitializerList(%[[TO_F]], %[[FROM_F]], %{{.*}})
+// CHECK:           %[[FROM_B:.*]] = cc.compute_ptr %[[ARG]][2] : ({{.*}}) -> !cc.ptr<i64>
+// CHECK:           %[[TO_B:.*]] = cc.compute_ptr %[[TMP]][2] : ({{.*}}) -> !cc.ptr<i64>
+// CHECK:           %[[B:.*]] = cc.load %[[FROM_B]] : !cc.ptr<i64>
+// CHECK:           cc.store %[[B]], %[[TO_B]] : !cc.ptr<i64>

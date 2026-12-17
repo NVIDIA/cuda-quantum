@@ -731,6 +731,83 @@ def test_evolve_preserves_order_for_asymmetric_two_qubit_hamiltonian(target):
     assert np.isclose(result.expectation_values()[0][0].expectation(), -1.0)
 
 
+@pytest.mark.parametrize("none_index", [0, 1, 2])
+def test_schedule_passes_none_step_to_callback(none_index):
+    steps = ["start", "end"]
+    steps.insert(none_index, None)
+    values = {"start": 0.0, None: 0.5, "end": 1.0}
+    schedule = Schedule(steps, ["t"], lambda name, step: values[step])
+    assert list(schedule) == [{"t": values[step]} for step in steps]
+
+
+@pytest.mark.parametrize("none_index", [0, 1, 2])
+def test_schedule_rejects_none_step_without_callback(none_index):
+    steps = [0.0, 1.0]
+    steps.insert(none_index, None)
+    with pytest.raises(TypeError, match="step value is not a numeric type"):
+        list(Schedule(steps, ["t"]))
+
+
+@pytest.mark.parametrize(
+    "target",
+    ["qpp-cpu", "density-matrix-cpu", "nvidia", "tensornet", "tensornet-mps"])
+@pytest.mark.parametrize("evolve", [cudaq.evolve, cudaq.evolve_async])
+def test_evolve_reuses_schedule(target, evolve, monkeypatch):
+    if target not in ("qpp-cpu", "density-matrix-cpu") and (
+            not cudaq.has_target(target) or cudaq.num_available_gpus() == 0):
+        pytest.skip(f"{target} requires a GPU and the corresponding simulator")
+    if target.startswith("tensornet"):
+        # Each pytest worker retains TensorNet scratch space between tests.
+        monkeypatch.setenv("CUDAQ_TENSORNET_SCRATCH_SIZE_PERCENTAGE", "5")
+    cudaq.set_target(target)
+
+    dimensions = {0: 2, 1: 2}
+    hamiltonian = spin.x(0) * spin.x(1)
+    # Weight Z by time so a misplaced parameter mapping changes the result.
+    observable = ScalarOperator(lambda t: 1 + t) * spin.z(0)
+    steps = np.array([0.0, 0.1, 0.3])
+    expected = (1 + 2 * steps) * np.cos(2 * steps)
+    # Scale the parameter so a step time read from the mapping changes the
+    # result.
+    schedule = Schedule(steps, ["t"], lambda name, step: 2 * step)
+    # Exercise both a partially consumed schedule and an exhausted one.
+    next(schedule)
+    save = cudaq.IntermediateResultSave.EXPECTATION_VALUE
+    for _ in range(2):
+        initial = cudaq.State.from_data(cudaq.amplitudes([1.0, 0.0, 0.0, 0.0]))
+        result = evolve(hamiltonian,
+                        dimensions,
+                        schedule,
+                        initial,
+                        observables=[observable],
+                        store_intermediate_results=save)
+        if evolve is cudaq.evolve_async:
+            result = result.get()
+        values = result.expectation_values()
+        assert values is not None
+        expectations = [vals[0].expectation() for vals in values]
+        np.testing.assert_allclose(expectations, expected, atol=1e-5)
+
+
+@pytest.mark.parametrize("evolve", [cudaq.evolve, cudaq.evolve_async])
+def test_evolve_reuses_schedule_for_batched_initial_states(evolve):
+    cudaq.set_target("qpp-cpu")
+    schedule = Schedule([0.0, np.pi / 2], ["t"])
+    zero = cudaq.State.from_data(cudaq.amplitudes([1.0, 0.0]))
+    one = cudaq.State.from_data(cudaq.amplitudes([0.0, 1.0]))
+
+    # Every state must see the whole schedule, whatever the cursor position.
+    next(schedule)
+    for _ in range(2):
+        results = evolve(spin.x(0), {0: 2}, schedule, [zero, one])
+        if evolve is cudaq.evolve_async:
+            results = [future.get() for future in results]
+        states = [np.array(result.final_state()) for result in results]
+        np.testing.assert_allclose(states, [[0.0, -1j], [-1j, 0.0]],
+                                   rtol=0,
+                                   atol=1e-12)
+
+
 @pytest.mark.parametrize("target", ["qpp-cpu", "density-matrix-cpu"])
 @pytest.mark.parametrize(
     "steps", [np.arange(3), np.arange(3, dtype=np.float32)])

@@ -111,8 +111,8 @@ class Schedule(Iterator):
 
     def __next__(self: Schedule) -> Mapping[str, NumericType]:
         self._current_idx += 1
-        current_step = self.current_step
-        if current_step is None:
+        if self._current_idx >= len(self._steps):
             raise StopIteration
+        current_step = self.current_step
         return dict(((parameter, self._get_value(parameter, current_step))
                      for parameter in self._parameters))

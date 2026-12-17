@@ -9,7 +9,6 @@
 #include "SingleQubitChain.h"
 #include "cudaq/Optimizer/Dialect/CC/CCOps.h"
 #include "cudaq/Optimizer/Dialect/Quake/QuakeOps.h"
-#include "llvm/ADT/DenseSet.h"
 #include "llvm/ADT/STLExtras.h"
 #include "mlir/Interfaces/CallInterfaces.h"
 #include <optional>
@@ -135,35 +134,132 @@ matchNextOperation(cudaq::quake::detail::WireFlow &flow, Operation *head,
   return nextOperation;
 }
 
-llvm::SmallVector<cudaq::opt::SingleQubitChain, 0>
-cudaq::opt::collectSingleQubitChains(Block &block,
-                                     SingleQubitChainPredicate isSupported) {
-  llvm::SmallVector<SingleQubitChain, 0> chains;
-  llvm::SmallDenseSet<Operation *> collected;
+// Return the wire flow of a chain member: an accepted gate whose input wires
+// are each used once.
+static std::optional<cudaq::quake::detail::WireFlow>
+getMemberFlow(Operation *operation,
+              cudaq::opt::SingleQubitChainPredicate isSupported) {
+  auto flow = getChainFlow(operation, isSupported);
+  if (!flow || flow->inputs.empty() ||
+      llvm::any_of(flow->inputs,
+                   [](Value input) { return !input.hasOneUse(); }))
+    return std::nullopt;
+  return flow;
+}
 
-  for (Operation &operation : block) {
-    if (collected.contains(&operation))
+// The inverse of `traceWire`: follow `wire` back to the operation result that
+// produced it, through the results of transparent `cc.scope` operations. Each
+// hop mirrors the forward conditions, so a scope with several exits, which
+// would merge its results, is refused.
+static Operation *traceWireToProducer(Value wire) {
+  while (true) {
+    if (!isa<cudaq::quake::WireType>(wire.getType()) || !wire.hasOneUse())
+      return nullptr;
+    auto result = dyn_cast<OpResult>(wire);
+    if (!result)
+      return nullptr;
+    auto scope = dyn_cast<cudaq::cc::ScopeOp>(result.getOwner());
+    if (!scope)
+      return result.getOwner();
+    if (!isTransparentScope(scope))
+      return nullptr;
+    auto cont = dyn_cast<cudaq::cc::ContinueOp>(
+        scope.getInitRegion().front().getTerminator());
+    if (!cont || cont.getNumOperands() != scope->getNumResults())
+      return nullptr;
+    wire = cont.getOperand(result.getResultNumber());
+  }
+}
+
+// Whether the output lanes of `from` feed the input lanes of `to` one for one:
+// every lane reaches `to` at its own position and the control polarities agree.
+// Both flows are already known, so nothing is rebuilt.
+static bool lanesContinue(const cudaq::quake::detail::WireFlow &from,
+                          Operation *fromOperation, Operation *to,
+                          const cudaq::quake::detail::WireFlow &toFlow) {
+  if (toFlow.inputs.size() != from.results.size() ||
+      getPolarities(fromOperation) != getPolarities(to))
+    return false;
+  for (auto [index, output] : llvm::enumerate(from.results)) {
+    auto path = traceWire(output);
+    if (!path || path->operation != to || toFlow.inputs[index] != path->wire)
+      return false;
+  }
+  return true;
+}
+
+// The operation that precedes `operation`, whose member flow is `flow`, or
+// null. The backward trace names the one candidate. It is accepted when it is
+// itself a member and its lanes continue into `operation`, which is the same
+// relation the forward match decides, read from the other end.
+static Operation *
+findPrevious(Operation *operation, const cudaq::quake::detail::WireFlow &flow,
+             cudaq::opt::SingleQubitChainPredicate isSupported) {
+  Operation *candidate = nullptr;
+  for (Value input : flow.inputs) {
+    if (!entersSingleBlockLexicalScopesOnly(operation->getBlock(),
+                                            input.getParentBlock()))
+      return nullptr;
+    Operation *producer = traceWireToProducer(input);
+    if (!producer || (candidate && producer != candidate))
+      return nullptr;
+    candidate = producer;
+  }
+  if (!candidate)
+    return nullptr;
+  auto candidateFlow = getMemberFlow(candidate, isSupported);
+  return candidateFlow &&
+                 lanesContinue(*candidateFlow, candidate, operation, flow)
+             ? candidate
+             : nullptr;
+}
+
+Operation *cudaq::opt::getNextInChain(Operation *operation,
+                                      SingleQubitChainPredicate isSupported) {
+  auto flow = getMemberFlow(operation, isSupported);
+  if (!flow)
+    return nullptr;
+  return matchNextOperation(*flow, operation, isSupported);
+}
+
+Operation *cudaq::opt::getPrevInChain(Operation *operation,
+                                      SingleQubitChainPredicate isSupported) {
+  auto flow = getMemberFlow(operation, isSupported);
+  return flow ? findPrevious(operation, *flow, isSupported) : nullptr;
+}
+
+bool cudaq::opt::isChainHead(Operation *operation,
+                             SingleQubitChainPredicate isSupported) {
+  auto flow = getMemberFlow(operation, isSupported);
+  return flow && !findPrevious(operation, *flow, isSupported);
+}
+
+void cudaq::opt::forEachSingleQubitChain(
+    Block &block, SingleQubitChainPredicate isSupported,
+    llvm::function_ref<void(SingleQubitChain &)> visit) {
+  Operation *next = block.empty() ? nullptr : &block.front();
+  while (Operation *operation = next) {
+    auto flow = getMemberFlow(operation, isSupported);
+    if (!flow || findPrevious(operation, *flow, isSupported)) {
+      next = operation->getNextNode();
       continue;
-
-    auto flow = getChainFlow(&operation, isSupported);
-    if (!flow || llvm::any_of(flow->inputs,
-                              [](Value input) { return !input.hasOneUse(); }))
-      continue;
-
+    }
+    // The head is proven. Each later member is proven by the match that finds
+    // it, which also hands back its flow, so nothing is derived twice.
     SingleQubitChain chain;
     chain.inputs = flow->inputs;
-    for (Operation *current = &operation; current;
-         current =
-             matchNextOperation(*flow, chain.operations.front(), isSupported)) {
+    for (Operation *current = operation; current;
+         current = matchNextOperation(*flow, operation, isSupported))
       chain.operations.push_back(current);
-      collected.insert(current);
-      if (llvm::any_of(flow->results,
-                       [](Value output) { return !output.hasOneUse(); }))
-        break;
-    }
-    chains.push_back(std::move(chain));
+    // Resume after the head at the first operation the visit cannot erase.
+    // Members that share the block follow the head in chain order.
+    next = operation->getNextNode();
+    for (size_t member = 1;
+         member < chain.operations.size() && next == chain.operations[member];
+         ++member)
+      next = next->getNextNode();
+    visit(chain);
   }
-  return chains;
 }
 
 void cudaq::opt::replaceSingleQubitChain(SingleQubitChain &&chain,

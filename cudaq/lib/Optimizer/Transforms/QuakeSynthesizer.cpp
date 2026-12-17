@@ -720,8 +720,7 @@ public:
           auto global =
               irBuilder.genCStringLiteralAppendNul(loc, module, strData);
           auto addr = cudaq::cc::AddressOfOp::create(
-              builder, loc, cudaq::cc::PointerType::get(global.getType()),
-              global.getName());
+              builder, loc, global.getType(), global.getName());
           auto str = cudaq::cc::CastOp::create(builder, loc, pi8Ty, addr);
           auto spanp = cudaq::cc::ComputePtrOp::create(
               builder, loc, ptrTy, aos,

@@ -17,13 +17,16 @@
 #include "cudaq_internal/compiler/Compiler.h"
 #include "cudaq_internal/compiler/RuntimeMLIR.h"
 #include "cudaq/Optimizer/Builder/OptimizationLevel.h"
+#include "cudaq/Optimizer/Transforms/Passes.h"
 #include "cudaq/Target/CompileTarget.h"
 #include "cudaq/Target/TargetConfig.h"
 #include "mlir/IR/BuiltinOps.h"
 #include "mlir/IR/MLIRContext.h"
 #include "mlir/Parser/Parser.h"
+#include "mlir/Pass/PassManager.h"
 #include <cstdint>
 #include <memory>
+#include <optional>
 #include <span>
 
 using namespace cudaq_internal::compiler;
@@ -281,7 +284,11 @@ public:
     if (!std::holds_alternative<cudaq::config::QuakeReferenceSemanticsProfile>(
             output))
       return std::nullopt;
-    return StagePasses{.preDeployPasses = "func.func(add-measurements)"};
+    StagePasses stagePasses;
+    stagePasses.preDeployPasses = [](mlir::OpPassManager &pm) {
+      pm.addNestedPass<mlir::func::FuncOp>(cudaq::opt::createAddMeasurements());
+    };
+    return stagePasses;
   }
 };
 

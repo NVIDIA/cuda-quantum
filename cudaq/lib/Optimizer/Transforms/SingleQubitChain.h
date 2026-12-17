@@ -28,14 +28,39 @@ struct SingleQubitChain {
 /// Returns whether an operation may be part of a chain.
 using SingleQubitChainPredicate = llvm::function_ref<bool(mlir::Operation *)>;
 
-/// Collect the maximal chains of operations accepted by `isSupported` without
-/// mutating the IR. A chain continues only while the next gate uses the same
-/// control wires in the same positions with the same polarities. The returned
-/// chains borrow IR pointers and values, so the caller must not mutate the
-/// block before rewriting the chains it selects in reverse collection order.
-llvm::SmallVector<SingleQubitChain, 0>
-collectSingleQubitChains(mlir::Block &block,
-                         SingleQubitChainPredicate isSupported);
+/// The queries below are stateless: each reads the current IR and holds no
+/// handles across calls, so they stay valid while the IR is rewritten between
+/// them. A chain member is an operation accepted by `isSupported` whose wires
+/// are all `!quake.wire` and whose input wires are each used exactly once.
+/// Wires are linear, so "next" and "previous" are one relation read in two
+/// directions: `getPrevInChain(getNextInChain(op)) == op` and
+/// `getNextInChain(getPrevInChain(op)) == op` whenever the inner call is
+/// non-null. The only structured control flow a chain crosses is an ordinary
+/// single-block `cc.scope`, which has exactly one `cc.continue`, so a scope
+/// result has exactly one producer and no merge is possible.
+
+/// The operation that continues the chain after `operation`, or null.
+mlir::Operation *getNextInChain(mlir::Operation *operation,
+                                SingleQubitChainPredicate isSupported);
+
+/// The operation that precedes `operation` in its chain, or null.
+mlir::Operation *getPrevInChain(mlir::Operation *operation,
+                                SingleQubitChainPredicate isSupported);
+
+/// Whether `operation` is a chain member that nothing precedes. Only heads
+/// start a chain, so each chain is walked once.
+bool isChainHead(mlir::Operation *operation,
+                 SingleQubitChainPredicate isSupported);
+
+/// Visit each chain in `block` whose head is an operation of `block`, in block
+/// order. The chain is built when it is reached, so it reflects every rewrite
+/// made by earlier visits, and it is valid only until `visit` returns. `visit`
+/// may erase the operations of the chain it is given, for example with
+/// `replaceSingleQubitChain`, and may create operations before its head. It
+/// must not erase any other operation.
+void forEachSingleQubitChain(
+    mlir::Block &block, SingleQubitChainPredicate isSupported,
+    llvm::function_ref<void(SingleQubitChain &)> visit);
 
 /// Replace the chain with `replacements`, which take the place of the wire
 /// results of its first operation and must dominate every use of the chain's

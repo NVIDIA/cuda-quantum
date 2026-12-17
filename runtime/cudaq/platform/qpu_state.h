@@ -65,12 +65,19 @@ public:
   static void rejectKernelClassWithMembers(const std::string &name,
                                            const std::string &quake);
 
+  /// The arguments are copied as C++ objects, and a `std::vector<bool>` is not
+  /// converted as it is for a kernel call. Throw if the kernel has one in an
+  /// argument or the result.
+  static void rejectBoolVectorSignature(const std::string &name,
+                                        const std::string &quake);
+
   /// @brief Constructor
   template <typename... Args>
   QPUState(const std::string &name, std::string &&quake, Args &&...args) {
     kernelName = name;
     kernelQuake = std::move(quake);
     rejectKernelClassWithMembers(kernelName, kernelQuake);
+    rejectBoolVectorSignature(kernelName, kernelQuake);
     (addArgument(args), ...);
   }
 
