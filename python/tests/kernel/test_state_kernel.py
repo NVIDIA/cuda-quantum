@@ -23,6 +23,30 @@ def run_and_clear_registries():
     cudaq.__clearKernelRegistries()
 
 
+@pytest.mark.parametrize(
+    'target', ['qpp-cpu', pytest.param('nvidia', marks=skipIfNoGQPU)])
+def test_state_vector_index_order(target):
+    cudaq.set_target(target)
+    try:
+
+        @cudaq.kernel
+        def prepare():
+            q = cudaq.qvector(2)
+            h(q[1])
+            s(q[1])
+
+        state = cudaq.get_state(prepare)
+        vector = np.asarray(state)
+        expected = np.array([1, 0, 1j, 0]) / np.sqrt(2)
+        np.testing.assert_allclose(vector, expected)
+        for i in range(len(state)):
+            assert state[i] == vector[i]
+            assert state[i - len(state)] == vector[i]
+        assert state.amplitude('01') == vector[2]
+    finally:
+        cudaq.reset_target()
+
+
 @skipIfNoGQPU
 def test_state_vector_simple():
     """
