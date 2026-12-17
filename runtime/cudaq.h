@@ -11,6 +11,7 @@
 #include "common/DeviceCodeRegistry.h"
 #include "common/NoiseModel.h"
 #include "cudaq/host_config.h"
+#include "cudaq/log_output.h"
 #include "cudaq/qis/qubit_qis.h"
 // Realtime declarations are always present; calls warn when realtime support is
 // disabled at build time.

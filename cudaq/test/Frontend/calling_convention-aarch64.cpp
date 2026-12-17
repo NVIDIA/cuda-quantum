@@ -225,6 +225,26 @@ struct G9 {
 // CHECK-SAME:     %[[VAL_0:.*]]: !cc.ptr<i8>, %[[VAL_1:.*]]: i64, %[[VAL_2:.*]]: i64, %[[VAL_3:.*]]: !cc.array<i64 x 2>) -> i24
 // clang-format on
 
+// A struct of up to 128 bits whose members don't fit in two registers is still
+// returned in x0 and x1 as its memory image.
+
+struct M3 {
+  bool a;
+  int b;
+  long c;
+};
+
+M3 glue3();
+
+struct J0 {
+  M3 operator()() __qpu__ { return glue3(); }
+};
+
+// clang-format off
+// CHECK-LABEL:  func.func @_ZN2J0clEv(
+// CHECK-SAME:     %[[VAL_0:.*]]: !cc.ptr<i8>) -> !cc.array<i64 x 2>
+// clang-format on
+
 // A struct of 1 to 4 floats or doubles is passed in floating-point registers,
 // even if it is larger than 128 bits.
 

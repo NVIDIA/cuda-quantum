@@ -708,6 +708,14 @@ FunctionType factory::toHostSideFuncType(FunctionType funcTy, bool addThisPtr,
               // must reinterpret this raw [2 x i64] value via a memory
               // round-trip rather than assume the shapes coincide.)
               resultTy = cc::ArrayType::get(ctx, i64Ty, 2);
+          } else {
+            // The members cannot be split into at most two registers, e.g.
+            // {i1, i32, i64}. A composite of up to 128 bits is still returned
+            // in x0 and x1 as its memory image. Returning the struct as is
+            // would be lowered to one register per member, and the caller
+            // would then read its fields from the wrong registers.
+            unsigned words = (strTy.getBitSize() + 63) / 64;
+            resultTy = cc::ArrayType::get(ctx, i64Ty, words);
           }
         }
       }

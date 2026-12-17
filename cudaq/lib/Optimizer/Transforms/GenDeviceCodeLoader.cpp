@@ -208,6 +208,12 @@ public:
           builder, loc, className.str() + ".init_func",
           LLVM::LLVMFunctionType::get(cudaq::opt::factory::getVoidType(ctx),
                                       {}));
+      // The `cudaq::run` adaptor is shared by every translation unit that
+      // runs a kernel of the same signature, so its constructor must be
+      // discardable. (A `.run` kernel is unique, so it keeps strong linkage.)
+      if (funcOp->hasAttr(cudaq::runtime::enableCudaqRun) &&
+          !funcOp.getName().ends_with(".run"))
+        initFun.setLinkage(LLVM::Linkage::LinkonceODR);
       auto insPt = builder.saveInsertionPoint();
       auto *initFunEntry = initFun.addEntryBlock(builder);
       builder.setInsertionPointToStart(initFunEntry);

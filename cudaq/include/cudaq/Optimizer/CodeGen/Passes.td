@@ -237,16 +237,18 @@ def RemoveMeasurements : Pass<"remove-measurements"> {
   }];
 }
 
-def ReturnToOutputLog : Pass<"return-to-output-log", "mlir::ModuleOp"> {
-  let summary = "Convert a kernel to be compatible with cudaq::run().";
+def EvinceToOutputLog : Pass<"evince-to-output-log", "mlir::ModuleOp"> {
+  let summary = "Lower quake.evince to the QIR output logging functions.";
   let description = [{
-    When the target supports the cudaq::run() launch function, the kernel's
-    return value(s) are translated into QIR output logging functions. This
-    conversion allows the kernel to be executed as a group of shots on the QPU
-    and a log file produced for the data produced by each kernel execution.
-    Effectively, this allows for the benefit of running the kernel as a batch
-    of executions and eliminating the overhead of executing the kernel one at
-    a time with all the interprocessor overhead.
+    A kernel publishes a classical result with `quake.evince`, such as the
+    value that `cudaq::detail::log_output` logs. This pass converts each `quake.evince`
+    into calls to the QIR output recording functions, with the label that
+    identifies the type of the value, so a kernel can run as a batch of shots
+    on the QPU and produce a log of the data from each execution.
+
+    A vector that a kernel returned by copying it to the heap does not need the
+    copy to be logged, once the kernel is inlined into the function that logs
+    it. The copy and its allocation are removed.
   }];
   let dependentDialects = ["cudaq::cc::CCDialect", "mlir::func::FuncDialect",
                            "mlir::LLVM::LLVMDialect",
@@ -258,6 +260,28 @@ def ReturnToOutputLog : Pass<"return-to-output-log", "mlir::ModuleOp"> {
            "that require statically-known output record counts (e.g., targets "
            "that don't support full QIR).">,
   ];
+}
+
+def ElideEvinceCopy : Pass<"elide-evince-copy", "mlir::func::FuncOp"> {
+  let summary = "Remove the heap copy of a result that is logged.";
+  let description = [{
+    A kernel returns a vector by copying its data to the heap, as the data
+    would otherwise vanish with the kernel's stack frame. Once the kernel is
+    inlined into the function that logs its result with `quake.evince`, the data
+    stays alive until that function returns, so the copy is not needed to log
+    it. This pass removes the `malloc` and the `memcpy`, and logs the original
+    data.
+
+    A kernel that returns a sequence made by measurement, such as a
+    `std::vector<bool>`, copies the data of the sequence. When that copy is only
+    logged, the logged value is the sequence itself.
+
+    The same rewrite is part of `evince-to-output-log`. This pass applies only
+    that rewrite and leaves `quake.evince` in place, for a target that receives
+    the Quake code and logs the result itself. Such a target cannot be given
+    heap allocation calls.
+  }];
+  let dependentDialects = ["cudaq::cc::CCDialect", "mlir::func::FuncDialect"];
 }
 
 def WireSetToNullWires : Pass<"wireset-to-null-wires", "mlir::ModuleOp"> {
