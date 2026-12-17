@@ -44,7 +44,8 @@ protected:
   }
 
   void TearDown() override {
-    // The Liouvillian is owned by time_stepper_; nothing to destroy here.
+    // The stepper owns the Liouvillian; release it before the handle.
+    time_stepper_.reset();
     HANDLE_CUDM_ERROR(cudensitymatDestroy(handle_));
   }
 };
