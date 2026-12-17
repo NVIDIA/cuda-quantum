@@ -22,7 +22,7 @@
 ARG base_image=ubuntu:22.04
 FROM ${base_image}
 
-ARG python_version=3.11
+ARG python_version=3.12
 ARG cudaq_version
 ARG cudaq_logical_version
 ARG pip_install_flags=""
@@ -40,7 +40,7 @@ ENV PATH="$VIRTUAL_ENV/bin:$PATH"
 # Distro-specific Python setup. The apt branch follows
 # docker/test/wheels/ubuntu.Dockerfile, the dnf branch
 # docker/test/wheels/{fedora,redhat}.Dockerfile -- package names differ
-# between fedora (python311) and redhat/ubi (python3.11).
+# between fedora (python312) and redhat/ubi (python3.12).
 RUN if command -v apt-get >/dev/null 2>&1; then \
         # Tolerate transient apt mirror failures.
         echo 'Acquire::Retries "5";' > /etc/apt/apt.conf.d/80-retries \
