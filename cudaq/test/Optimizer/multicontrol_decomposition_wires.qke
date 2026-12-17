@@ -117,3 +117,51 @@ func.func @mixed_cccx_veq(%c: !quake.wire, %v: !quake.veq<2>, %t: !quake.wire)
 // CHECK-NEXT: %[[UNCOMPUTE:[^ :]+]]:2 = quake.x [%[[COMPUTE]]#0, %[[REF0]] neg [false, true]] %[[APPLY]]#0
 // CHECK-NEXT: quake.sink %[[UNCOMPUTE]]#1 : !quake.wire
 // CHECK-NEXT: return %[[UNCOMPUTE]]#0, %[[APPLY]]#1 : !quake.wire, !quake.wire
+
+// Decompose a SWAP gate with multiple controls and multiple targets
+func.func @swap_test(%c0: !quake.wire, %c1: !quake.wire, %t0: !quake.wire, %t1: !quake.wire) -> (!quake.wire, !quake.wire, !quake.wire, !quake.wire) {
+  %c0_1, %c1_1, %t0_1, %t1_1 = quake.swap[%c0, %c1] %t0, %t1 : (!quake.wire, !quake.wire, !quake.wire, !quake.wire) -> (!quake.wire, !quake.wire, !quake.wire, !quake.wire)
+  return %c0_1, %c1_1, %t0_1, %t1_1 : !quake.wire, !quake.wire, !quake.wire, !quake.wire
+}
+// CHECK-LABEL:   func.func @swap_test(
+// CHECK-SAME:      %[[CTRL0:[^ :]+]]: !quake.wire,
+// CHECK-SAME:      %[[CTRL1:[^ :]+]]: !quake.wire,
+// CHECK-SAME:      %[[TRGT0:[^ :]+]]: !quake.wire,
+// CHECK-SAME:      %[[TRGT1:[^ :]+]]: !quake.wire) -> (!quake.wire, !quake.wire, !quake.wire, !quake.wire) {
+// CHECK:           %[[NULL_WIRE_0:[^ :]+]] = quake.null_wire
+// CHECK:           %[[X_0:[^ :]+]]:3 = quake.x {{\[}}%[[CTRL0]], %[[CTRL1]]] %[[NULL_WIRE_0]] : (!quake.wire, !quake.wire, !quake.wire) -> (!quake.wire, !quake.wire, !quake.wire)
+// CHECK:           %[[SWAP_0:[^ :]+]]:3 = quake.swap {{\[}}%[[X_0]]#2] %[[TRGT0]], %[[TRGT1]] : (!quake.wire, !quake.wire, !quake.wire) -> (!quake.wire, !quake.wire, !quake.wire)
+// CHECK:           %[[X_1:[^ :]+]]:3 = quake.x {{\[}}%[[X_0]]#0, %[[X_0]]#1] %[[SWAP_0]]#0 : (!quake.wire, !quake.wire, !quake.wire) -> (!quake.wire, !quake.wire, !quake.wire)
+// CHECK:           quake.sink %[[X_1]]#2 : !quake.wire
+// CHECK:           return %[[X_1]]#0, %[[X_1]]#1, %[[SWAP_0]]#1, %[[SWAP_0]]#2 : !quake.wire, !quake.wire, !quake.wire, !quake.wire
+// CHECK:         }
+
+
+// Verify decomposition inside an atomic scope yields the updated control and
+// target wires, and the function returns the scope results.
+// Specifically, we should return the wires. from the `cc.scope` op
+func.func @atomic_region_test(%c0: !quake.wire, %c1: !quake.wire, %t: !quake.wire) -> (!quake.wire, !quake.wire, !quake.wire) {
+  %out:3 = cc.scope -> (!quake.wire, !quake.wire, !quake.wire) atomic {
+    %angle = arith.constant 1.0 : f64
+    %result:3 = quake.r1(%angle) [%c0, %c1] %t : (f64, !quake.wire, !quake.wire, !quake.wire) -> (!quake.wire, !quake.wire, !quake.wire)
+    cc.continue %result#0, %result#1, %result#2 : !quake.wire, !quake.wire, !quake.wire 
+  }
+  return %out#0, %out#1, %out#2 : !quake.wire, !quake.wire, !quake.wire
+}
+// CHECK-LABEL:   func.func @atomic_region_test(
+// CHECK-SAME:      %[[CTRL0:[^ :]+]]: !quake.wire,
+// CHECK-SAME:      %[[CTRL1:[^ :]+]]: !quake.wire,
+// CHECK-SAME:      %[[TRGT:[^ :]+]]: !quake.wire) -> (!quake.wire, !quake.wire, !quake.wire) {
+// CHECK:           %[[SCOPE_0:.*]]:3 = cc.scope -> (!quake.wire, !quake.wire, !quake.wire) atomic {
+// CHECK:             %[[CONSTANT_0:.*]] = arith.constant 1.000000e+00 : f64
+// CHECK:             %[[NULL_WIRE_0:.*]] = quake.null_wire
+// CHECK:             %[[X_0:.*]]:3 = quake.x {{\[}}%[[CTRL0]], %[[CTRL1]]] %[[NULL_WIRE_0]] : (!quake.wire, !quake.wire, !quake.wire) -> (!quake.wire, !quake.wire, !quake.wire)
+// CHECK:             %[[VAL_0:.*]]:2 = quake.r1 (%[[CONSTANT_0]]) {{\[}}%[[X_0]]#2] %[[TRGT]] : (f64, !quake.wire, !quake.wire) -> (!quake.wire, !quake.wire)
+// CHECK:             %[[X_1:.*]]:3 = quake.x {{\[}}%[[X_0]]#0, %[[X_0]]#1] %[[VAL_0]]#0 : (!quake.wire, !quake.wire, !quake.wire) -> (!quake.wire, !quake.wire, !quake.wire)
+// CHECK:             quake.sink %[[X_1]]#2 : !quake.wire
+// CHECK:             cc.continue %[[X_1]]#0, %[[X_1]]#1, %[[VAL_0]]#1 : !quake.wire, !quake.wire, !quake.wire
+// CHECK:           }
+// CHECK:           return %[[SCOPE_0]]#0, %[[SCOPE_0]]#1, %[[SCOPE_0]]#2 : !quake.wire, !quake.wire, !quake.wire
+// CHECK:         }
+
+// make sure there are no dead extract_ref added
