@@ -241,14 +241,14 @@ run(std::size_t shots, QuantumKernel &&kernel, ARGS &&...args) {
   run_policy policy;
   policy.kernelName = detail::getKernelName(kernel);
   policy.noiseModel = platform.get_noise();
-  // Direct kernel invocation loop for library mode
+  // Direct kernel invocation loop for library mode. Every shot uses the same
+  // arguments, so they must not be moved from or forwarded as rvalues here.
+  // Each call copies them into the kernel's by-value parameters.
   results.reserve(shots);
   for (std::size_t i = 0; i < shots; ++i) {
     std::optional<ResultTy> result;
-    detail::launch(policy, 0, ctx, platform, [&] {
-      result.emplace(std::invoke(std::forward<QuantumKernel>(kernel),
-                                 std::forward<ARGS>(args)...));
-    });
+    detail::launch(policy, 0, ctx, platform,
+                   [&] { result.emplace(std::invoke(kernel, args...)); });
     results.emplace_back(std::move(*result));
   }
 #else
@@ -258,9 +258,7 @@ run(std::size_t shots, QuantumKernel &&kernel, ARGS &&...args) {
   cudaq_internal::compiler::LayoutInfoType layoutInfo =
       cudaq_internal::compiler::getLayoutInfo(kernelName, nullptr);
   cudaq::run_result runResult = detail::launchRun(
-      [&]() mutable {
-        detail::run_adaptor(qkernel{kernel}, std::forward<ARGS>(args)...);
-      },
+      [&]() mutable { detail::run_adaptor(qkernel{kernel}, args...); },
       platform, kernelName, shots, /*qpu_id=*/0);
   detail::RunResultSpan span = detail::convertToRunResultSpan(
       runResult.outputLog, layoutInfo, sizeof(ResultTy));
@@ -307,10 +305,8 @@ run(std::size_t shots, cudaq::noise_model &noise_model, QuantumKernel &&kernel,
       [&] {
         for (std::size_t i = 0; i < shots; ++i) {
           std::optional<ResultTy> result;
-          detail::launch(policy, 0, ctx, platform, [&] {
-            result.emplace(std::invoke(std::forward<QuantumKernel>(kernel),
-                                       std::forward<ARGS>(args)...));
-          });
+          detail::launch(policy, 0, ctx, platform,
+                         [&] { result.emplace(std::invoke(kernel, args...)); });
           results.emplace_back(std::move(*result));
         }
       },
@@ -325,9 +321,7 @@ run(std::size_t shots, cudaq::noise_model &noise_model, QuantumKernel &&kernel,
   cudaq::run_result runResult = detail::try_finally(
       [&] {
         return detail::launchRun(
-            [&]() mutable {
-              detail::run_adaptor(qkernel{kernel}, std::forward<ARGS>(args)...);
-            },
+            [&]() mutable { detail::run_adaptor(qkernel{kernel}, args...); },
             platform, kernelName, shots, /*qpu_id=*/0);
       },
       [&] { platform.reset_noise(); });
@@ -382,10 +376,8 @@ run_async(std::size_t qpu_id, std::size_t shots, QuantumKernel &&kernel,
         res.reserve(shots);
         for (std::size_t i = 0; i < shots; ++i) {
           std::optional<ResultTy> result;
-          detail::launch(policy, qpu_id, ctx, platform, [&] {
-            result.emplace(std::invoke(std::forward<QuantumKernel>(kernel),
-                                       std::forward<ARGS>(args)...));
-          });
+          detail::launch(policy, qpu_id, ctx, platform,
+                         [&] { result.emplace(std::invoke(kernel, args...)); });
           res.emplace_back(std::move(*result));
         }
         p.set_value(std::move(res));
@@ -395,9 +387,7 @@ run_async(std::size_t qpu_id, std::size_t shots, QuantumKernel &&kernel,
         cudaq_internal::compiler::LayoutInfoType layoutInfo =
             cudaq_internal::compiler::getLayoutInfo(kernelName, nullptr);
         cudaq::run_result runResult = detail::launchRun(
-            [&]() mutable {
-              detail::run_adaptor(qkernel{kernel}, std::forward<ARGS>(args)...);
-            },
+            [&]() mutable { detail::run_adaptor(qkernel{kernel}, args...); },
             platform, kernelName, shots, qpu_id);
         detail::RunResultSpan span = detail::convertToRunResultSpan(
             runResult.outputLog, layoutInfo, sizeof(ResultTy));
@@ -459,10 +449,8 @@ run_async(std::size_t qpu_id, std::size_t shots,
         res.reserve(shots);
         for (std::size_t i = 0; i < shots; ++i) {
           std::optional<ResultTy> result;
-          detail::launch(policy, qpu_id, ctx, platform, [&] {
-            result.emplace(std::invoke(std::forward<QuantumKernel>(kernel),
-                                       std::forward<ARGS>(args)...));
-          });
+          detail::launch(policy, qpu_id, ctx, platform,
+                         [&] { result.emplace(std::invoke(kernel, args...)); });
           res.emplace_back(std::move(*result));
         }
         platform.reset_noise(qpu_id);
@@ -474,9 +462,7 @@ run_async(std::size_t qpu_id, std::size_t shots,
         cudaq_internal::compiler::LayoutInfoType layoutInfo =
             cudaq_internal::compiler::getLayoutInfo(kernelName, nullptr);
         cudaq::run_result runResult = detail::launchRun(
-            [&]() mutable {
-              detail::run_adaptor(qkernel{kernel}, std::forward<ARGS>(args)...);
-            },
+            [&]() mutable { detail::run_adaptor(qkernel{kernel}, args...); },
             platform, kernelName, shots, qpu_id);
         platform.reset_noise(qpu_id);
         detail::RunResultSpan span = detail::convertToRunResultSpan(
