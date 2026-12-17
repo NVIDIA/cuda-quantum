@@ -63,7 +63,9 @@ jobs:
   metadata:
     name: Retrieve PR info
     needs: changes
-    if: needs.changes.outputs.stable == 'true'
+    # Skipped in the merge queue to save macOS runners. Skipped jobs still
+    # satisfy the required checks. The PR push run covers macOS.
+    if: needs.changes.outputs.stable == 'true' && github.event_name != 'merge_group'
     runs-on: ubuntu-latest
     permissions:
       pull-requests: read
