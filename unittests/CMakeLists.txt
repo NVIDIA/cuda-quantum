@@ -248,7 +248,8 @@ target_link_libraries(test_qir_translation
 cudaq_gtest_discover_tests(test_qir_translation DISCOVERY_TIMEOUT 120)
 
 # Test for thread-local execution context storage
-add_executable(test_exec_ctx_thread main.cpp common/ExecutionContextThreadTester.cpp)
+add_executable(test_exec_ctx_thread main.cpp common/ExecutionContextThreadTester.cpp
+  common/InvocationContextTester.cpp)
 target_include_directories(test_exec_ctx_thread PRIVATE .)
 target_link_libraries(test_exec_ctx_thread
   PRIVATE
@@ -278,7 +279,6 @@ add_executable(test_mqpu_device_selection main.cpp
   common/MQPUDeviceSelectionTester.cpp
   ${CMAKE_SOURCE_DIR}/runtime/cudaq/platform/mqpu/MultiQPUPlatform.cpp)
 set_target_properties(test_mqpu_device_selection PROPERTIES ENABLE_EXPORTS TRUE)
-target_compile_definitions(test_mqpu_device_selection PRIVATE CUDAQ_DISABLE_JIT_COMPILER)
 if (CMAKE_CXX_COMPILER_ID STREQUAL "GNU" AND NOT APPLE)
   target_link_options(test_mqpu_device_selection PRIVATE ${CUDAQ_FORCE_LINK_FLAG})
 endif()

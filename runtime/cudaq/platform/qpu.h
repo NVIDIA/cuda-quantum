@@ -175,18 +175,10 @@ public:
                KernelArgs args);
 
   /// \cond
-  /// Launch \p module outside of a launch policy.
-  ///
-  /// If a `SourceModule` is passed, it is compiled against \p target and
-  /// \p options before being launched.
-  ///
-  /// This is a legacy API. The preferred path is what all the policy-based
-  /// kernel launches do: the QPU only deals with pre-compiled `CompiledModule`s
-  /// and never drives compilation itself.
+  /// Launch a compiled \p module outside of a launch policy.
   [[nodiscard]] virtual KernelThunkResultType
-  compileAndLaunchKernel(const AnyModule &module, KernelArgs args,
-                         const CompileTarget &target,
-                         const CompileOptions &options);
+  launchKernel(const other_policies &policy, const CompiledModule &module,
+               KernelArgs args);
   /// \endcond
 
   /// Create the default compile target of this QPU.

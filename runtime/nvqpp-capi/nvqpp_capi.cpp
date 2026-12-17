@@ -11,10 +11,18 @@
 
 #include "nvqpp_capi.h"
 #include "common/DeviceCodeRegistry.h"
-#include "cudaq/algorithms/get_state.h"
-#include "cudaq/platform/quantum_platform.h"
+#include "cudaq/KernelLaunch.h"
 #include <cstdlib>
 #include <cstring>
+#include <span>
+
+// Defined by `libcudaq-mlir-runtime`.
+namespace cudaq_internal::compiler {
+cudaq::CompiledModule compileModule(cudaq::CompileTarget target,
+                                    cudaq::CompileOptions options,
+                                    const cudaq::SourceModule &src,
+                                    cudaq::KernelArgs args, bool isEntryPoint);
+} // namespace cudaq_internal::compiler
 
 // Link-time check that the runtime implements the interface this library
 // was built against. See `nvqpp_capi.h`.
@@ -25,18 +33,34 @@
 // Kernel launch
 //===----------------------------------------------------------------------===//
 
+static cudaq::CompiledModule compile(const cudaq::InvocationContext &ctx,
+                                     const cudaq::SourceModule &src,
+                                     cudaq::KernelArgs args) {
+  return cudaq_internal::compiler::compileModule(
+      ctx.target, ctx.compileOptions, src, args, /*isEntryPoint=*/true);
+}
+
 cudaq::KernelThunkResultType
 __cudaq_altLaunchKernel(const char *kernelName, cudaq::KernelThunkType kernel,
                         void *args, std::uint64_t argsSize,
                         std::uint64_t resultOffset) {
-  return cudaq::altLaunchKernel(kernelName, kernel, args, argsSize,
-                                resultOffset);
+  const cudaq::InvocationContext ctx = cudaq::claimInvocationContext();
+  cudaq::KernelArgs kernelArgs{{args, argsSize, resultOffset}, {}};
+  auto compiled =
+      compile(ctx, cudaq::SourceModule{kernelName, kernel}, kernelArgs);
+  return cudaq::launchKernel(compiled, kernelArgs, ctx.launchOptions,
+                             *ctx.endpoint);
 }
 
 cudaq::KernelThunkResultType
 __cudaq_streamlinedLaunchKernel(const char *kernelName,
                                 const std::vector<void *> &rawArgs) {
-  return cudaq::streamlinedLaunchKernel(kernelName, rawArgs);
+  const cudaq::InvocationContext ctx = cudaq::claimInvocationContext();
+  std::span<void *const> rawArgsSpan = rawArgs;
+  cudaq::KernelArgs kernelArgs{rawArgsSpan};
+  auto compiled = compile(ctx, cudaq::SourceModule{kernelName}, kernelArgs);
+  return cudaq::launchKernel(compiled, kernelArgs, ctx.launchOptions,
+                             *ctx.endpoint);
 }
 
 cudaq::KernelThunkResultType
@@ -44,8 +68,13 @@ __cudaq_hybridLaunchKernel(const char *kernelName,
                            cudaq::KernelThunkType kernel, void *args,
                            std::uint64_t argsSize, std::uint64_t resultOffset,
                            const std::vector<void *> &rawArgs) {
-  return cudaq::hybridLaunchKernel(kernelName, kernel, args, argsSize,
-                                   resultOffset, rawArgs);
+  const cudaq::InvocationContext ctx = cudaq::claimInvocationContext();
+  std::span<void *const> rawArgsSpan = rawArgs;
+  cudaq::KernelArgs kernelArgs{{args, argsSize, resultOffset}, rawArgsSpan};
+  auto compiled =
+      compile(ctx, cudaq::SourceModule{kernelName, kernel}, kernelArgs);
+  return cudaq::launchKernel(compiled, kernelArgs, ctx.launchOptions,
+                             *ctx.endpoint);
 }
 
 //===----------------------------------------------------------------------===//

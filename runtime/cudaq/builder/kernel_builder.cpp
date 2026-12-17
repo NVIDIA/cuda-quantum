@@ -9,6 +9,7 @@
 #include "kernel_builder.h"
 #include "common/Environment.h"
 #include "common/FmtCore.h"
+#include "cudaq_internal/compiler/Compiler.h"
 #include "cudaq_internal/compiler/ExecutionEngine.h"
 #include "cudaq_internal/compiler/RuntimeMLIR.h"
 #include "cudaq_internal/compiler/TracePassInstrumentation.h"
@@ -1112,8 +1113,13 @@ void invokeCode(ImplicitLocOpBuilder &builder, ExecutionEngine *jit,
   auto resultOffset = reinterpret_cast<std::uint64_t>(
       cudaq_internal::compiler::lookupOrThrow(*jit, roName));
 
-  [[maybe_unused]] auto uncheckedResult =
-      altLaunchKernel(properName.data(), thunk, rawArgs, size, resultOffset);
+  const auto ctx = cudaq::claimInvocationContext();
+  KernelArgs kernelArgs = KernelArgs::PackedArgs{rawArgs, size, resultOffset};
+  auto compiled = cudaq_internal::compiler::compileModule(
+      ctx.target, ctx.compileOptions, SourceModule{properName, thunk},
+      kernelArgs);
+  [[maybe_unused]] auto uncheckedResult = cudaq::launchKernel(
+      compiled, kernelArgs, ctx.launchOptions, *ctx.endpoint);
   std::free(rawArgs);
   // TODO: any return values are dropped on the floor here.
 }
