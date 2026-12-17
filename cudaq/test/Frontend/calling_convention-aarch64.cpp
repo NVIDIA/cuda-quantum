@@ -234,8 +234,10 @@ struct M3 {
   long c;
 };
 
+M3 glue3();
+
 struct J0 {
-  M3 operator()() __qpu__ { return {}; }
+  M3 operator()() __qpu__ { return glue3(); }
 };
 
 // clang-format off
