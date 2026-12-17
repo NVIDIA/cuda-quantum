@@ -36,3 +36,13 @@ func.func @shared_control(%wire: !quake.wire, %a: !quake.ref, %b: !quake.ref, %t
 // CHECK-NEXT: %[[GATE:[^ ]+]] = quake.r1 (%[[C_ANGLE]]) [%[[C0]], %[[CTRL]], %[[C1]]] %[[TARGET]] : (f64, !quake.ref, !quake.control, !quake.ref, !quake.wire) -> !quake.wire
 // CHECK-NEXT: %[[RESTORED:[^ ]+]] = quake.from_ctrl %[[CTRL]]
 // CHECK-NEXT: return %[[RESTORED]], %[[GATE]] : !quake.wire, !quake.wire
+
+// shouldn't introduce any `extract_ref`s if not decomposed
+func.func @no_stray_extract_refs(%ctrls: !quake.veq<2>, %tgt: !quake.ref) {
+  quake.x [%ctrls] %tgt : (!quake.veq<2>, !quake.ref) -> ()
+  return
+}
+// CHECK-LABEL: func.func @no_stray_extract_refs(
+// CHECK-NOT: quake.extract_ref
+// CHECK: quake.x
+// CHECK: return
