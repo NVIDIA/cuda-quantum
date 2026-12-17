@@ -45,7 +45,7 @@ int main() {
   // PTSBE rejects named measurement results.
   try {
     auto result = cudaq::ptsbe::sample(options, test_kernel{});
-  } catch (const std::runtime_error &e) {
+  } catch (const std::exception &e) {
     std::cout << e.what() << std::endl;
   }
   return 0;
