@@ -21,14 +21,9 @@ SEED = 13
 
 
 @pytest.fixture(autouse=True)
-def tensornet_target(ptsbe_target, monkeypatch):
+def tensornet_target(ptsbe_target):
     # Runs after the package fixture, which selects `density-matrix-cpu` and
     # resets the target on teardown.
-    # Each tensornet simulator (fp64 and fp32 are separate) takes half the
-    # free GPU memory when created and keeps it until the process exits. Under
-    # xdist that starves the other workers, and the child processes started
-    # below. These circuits need far less.
-    monkeypatch.setenv("CUDAQ_TENSORNET_SCRATCH_SIZE_PERCENTAGE", "5")
     cudaq.set_target("tensornet")
     cudaq.set_random_seed(SEED)
     yield
