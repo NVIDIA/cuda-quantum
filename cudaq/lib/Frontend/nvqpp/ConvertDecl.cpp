@@ -412,7 +412,7 @@ static bool zeroInitializeImpl(OpBuilder &builder, Location loc, Value ptr) {
   return false;
 }
 
-std::uint64_t cudaq::detail::countScalarElements(Type ty) {
+std::uint64_t countScalarElements(Type ty) {
   if (auto strTy = dyn_cast<cudaq::cc::StructType>(ty)) {
     std::uint64_t n = 0;
     for (auto memTy : strTy.getMembers())
@@ -426,14 +426,12 @@ std::uint64_t cudaq::detail::countScalarElements(Type ty) {
   return 1;
 }
 
-bool cudaq::detail::zeroInitializeMemory(OpBuilder &builder, Location loc,
-                                         Value ptr) {
+bool zeroInitializeMemory(OpBuilder &builder, Location loc, Value ptr) {
   return zeroInitializeImpl(builder, loc, ptr);
 }
 
-bool cudaq::detail::zeroInitializeArrayTail(OpBuilder &builder, Location loc,
-                                            Value arrayPtr, std::int64_t start,
-                                            std::int64_t end) {
+bool zeroInitializeArrayTail(OpBuilder &builder, Location loc, Value arrayPtr,
+                             std::int64_t start, std::int64_t end) {
   auto arrTy = cast<cudaq::cc::ArrayType>(
       cast<cudaq::cc::PointerType>(arrayPtr.getType()).getElementType());
   auto baseTy = cudaq::cc::PointerType::get(
