@@ -10,7 +10,7 @@ import cudaq
 from fastapi import FastAPI, HTTPException, Header, Query
 from fastapi.responses import JSONResponse
 from typing import Union
-import uuid, base64, ctypes, hashlib
+import uuid, base64, ctypes
 from pydantic import BaseModel
 from llvmlite import binding as llvm
 from .. import expose_nvqir_to_jit
@@ -238,21 +238,11 @@ async def create_job(job: dict):
         print("Requires {} qubits".format(numQubitsRequired))
         print("Requires {} results".format(numResultsRequired))
 
-    # Diagnostics for the CI log: which entry is being run, and a digest of the
-    # code that is about to execute, to tell jobs for different kernels apart.
-    digest = hashlib.sha1(mstr.encode("utf-8")).hexdigest()[:12]
-    print(
-        f"[mock-qpu] job {job_id}: entry={kernelFunctionName} "
-        f"qubits={numQubitsRequired} results={numResultsRequired} "
-        f"shots={shots} ir-digest={digest}",
-        flush=True)
-
     # JIT Compile and get Function Pointer
     engine.add_module(m)
     engine.finalize_object()
     engine.run_static_constructors()
     funcPtr = engine.get_function_address(kernelFunctionName)
-    print(f"[mock-qpu] job {job_id}: address={hex(funcPtr)}", flush=True)
     kernel = ctypes.CFUNCTYPE(None)(funcPtr)
 
     # Invoke the Kernel

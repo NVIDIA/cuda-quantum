@@ -8,7 +8,7 @@
 
 import cudaq
 from fastapi import FastAPI, HTTPException, Request
-import uvicorn, uuid, base64, ctypes, sys, re, os, hashlib
+import uvicorn, uuid, base64, ctypes, sys, re, os
 from llvmlite import binding as llvm
 from cudaq.mlir.passmanager import PassManager
 from cudaq.mlir.ir import Module
@@ -358,15 +358,6 @@ async def postJob(request: Request):
     # Job ID
     newId = str(uuid.uuid4())
 
-    # Diagnostics for the CI log: which entry is being run, and a digest of the
-    # code that is about to execute, to tell jobs for different kernels apart.
-    digest = hashlib.sha1(qir_code.encode("utf-8")).hexdigest()[:12]
-    print(
-        f"[mock-server] job {newId}: entry={kernelFunctionName} "
-        f"qubits={numQubitsRequired} results={numResultsRequired} "
-        f"shots={payload['shots']} qir-digest={digest}",
-        flush=True)
-
     # Every kernel run through `cudaq::run` is launched through the same generic
     # adaptor, so all kernels with one signature have the same entry point name.
     # The engine outlives each job and looks symbols up by name, so give this
@@ -388,7 +379,6 @@ async def postJob(request: Request):
     engine.finalize_object()
     engine.run_static_constructors()
     funcPtr = engine.get_function_address(kernelFunctionName)
-    print(f"[mock-server] job {newId}: address={hex(funcPtr)}", flush=True)
     kernel = ctypes.CFUNCTYPE(None)(funcPtr)
     qir_log = f"HEADER\tschema_id\tlabeled\nHEADER\tschema_version\t1.0\nSTART\nMETADATA\tentry_point\nMETADATA\tqir_profiles\tadaptive_profile\nMETADATA\trequired_num_qubits\t{numQubitsRequired}\nMETADATA\trequired_num_results\t{numResultsRequired}\n"
 
@@ -401,10 +391,6 @@ async def postJob(request: Request):
         qir_log += "END\t0\n"
 
     engine.remove_module(m)
-    print(
-        f"[mock-server] job {newId}: log-digest="
-        f"{hashlib.sha1(qir_log.encode('utf-8')).hexdigest()[:12]}",
-        flush=True)
     createdJobs[newId] = qir_log
     # Job "created", return the id
     return ({"id": newId}, 201)
