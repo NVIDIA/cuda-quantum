@@ -1266,6 +1266,83 @@ def test_list_boundaries():
     assert "offending source -> [i for i in range(1, 4, v)]" in str(e.value)
 
 
+def test_direct_enumerate_qvector():
+
+    @cudaq.kernel
+    def kernel(n: int):
+        q = cudaq.qvector(n)
+        for i, qubit in enumerate(q):
+            if i != 0:
+                x(qubit)
+
+    assert cudaq.sample(kernel, 3, shots_count=8)['011'] == 8
+
+
+def test_stored_enumerate_list():
+
+    @cudaq.kernel
+    def kernel(values: list[int]) -> int:
+        total = 0
+        pairs = enumerate(values)
+        for i, value in pairs:
+            total += (i + 1) * value
+        return total
+
+    assert kernel([2, 3]) == 8
+
+
+def test_stored_enumerate_range():
+
+    @cudaq.kernel
+    def kernel() -> int:
+        total = 0
+        pairs = enumerate(range(2, 7, 2))
+        for i, value in pairs:
+            total += (i + 1) * value
+        return total
+
+    assert kernel() == 28
+
+
+def test_unsupported_enumerate_qubits():
+
+    @cudaq.kernel
+    def vector(n: int):
+        q = cudaq.qvector(n)
+        pairs = enumerate(q)
+        for i, qubit in pairs:
+            x(qubit)
+
+    @cudaq.kernel
+    def subview():
+        q = cudaq.qvector(3)
+        pairs = enumerate(q[1:])
+        for i, qubit in pairs:
+            x(qubit)
+
+    @cudaq.kernel
+    def comprehension():
+        q = cudaq.qvector(3)
+        [x(qubit) for i, qubit in enumerate(q)]
+
+    @cudaq.kernel
+    def single_target():
+        q = cudaq.qvector(3)
+        for pair in enumerate(q):
+            x(pair[1])
+
+    for kernel, source in [(vector, "enumerate(q)"),
+                           (subview, "enumerate(q[1:])"),
+                           (comprehension, "enumerate(q)"),
+                           (single_target, "enumerate(q)")]:
+        with pytest.raises(RuntimeError,
+                           match=r"test_kernel_features\.py:\d+:") as error:
+            kernel.compile()
+        message = str(error.value)
+        assert "`enumerate` over qubits requires a `for` statement" in message
+        assert f"offending source -> {source}" in message
+
+
 def test_array_value_assignment():
 
     @cudaq.kernel()
