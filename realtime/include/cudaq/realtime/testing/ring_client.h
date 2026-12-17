@@ -62,6 +62,10 @@ public:
   /// Release the next RX slot and advance the RX cursor.
   void release_response();
 
+  /// Whether the next RX slot holds a response, without waiting: one look at
+  /// its flag, for a caller polling several rings at once.
+  bool response_ready() const;
+
   /// Whether the next RX slot stays empty for `window`.
   bool rx_stays_empty(std::chrono::milliseconds window) const;
 
@@ -131,6 +135,10 @@ RingClient::wait_response(std::chrono::milliseconds timeout) {
 inline void RingClient::release_response() {
   store_flag(rx_flags(), rx_cursor_, 0);
   rx_cursor_ = (rx_cursor_ + 1) % num_slots_;
+}
+
+inline bool RingClient::response_ready() const {
+  return load_flag(rx_flags(), rx_cursor_) != 0;
 }
 
 inline bool RingClient::rx_stays_empty(std::chrono::milliseconds window) const {

@@ -147,6 +147,8 @@ add_subdirectory(two_process)
 
 if (CUDAQ_REALTIME_ENABLE_HSB_TOOLS)
   add_subdirectory(bridge_interface/gpu_roce)
+  # Multi-GPU validation scenarios over gpu_roce; self-gated like gpu_roce.
+  add_subdirectory(multi_gpu)
 endif()
 
 # Run-time linked GPU data plane over a test-only loopback provider: self-gated
