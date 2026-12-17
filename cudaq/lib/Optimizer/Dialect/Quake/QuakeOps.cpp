@@ -1245,7 +1245,7 @@ void cudaq::quake::DiscriminateOp::getEffects(
                          SideEffects::DefaultResource::get());
 }
 
-mlir::Speculation::Speculatability
+Speculation::Speculatability
 cudaq::quake::DiscriminateOp::getSpeculatability() {
   return isa<cudaq::cc::SequenceType>(getMeasurement().getType())
              ? Speculation::NotSpeculatable
@@ -1560,16 +1560,16 @@ void cudaq::quake::CustomUnitaryConstantOp::getOperatorMatrix(Matrix &matrix) {
   auto attr = global.getValue();
   if (!attr)
     return;
-  auto elementsAttr = dyn_cast<mlir::ElementsAttr>(*attr);
+  auto elementsAttr = dyn_cast<ElementsAttr>(*attr);
   if (!elementsAttr)
     return;
   SmallVector<std::complex<double>> rowMajor;
-  for (auto valAttr : elementsAttr.getValues<mlir::Attribute>()) {
+  for (auto valAttr : elementsAttr.getValues<Attribute>()) {
     if (auto fa = dyn_cast<FloatAttr>(valAttr)) {
       rowMajor.emplace_back(fa.getValue().convertToDouble(), 0.0);
     } else if (auto ia = dyn_cast<IntegerAttr>(valAttr)) {
       rowMajor.emplace_back(static_cast<double>(ia.getInt()), 0.0);
-    } else if (auto arrayAttr = dyn_cast<mlir::ArrayAttr>(valAttr)) {
+    } else if (auto arrayAttr = dyn_cast<ArrayAttr>(valAttr)) {
       auto re = cast<FloatAttr>(arrayAttr[0]).getValue().convertToDouble();
       auto im = cast<FloatAttr>(arrayAttr[1]).getValue().convertToDouble();
       rowMajor.emplace_back(re, im);
@@ -1603,7 +1603,7 @@ LogicalResult cudaq::quake::CustomUnitaryConstantOp::verify() {
   auto attr = fn.getValue();
   if (!attr)
     return emitOpError("Invalid matrix symbol, must have a constant value");
-  auto elementsAttr = dyn_cast<mlir::ElementsAttr>(*attr);
+  auto elementsAttr = dyn_cast<ElementsAttr>(*attr);
   if (!elementsAttr)
     return emitOpError("Invalid matrix symbol, must be an elements attribute");
   auto complex64Ty = ComplexType::get(Float64Type::get(getContext()));

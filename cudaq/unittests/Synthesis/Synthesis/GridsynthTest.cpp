@@ -27,6 +27,7 @@ namespace {
 
 using cudaq::synth::Circuit;
 using cudaq::synth::Real;
+} // namespace
 
 // ============================================================
 // Helpers
@@ -37,6 +38,8 @@ using cudaq::synth::Real;
 static int t_count_upper_bound(double epsilon) {
   return static_cast<int>(std::ceil(4.0 * std::log2(1.0 / epsilon))) + 20;
 }
+
+namespace {
 
 // Restores the default precision on scope exit so a test that raises it
 // cannot leak the change into the rest of the suite.
@@ -318,6 +321,7 @@ static constexpr const char *kSeedSensitiveEpsilon = "1e-20";
 
 using cudaq::synth::GridsynthOutcome;
 using cudaq::synth::GridsynthStats;
+} // namespace
 
 static GridsynthStats stats_for(const char *theta, const char *epsilon) {
   GridsynthStats stats;
@@ -326,6 +330,8 @@ static GridsynthStats stats_for(const char *theta, const char *epsilon) {
   (void)ignored;
   return stats;
 }
+
+namespace {
 
 TEST(GridsynthStatsTest, CountsTheWorkOfASuccessfulSearch) {
   GridsynthStats stats = stats_for(kSeedSensitiveTheta, "1e-15");
@@ -551,6 +557,7 @@ TEST(GridsynthConcurrencyTest, ConcurrentCallsAtDifferentEpsilonsStayInBounds) {
       << "a concurrent call returned a circuit outside its own epsilon, so the "
          "default precision is being shared across threads";
 }
+} // namespace
 
 // ============================================================
 // RNG seeding
@@ -564,6 +571,8 @@ static std::string synthesize_with(std::optional<std::uint64_t> seed) {
   EXPECT_TRUE(llvm::succeeded(result));
   return llvm::succeeded(result) ? result->to_string() : std::string();
 }
+
+namespace {
 
 TEST(GridsynthSeedTest, SameSeedReproducesTheCircuit) {
   EXPECT_EQ(synthesize_with(1234), synthesize_with(1234));
@@ -834,5 +843,4 @@ TEST(GridsynthOrbitTest, ReproducerCostIsStableAcrossSeeds) {
     EXPECT_EQ(result->size(), 78) << "seed=" << seed << " circuit=" << *result;
   }
 }
-
 } // namespace

@@ -35,13 +35,12 @@ static Type getResultType(Type ty) {
   return ty;
 }
 
-namespace {
 // Same intent as `isInNamespace`, but only matches when the immediate
 // enclosing namespace is `nsName`. `isInNamespace` drills through nested
 // namespaces, so it would silently "hijack" a user-defined
 // `cudaq::qec::detector` or `cudaq::foo::detector` that happens to
 // share a name with a bridge-intercepted call.
-bool isInDirectNamespace(const clang::Decl *x, mlir::StringRef nsName) {
+static bool isInDirectNamespace(const clang::Decl *x, StringRef nsName) {
   assert(x && "decl is null");
   auto *ctx = x->getDeclContext();
   // Walk past transparent contexts (linkage specs, etc.) but not through
@@ -53,7 +52,6 @@ bool isInDirectNamespace(const clang::Decl *x, mlir::StringRef nsName) {
       return ident->getName() == nsName;
   return false;
 }
-} // namespace
 
 // Operands of `&&`, `||`, and `?:` lower into the orphan regions that
 // `cc::IfOp::create`'s region-builder lambdas populate before the op is
@@ -1270,8 +1268,8 @@ QuakeBridgeVisitor::Result QuakeBridgeVisitor::visit(clang::BinaryOperator *x) {
     return value(arith::ShLIOp::create(builder, loc, lhs, rhs));
   case clang::BinaryOperatorKind::BO_Shr:
     if (x->getLHS()->getType()->isUnsignedIntegerOrEnumerationType())
-      return value(mlir::arith::ShRUIOp::create(builder, loc, lhs, rhs));
-    return value(mlir::arith::ShRSIOp::create(builder, loc, lhs, rhs));
+      return value(arith::ShRUIOp::create(builder, loc, lhs, rhs));
+    return value(arith::ShRSIOp::create(builder, loc, lhs, rhs));
   case clang::BinaryOperatorKind::BO_Or:
     return value(arith::OrIOp::create(builder, loc, lhs, rhs));
   case clang::BinaryOperatorKind::BO_Xor:
@@ -1416,7 +1414,7 @@ QuakeBridgeVisitor::Result QuakeBridgeVisitor::visit(clang::MemberExpr *x) {
     if (!convertType(methodDecl->getType()))
       return fail();
   // The type of a field is the type of the member that is accessed.
-  std::optional<mlir::Type> fieldTy;
+  std::optional<Type> fieldTy;
   if (auto *field = dyn_cast<clang::FieldDecl>(x->getMemberDecl())) {
     fieldTy = convertType(field->getType());
     if (!fieldTy)
@@ -1774,7 +1772,7 @@ bool QuakeBridgeVisitor::lowerCall(clang::CallExpr *x, OperandStack &stack) {
     if (funcName == "empty")
       if (auto memberCall = dyn_cast<clang::CXXMemberCallExpr>(x))
         if (memberCall->getImplicitObjectArgument()) {
-          return stack.push(mlir::arith::CmpIOp::create(
+          return stack.push(arith::CmpIOp::create(
               builder, ext->getLoc(),
               arith::CmpIPredicate(arith::CmpIPredicate::eq), ext.getResult(),
               getConstantInt(
@@ -1797,7 +1795,7 @@ bool QuakeBridgeVisitor::lowerCall(clang::CallExpr *x, OperandStack &stack) {
           auto eleArrTy = cc::PointerType::get(cc::ArrayType::get(eleTy));
           auto elePtrTy = cc::PointerType::get(eleTy);
           auto *ctx = eleTy.getContext();
-          auto i64Ty = mlir::IntegerType::get(ctx, 64);
+          auto i64Ty = IntegerType::get(ctx, 64);
           auto vecPtr =
               cc::SequenceDataOp::create(builder, loc, eleArrTy, svec);
           auto vecLen = cc::SequenceSizeOp::create(builder, loc, i64Ty, svec);
@@ -1813,7 +1811,7 @@ bool QuakeBridgeVisitor::lowerCall(clang::CallExpr *x, OperandStack &stack) {
           auto elePtrTy = cc::PointerType::get(eleTy);
           auto eleArrTy = cc::PointerType::get(cc::ArrayType::get(eleTy));
           auto *ctx = eleTy.getContext();
-          auto i64Ty = mlir::IntegerType::get(ctx, 64);
+          auto i64Ty = IntegerType::get(ctx, 64);
           auto vecPtr =
               cc::SequenceDataOp::create(builder, loc, eleArrTy, svec);
           Value vecLen = cc::SequenceSizeOp::create(builder, loc, i64Ty, svec);
@@ -1850,7 +1848,7 @@ bool QuakeBridgeVisitor::lowerCall(clang::CallExpr *x, OperandStack &stack) {
       isInClassInNamespace(func, "__bit_reference", "std") ||
       isInClassInNamespace(func, "__bit_const_reference", "std")) {
     // Calling std::_Bit_reference::method().
-    auto loadFromReference = [&](mlir::Value ref) -> Value {
+    auto loadFromReference = [&](Value ref) -> Value {
       if (auto mrTy = dyn_cast<cc::PointerType>(ref.getType())) {
         auto loadVal = cc::LoadOp::create(builder, loc, ref);
         if (mrTy.getElementType() == builder.getI8Type())
@@ -3719,7 +3717,7 @@ bool QuakeBridgeVisitor::lowerConstruct(clang::CXXConstructExpr *x,
       if (x->getNumArgs() == 2) {
         Value imag = stack.pop();
         Value real = stack.pop();
-        return stack.push(mlir::complex::CreateOp::create(
+        return stack.push(complex::CreateOp::create(
             builder, loc, ComplexType::get(real.getType()), real, imag));
       }
       return x->getNumArgs() == 1 && isa<ComplexType>(stack.peek().getType());
@@ -4011,7 +4009,7 @@ QuakeBridgeVisitor::Result QuakeBridgeVisitor::visit(clang::StringLiteral *x) {
 // Per-element / per-index resolution is deferred (NVIDIA/cuda-quantum#4479),
 // the same coarseness `isBoundHandle` carries on aggregates.
 bool QuakeBridgeVisitor::isBoundHandleVector(
-    mlir::Value v, llvm::SmallPtrSetImpl<mlir::Value> &visited) {
+    Value v, llvm::SmallPtrSetImpl<Value> &visited) {
   if (!visited.insert(v).second)
     return false;
   if (v.getDefiningOp<cudaq::quake::MeasurementInterface>())
@@ -4021,7 +4019,7 @@ bool QuakeBridgeVisitor::isBoundHandleVector(
   auto load = v.getDefiningOp<cc::LoadOp>();
   if (!load)
     return true;
-  mlir::Value slotPtr = load.getPtrvalue();
+  Value slotPtr = load.getPtrvalue();
   auto slot = slotPtr.getDefiningOp<cc::AllocaOp>();
   if (!slot)
     return true;
@@ -4030,7 +4028,7 @@ bool QuakeBridgeVisitor::isBoundHandleVector(
     if (!store || store.getPtrvalue() != slotPtr ||
         !storeDominatesLoad(store, load))
       continue;
-    mlir::Value stored = store.getValue();
+    Value stored = store.getValue();
     if (stored.getDefiningOp<cudaq::quake::MeasurementInterface>())
       return true;
     // Bound iff some element was stored from a bound handle; an empty backing

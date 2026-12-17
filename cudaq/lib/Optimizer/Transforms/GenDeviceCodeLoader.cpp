@@ -30,7 +30,6 @@ namespace cudaq::opt {
 
 using namespace mlir;
 
-namespace {
 /// Collect all functions in \p symbols that `root` transitively
 /// depends on (including `root` itself), in depth-first pre-order over call
 /// sites as they appear in each function's body (matching the traversal
@@ -46,9 +45,8 @@ namespace {
 /// closure wrapper synthesized by ApplyOpSpecialization, producing IR that
 /// fails to parse (`must refer to a valid function`) when reloaded
 /// standalone.
-static void
-collectDependentFunctions(mlir::SymbolTable &symbols, mlir::func::FuncOp f,
-                          llvm::SetVector<mlir::func::FuncOp> &deps) {
+static void collectDependentFunctions(SymbolTable &symbols, func::FuncOp f,
+                                      llvm::SetVector<func::FuncOp> &deps) {
   if (f.isExternal() || !deps.insert(f))
     return;
   f.walk([&](Operation *op) {
@@ -61,11 +59,12 @@ collectDependentFunctions(mlir::SymbolTable &symbols, mlir::func::FuncOp f,
       calleeAttr = dyn_cast<FlatSymbolRefAttr>(inst.getCallee());
     }
     if (calleeAttr)
-      if (auto callee =
-              symbols.lookup<mlir::func::FuncOp>(calleeAttr.getValue()))
+      if (auto callee = symbols.lookup<func::FuncOp>(calleeAttr.getValue()))
         collectDependentFunctions(symbols, callee, deps);
   });
 }
+
+namespace {
 
 class GenerateDeviceCodeLoaderPass
     : public cudaq::opt::impl::GenerateDeviceCodeLoaderBase<
@@ -163,12 +162,12 @@ public:
       // called by our cudaq kernel
       // Set of dependent kernels that we've included.
       // Note: `deps` does include 'this' function.
-      llvm::SetVector<mlir::func::FuncOp> deps;
+      llvm::SetVector<func::FuncOp> deps;
       collectDependentFunctions(dependencySymbols, funcOp, deps);
 
       strOut << "module attributes " << module->getAttrDictionary() << " { ";
 
-      for (mlir::func::FuncOp parentFuncOp : deps) {
+      for (func::FuncOp parentFuncOp : deps) {
         LLVM_DEBUG(llvm::dbgs() << "  Adding dependent function "
                                 << parentFuncOp->getName() << '\n');
         parentFuncOp.print(strOut, opf);
@@ -292,7 +291,7 @@ public:
       LLVM::ReturnOp::create(builder, loc, ValueRange{});
       builder.restoreInsertionPoint(insPt);
       cudaq::opt::factory::createGlobalCtorCall(
-          module, mlir::FlatSymbolRefAttr::get(ctx, initFun.getName()));
+          module, FlatSymbolRefAttr::get(ctx, initFun.getName()));
     }
 
     // Give forward declared `func`s a body that shadows the host definition

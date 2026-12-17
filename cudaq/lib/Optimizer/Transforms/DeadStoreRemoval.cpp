@@ -89,11 +89,13 @@ struct Limits {
   /// the start of the function.
   unsigned escapingUses;
 };
+} // namespace
 
 /// Is \p a certainly the same address as \p b? Both must live in the same
 /// block or in blocks that dominate the use, so that SSA identity is
 /// meaningful.
-bool sameAddress(Value a, Value b, unsigned maxDepth, unsigned depth = 0) {
+static bool sameAddress(Value a, Value b, unsigned maxDepth,
+                        unsigned depth = 0) {
   if (a == b)
     return true;
   if (depth >= maxDepth)
@@ -115,7 +117,7 @@ bool sameAddress(Value a, Value b, unsigned maxDepth, unsigned depth = 0) {
 }
 
 /// Strip the pointer arithmetic from \p ptr to find the object it points into.
-Value getRoot(Value ptr) {
+static Value getRoot(Value ptr) {
   while (true) {
     if (auto cast = ptr.getDefiningOp<cudaq::cc::CastOp>()) {
       if (!isa<cudaq::cc::PointerType>(cast.getValue().getType()))
@@ -128,6 +130,8 @@ Value getRoot(Value ptr) {
     }
   }
 }
+
+namespace {
 
 class Forwarder {
 public:

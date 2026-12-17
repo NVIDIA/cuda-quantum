@@ -115,8 +115,8 @@ int main(int argc, char **argv) {
   DialectRegistry registry;
   registry.insert<cudaq::cc::CCDialect, cudaq::quake::QuakeDialect>();
   cudaq::registerAllDialects(registry);
-  mlir::func::registerInlinerExtension(registry);
-  mlir::LLVM::registerInlinerInterface(registry);
+  func::registerInlinerExtension(registry);
+  LLVM::registerInlinerInterface(registry);
   registerBuiltinDialectTranslation(registry);
   registerLLVMDialectTranslation(registry);
   MLIRContext context(registry);
@@ -187,7 +187,7 @@ int main(int argc, char **argv) {
                // TODO: `nvq++` output takes the level from codegen until
                // `nvq++` runs the target's stages at build time.
                bool anyFuncAtLevel0 =
-                   llvm::any_of(module->getOps<mlir::func::FuncOp>(),
+                   llvm::any_of(module->getOps<func::FuncOp>(),
                                 cudaq::runtime::isQuantumOptimizationDisabled);
                auto mode =
                    disableQuantumOptimization || anyFuncAtLevel0

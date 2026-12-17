@@ -422,6 +422,7 @@ struct EraseWiresCondBranch : public OpRewritePattern<cf::CondBranchOp> {
   }
   BlockSet &blocks;
 };
+} // namespace
 
 /// Rebuild every `cc.continue` in \p region without its wire operands. Once a
 /// region's qubits are back on references, it no longer passes wires out.
@@ -462,6 +463,8 @@ static SmallVector<Value> replaceWireResults(Operation *op, Operation *newOp,
   }
   return replacements;
 }
+
+namespace {
 
 /// Rewrite a `cc.scope` that returns wires as one that does not, as
 /// `EraseWiresIf` does for `cc.if`. A scope returns wires when a loop body

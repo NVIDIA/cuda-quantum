@@ -15,12 +15,15 @@ namespace {
 
 using cudaq::synth::Integer;
 using cudaq::synth::Real;
+} // namespace
 
 // Helper: absolute difference of two Reals as a double
 static double absdiff(const Real &a, const Real &b) {
   Real diff = a - b;
   return cudaq::synth::abs(diff).to_double();
 }
+
+namespace {
 
 // ============================================================
 // pow_sqrt2 tests
@@ -358,5 +361,4 @@ TEST(StringParseTest, FromStringNonFiniteSpellings) {
 TEST(StringParseTest, ConstructorMalformedYieldsNan) {
   EXPECT_TRUE(Real("not a number").is_nan());
 }
-
 } // namespace

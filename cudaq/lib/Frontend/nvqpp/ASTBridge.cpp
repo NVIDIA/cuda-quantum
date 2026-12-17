@@ -289,12 +289,13 @@ static_assert(cudaq::detail::derivedDeclsAreKnown<
               clang::DecompositionDecl, clang::OMPCapturedExprDecl,
               clang::VarTemplateSpecializationDecl,
               clang::VarTemplatePartialSpecializationDecl>());
+} // namespace
 
 /// Is \p ty a CUDA-Q quantum type? That is `qubit`, `qudit`, `qvector`, and the
 /// rest of the containers of qubits. A reference to one is one, and so is a
 /// pointer to one, an array of them, and a template that is specialized on one
 /// (`std::vector<cudaq::qubit>`).
-bool isQuantumType(clang::QualType ty) {
+static bool isQuantumType(clang::QualType ty) {
   ty = ty.getNonReferenceType();
   while (!ty.isNull()) {
     if (auto *ptr = ty->getAs<clang::PointerType>())
@@ -339,7 +340,7 @@ bool isQuantumType(clang::QualType ty) {
 
 /// Is \p x a kernel, or a generator of a custom operation, as it is declared by
 /// any of its declarations or by its definition?
-bool isKernelOrGenerator(const clang::FunctionDecl *x) {
+static bool isKernelOrGenerator(const clang::FunctionDecl *x) {
   using Consumer = cudaq::ASTBridgeAction::ASTBridgeConsumer;
   auto is = [](const clang::FunctionDecl *f) {
     return Consumer::isQuantum(f) || Consumer::isCustomOpGenerator(f);
@@ -356,7 +357,7 @@ bool isKernelOrGenerator(const clang::FunctionDecl *x) {
 /// The functions of the CUDA-Q library and of the standard library work with
 /// quantum types without being kernels, and so do the functions that are marked
 /// as intrinsics (`__qpu_intrinsic__`) by any of their declarations.
-bool isFencedFunction(const clang::FunctionDecl *x) {
+static bool isFencedFunction(const clang::FunctionDecl *x) {
   if (cudaq::isInNamespace(x, "cudaq") || cudaq::isInNamespace(x, "std"))
     return true;
   auto &srcMgr = x->getASTContext().getSourceManager();
@@ -370,13 +371,15 @@ bool isFencedFunction(const clang::FunctionDecl *x) {
 }
 
 /// A function that is not a kernel cannot take a quantum type.
-void reportQuantumParameters(const clang::FunctionDecl *x,
-                             clang::ItaniumMangleContext *mangler) {
+static void reportQuantumParameters(const clang::FunctionDecl *x,
+                                    clang::ItaniumMangleContext *mangler) {
   for (auto *parm : x->parameters())
     if (isQuantumType(parm->getType()))
       cudaq::detail::reportClangError(
           parm, mangler, "may not use quantum types in non-kernel functions");
 }
+
+namespace {
 
 /// The QPU code finder class is used to find all function definitions that the
 /// user has annotated with a QPU attribute (`__qpu__`). The finder is a simple

@@ -100,8 +100,8 @@ cc::StructType::getABIAlignment(const DataLayout &dataLayout,
 
 LogicalResult
 cc::StructType::verify(llvm::function_ref<mlir::InFlightDiagnostic()> emitError,
-                       mlir::StringAttr, llvm::ArrayRef<mlir::Type> members,
-                       bool, bool, std::uint64_t, unsigned int) {
+                       StringAttr, llvm::ArrayRef<Type> members, bool, bool,
+                       std::uint64_t, unsigned int) {
   for (auto ty : members)
     if (cudaq::quake::isQuantumType(ty))
       return emitError() << "cc.struct may not contain quake types: " << ty;

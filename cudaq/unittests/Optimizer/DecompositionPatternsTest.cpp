@@ -48,9 +48,10 @@ struct GateSpec {
   size_t numControls;
   bool isAdj;
 };
+} // namespace
 
 // Helper to parse gate string like "x(1)", "z(2)", "rx<adj>", "rx<adj>(1)"
-GateSpec parseGateSpec(StringRef gateSpec) {
+static GateSpec parseGateSpec(StringRef gateSpec) {
   // Find the end of the gate name (before '<' or '(')
   auto nameEnd = gateSpec.find_first_of("(<");
   std::string gateName;
@@ -78,7 +79,7 @@ GateSpec parseGateSpec(StringRef gateSpec) {
 }
 
 // Helper function to create a test module with a single gate operation
-ModuleOp createTestModule(MLIRContext *context, StringRef gateSpecStr) {
+static ModuleOp createTestModule(MLIRContext *context, StringRef gateSpecStr) {
   auto [gateName, numControls, isAdj] = parseGateSpec(gateSpecStr);
 
   // Limit the number of controls to 2
@@ -177,8 +178,8 @@ ModuleOp createTestModule(MLIRContext *context, StringRef gateSpecStr) {
   return module;
 }
 
-ModuleOp createDynamicControlGateModule(MLIRContext *context,
-                                        StringRef gateName) {
+static ModuleOp createDynamicControlGateModule(MLIRContext *context,
+                                               StringRef gateName) {
   OpBuilder builder(context);
   auto module = ModuleOp::create(builder, builder.getUnknownLoc());
   builder.setInsertionPointToEnd(module.getBody());
@@ -207,7 +208,7 @@ ModuleOp createDynamicControlGateModule(MLIRContext *context,
   return module;
 }
 
-std::unique_ptr<cudaq::DecompositionPatternType>
+static std::unique_ptr<cudaq::DecompositionPatternType>
 instantiatePatternType(StringRef patternName) {
   for (auto &entry : cudaq::DecompositionPatternTypeRegistry::entries()) {
     if (entry.getName() == patternName)
@@ -216,8 +217,9 @@ instantiatePatternType(StringRef patternName) {
   return nullptr;
 }
 
-LogicalResult applySinglePattern(ModuleOp module, StringRef patternName,
-                                 ArrayRef<std::size_t> disabledControlCounts) {
+static LogicalResult
+applySinglePattern(ModuleOp module, StringRef patternName,
+                   ArrayRef<std::size_t> disabledControlCounts) {
   auto patternType = instantiatePatternType(patternName);
   if (!patternType)
     return failure();
@@ -231,7 +233,7 @@ LogicalResult applySinglePattern(ModuleOp module, StringRef patternName,
 
 // Helper to collect physical gate types in a module. PhaseOp is bookkeeping
 // carried through basis conversion, not a target-basis gate.
-llvm::StringSet<> collectGateTypesInModule(ModuleOp module) {
+static llvm::StringSet<> collectGateTypesInModule(ModuleOp module) {
   llvm::StringSet<> gates;
 
   module.walk([&](Operation *op) {
@@ -254,13 +256,13 @@ llvm::StringSet<> collectGateTypesInModule(ModuleOp module) {
 }
 
 template <typename OpTy>
-std::size_t countOps(ModuleOp module) {
+static std::size_t countOps(ModuleOp module) {
   std::size_t count = 0;
   module.walk([&](OpTy op) { ++count; });
   return count;
 }
 
-inline std::pair<std::string, size_t>
+static inline std::pair<std::string, size_t>
 splitGateAndControls(llvm::StringRef gate) {
   auto parenOpen = gate.find('(');
   std::string gatePrefix;
@@ -281,14 +283,12 @@ splitGateAndControls(llvm::StringRef gate) {
   return {gatePrefix, gateNum};
 };
 
-void stripNamespace(std::string &debugName) {
+static void stripNamespace(std::string &debugName) {
   auto lastColon = debugName.find_last_of(':');
   if (lastColon != llvm::StringRef::npos) {
     debugName = debugName.substr(lastColon + 1);
   }
 }
-
-} // namespace
 
 // Test 2: Verify pattern names match getDebugName()
 TEST_F(DecompositionPatternsTest, PatternNamesMatchDebugNames) {

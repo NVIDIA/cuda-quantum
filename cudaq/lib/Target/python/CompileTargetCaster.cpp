@@ -21,16 +21,17 @@ namespace {
 
 namespace nb = nanobind;
 using cudaq::reflection::typeName;
+} // namespace
 
 /// The Python type called `name` in `cudaq.core._target`.
-nb::object pyType(std::string_view name) {
+static nb::object pyType(std::string_view name) {
   static auto *module =
       new nb::module_(nb::module_::import_("cudaq.core._target"));
   return module->attr(nb::str(name.data(), name.size()));
 }
 
 /// The Python name of the C++ field `name`: `eraseQEC` becomes `erase_qec`.
-std::string pythonName(std::string_view name) {
+static std::string pythonName(std::string_view name) {
   std::string snake;
   for (std::size_t i = 0; i < name.size(); ++i) {
     bool wordStart = i > 0 && std::isupper(name[i]) &&
@@ -46,7 +47,7 @@ std::string pythonName(std::string_view name) {
 /// Runs `f`, which builds a Python object, and reports an exception as a
 /// pending Python error and a null handle, as nanobind expects of `from_cpp`.
 template <typename F>
-nb::handle releaseOrNull(F &&f) noexcept {
+static nb::handle releaseOrNull(F &&f) noexcept {
   try {
     return f().release();
   } catch (nb::python_error &e) {
@@ -57,15 +58,19 @@ nb::handle releaseOrNull(F &&f) noexcept {
   return nb::handle();
 }
 
+namespace {
+
 /// The nanobind name of `T`.
 template <typename T>
 constexpr auto typeDescr = []<std::size_t... I>(std::index_sequence<I...>) {
   return nb::detail::descr<sizeof...(I)>(typeName<T>[I]...);
 }(std::make_index_sequence<typeName<T>.size()>());
+} // namespace
 
-// `NB_TYPE_CASTER` refers to names of both namespaces unqualified.
-using namespace nanobind;
-using namespace nanobind::detail;
+namespace nanobind::detail {
+
+// `NB_TYPE_CASTER` refers to names in `nanobind::detail` unqualified, so the
+// casters are defined within it.
 
 /// Converts the struct `T` to and from the dataclass of the same name.
 template <typename T>
@@ -147,9 +152,6 @@ struct enum_caster {
     });
   }
 };
-} // namespace
-
-namespace nanobind::detail {
 
 ///-----------------------------------------------------------------------------
 /// Nanobind casters based on compile-time reflection

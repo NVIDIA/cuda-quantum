@@ -20,10 +20,9 @@ namespace cudaq::opt {
 #include "cudaq/Optimizer/Transforms/Passes.h.inc"
 } // namespace cudaq::opt
 
-namespace {
-
 /// Return whether the group already occupies an entire lambda body.
-bool isAlreadyOutlined(const cudaq::quake::detail::UnitaryOpGroup &group) {
+static bool
+isAlreadyOutlined(const cudaq::quake::detail::UnitaryOpGroup &group) {
   auto *block = group.block;
   if (!mlir::isa<cudaq::cc::CreateLambdaOp>(block->getParentOp()))
     return false;
@@ -35,6 +34,8 @@ bool isAlreadyOutlined(const cudaq::quake::detail::UnitaryOpGroup &group) {
          mlir::isa<cudaq::cc::ReturnOp>(block->back()) &&
          block->getOperations().size() == group.ops.size() + 1;
 }
+
+namespace {
 
 class OutlineUnitariesPass
     : public cudaq::opt::impl::OutlineUnitariesBase<OutlineUnitariesPass> {

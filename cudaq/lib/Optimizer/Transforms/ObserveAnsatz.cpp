@@ -20,10 +20,11 @@ namespace {
 
 /// Enum type for Paulis
 enum class MeasureBasis { I, X, Y, Z };
+} // namespace
 
 /// Given an X or Y MeasureBasis, apply a Hadamard or $ry(\pi/2)$ respectively.
-void appendMeasurement(MeasureBasis &basis, OpBuilder &builder, Location &loc,
-                       Value &qubit) {
+static void appendMeasurement(MeasureBasis &basis, OpBuilder &builder,
+                              Location &loc, Value &qubit) {
   SmallVector<Value> targets{qubit};
   if (cudaq::quake::isLinearType(qubit.getType())) {
     // Value semantics
@@ -58,6 +59,8 @@ void appendMeasurement(MeasureBasis &basis, OpBuilder &builder, Location &loc,
     }
   }
 }
+
+namespace {
 
 /// Define a struct to hold the metadata we'll need.
 struct AnsatzMetadata {
@@ -371,10 +374,9 @@ public:
 protected:
   SmallVector<bool> binarySymplecticForm;
 };
-
 } // namespace
 
-std::unique_ptr<mlir::Pass>
+std::unique_ptr<Pass>
 cudaq::opt::createObserveAnsatzPass(const std::vector<bool> &packed) {
   return std::make_unique<ObserveAnsatzPass>(packed);
 }

@@ -14,6 +14,7 @@
 namespace {
 
 using namespace cudaq::synth;
+} // namespace
 
 // The two in-place rungs of the KMM peel loop are checked against the generic
 // gate operators. Each is defined where the implied sqrt(2) divisions are
@@ -21,18 +22,18 @@ using namespace cudaq::synth;
 
 /// Divisibility by delta = 1 + omega, i.e. by sqrt(2): the precondition of
 /// `mul_by_inv_sqrt2` (Remark D.2).
-bool divisible_by_delta(const ZOmega &u) {
+static bool divisible_by_delta(const ZOmega &u) {
   return !(u.b() + u.d()).is_odd() && !(u.c() + u.a()).is_odd();
 }
 
-bool divisible_by_two(const ZOmega &u) {
+static bool divisible_by_two(const ZOmega &u) {
   return !u.a().is_odd() && !u.b().is_odd() && !u.c().is_odd() &&
          !u.d().is_odd();
 }
 
 /// Clifford+T words of growing length, reaching a range of denominator
 /// exponents.
-std::vector<DOmegaUnitary> sample_unitaries() {
+static std::vector<DOmegaUnitary> sample_unitaries() {
   static const Gate alphabet[] = {Gate::H, Gate::T, Gate::S,
                                   Gate::X, Gate::W, Gate::H};
   std::vector<DOmegaUnitary> unitaries;
@@ -47,6 +48,8 @@ std::vector<DOmegaUnitary> sample_unitaries() {
   }
   return unitaries;
 }
+
+namespace {
 
 TEST(DOmegaUnitaryRungTest, ReducingRungMatchesOutOfPlace) {
   ZOmega scratch;
@@ -133,5 +136,4 @@ TEST(DOmegaUnitaryRungTest, RungsIgnoreIncomingScratchContents) {
   }
   EXPECT_GT(compared, 0) << "no input satisfied either rung's precondition";
 }
-
 } // namespace

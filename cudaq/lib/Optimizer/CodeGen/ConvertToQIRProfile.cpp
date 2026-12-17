@@ -232,17 +232,17 @@ struct AddFuncAttribute : public OpRewritePattern<LLVM::LLVMFuncOp> {
 
     auto requiredQubitsStr = std::to_string(info.nQubits);
     StringRef requiredQubitsStrRef = requiredQubitsStr;
-    if (auto stringAttr = dyn_cast_if_present<mlir::StringAttr>(
+    if (auto stringAttr = dyn_cast_if_present<StringAttr>(
             op->getAttr(cudaq::opt::qir0_1::RequiredQubitsAttrName)))
       requiredQubitsStrRef = stringAttr;
     auto requiredResultsStr = std::to_string(info.nResults);
     StringRef requiredResultsStrRef = requiredResultsStr;
-    if (auto stringAttr = dyn_cast_if_present<mlir::StringAttr>(
+    if (auto stringAttr = dyn_cast_if_present<StringAttr>(
             op->getAttr(cudaq::opt::qir0_1::RequiredResultsAttrName)))
       requiredResultsStrRef = stringAttr;
     StringRef outputNamesStrRef;
     std::string resultQubitJSONStr;
-    if (auto strAttr = dyn_cast_if_present<mlir::StringAttr>(
+    if (auto strAttr = dyn_cast_if_present<StringAttr>(
             op->getAttr(cudaq::opt::QIROutputNamesAttrName))) {
       outputNamesStrRef = strAttr;
     } else {
@@ -461,8 +461,8 @@ struct ZCtrlOneTargetToCZ : public OpRewritePattern<LLVM::CallOp> {
     ValueRange args(call.getArgOperands());
     if (args.size() == 4 && call.getCallee() &&
         call.getCallee() == cudaq::opt::NVQIRInvokeWithControlBits) {
-      if (auto addrOf = dyn_cast_or_null<mlir::LLVM::AddressOfOp>(
-              args[1].getDefiningOp())) {
+      if (auto addrOf =
+              dyn_cast_or_null<LLVM::AddressOfOp>(args[1].getDefiningOp())) {
         if (addrOf.getGlobalName().starts_with(
                 std::string(cudaq::opt::QIRQISPrefix) + "z__ctl")) {
           rewriter.replaceOpWithNewOp<LLVM::CallOp>(

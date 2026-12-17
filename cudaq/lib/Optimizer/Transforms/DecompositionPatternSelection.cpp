@@ -285,8 +285,8 @@ private:
     return patternType->getValue();
   }
 
-  std::unique_ptr<mlir::RewritePattern>
-  constructPattern(llvm::StringRef patternName, mlir::MLIRContext *context,
+  std::unique_ptr<RewritePattern>
+  constructPattern(llvm::StringRef patternName, MLIRContext *context,
                    const std::unordered_set<OperatorInfo> &basisGates) const {
     const auto &pattern = getPatternType(patternName);
     // Patterns with unbounded (n) control counts get lower benefit so

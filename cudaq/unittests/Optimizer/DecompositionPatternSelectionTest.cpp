@@ -34,12 +34,12 @@ namespace {
 using OperatorInfo = cudaq::detail::OperatorInfo;
 
 /// A mock pattern class
-class PatternTest : public mlir::RewritePattern {
+class PatternTest : public RewritePattern {
 public:
   PatternTest(llvm::StringRef patternName,
               llvm::ArrayRef<std::size_t> disabledControlCounts,
               MLIRContext *context)
-      : mlir::RewritePattern(patternName, 0, context, {}),
+      : RewritePattern(patternName, 0, context, {}),
         disabledControlCounts(disabledControlCounts) {
     setDebugName(patternName);
   }
@@ -73,8 +73,8 @@ public:
 
   llvm::StringRef getPatternName() const override { return patternName; }
 
-  std::unique_ptr<mlir::RewritePattern> create(
-      mlir::MLIRContext *context, mlir::PatternBenefit benefit = 1,
+  std::unique_ptr<RewritePattern> create(
+      MLIRContext *context, PatternBenefit benefit = 1,
       llvm::ArrayRef<std::size_t> disabledControlCounts = {}) const override {
     return std::make_unique<PatternTest>(patternName, disabledControlCounts,
                                          context);
@@ -83,6 +83,7 @@ public:
 private:
   llvm::StringRef patternName;
 };
+} // namespace
 
 /// Create a test decomposition graph with the following patterns. The arrow
 // "->" should be read as "decomposes to".
@@ -92,7 +93,7 @@ private:
 /// z(1) -> z(2)+x(2)
 /// z(2) -> z(3)+x(3)
 /// z -> h -> z(1)
-DecompositionGraph createTestGraph() {
+static DecompositionGraph createTestGraph() {
   // Decompose x -> x(1) -> x(2) -> x(3)
   auto pattern_x1 = std::make_unique<PatternTypeTest>(
       "pattern_x1", "x", std::vector<llvm::StringRef>{"x(1)"});
@@ -154,6 +155,8 @@ DecompositionGraph createTestGraph() {
                    std::move(pattern_s_any_to_r1_any)});
   return DecompositionGraph(std::move(patterns));
 }
+
+namespace {
 
 class BaseDecompositionPatternSelectionTest : public ::testing::Test {
 protected:
@@ -587,5 +590,4 @@ TEST(DecompositionPatternSelectionTest, CanDecomposeToUsesRegisteredPatterns) {
   EXPECT_FALSE(canDecomposeTo("rz", {"h", "s", "t"}));
   EXPECT_FALSE(canDecomposeTo("rx", {"rz", "x"}));
 }
-
 } // namespace

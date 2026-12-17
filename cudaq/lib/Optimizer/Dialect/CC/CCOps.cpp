@@ -1431,7 +1431,7 @@ LogicalResult cudaq::cc::InstantiateCallableOp::verify() {
 // unchanged. Treating the op as unconditionally pure lets CSE merge such
 // instantiations, silently dropping the intervening mutation, which is bug.
 static bool capturesQuantumReference(cudaq::cc::InstantiateCallableOp op) {
-  return llvm::any_of(op.getClosureData(), [](mlir::Value v) {
+  return llvm::any_of(op.getClosureData(), [](Value v) {
     return cudaq::quake::isQuantumType(v.getType());
   });
 }
@@ -1449,7 +1449,7 @@ void cudaq::cc::InstantiateCallableOp::getEffects(
   }
 }
 
-mlir::Speculation::Speculatability
+Speculation::Speculatability
 cudaq::cc::InstantiateCallableOp::getSpeculatability() {
   return capturesQuantumReference(*this) ? Speculation::NotSpeculatable
                                          : Speculation::Speculatable;
@@ -2543,8 +2543,7 @@ ParseResult cudaq::cc::IfOp::parse(OpAsmParser &parser,
         if (parser.parseType(type))
           return failure();
       } else {
-        type =
-            mlir::parseType(defaultLinearArgumentTypeText, parser.getContext());
+        type = parseType(defaultLinearArgumentTypeText, parser.getContext());
         if (!type)
           return parser.emitError(
               parser.getNameLoc(),
@@ -2691,7 +2690,6 @@ void cudaq::cc::spliceRegionAsCFG(PatternRewriter &rewriter, Region &region,
   rewriter.inlineRegionBefore(region, continueBlock);
 }
 
-namespace {
 // Can \p region hold more than one block? Some regions are restricted to a
 // single block, either by trait or by an ODS size constraint on the parent op.
 static bool takesMultipleBlocks(Region &region) {
@@ -2703,6 +2701,8 @@ static bool takesMultipleBlocks(Region &region) {
   return isa<func::FuncOp, cudaq::cc::IfOp, cudaq::cc::ScopeOp,
              cudaq::cc::CreateLambdaOp>(parent);
 }
+
+namespace {
 
 struct KillRegionIfConstant : public OpRewritePattern<cudaq::cc::IfOp> {
   using Base = OpRewritePattern<cudaq::cc::IfOp>;

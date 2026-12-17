@@ -528,7 +528,7 @@ QuakeBridgeVisitor::declareVariable(clang::VarDecl *x, Type type,
   }
   if (auto qType = dyn_cast<cudaq::quake::VeqType>(type)) {
     // Variable is of !quake.veq type.
-    mlir::Value qreg;
+    Value qreg;
     std::size_t qregSize = qType.getSize();
     if (qregSize == 0 || (x->hasInit() && init)) {
       // This is a `qreg q(N);` or `qreg &name = exp;`
@@ -539,7 +539,7 @@ QuakeBridgeVisitor::declareVariable(clang::VarDecl *x, Type type,
       qreg = *init;
     } else {
       // this is a qreg<N> q;
-      auto qregSizeVal = mlir::arith::ConstantIntOp::create(
+      auto qregSizeVal = arith::ConstantIntOp::create(
           builder, loc, builder.getIntegerType(64), qregSize);
       if (qregSize != 0)
         qreg = cudaq::quake::AllocaOp::create(builder, loc, qType);
@@ -557,8 +557,8 @@ QuakeBridgeVisitor::declareVariable(clang::VarDecl *x, Type type,
       symbolTable.insert(name, *init);
       return std::nullopt;
     }
-    auto zero = mlir::arith::ConstantIntOp::create(
-        builder, loc, builder.getIntegerType(64), 0);
+    auto zero = arith::ConstantIntOp::create(builder, loc,
+                                             builder.getIntegerType(64), 0);
     auto qregSizeOne = cudaq::quake::AllocaOp::create(
         builder, loc, cudaq::quake::VeqType::get(builder.getContext(), 1));
     Value addressTheQubit =

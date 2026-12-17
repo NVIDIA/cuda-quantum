@@ -206,8 +206,8 @@ void factory::createGlobalCtorCall(ModuleOp mod, FlatSymbolRefAttr ctor) {
   auto i32Ty = builder.getI32Type();
   constexpr int prio = 17;
   auto prioAttr = ArrayAttr::get(ctx, {IntegerAttr::get(i32Ty, prio)});
-  llvm::SmallVector<mlir::Attribute> data;
-  data.push_back(mlir::LLVM::ZeroAttr::get(mod.getContext()));
+  llvm::SmallVector<Attribute> data;
+  data.push_back(LLVM::ZeroAttr::get(mod.getContext()));
   LLVM::GlobalCtorsOp::create(builder, loc, ctorAttr, prioAttr,
                               ArrayAttr::get(ctx, data));
 }
@@ -393,7 +393,7 @@ cc::StructType factory::getDynamicBufferType(MLIRContext *ctx) {
                              ArrayRef<Type>{ptrTy, IntegerType::get(ctx, 64)});
 }
 
-cc::PointerType factory::getIndexedObjectType(mlir::Type eleTy) {
+cc::PointerType factory::getIndexedObjectType(Type eleTy) {
   return cc::PointerType::get(cc::ArrayType::get(eleTy));
 }
 
@@ -604,7 +604,7 @@ bool factory::hasHiddenSRet(FunctionType funcTy) {
   return false;
 }
 
-bool factory::structUsesTwoArguments(mlir::Type ty) {
+bool factory::structUsesTwoArguments(Type ty) {
   // Unchecked! This is only valid if target is X86-64.
   auto structTy = dyn_cast<cc::StructType>(ty);
   if (!structTy || structTy.getBitSize() == 0 ||
@@ -873,9 +873,9 @@ factory::readGlobalConstantArray(cudaq::cc::GlobalOp &global) {
   std::vector<std::complex<double>> result{};
 
   auto attr = global.getValue();
-  auto elementsAttr = cast<mlir::ElementsAttr>(attr.value());
+  auto elementsAttr = cast<ElementsAttr>(attr.value());
   auto eleTy = elementsAttr.getElementType();
-  auto values = elementsAttr.getValues<mlir::Attribute>();
+  auto values = elementsAttr.getValues<Attribute>();
 
   for (auto it = values.begin(); it != values.end(); ++it) {
     auto valAttr = *it;
@@ -888,7 +888,7 @@ factory::readGlobalConstantArray(cudaq::cc::GlobalOp &global) {
         return {static_cast<double>(cast<IntegerAttr>(valAttr).getInt()),
                 static_cast<double>(0.0)};
       assert(isa<ComplexType>(eleTy));
-      auto arrayAttr = cast<mlir::ArrayAttr>(valAttr);
+      auto arrayAttr = cast<ArrayAttr>(valAttr);
       auto real = cast<FloatAttr>(arrayAttr[0]).getValue().convertToDouble();
       auto imag = cast<FloatAttr>(arrayAttr[1]).getValue().convertToDouble();
       return {real, imag};
@@ -899,9 +899,10 @@ factory::readGlobalConstantArray(cudaq::cc::GlobalOp &global) {
   return result;
 }
 
-std::pair<mlir::func::FuncOp, bool>
-factory::getOrAddFunc(mlir::Location loc, mlir::StringRef funcName,
-                      mlir::FunctionType funcTy, mlir::ModuleOp module) {
+std::pair<func::FuncOp, bool> factory::getOrAddFunc(Location loc,
+                                                    StringRef funcName,
+                                                    FunctionType funcTy,
+                                                    ModuleOp module) {
   auto func = module.lookupSymbol<func::FuncOp>(funcName);
   if (func) {
     if (!func.empty()) {

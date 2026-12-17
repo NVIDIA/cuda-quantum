@@ -224,6 +224,7 @@ public:
     return plan;
   }
 };
+} // namespace
 
 static Operation *createNamedRotation(OpBuilder &builder, Location loc,
                                       Value wireIn, unsigned quarterTurns) {
@@ -353,6 +354,8 @@ static void applyFoldPlan(FoldPlan &plan) {
   for (auto &group : plan)
     applyRotationGroup(group);
 }
+
+namespace {
 
 // ============================================================================
 // Wire semantics implementation

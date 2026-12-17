@@ -28,7 +28,6 @@ using namespace mlir;
 
 #include "LiftArrayAllocPatterns.inc"
 
-namespace {
 // Collect the initializer slice in producer-before-consumer order so each
 // stored value can be folded. Use an explicit stack because generated
 // initializer chains can be very deep.
@@ -86,6 +85,8 @@ static SmallVector<Operation *> collectAllocationCandidates(func::FuncOp func) {
   });
   return candidates;
 }
+
+namespace {
 
 class LiftArrayAllocPass
     : public cudaq::opt::impl::LiftArrayAllocBase<LiftArrayAllocPass> {

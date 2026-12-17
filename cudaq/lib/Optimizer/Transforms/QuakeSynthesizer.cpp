@@ -402,7 +402,7 @@ public:
       : kernelName(kernel), args(a), startingArgIdx(s),
         sameAddressSpace(sameAddrSpace) {}
 
-  mlir::ModuleOp getModule() { return getOperation(); }
+  ModuleOp getModule() { return getOperation(); }
 
   std::pair<std::size_t, SmallVector<std::size_t>>
   getTargetLayout(FunctionType funcTy) {
@@ -767,11 +767,11 @@ public:
 
 } // namespace
 
-std::unique_ptr<mlir::Pass> cudaq::opt::createQuakeSynthesizer() {
+std::unique_ptr<Pass> cudaq::opt::createQuakeSynthesizer() {
   return std::make_unique<QuakeSynthesizer>();
 }
 
-std::unique_ptr<mlir::Pass>
+std::unique_ptr<Pass>
 cudaq::opt::createQuakeSynthesizer(std::string_view kernelName, const void *a,
                                    std::size_t startingArgIdx,
                                    bool sameAddressSpace) {

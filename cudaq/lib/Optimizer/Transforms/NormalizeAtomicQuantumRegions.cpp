@@ -22,7 +22,6 @@ namespace cudaq::opt {
 
 using namespace mlir;
 
-namespace {
 /// \returns true if any operation in \p region uses a value-semantics (wire,
 /// cable, or control) quantum type anywhere in its operands or results. This
 /// pass only reasons about reference-semantics (`quake.alloca`/
@@ -176,6 +175,8 @@ static bool processAtomicScope(cudaq::cc::ScopeOp scope) {
 
   return true;
 }
+
+namespace {
 
 class NormalizeAtomicQuantumRegionsPass
     : public cudaq::opt::impl::NormalizeAtomicQuantumRegionsBase<

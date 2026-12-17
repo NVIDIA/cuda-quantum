@@ -130,8 +130,7 @@ QubitIdentityAnalysis::QubitIdentityAnalysis(Block &block) {
   buildQubitIdMap(block, qubitIds);
 }
 
-std::optional<QubitId>
-QubitIdentityAnalysis::getQubitId(mlir::Value value) const {
+std::optional<QubitId> QubitIdentityAnalysis::getQubitId(Value value) const {
   auto qubitId = qubitIds.find(value);
   if (qubitId == qubitIds.end())
     return std::nullopt;
