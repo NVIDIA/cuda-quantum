@@ -29,13 +29,13 @@
 /// LAST one a test sends.  The unified shape publishes by slot index and does
 /// not have the problem; the tests are written to the stricter of the two.
 
+#include "handlers/increment.h"
 #include "two_process/increment_expectations.h"
 #include "two_process/ring_expectations.h"
 #include "two_process/roce_gate.h"
 #include "two_process/service_expectations.h"
 #include "two_process/test_params.h"
 #include "cudaq/realtime/daemon/dispatcher/dispatch_kernel_launch.h"
-#include "cudaq/realtime/testing/handlers/increment.h"
 #include "cudaq/realtime/testing/links/cpu_roce_link.h"
 #include "cudaq/realtime/testing/roce_probe.h"
 #include "cudaq/realtime/testing/service_link.h"
@@ -75,8 +75,12 @@ protected:
     CUDAQ_REALTIME_ROCE_GATE(topology);
 
     const TestParams &params = GetParam();
-    const LinkConfig config{CUDAQ_REALTIME_TEST_SERVER_PATH, params.kernel_type,
-                            params.dispatcher, kNumSlots, kSlotSize};
+    const LinkConfig config{CUDAQ_REALTIME_TEST_SERVER_PATH,
+                            params.kernel_type,
+                            params.dispatcher,
+                            kNumSlots,
+                            kSlotSize,
+                            /*handlers=*/{increment::kName}};
     std::string error;
     ASSERT_TRUE(bring_up_cpu_roce(link, config, topology, error)) << error;
   }

@@ -10,10 +10,10 @@
 
 /// @file increment_expectations.h
 /// @brief The `gtest` expectation for the `rpc_increment` handler, built on its
-///        contract (`cudaq/realtime/testing/handlers/increment.h`).
+///        contract (`validation/handlers/increment.h`).
 
+#include "handlers/increment.h"
 #include "two_process/ring_expectations.h"
-#include "cudaq/realtime/testing/handlers/increment.h"
 #include "cudaq/realtime/testing/ring_client.h"
 #include <cstdint>
 #include <gtest/gtest.h>

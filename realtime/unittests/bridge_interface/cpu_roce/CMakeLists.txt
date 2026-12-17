@@ -18,13 +18,17 @@ if (TARGET cudaq-realtime-bridge-cpu-roce)
     TEST_PREFIX "test_cpu_roce_bridge_config.")
 endif()
 
-# End-to-end: spawn the transport-agnostic test server on a cpu_roce bridge
-# and drive it from a caller transceiver in this process, under both dispatch
-# shapes.  Needs RoCE: every case probes the transport and skips (or fails,
-# under CUDAQ_REALTIME_REQUIRE_ROCE_TESTS) when it is unavailable.
+# End-to-end: spawn this test's server on a cpu_roce bridge and drive it from
+# a caller transceiver in this process, under both dispatch shapes.  Needs
+# RoCE: every case probes the transport and skips (or fails, under
+# CUDAQ_REALTIME_REQUIRE_ROCE_TESTS) when it is unavailable.
 if (TARGET cudaq-realtime-bridge-cpu-roce AND
     TARGET cudaq-realtime-test-server AND
     TARGET cudaq-realtime-cpu-roce-transport)
+  # The service half, built with the handlers the test calls.
+  cudaq_realtime_add_test_server(test_cpu_roce_two_process_server
+    HANDLERS increment)
+
   add_executable(test_cpu_roce_two_process test_cpu_roce_two_process.cpp)
 
   target_include_directories(test_cpu_roce_two_process PRIVATE
@@ -32,7 +36,7 @@ if (TARGET cudaq-realtime-bridge-cpu-roce AND
   )
 
   target_compile_definitions(test_cpu_roce_two_process PRIVATE
-    CUDAQ_REALTIME_TEST_SERVER_PATH="$<TARGET_FILE:cudaq-realtime-test-server>"
+    CUDAQ_REALTIME_TEST_SERVER_PATH="$<TARGET_FILE:test_cpu_roce_two_process_server>"
     CUDAQ_REALTIME_REQUIRE_ROCE_TESTS=$<BOOL:${CUDAQ_REALTIME_REQUIRE_ROCE_TESTS}>
   )
 
@@ -44,7 +48,7 @@ if (TARGET cudaq-realtime-bridge-cpu-roce AND
   )
 
   # The server is exec'd, not linked.
-  add_dependencies(test_cpu_roce_two_process cudaq-realtime-test-server)
+  add_dependencies(test_cpu_roce_two_process test_cpu_roce_two_process_server)
 
   # Each case takes seconds. A hung case must not wait for the 1500 s default.
   cudaq_gtest_discover_tests(test_cpu_roce_two_process DISCOVERY_TIMEOUT 120

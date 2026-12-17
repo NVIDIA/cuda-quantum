@@ -9,18 +9,21 @@
 #pragma once
 
 /// @file test_server.h
-/// @brief What a test needs to know about `cudaq-realtime-test-server`: its
-///        command line and the two lines it prints.
+/// @brief What a test needs to know about the test server
+///        (`unittests/test_server/`): its command line and the two lines it
+///        prints.
 ///
 /// The server takes two namespaces separated by `--`: its own options before,
 /// the bridge's after, forwarded verbatim.  `test_server_argv` is the one place
 /// that puts that boundary.
 ///
 /// The `READY` line describes the endpoint in `key=value` fields, which
-/// `ServerProcess` (`server_process.h`) parses.  The `PROCESSED` line is
-/// printed at shutdown, once the dispatcher's count is final.
+/// `ServerProcess` (`server_process.h`) parses, among them the handlers the
+/// server serves (`handlers_field`).  The `PROCESSED` line is printed at
+/// shutdown, once the dispatcher's count is final.
 
 #include "cudaq/realtime/daemon/dispatcher/cudaq_realtime.h"
+#include <algorithm>
 #include <cstdio>
 #include <optional>
 #include <string>
@@ -37,6 +40,17 @@ inline constexpr const char *kServerProcessedPrefix =
 /// `CUDAQ_KERNEL_REGULAR`, `unified` for `CUDAQ_KERNEL_UNIFIED`.
 inline const char *dispatch_name(cudaq_kernel_type_t kernel_type) {
   return kernel_type == CUDAQ_KERNEL_UNIFIED ? "unified" : "ring";
+}
+
+/// The value of the `READY` line's `handlers=` for the handler names `names`:
+/// sorted, so it does not depend on the order the server registered them in,
+/// and comma-separated.
+inline std::string handlers_field(std::vector<std::string> names) {
+  std::sort(names.begin(), names.end());
+  std::string field;
+  for (const std::string &name : names)
+    field += (field.empty() ? "" : ",") + name;
+  return field;
 }
 
 /// `binary` and `server_options`, then `--` and `bridge_options` verbatim.

@@ -50,6 +50,7 @@
 /// ServerProcess kills it after its grace period, which costs each ring case
 /// about a second and nothing else.
 
+#include "handlers/increment.h"
 #include "two_process/increment_expectations.h"
 #include "two_process/ring_expectations.h"
 #include "two_process/roce_gate.h"
@@ -57,7 +58,6 @@
 #include "two_process/test_params.h"
 #include "cudaq/realtime/daemon/dispatcher/cudaq_realtime.h"
 #include "cudaq/realtime/daemon/dispatcher/dispatch_kernel_launch.h"
-#include "cudaq/realtime/testing/handlers/increment.h"
 #include "cudaq/realtime/testing/links/gpu_roce_link.h"
 #include "cudaq/realtime/testing/roce_probe.h"
 #include "cudaq/realtime/testing/service_link.h"
@@ -117,8 +117,12 @@ protected:
     const TestParams &params = GetParam();
     unified = params.kernel_type == CUDAQ_KERNEL_UNIFIED;
 
-    const LinkConfig config{CUDAQ_REALTIME_TEST_SERVER_PATH, params.kernel_type,
-                            params.dispatcher, numSlots, kSlotSize};
+    const LinkConfig config{CUDAQ_REALTIME_TEST_SERVER_PATH,
+                            params.kernel_type,
+                            params.dispatcher,
+                            numSlots,
+                            kSlotSize,
+                            /*handlers=*/{increment::kName}};
     ASSERT_TRUE(bring_up_gpu_roce(link, config, topology, kPayloadSize, error))
         << error;
   }

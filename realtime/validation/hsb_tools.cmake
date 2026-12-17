@@ -116,10 +116,9 @@ else()
 endif()
 
 # The RoCE-specific CLI shares the generic validation app’s RPC handlers.
-if (TARGET rpc_increment_ft)
+if (TARGET cudaq-realtime-handler-increment-device)
   foreach(app IN ITEMS roce_app)
-    add_executable(${app} ${app}.cpp
-      init_rpc_increment_function_table_host.cpp)
+    add_executable(${app} ${app}.cpp)
     set_target_properties(${app} PROPERTIES
       LINKER_LANGUAGE CUDA
       INSTALL_RPATH "$ORIGIN/../lib"
@@ -128,7 +127,8 @@ if (TARGET rpc_increment_ft)
     target_include_directories(${app} PRIVATE
       ${CUDAQ_REALTIME_INCLUDE_DIR} ${CUDAToolkit_INCLUDE_DIRS})
     target_link_libraries(${app} PRIVATE
-      cudaq-realtime-dispatch cudaq-realtime rpc_increment_ft Threads::Threads)
+      cudaq-realtime-handler-increment cudaq-realtime-handler-increment-device
+      cudaq-realtime-dispatch cudaq-realtime Threads::Threads)
     if (TARGET cudaq-realtime-bridge-gpu-roce)
       add_dependencies(${app} cudaq-realtime-bridge-gpu-roce)
     endif()
