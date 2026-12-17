@@ -54,6 +54,10 @@ kDynamicPtrIndex: int = -2147483648
 
 ALLOWED_TYPES_IN_A_DATACLASS = [int, float, bool, qview]
 
+_QUBIT_ENUMERATE_ERROR = (
+    "`enumerate` over qubits requires a `for` statement that unpacks the index "
+    "and qubit. Use `for i, qubit in enumerate(q):`.")
+
 
 def _get_qualified_name(node) -> str | None:
     """Return the dotted name of a decorator AST node (e.g. "cudaq.kernel"),
@@ -3092,21 +3096,11 @@ class PyASTBridge(ast.NodeVisitor):
                 return
 
             if node.func.id == 'enumerate':
-                # We have to have something "iterable" on the stack,
-                # could be coming from `range()` or an iterable like `qvector`
                 iterable = self.__groupValues(node.args, [1])
 
-                # Create a new iterable, `alloca cc.struct<i64, T>`
+                # A `cc.struct` cannot hold the `!quake.ref` in (index, qubit).
                 if quake.VeqType.isinstance(iterable.type):
-                    iterEleTy = self.getRefType()
-                    totalSize = quake.VeqSizeOp(self.getIntegerType(),
-                                                iterable).result
-
-                    def extractFunctor(idxVal):
-                        return quake.ExtractRefOp(iterEleTy,
-                                                  iterable,
-                                                  -1,
-                                                  index=idxVal).result
+                    self.emitFatalError(_QUBIT_ENUMERATE_ERROR, node)
                 elif cc.SequenceType.isinstance(iterable.type):
                     iterEleTy = cc.SequenceType.getElementType(iterable.type)
                     totalSize = cc.SequenceSizeOp(self.getIntegerType(),
@@ -5233,6 +5227,9 @@ class PyASTBridge(ast.NodeVisitor):
                 else:
                     self.visit(innerIterNode)
                     iterable = self.popValue()
+                    if (isinstance(node.target, ast.Name) and
+                            quake.VeqType.isinstance(iterable.type)):
+                        self.emitFatalError(_QUBIT_ENUMERATE_ERROR, node.iter)
                     getValues = lambda iterVar, v: (iterVar, v)
 
         if not getValues:
