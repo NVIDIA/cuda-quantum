@@ -195,9 +195,6 @@ LogicalResult Decomposer::v_decomposition(cudaq::quake::OperatorInterface op) {
   }
 
   // 1. Ancilla preparation
-  SmallVector<Value, 2> cs = {controls[0], controls[1]};
-  Value targetAncilla = ancillas[0];
-
   // special case for setting the first ancilla where we use the first two
   // controls
   auto setFirstAncilla = [&](Value &ancilla) -> void {
@@ -217,8 +214,9 @@ LogicalResult Decomposer::v_decomposition(cudaq::quake::OperatorInterface op) {
     std::size_t controlAncillaIdx = n - 1;
     std::size_t controlIdx = n + 1;
 
-    cs = {controls[controlIdx], ancillas[controlAncillaIdx]};
-    targetAncilla = ancillas[n];
+    SmallVector<Value, 2> cs = {controls[controlIdx],
+                                ancillas[controlAncillaIdx]};
+    Value targetAncilla = ancillas[n];
     cudaq::quake::createAndThreadGate<cudaq::quake::XOp>(
         builder, loc,
         /*isAdj=*/{},
@@ -247,7 +245,7 @@ LogicalResult Decomposer::v_decomposition(cudaq::quake::OperatorInterface op) {
     out = createOperator(loc, name, parameters, ancillas.back(), targets,
                          builder);
   } else {
-    cs = {controls.back(), ancillas.back()};
+    SmallVector<Value, 2> cs = {controls.back(), ancillas.back()};
     out = createOperator(loc, name, parameters, cs, targets, builder);
     if (!negatedControls.empty() && negatedControls.back())
       out->setAttr("negated_qubit_controls",
