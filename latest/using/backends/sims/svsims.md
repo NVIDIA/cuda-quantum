@@ -2086,6 +2086,22 @@ documentation](https://docs.nvidia.com/cuda/cuquantum/latest/custatevec/index.ht
 .external} provides more information about GPU-accelerated state-vector
 simulation.
 
+::: {.admonition .note}
+Note
+
+The [`nvidia`{.code .docutils .literal .notranslate}]{.pre} backend
+requires CUDA memory pool support for both single- and multi-GPU
+simulation, as described in the [cuStateVec
+requirements](https://docs.nvidia.com/cuda/cuquantum/latest/custatevec/overview/ex-tech-brief.html#requirements){.reference
+.external}. Support can be queried with
+[`cudaDeviceGetAttribute()`{.docutils .literal .notranslate}]{.pre}
+using [`cudaDevAttrMemoryPoolsSupported`{.docutils .literal
+.notranslate}]{.pre}. Some virtualized environments, including certain
+vGPU configurations, do not provide this capability. Setting
+[`CUDAQ_ENABLE_MEMPOOL=0`{.docutils .literal .notranslate}]{.pre} does
+not remove this requirement.
+:::
+
 The [`nvidia`{.code .docutils .literal .notranslate}]{.pre} target
 supports multiple configurable options including specification of
 floating point precision.
@@ -2274,22 +2290,22 @@ simulation performance which is discussed in greater detail
 | .notransl   |                    |                                   |
 | ate}]{.pre} |                    |                                   |
 +-------------+--------------------+-----------------------------------+
-| [`CUDAQ_ENA | [`TRUE`{.code      | Enable or disable [CUDA memory    |
-| BLE_MEMPOOL | .docutils .literal | pool](https://de                  |
-| `{.docutils | .n                 | veloper.nvidia.com/blog/using-cud |
-| .literal    | otranslate}]{.pre} | a-stream-ordered-memory-allocator |
-| .notransl   | ([`1`{.code        | -part-1/#memory_pools){.reference |
-| ate}]{.pre} | .docutils .literal | .external} for state vector       |
-|             | .no                | allocation/deallocation. Enabled  |
-|             | translate}]{.pre}, | by default.                       |
-|             | [`ON`{.code        |                                   |
-|             | .docutils .literal |                                   |
-|             | .no                |                                   |
-|             | translate}]{.pre}) |                                   |
-|             | or [`FALSE`{.code  |                                   |
-|             | .docutils .literal |                                   |
-|             | .n                 |                                   |
-|             | otranslate}]{.pre} |                                   |
+| [`CUDAQ_ENA | [`TRUE`{.code      | Control CUDA-Q's use of the [CUDA |
+| BLE_MEMPOOL | .docutils .literal | memory                            |
+| `{.docutils | .n                 | pool](https://de                  |
+| .literal    | otranslate}]{.pre} | veloper.nvidia.com/blog/using-cud |
+| .notransl   | ([`1`{.code        | a-stream-ordered-memory-allocator |
+| ate}]{.pre} | .docutils .literal | -part-1/#memory_pools){.reference |
+|             | .no                | .external}. Enabled by default.   |
+|             | translate}]{.pre}, | This option does not control      |
+|             | [`ON`{.code        | memory allocations performed      |
+|             | .docutils .literal | internally by                     |
+|             | .no                | [`cuStateVec`{.docutils .literal  |
+|             | translate}]{.pre}) | .notranslate}]{.pre}, which uses  |
+|             | or [`FALSE`{.code  | [`cudaMallocAsync`{.docutils      |
+|             | .docutils .literal | .literal .notranslate}]{.pre} and |
+|             | .n                 | requires memory pool support even |
+|             | otranslate}]{.pre} | when this option is disabled.     |
 |             | ([`0`{.code        |                                   |
 |             | .docutils .literal |                                   |
 |             | .no                |                                   |
