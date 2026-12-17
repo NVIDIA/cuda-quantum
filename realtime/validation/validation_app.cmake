@@ -10,7 +10,7 @@
 # CUDA is needed to build the executable even when it will run CPU dispatch;
 # networking libraries are selected at runtime through the bridge API.
 # The universal receiver depends on the dispatcher, not on RoCE or HSB.
-if (TARGET cudaq-realtime-handler-increment-device)
+if (TARGET cudaq-realtime-handler-increment_device)
   # Compile both host and device handlers (handlers/) into one receiver
   # executable.
   add_executable(validation_app ${CMAKE_CURRENT_LIST_DIR}/validation_app.cpp)
@@ -23,7 +23,7 @@ if (TARGET cudaq-realtime-handler-increment-device)
   target_include_directories(validation_app PRIVATE
     ${CUDAQ_REALTIME_INCLUDE_DIR} ${CUDAToolkit_INCLUDE_DIRS})
   target_link_libraries(validation_app PRIVATE
-    cudaq-realtime-handler-increment cudaq-realtime-handler-increment-device
+    cudaq-realtime-handler-increment_host cudaq-realtime-handler-increment_device
     cudaq-realtime-dispatch cudaq-realtime Threads::Threads)
   # Build whichever bridges are available, without linking them into the app
   # or requiring SDKs for bridges omitted from this build.

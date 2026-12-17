@@ -47,7 +47,7 @@ target_compile_definitions(test_dispatcher_set_bridge PRIVATE
 
 target_link_libraries(test_dispatcher_set_bridge PRIVATE
   GTest::gtest_main
-  cudaq-realtime-handler-increment
+  cudaq-realtime-handler-increment_host
   cudaq-realtime
 )
 
@@ -64,7 +64,7 @@ cudaq_gtest_discover_tests(test_dispatcher_set_bridge DISCOVERY_TIMEOUT 120)
 if (TARGET cudaq-realtime-test-server AND TARGET cudaq-realtime-udp-transport)
   # The service half, built with the handlers the test calls.
   cudaq_realtime_add_test_server(test_udp_two_process_server
-    HANDLERS increment)
+    HOST_HANDLERS increment_host)
 
   add_executable(test_udp_two_process test_udp_two_process.cpp)
 

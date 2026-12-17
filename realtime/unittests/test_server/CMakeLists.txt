@@ -18,17 +18,20 @@
 # Each test is an application with handlers of its own, so each builds its
 # own server from this source and the handlers it chooses:
 #
-#   cudaq_realtime_add_test_server(<target> HANDLERS <name>...
-#                                  [DEVICE] [DISPATCH_KERNELS <source>...])
+#   cudaq_realtime_add_test_server(<target>
+#                                  HOST_HANDLERS <name>... |
+#                                  DEVICE_HANDLERS <name>...
+#                                  [DISPATCH_KERNELS <source>...])
 #
-# Each <name> links cudaq-realtime-handler-<name> and, with DEVICE,
-# cudaq-realtime-handler-<name>-device (validation/handlers/), whose files
-# register their function-table entries for the server to serve.  DEVICE
-# builds the device path, available when
-# CUDAQ_REALTIME_TEST_SERVER_HAS_DEVICE_PATH is set.  DISPATCH_KERNELS embeds
-# an application's own dispatch kernel (cudaq_realtime_add_dispatch_kernel),
-# for --dispatcher=.  Call it from the directory of the test that runs the
-# server.
+# Each <name> is an implementation in validation/handlers/, as named there
+# (increment_host, increment_device): it links cudaq-realtime-handler-<name>,
+# whose file registers its function-table entry for the server to serve.  A
+# server runs one path, so it takes host or device implementations, never
+# both.  DEVICE_HANDLERS builds the device path, available when
+# CUDAQ_REALTIME_TEST_SERVER_HAS_DEVICE_PATH is set.  DISPATCH_KERNELS, device
+# only, embeds an application's own dispatch kernel
+# (cudaq_realtime_add_dispatch_kernel), for --dispatcher=.  Call it from the
+# directory of the test that runs the server.
 
 # The server source and what every build of it needs.
 add_library(cudaq-realtime-test-server INTERFACE)
@@ -59,38 +62,36 @@ if (TARGET cudaq-realtime-dispatch AND CMAKE_CUDA_COMPILER)
 endif()
 
 function(cudaq_realtime_add_test_server target)
-  cmake_parse_arguments(PARSE_ARGV 1 _arg "DEVICE" ""
-    "HANDLERS;DISPATCH_KERNELS")
-  if (NOT _arg_HANDLERS)
-    message(FATAL_ERROR
-      "cudaq_realtime_add_test_server(${target}): name its HANDLERS")
+  cmake_parse_arguments(PARSE_ARGV 1 _arg "" ""
+    "HOST_HANDLERS;DEVICE_HANDLERS;DISPATCH_KERNELS")
+  if (_arg_HOST_HANDLERS AND _arg_DEVICE_HANDLERS)
+    message(FATAL_ERROR "cudaq_realtime_add_test_server(${target}): "
+      "HOST_HANDLERS or DEVICE_HANDLERS, not both")
   endif()
-  if (_arg_DEVICE AND NOT CUDAQ_REALTIME_TEST_SERVER_HAS_DEVICE_PATH)
-    message(FATAL_ERROR
-      "cudaq_realtime_add_test_server(${target}): DEVICE needs the device "
-      "path, which this configuration does not build")
+  if (NOT _arg_HOST_HANDLERS AND NOT _arg_DEVICE_HANDLERS)
+    message(FATAL_ERROR "cudaq_realtime_add_test_server(${target}): "
+      "name its HOST_HANDLERS or DEVICE_HANDLERS")
+  endif()
+  if (_arg_DEVICE_HANDLERS AND NOT CUDAQ_REALTIME_TEST_SERVER_HAS_DEVICE_PATH)
+    message(FATAL_ERROR "cudaq_realtime_add_test_server(${target}): "
+      "DEVICE_HANDLERS needs the device path, which this configuration does "
+      "not build")
   endif()
 
   set(_handlers)
-  foreach(_handler IN LISTS _arg_HANDLERS)
-    set(_libraries cudaq-realtime-handler-${_handler})
-    if (_arg_DEVICE)
-      list(APPEND _libraries cudaq-realtime-handler-${_handler}-device)
+  foreach(_handler IN LISTS _arg_HOST_HANDLERS _arg_DEVICE_HANDLERS)
+    if (NOT TARGET cudaq-realtime-handler-${_handler})
+      message(FATAL_ERROR "cudaq_realtime_add_test_server(${target}): "
+        "no handler '${_handler}' (cudaq-realtime-handler-${_handler})")
     endif()
-    foreach(_library IN LISTS _libraries)
-      if (NOT TARGET ${_library})
-        message(FATAL_ERROR "cudaq_realtime_add_test_server(${target}): "
-          "no handler '${_handler}' (${_library})")
-      endif()
-    endforeach()
-    list(APPEND _handlers ${_libraries})
+    list(APPEND _handlers cudaq-realtime-handler-${_handler})
   endforeach()
 
   add_executable(${target})
   target_link_libraries(${target} PRIVATE
     ${_handlers} cudaq-realtime-test-server)
 
-  if (_arg_DEVICE)
+  if (_arg_DEVICE_HANDLERS)
     target_compile_definitions(${target} PRIVATE
       CUDAQ_REALTIME_TEST_SERVER_DEVICE_PATH)
     set_target_properties(${target} PROPERTIES
@@ -108,7 +109,7 @@ function(cudaq_realtime_add_test_server target)
   elseif (_arg_DISPATCH_KERNELS)
     message(FATAL_ERROR
       "cudaq_realtime_add_test_server(${target}): DISPATCH_KERNELS needs "
-      "DEVICE")
+      "DEVICE_HANDLERS")
   endif()
 
   # Providers are dlopen'd, not linked, so express the ordering explicitly for

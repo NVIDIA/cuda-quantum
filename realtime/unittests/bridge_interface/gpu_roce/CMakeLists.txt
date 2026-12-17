@@ -21,8 +21,7 @@ if (TARGET cudaq-realtime-bridge-gpu-roce AND
   # path, and with the application dispatch kernel the own_dispatcher case
   # runs (--dispatcher=single_thread_dispatcher).
   cudaq_realtime_add_test_server(test_gpu_roce_two_process_server
-    HANDLERS increment
-    DEVICE
+    DEVICE_HANDLERS increment_device
     DISPATCH_KERNELS
       ${CUDAQ_REALTIME_TEST_DISPATCHERS_DIR}/single_thread_dispatcher.cu)
 

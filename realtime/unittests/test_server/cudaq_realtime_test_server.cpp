@@ -20,11 +20,11 @@
 ///
 /// Wiring a bridge to a dispatcher is an application's job, and each test
 /// stands for an application with handlers of its own.  So this file is
-/// built once per test, together with the handler files that test chose
-/// (cudaq_realtime_add_test_server in CMakeLists.txt), and the wiring stays
-/// here, in one place.  A handler file registers its function-table entry in
-/// handler_registry.h from a static initializer; step [5] serves every entry
-/// registered for the path, and the READY line names them.
+/// built once per test, together with the host or device handler files that
+/// test chose (cudaq_realtime_add_test_server in CMakeLists.txt), and the
+/// wiring stays here, in one place.  A handler file registers its
+/// function-table entry in handler_registry.h from a static initializer;
+/// step [5] serves every entry registered, and the READY line names them.
 ///
 /// Transport-agnostic by construction.  Every transport is reached through the
 /// same bridge vtable (bridge_interface.h), and each provider owns its own
@@ -426,12 +426,14 @@ int main(int argc, char **argv) {
     return 1;
   }
 
-  // [5] Function table: every handler this binary registered for the path's
-  //     dispatch mode (handler_registry.h), one entry each.  A device entry
-  //     holds a device-function address, valid only in the module the
-  //     dispatch kernel runs in, so its registration resolves it against the
-  //     dispatcher.  The dispatch loop reads the entries, so on the device
-  //     path they live in device memory.
+  // [5] Function table: every handler this binary registered
+  //     (handler_registry.h), one entry each.  The build chose host or device
+  //     implementations, so an entry for the other dispatch mode means the
+  //     server was started on the wrong path.  A device entry holds a
+  //     device-function address, valid only in the module the dispatch kernel
+  //     runs in, so its registration resolves it against the dispatcher.  The
+  //     dispatch loop reads the entries, so on the device path they live in
+  //     device memory.
   const HandlerRegistry &registry = handler_registry();
   for (const std::string &problem : registry.errors)
     std::cerr << "ERROR: " << problem << std::endl;
@@ -441,8 +443,13 @@ int main(int argc, char **argv) {
   std::vector<cudaq_function_entry_t> entries;
   std::vector<std::string> handlers;
   for (const auto &[key, registration] : registry.handlers) {
-    if (key.second != mode)
-      continue;
+    if (key.second != mode) {
+      std::cerr << "ERROR: handler '" << registration.name << "' is built for "
+                << (key.second == CUDAQ_DISPATCH_HOST_CALL ? "HOST_CALL"
+                                                           : "DEVICE_CALL")
+                << "; this server runs --path=" << path << std::endl;
+      return 1;
+    }
     cudaq_function_entry_t entry = registration.entry;
     if (registration.resolve &&
         registration.resolve(entry, res.dispatcher, dcfg.kernel_type) !=
@@ -455,8 +462,8 @@ int main(int argc, char **argv) {
     handlers.push_back(registration.name);
   }
   if (entries.empty()) {
-    std::cerr << "ERROR: no handler registered for --path=" << path
-              << "; build the server with the handler files the test uses"
+    std::cerr << "ERROR: no handler registered; build the server with the "
+                 "handlers the test uses"
               << std::endl;
     return 1;
   }

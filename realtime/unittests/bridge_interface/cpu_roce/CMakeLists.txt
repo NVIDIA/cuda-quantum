@@ -27,7 +27,7 @@ if (TARGET cudaq-realtime-bridge-cpu-roce AND
     TARGET cudaq-realtime-cpu-roce-transport)
   # The service half, built with the handlers the test calls.
   cudaq_realtime_add_test_server(test_cpu_roce_two_process_server
-    HANDLERS increment)
+    HOST_HANDLERS increment_host)
 
   add_executable(test_cpu_roce_two_process test_cpu_roce_two_process.cpp)
 

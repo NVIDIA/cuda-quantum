@@ -11,19 +11,21 @@
 /// @file handler_registry.h
 /// @brief The handlers a test server serves.  Each handler file registers its
 ///        function-table entry here from a static initializer, and the server
-///        serves every entry registered for the path it runs on.
+///        serves every entry registered.
 ///
-/// A test picks its handlers by the handler files it compiles into its own
-/// server (`cudaq_realtime_add_test_server(... HANDLERS ...)`).  Those files
-/// must be sources of the executable: nothing references a registrar, so the
-/// linker would leave one in an archive out of the binary.  An executable
-/// that does not read the registry, such as a validation app calling a
-/// handler's setup function, carries its entries unused.
+/// A test picks its handlers by the implementations it compiles into its own
+/// server (`cudaq_realtime_add_test_server(... HOST_HANDLERS ...)` or
+/// `DEVICE_HANDLERS`).  Those files must be sources of the executable:
+/// nothing references a registrar, so the linker would leave one in an
+/// archive out of the binary.  An executable that does not read the registry,
+/// such as a validation app calling a handler's setup function, carries its
+/// entries unused.
 ///
 /// One handler may have a file per path, `<name>_host.cpp` and
-/// `<name>_device.cu` in this directory, so entries are keyed by function id
-/// and dispatch mode.  The function id is always `fnv1a_hash(name)`, filled in
-/// by the registrar, so a name and its id cannot disagree.
+/// `<name>_device.cu` in this directory, and a validation app compiles both,
+/// so entries are keyed by function id and dispatch mode.  The function id is
+/// always `fnv1a_hash(name)`, filled in by the registrar, so a name and its id
+/// cannot disagree.
 
 #include "cudaq/realtime/daemon/dispatcher/cudaq_realtime.h"
 #include "cudaq/realtime/daemon/dispatcher/dispatch_kernel_launch.h"
