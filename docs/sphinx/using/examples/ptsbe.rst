@@ -312,6 +312,45 @@ After trajectories are selected, shots are distributed across them:
 
 
 
+When the shots are not allocated in proportion, as with ``UNIFORM``, the
+counts no longer follow the circuit's statistics. Each trajectory in the
+execution data has an ``estimated_probability``, its weight over the total
+weight of the sampled trajectories, which can be used to weight its counts.
+
+Explicit Measurements
+~~~~~~~~~~~~~~~~~~~~~~
+
+By default the result has one bit per measured qubit, ordered by qubit index,
+as with ``cudaq.sample`` (``cudaq::sample``). Set ``explicit_measurements`` to
+get every measurement in the order it happened instead, as with the same
+option of ``cudaq.sample``. It also populates the sequential data. A kernel
+without a measurement is rejected with this option.
+
+.. tab:: Python
+
+   .. code-block:: python
+
+      result = cudaq.ptsbe.sample(kernel,
+                                  noise_model=noise,
+                                  explicit_measurements=True)
+      shots = result.get_sequential_data()
+
+.. tab:: C++
+
+   .. code-block:: cpp
+
+      cudaq::ptsbe::sample_options options;
+      options.noise = noise;
+      options.ptsbe.explicit_measurements = true;
+      auto result = cudaq::ptsbe::sample(options, kernel);
+      auto shots = result.sequential_data();
+
+.. note::
+
+   Earlier versions ordered the bits by the first measurement of each qubit.
+   A kernel that measures its qubits out of index order now gives its bits by
+   qubit index unless ``explicit_measurements`` is set.
+
 Inspecting Execution Data
 ~~~~~~~~~~~~~~~~~~~~~~~~~~
 
@@ -353,6 +392,36 @@ majority of practical use cases. Below 100, bias may dominate. Above 10 000,
 the simulation cost approaches that of a conventional density-matrix run.
 Useful to perform a warm-up run sweeping the number of trajectories to understand
 the convergence behavior.
+
+Unsupported Kernels
+^^^^^^^^^^^^^^^^^^^^
+
+PTSBE rejects the following with an error that names the cause:
+
+.. list-table::
+   :widths: 40 60
+   :header-rows: 1
+
+   * - Kernel or call
+     - Notes
+   * - An operation that depends on a measurement result
+     - For example an ``if`` on the result of ``mz``. Use ``cudaq.run``
+       (``cudaq::run``).
+   * - A kernel that returns a value
+     - PTSBE only has ``sample``. Use ``cudaq.run`` (``cudaq::run``). In C++
+       this is a compile error.
+   * - A measurement result stored in a variable
+     - For example ``r = mz(q[0])`` (``auto r = mz(q[0]);``), even if it is
+       not used. PTSBE returns a single global register.
+   * - ``reset`` or a mid-circuit measurement
+     - Not supported yet.
+   * - A noise channel that is not a unitary mixture
+     - Not supported yet. For example an amplitude damping channel.
+
+With ``sample_async``, the errors for the last three rows are raised when the
+result is retrieved.
+
+There is no PTSBE version of ``observe``.
 
 Backend Requirements
 ^^^^^^^^^^^^^^^^^^^^^
