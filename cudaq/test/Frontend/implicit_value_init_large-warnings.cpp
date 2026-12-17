@@ -23,7 +23,7 @@ struct Big {
 struct K0 {
   int operator()() __qpu__ {
     // clang-format off
-    // expected-warning@+2 {{initializing an aggregate with more than 512 elements on the stack; consider a smaller aggregate}}
+    // expected-warning@+2 {{initializing a large aggregate on the stack; consider a smaller aggregate}}
     // clang-format on
     int a[600] = {};
     return a[5];
@@ -33,7 +33,7 @@ struct K0 {
 struct K1 {
   int operator()() __qpu__ {
     // clang-format off
-    // expected-warning@+2 {{initializing an aggregate with more than 512 elements on the stack; consider a smaller aggregate}}
+    // expected-warning@+2 {{initializing a large aggregate on the stack; consider a smaller aggregate}}
     // clang-format on
     Big s{};
     return s.v[3];
@@ -45,5 +45,22 @@ struct K2 {
     // No warning: this is small.
     int a[100] = {};
     return a[5];
+  }
+};
+
+struct Pair {
+  int a;
+  double b;
+};
+
+struct K3 {
+  int operator()() __qpu__ {
+    // The outermost list is large and it contains nested lists. One warning,
+    // not one per nested list.
+    // clang-format off
+    // expected-warning@+2 {{initializing a large aggregate on the stack; consider a smaller aggregate}}
+    // clang-format on
+    Pair p[600] = {{1, 2.0}, {3, 4.0}};
+    return p[1].a;
   }
 };

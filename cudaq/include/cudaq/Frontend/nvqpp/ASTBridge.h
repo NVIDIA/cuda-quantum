@@ -786,6 +786,8 @@ private:
   bool raisedError : 1 = false;
   bool visitImplicitCode : 1 = false;
   bool initializerIsGlobal : 1 = false;
+  /// True while visiting the elements of an initializer list.
+  bool insideInitializerList : 1 = false;
 };
 } // namespace detail
 

@@ -41,8 +41,9 @@ struct WithPointer {
 
 struct K1 {
   int operator()() __qpu__ {
-    // expected-error@* {{implicit value initialization of this type is not yet
-    // supported}}
+    // clang-format off
+    // expected-error@* {{implicit value initialization of this type is not yet supported}}
+    // clang-format on
     WithPointer s{};
     return s.x;
   }

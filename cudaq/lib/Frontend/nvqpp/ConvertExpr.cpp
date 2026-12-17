@@ -3287,9 +3287,24 @@ QuakeBridgeVisitor::Result QuakeBridgeVisitor::visit(clang::InitListExpr *x) {
   if (!initListTy)
     return fail();
 
+  // The aggregate is built in memory on the stack. Only the outermost list is
+  // checked, as it is sized for the whole aggregate. Nested lists are built in
+  // place within it and must not be reported again.
+  bool outermost = !insideInitializerList;
+  if (outermost && !initializerIsGlobal &&
+      isa<cc::StructType, cc::ArrayType>(*initListTy) &&
+      countScalarElements(*initListTy) > largeInitializerElements)
+    reportClangWarning(x, mangler,
+                       "initializing a large aggregate on the stack; consider "
+                       "a smaller aggregate");
+
   // Now visit the elements of the list, if any.
   OperandStack stack;
-  if (!traverseOperands(x->children(), stack))
+  bool saveInsideInitializerList = insideInitializerList;
+  insideInitializerList = true;
+  bool ok = traverseOperands(x->children(), stack);
+  insideInitializerList = saveInsideInitializerList;
+  if (!ok)
     return fail();
 
   // And finish the post-order traversal.
@@ -3317,12 +3332,6 @@ bool QuakeBridgeVisitor::lowerInitList(clang::InitListExpr *x,
     return !list->hasArrayFiller() || self(self, list->getArrayFiller());
   };
   auto fillerIsZero = [&]() { return isZeroFiller(isZeroFiller, filler); };
-  // The aggregate is built in memory on the stack.
-  if (!initializerIsGlobal && isa<cc::StructType, cc::ArrayType>(initListTy) &&
-      countScalarElements(initListTy) > largeInitializerElements)
-    reportClangWarning(x, mangler,
-                       "initializing an aggregate with more than 512 elements "
-                       "on the stack; consider a smaller aggregate");
   if (size == 0) {
     // Nothing in the list. Allocate the type. Scalars and arrays are zero
     // initialized, since `T x{}` and `T x[N] = {}` value initialize them.
