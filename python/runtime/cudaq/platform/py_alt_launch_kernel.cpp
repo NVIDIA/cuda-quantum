@@ -509,8 +509,15 @@ void cudaq::packArgs(
               cudaq_internal::compiler::getTargetLayout(mod, layoutTy);
           auto memberTys = ty.getMembers();
           auto allocatedArg = std::malloc(size);
+          argData.emplace_back(allocatedArg, [](void *ptr) { std::free(ptr); });
           if (ty.getName() == "tuple") {
-            auto elements = nanobind::cast<nanobind::tuple>(arg);
+            const auto elements = nanobind::cast<nanobind::tuple>(arg);
+            if (elements.size() != memberTys.size()) {
+              throw std::runtime_error(fmt::format(
+                  "Invalid tuple length for kernel argument {}. {} given and "
+                  "{} expected.",
+                  i, elements.size(), memberTys.size()));
+            }
             for (std::size_t i = 0; i < offsets.size(); i++)
               handleStructMemberVariable<style>(allocatedArg, offsets[i],
                                                 memberTys[i], elements[i]);
@@ -529,7 +536,6 @@ void cudaq::packArgs(
               i++;
             }
           }
-          argData.emplace_back(allocatedArg, [](void *ptr) { std::free(ptr); });
         })
         .Case([&](cc::SequenceType ty) {
           checkArgumentType<nanobind::list>(arg, i);
@@ -676,13 +682,13 @@ cudaq::OpaqueArguments *cudaq::toOpaqueArgs(nanobind::args &args,
                                             MlirModule mod,
                                             const std::string &name) {
   auto kernelFunc = getKernelFuncOp(mod, name);
-  auto *argData = new cudaq::OpaqueArguments();
+  auto argData = std::make_unique<cudaq::OpaqueArguments>();
   args = simplifiedValidateInputArguments(args);
   setDataLayout(mod);
   cudaq::packArgs(
       *argData, args, kernelFunc,
       [](OpaqueArguments &, nanobind::object &, unsigned) { return false; });
-  return argData;
+  return argData.release();
 }
 
 /// Append result buffer to \p runtimeArgs.

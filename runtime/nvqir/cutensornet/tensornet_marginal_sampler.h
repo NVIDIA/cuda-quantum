@@ -104,9 +104,20 @@ public:
         {
           ScopedTraceWithContext(cudaq::TIMING_TENSORNET,
                                  "cutensornetMarginalPrepare");
-          HANDLE_CUTN_ERROR(cutensornetMarginalPrepare(
+          const auto status = cutensornetMarginalPrepare(
               m_cutnHandle, window.marginal, scratchPad.scratchSize,
-              window.workDesc, /*cudaStream*/ 0));
+              window.workDesc, /*cudaStream*/ 0);
+          // Fails if the scratch memory is too small. cuTensorNet then
+          // returns INTERNAL_ERROR or INVALID_VALUE so any failure is
+          // reported with its status.
+          if (status != CUTENSORNET_STATUS_SUCCESS)
+            throw std::runtime_error(
+                "Failed to prepare the sampling of a batch of " +
+                std::to_string(window.qubits.size()) + " qubits (" +
+                cutensornetGetErrorString(status) +
+                "). The scratch memory of the simulator (" +
+                std::to_string(scratchPad.scratchSize) +
+                " bytes) may be too small.");
         }
         std::int64_t worksize{0};
         HANDLE_CUTN_ERROR(cutensornetWorkspaceGetMemorySize(

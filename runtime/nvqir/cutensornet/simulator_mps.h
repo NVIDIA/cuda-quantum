@@ -291,10 +291,7 @@ public:
 
     for (const auto &[k, v] : samplerCache) {
       auto &[sampler, workDesc] = v;
-      // Destroy the workspace descriptor
-      HANDLE_CUTN_ERROR(cutensornetDestroyWorkspaceDescriptor(workDesc));
-      // Destroy the quantum circuit sampler
-      HANDLE_CUTN_ERROR(cutensornetDestroySampler(sampler));
+      m_state->releaseSample(sampler, workDesc);
     }
 
     counts.expectationValue =

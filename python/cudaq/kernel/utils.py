@@ -162,7 +162,8 @@ def resolve_qualified_symbol(y):
         modName = ".".join(parts[:i])
         try:
             mod = importlib.import_module(modName)
-        except ModuleNotFoundError:
+        except ImportError:
+            # Also skip modules that exist but fail to load.
             continue
         obj = mod
         try:

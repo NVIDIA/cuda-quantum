@@ -95,6 +95,7 @@ std::string cudaq::detail::lower_to_qir_llvm(const std::string &name,
       mlir::translateModuleToLLVMIR(compiled_module, llvmContext);
   if (!llvmModule)
     return "{translation failed}";
+  cudaq::opt::applyQIRModuleFlags(compiled_module, *llvmModule);
   std::string result;
   llvm::raw_string_ostream os(result);
   llvmModule->print(os, nullptr);

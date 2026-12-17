@@ -864,22 +864,19 @@ Value genConstant(OpBuilder &builder, cudaq::cc::IndirectCallableType indCallTy,
   auto *name = cudaq::registry::getLinkableKernelNameOrNull(key);
   if (!name)
     return {};
-  auto code = cudaq::get_quake_by_name(name, /*throwException=*/false);
-  auto *ctx = builder.getContext();
-  auto fromModule = parseSourceString<ModuleOp>(code, ctx);
-  OpBuilder cloneBuilder(ctx);
-  cloneBuilder.setInsertionPointToStart(substMod.getBody());
-  for (auto &i : *fromModule->getBody()) {
-    auto s = dyn_cast_if_present<SymbolOpInterface>(i);
-    if (!s || substMod.lookupSymbol(s.getNameAttr()))
-      continue;
-    auto clone = cloneBuilder.clone(i);
-    cast<SymbolOpInterface>(clone).setPrivate();
+  // Only refer to the kernel. The compiler finds the definition of a kernel
+  // that the module lacks.
+  auto longName = std::string{cudaq::runtime::cudaqGenPrefixName} + name;
+  if (!substMod.lookupSymbol<func::FuncOp>(longName)) {
+    OpBuilder::InsertionGuard guard(builder);
+    builder.setInsertionPointToEnd(substMod.getBody());
+    auto fd = func::FuncOp::create(builder, builder.getUnknownLoc(), longName,
+                                   indCallTy.getSignature());
+    fd.setPrivate();
   }
   auto loc = builder.getUnknownLoc();
-  auto func = func::ConstantOp::create(
-      builder, loc, indCallTy.getSignature(),
-      std::string{cudaq::runtime::cudaqGenPrefixName} + name);
+  auto func = func::ConstantOp::create(builder, loc, indCallTy.getSignature(),
+                                       longName);
   return cudaq::cc::CastOp::create(builder, loc, indCallTy, func);
 }
 
@@ -899,8 +896,7 @@ void cudaq_internal::compiler::ArgumentConverter::gen(
     std::span<void *const> arguments) {
   auto *ctx = sourceModule.getContext();
   OpBuilder builder(ctx);
-  ModuleOp substModule =
-      mlir::ModuleOp::create(builder, builder.getUnknownLoc());
+  ModuleOp substModule = ModuleOp::create(builder, builder.getUnknownLoc());
   auto *kernelInfo = addKernelInfo(kernelName, substModule);
 
   // Find the kernel in the module.
@@ -1117,7 +1113,7 @@ bool cudaq_internal::compiler::mergeAllCallableClosures(
 
 bool cudaq_internal::compiler::retainCallableArguments(
     std::span<void *const> &rawArgs, std::vector<void *> &closureArgs,
-    mlir::func::FuncOp funcOp) {
+    func::FuncOp funcOp) {
   bool isFullySpecialized = true;
 
   FunctionType fromFuncTy = funcOp.getFunctionType();

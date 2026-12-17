@@ -1245,6 +1245,28 @@ public:
             loc, builder, classNameStr, kernelNameObj, argsCreatorFunc,
             mangledName);
 
+        if (funcOp->hasAttr(cudaq::runtime::enableCudaqRun) &&
+            !funcOp.getName().ends_with(".run")) {
+          // A `cudaq::run` adaptor is an instantiation of a template, and
+          // translation units that run kernels of the same signature all
+          // instantiate the same one. Make everything generated for it
+          // discardable, so the linker keeps one copy.
+          auto linkOnce =
+              LLVM::LinkageAttr::get(ctx, LLVM::Linkage::LinkonceODR);
+          auto markLinkOnce = [&](func::FuncOp f) {
+            if (f)
+              f->setAttr("llvm.linkage", linkOnce);
+          };
+          markLinkOnce(funcOp);
+          markLinkOnce(thunk);
+          markLinkOnce(argsCreatorFunc);
+          markLinkOnce(module.lookupSymbol<func::FuncOp>(classNameStr +
+                                                         ".returnOffset"));
+          if (hostEntryNeeded)
+            markLinkOnce(hostFunc);
+          initFun.setLinkage(LLVM::Linkage::LinkonceODR);
+        }
+
         // Create a global with a default ctor to be run at program startup.
         // The ctor will execute the above function, which will register this
         // kernel as having been processed.
