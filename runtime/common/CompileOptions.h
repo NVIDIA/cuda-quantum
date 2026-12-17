@@ -60,6 +60,14 @@ struct CompileOptions {
   /// code generation.
   bool skipTargetLoweringPipeline = false;
 
+  /// Compile for `cudaq::launch`, which collects the program's explicit
+  /// records. When false, a program that records is rejected.
+  ///
+  /// TEMPORARY(implicit-output): only needed while `sample`, `observe` and
+  /// `run` add implicit output instead of collecting records. Remove when they
+  /// move onto `launch`; see docs/design/record-and-launch.md.
+  bool explicitOutput = false;
+
   /// Whether to add measurements at the end of the kernel for `sample` using
   /// the `add-measurements` pass.
   bool addSampleMeasurements = false;
@@ -103,6 +111,7 @@ struct std::hash<cudaq::CompileOptions> {
         o.warnNamedMeasurements, o.storeReorderIdx, o.emitResourceCounts,
         o.emitJit, o.emitTargetCode, o.skipTargetLoweringPipeline,
         o.addSampleMeasurements, o.failOnConditionalsOnMeasureResults,
-        o.emulate, o.boolVecBitPacked, pauliStr, o.optimizationLevel, o.seed);
+        o.emulate, o.boolVecBitPacked, pauliStr, o.optimizationLevel, o.seed,
+        o.explicitOutput);
   }
 };

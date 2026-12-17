@@ -1,0 +1,63 @@
+// ========================================================================== //
+// Copyright (c) 2026 NVIDIA Corporation & Affiliates.                        //
+// All rights reserved.                                                       //
+//                                                                            //
+// This source code and the accompanying materials are made available under   //
+// the terms of the Apache License 2.0 which accompanies this distribution.   //
+// ========================================================================== //
+
+// RUN: cudaq-opt --convert-to-qir-api=api=full %s | FileCheck %s
+
+// A batch becomes a call to the runtime with a function that runs the callee
+// once and the packed arguments. The function depends only on the callee.
+
+func.func private @experiment(%theta: f64, %n: i32)
+func.func private @no_args()
+func.func private @returns(%v: i32) -> i32
+
+func.func @entry(%theta: f64, %n: i32, %shots: i64) {
+  quake.batch @experiment(%theta, %n : f64, i32) count %shots
+  quake.batch @experiment(%theta, %n : f64, i32) count %shots
+  quake.batch @no_args() count %shots
+  quake.batch @returns(%n : i32) count %shots
+  return
+}
+
+// CHECK-LABEL: func.func @entry(
+// CHECK-SAME:      %[[THETA:.*]]: f64, %[[N:.*]]: i32, %[[SHOTS:.*]]: i64)
+// CHECK-NOT:     quake.batch
+// First batch: the arguments are packed in order.
+// CHECK:         %[[A:.*]] = cc.alloca !cc.struct<{f64, i32}>
+// CHECK:         %[[M0:.*]] = cc.cast %[[A]] : {{.*}} -> !cc.ptr<f64>
+// CHECK:         cc.store %[[THETA]], %[[M0]]
+// CHECK:         %[[M1:.*]] = cc.compute_ptr %[[A]][1]
+// CHECK:         cc.store %[[N]], %[[M1]]
+// CHECK:         %[[P:.*]] = cc.cast %[[A]] : {{.*}} -> !cc.ptr<i8>
+// CHECK:         %[[F:.*]] = cc.func_ptr %{{.*}} : ((!cc.ptr<i8>) -> ()) -> !cc.ptr<i8>
+// CHECK:         call @__quantum__rt__batch(%[[F]], %[[P]], %[[SHOTS]]) : (!cc.ptr<i8>, !cc.ptr<i8>, i64) -> ()
+// The second batch of the same callee has its own arguments.
+// CHECK:         cc.alloca !cc.struct<{f64, i32}>
+// CHECK:         call @__quantum__rt__batch(%{{.*}}, %{{.*}}, %[[SHOTS]])
+// A kernel without arguments gets a null pointer.
+// CHECK:         %[[Z:.*]] = cc.cast %{{.*}} : (i64) -> !cc.ptr<i8>
+// CHECK:         call @__quantum__rt__batch(%{{.*}}, %[[Z]], %[[SHOTS]])
+// CHECK:         cc.alloca !cc.struct<{i32}>
+// CHECK:         call @__quantum__rt__batch(
+
+// The generated function loads each argument and calls the callee, and drops
+// its result. There is one per callee.
+// CHECK-LABEL: func.func private @experiment.batch(
+// CHECK-SAME:      %[[ARG:.*]]: !cc.ptr<i8>)
+// CHECK:         cc.cast %[[ARG]] : (!cc.ptr<i8>) -> !cc.ptr<!cc.struct<{f64, i32}>>
+// CHECK:         %[[L0:.*]] = cc.load
+// CHECK:         %[[L1:.*]] = cc.load
+// CHECK:         call @experiment(%[[L0]], %[[L1]]) : (f64, i32) -> ()
+// CHECK-NEXT:    return
+// CHECK-LABEL: func.func private @no_args.batch(
+// CHECK-NEXT:    call @no_args() : () -> ()
+// CHECK-LABEL: func.func private @returns.batch(
+// CHECK-SAME:      %[[ARG2:.*]]: !cc.ptr<i8>)
+// CHECK:         cc.cast %[[ARG2]] : (!cc.ptr<i8>) -> !cc.ptr<i32>
+// CHECK:         call @returns(%{{.*}}) : (i32) -> i32
+// CHECK-NEXT:    return
+// CHECK-NOT:     func.func private @experiment.batch

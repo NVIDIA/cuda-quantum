@@ -13,6 +13,7 @@
 #include "common/ExecutionContext.h"
 #include "common/NoiseModel.h"
 #include "common/QuditIdTracker.h"
+#include "common/RecordDecoder.h"
 #include "common/SampleResult.h"
 #include "common/Timing.h"
 #include "cudaq/algorithms/policies.h"
@@ -138,13 +139,6 @@ protected:
           std::make_exception_ptr(std::runtime_error(msg));
   }
 
-  /// @brief True once the current kernel run has recorded a deferred error;
-  /// gate enqueue and queue flushing become no-ops in this state.
-  static bool kernelExecutionDeferred() {
-    auto *ctx = cudaq::getExecutionContext();
-    return ctx && ctx->deferredKernelException;
-  }
-
   template <typename Policy>
   void configureExecutionContextImpl(Policy policy) {
     noiseModel = policy.noiseModel;
@@ -153,6 +147,62 @@ protected:
   }
 
 public:
+  /// @brief True once the current kernel run has recorded a deferred error;
+  /// gate enqueue and queue flushing become no-ops, and no output is written,
+  /// in this state.
+  static bool kernelExecutionDeferred() {
+    auto *ctx = cudaq::getExecutionContext();
+    return ctx && ctx->deferredKernelException;
+  }
+
+  /// @brief Append one line to the output log.
+  void appendOutput(std::string_view type, const std::string &value,
+                    std::string_view label = {}) {
+    outputLog += "OUTPUT\t";
+    outputLog += type;
+    outputLog += '\t';
+    outputLog += value;
+    outputLog += '\t';
+    outputLog += label;
+    outputLog += '\n';
+  }
+
+  /// @brief Run \p execute with \p args \p count times as independent
+  /// executions, and write the batch to the output log: a frame, then each
+  /// execution as a shot with its status. An error that an execution defers is
+  /// that shot's failure and does not affect the other shots. See
+  /// `cudaq::records` for the format.
+  void batch(void (*execute)(void *), void *args, std::int64_t count) {
+    // An error that is already deferred belongs to the caller, and is not
+    // cleared here.
+    if (kernelExecutionDeferred())
+      return;
+    if (count < 0) {
+      deferOrThrowKernelException(
+          "the number of executions of a batch cannot be negative");
+      return;
+    }
+    auto marker = [this](std::string_view label, std::int64_t value) {
+      appendOutput("TUPLE", "1", label);
+      appendOutput("INT", std::to_string(value));
+    };
+    // The caller's queued gates are applied now. A shot that fails drops the
+    // gates that are still queued, and those must not be the caller's.
+    flushGateQueue();
+    marker(cudaq::records::batchLabel, count);
+    for (std::int64_t index = 0; index < count; ++index) {
+      marker(cudaq::records::shotLabel, index);
+      execute(args);
+      // After a failure this drops the gates the shot left queued, so that
+      // they are not applied to the qubits of the next shot.
+      flushGateQueue();
+      std::int64_t status = kernelExecutionDeferred() ? 1 : 0;
+      if (status)
+        cudaq::getExecutionContext()->deferredKernelException = nullptr;
+      marker(cudaq::records::shotEndLabel, status);
+    }
+  }
+
   /// @brief The constructor
   CircuitSimulator() = default;
   /// @brief The destructor
@@ -1267,10 +1317,11 @@ public:
 
   void deallocateQubits(const std::vector<std::size_t> &qubits) override {
     auto *ctx = cudaq::getExecutionContext();
-    if (ctx != nullptr &&
+    if (ctx != nullptr && ctx->name != "launch" &&
         executionContextType != cudaq::detail::ExecutionContextType::run) {
       // Avoid deallocation as we may need to access the state after the
-      // execution has completed.
+      // execution has completed. A launch does not: it only publishes records,
+      // and the shots of a batch need their qubits released.
       // TODO: reduce the cases where this is needed.
       CUDAQ_DBG("Execution context is set, skipping qubit deallocation");
       return;

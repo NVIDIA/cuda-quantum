@@ -15,6 +15,8 @@
 #include "common/CompiledModule.h"
 #include "common/ExecutionContext.h"
 #include "common/KernelArgs.h"
+#include "cudaq/algorithms/launch_local.h"
+#include "cudaq/algorithms/launch_result.h"
 #include "cudaq/algorithms/msm/policy.h"
 #include "cudaq/algorithms/policy_cpos.h"
 #include "cudaq/platform.h"
@@ -22,6 +24,8 @@
 #include "cudaq/qis/execution_manager.h"
 #include "cudaq/runtime/logger/logger.h"
 #include "cudaq/utils/cudaq_utils.h"
+#include <cstddef>
+#include <optional>
 #include <stdexcept>
 #include <utility>
 #include <variant>
@@ -145,6 +149,83 @@ msm_result launch(msm_policy policy, Callable &&f, Args &&...args) {
   ctx.noiseModel = policy.noiseModel;
   return detail::launch(policy, qpu_id, ctx, platform,
                         std::forward<Callable>(f), std::forward<Args>(args)...);
+}
+
+struct launch_options {
+  /// Maximum decoder-owned storage in bytes for this launch. The simulator's
+  /// buffered output log requires additional memory.
+  std::size_t decoded_record_budget_bytes = records::defaultAllocationBudget;
+};
+
+/// @brief Run a kernel that returns `void` exactly once and return a handle to
+/// the classical records it publishes with `cudaq::record`.
+///
+/// Before returning, `launch` compiles the kernel with the argument values
+/// built in, so compilation and argument errors are raised here and the
+/// arguments can change while the kernel runs. The handle's `get()` waits for
+/// the execution to finish. An execution failure is reported in the result,
+/// together with the complete records produced before it. Only local simulators
+/// are supported.
+template <typename QuantumKernel, typename... Args>
+  requires(std::is_void_v<std::invoke_result_t<QuantumKernel, Args...>> &&
+           !std::is_same_v<std::remove_cvref_t<QuantumKernel>, msm_policy> &&
+           !std::is_same_v<std::remove_cvref_t<QuantumKernel>, msm_size_policy>)
+launch_handle launch(launch_options options, QuantumKernel &&kernel,
+                     Args &&...args) {
+#ifdef CUDAQ_DISABLE_JIT_COMPILER
+  throw std::runtime_error("cudaq::launch requires the JIT compiler.");
+#else
+  auto &platform = get_platform();
+  const std::size_t qpu_id = 0;
+  bool library_mode = platform.is_library_mode();
+#ifdef CUDAQ_LIBRARY_MODE
+  library_mode = true;
+#endif
+  if (library_mode)
+    throw std::runtime_error("cudaq::launch is not supported in library mode.");
+  detail::checkLaunchSupported(platform, qpu_id);
+
+  // Calling the kernel hands its module and arguments to the context. Compile
+  // here, so that compilation errors are raised by `launch`. The compiled
+  // module has the argument values built in, so the caller can change or
+  // destroy the arguments while the kernel runs.
+  ExecutionContext ctx("launch");
+  ctx.qpuId = qpu_id;
+  std::optional<CompiledModule> compiled;
+  ctx.executeKernelApi = [&](const AnyModule &module, const KernelArgs &kargs) {
+    const auto *source = std::get_if<SourceModule>(&module);
+    if (!source)
+      throw std::runtime_error(
+          "cudaq::launch does not support precompiled kernels.");
+    auto [target, compileOptions] =
+        detail::getLaunchCompileConfig(platform, qpu_id);
+    compiled = cudaq_internal::compiler::compileModule(
+        target, compileOptions, *source, kargs, /*isEntryPoint=*/true);
+  };
+  detail::try_finally(
+      [&] {
+        detail::with_policy_and_ctx(other_policies{}, ctx,
+                                    std::forward<QuantumKernel>(kernel),
+                                    std::forward<Args>(args)...);
+      },
+      [&] { ctx.executeKernelApi = nullptr; });
+  if (!compiled)
+    throw std::runtime_error("cudaq::launch: the argument is not a kernel.");
+
+  return launch_handle(detail::submitLaunch(
+      std::move(*compiled), qpu_id, options.decoded_record_budget_bytes));
+#endif
+}
+
+/// @brief Run a kernel once with the default decoded record budget.
+template <typename QuantumKernel, typename... Args>
+  requires requires(QuantumKernel &&kernel, Args &&...args) {
+    cudaq::launch(launch_options{}, std::forward<QuantumKernel>(kernel),
+                  std::forward<Args>(args)...);
+  }
+launch_handle launch(QuantumKernel &&kernel, Args &&...args) {
+  return cudaq::launch(launch_options{}, std::forward<QuantumKernel>(kernel),
+                       std::forward<Args>(args)...);
 }
 
 } // namespace cudaq

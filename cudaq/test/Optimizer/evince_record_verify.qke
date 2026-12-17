@@ -1,0 +1,49 @@
+// ========================================================================== //
+// Copyright (c) 2026 NVIDIA Corporation & Affiliates.                        //
+// All rights reserved.                                                       //
+//                                                                            //
+// This source code and the accompanying materials are made available under   //
+// the terms of the Apache License 2.0 which accompanies this distribution.   //
+// ========================================================================== //
+
+// RUN: cudaq-opt --split-input-file --verify-diagnostics %s
+
+// A valid explicit record, with and without a label.
+func.func @ok(%v: i32, %b: i1) {
+  quake.evince %v : (i32) -> () {label = "answer", record}
+  quake.evince %b : (i1) -> () {record}
+  return
+}
+
+// -----
+
+func.func @qubit() {
+  %q = quake.alloca !quake.ref
+  // expected-error@+1 {{cannot record a quantum value}}
+  quake.evince %q : (!quake.ref) -> () {record}
+  return
+}
+
+// -----
+
+func.func @two(%a: i32, %b: i32) {
+  // expected-error@+1 {{exactly one operand}}
+  quake.evince %a, %b : (i32, i32) -> () {record}
+  return
+}
+
+// -----
+
+func.func @label_only(%a: i32) {
+  // expected-error@+1 {{'label' requires 'record'}}
+  quake.evince %a : (i32) -> () {label = "x"}
+  return
+}
+
+// -----
+
+func.func @generated(%a: i32) {
+  // expected-error@+1 {{cannot be compiler generated}}
+  quake.evince %a : (i32) -> () {record, compilerGenerated}
+  return
+}

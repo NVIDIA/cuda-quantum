@@ -1,0 +1,64 @@
+// ========================================================================== //
+// Copyright (c) 2026 NVIDIA Corporation & Affiliates.                        //
+// All rights reserved.                                                       //
+//                                                                            //
+// This source code and the accompanying materials are made available under   //
+// the terms of the Apache License 2.0 which accompanies this distribution.   //
+// ========================================================================== //
+
+// RUN: cudaq-opt --return-to-output-log %s | FileCheck %s
+
+// An explicit record is wrapped in a one-element tuple whose label carries the
+// encoding version and the user label.
+
+// CHECK-LABEL: func.func @scalar
+// CHECK:       %[[ONE:.*]] = arith.constant 1 : i64
+// CHECK:       cc.string_literal "cudaq.record.v1:answer"
+// CHECK:       call @__quantum__rt__tuple_record_output(%[[ONE]], %{{.*}})
+// CHECK:       call @__quantum__rt__int_record_output(
+func.func @scalar(%v: i64) {
+  quake.evince %v : (i64) -> () {label = "answer", record}
+  return
+}
+
+// Control characters and `%` in the label are percent-encoded, so the label
+// stays one field of a tab-separated log line. Other characters pass through.
+
+// CHECK-LABEL: func.func @encoded
+// CHECK:       cc.string_literal "cudaq.record.v1:a%09b%0Ac%25d: e"
+func.func @encoded(%v: i64) {
+  quake.evince %v : (i64) -> () {label = "a\09b\0Ac%d: e", record}
+  return
+}
+
+// An empty label is kept, and differs from no label.
+
+// CHECK-LABEL: func.func @empty_label
+// CHECK:       cc.string_literal "cudaq.record.v1:"
+func.func @empty_label(%v: i64) {
+  quake.evince %v : (i64) -> () {label = "", record}
+  return
+}
+
+// A compiler-generated evince keeps its current, unwrapped output.
+
+// CHECK-LABEL: func.func @implicit
+// CHECK-NOT:   cudaq.record
+// CHECK:       call @__quantum__rt__int_record_output(
+func.func @implicit(%v: i64) {
+  quake.evince %v : (i64) -> () {compilerGenerated}
+  return
+}
+
+// Structures nest inside the envelope.
+
+// CHECK-LABEL: func.func @aggregate
+// CHECK:       cc.string_literal "cudaq.record.v1"
+// CHECK:       call @__quantum__rt__tuple_record_output(
+// CHECK:       call @__quantum__rt__tuple_record_output(
+// CHECK:       call @__quantum__rt__int_record_output(
+// CHECK:       call @__quantum__rt__double_record_output(
+func.func @aggregate(%v: !cc.struct<{i32, f64}>) {
+  quake.evince %v : (!cc.struct<{i32, f64}>) -> () {record}
+  return
+}

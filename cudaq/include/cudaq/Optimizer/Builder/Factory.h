@@ -261,6 +261,10 @@ mlir::func::FuncOp createFunction(mlir::StringRef name,
 
 void createGlobalCtorCall(mlir::ModuleOp mod, mlir::FlatSymbolRefAttr ctor);
 
+/// Creates a `char*` that points to the NUL-terminated string \p text.
+mlir::Value createCStringLiteral(mlir::OpBuilder &builder, mlir::Location loc,
+                                 llvm::StringRef text);
+
 /// Builds a simple invariant loop. A simple invariant loop is a loop that is
 /// guaranteed to execute the body of the loop \p totalIterations times. Early
 /// exits are not allowed. This builder threads the loop control value, which

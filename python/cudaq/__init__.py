@@ -254,6 +254,7 @@ from .runtime.observe import observe
 from .runtime.observe import observe_async
 from .runtime.run import run
 from .runtime.run import run_async
+from .runtime.launch import launch
 from .runtime import ptsbe
 from .runtime.translate import translate
 from .runtime.state import (get_state, get_state_async, to_cupy)
@@ -444,6 +445,10 @@ SampleResult = cudaq_runtime.SampleResult
 ObserveResult = cudaq_runtime.ObserveResult
 AsyncObserveResult = cudaq_runtime.AsyncObserveResult
 EvolveResult = cudaq_runtime.EvolveResult
+LaunchHandle = cudaq_runtime.LaunchHandle
+LaunchResult = cudaq_runtime.LaunchResult
+LaunchRecord = cudaq_runtime.LaunchRecord
+LaunchStatus = cudaq_runtime.LaunchStatus
 AsyncEvolveResult = cudaq_runtime.AsyncEvolveResult
 AsyncStateResult = cudaq_runtime.AsyncStateResult
 displaySVG = display_trace.displaySVG
@@ -500,6 +505,15 @@ def to_bools(handles):
     ``RuntimeError``.
     """
     raise RuntimeError(_KERNEL_ONLY_ERROR_MESSAGE.format("cudaq.to_bools"))
+
+
+def record(value, label=None, /):
+    """Publish a classical value from inside a kernel started with
+    ``cudaq.launch``. The optional label must be a string literal.
+    Device-only: the AST bridge intercepts the call. Host-side invocation
+    raises a ``RuntimeError``.
+    """
+    raise RuntimeError(_KERNEL_ONLY_ERROR_MESSAGE.format("cudaq.record"))
 
 
 def detector(*measurements):

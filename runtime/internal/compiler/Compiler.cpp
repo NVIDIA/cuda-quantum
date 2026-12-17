@@ -24,6 +24,7 @@
 #include "cudaq/Optimizer/Builder/Runtime.h"
 #include "cudaq/Optimizer/CodeGen/QIRAttributeNames.h"
 #include "cudaq/Optimizer/Dialect/Quake/QuakeInterfaces.h"
+#include "cudaq/Optimizer/Dialect/Quake/QuakeOps.h"
 #include "cudaq/Optimizer/Transforms/AddMetadata.h"
 #include "cudaq/Optimizer/Transforms/Passes.h"
 #include "cudaq/runtime/logger/logger.h"
@@ -43,7 +44,9 @@
 #include "mlir/Transforms/Passes.h"
 #include <memory>
 #include <mlir/IR/OwningOpRef.h>
+#include <mutex>
 #include <optional>
+#include <unordered_map>
 
 using namespace mlir;
 
@@ -467,6 +470,32 @@ static bool hasConditionalsOnMeasureResults(mlir::ModuleOp moduleOp) {
   });
 }
 
+/// The error for a kernel that publishes records but is not started with
+/// `launch`.
+static std::string recordRequiresLaunch(const std::string &kernelName) {
+  return "Kernel '" + kernelName +
+         "' calls cudaq::record or cudaq::batch, directly or through a "
+         "helper, so it can only be started with cudaq::launch; it cannot be "
+         "used with cudaq::sample, cudaq::observe or cudaq::run.";
+}
+
+/// Whether \p moduleOp publishes explicit output: a record (`cudaq::record`),
+/// which is a `quake.evince` with the `record` attribute, or a batch
+/// (`cudaq::batch`), which is a `quake.batch`.
+static bool moduleHasExplicitRecords(mlir::ModuleOp moduleOp) {
+  bool found = false;
+  moduleOp.walk([&](mlir::Operation *op) {
+    bool explicitOutput = isa<cudaq::quake::BatchOp>(op);
+    if (auto evince = dyn_cast<cudaq::quake::EvinceOp>(op))
+      explicitOutput = evince.getRecord();
+    if (!explicitOutput)
+      return mlir::WalkResult::advance();
+    found = true;
+    return mlir::WalkResult::interrupt();
+  });
+  return found;
+}
+
 cudaq::CompiledModule cudaq_internal::compiler::Compiler::compile(
     const std::string &kernelName, const void *modulePtr,
     cudaq::KernelArgs args, bool isEntryPoint,
@@ -489,6 +518,12 @@ cudaq::CompiledModule cudaq_internal::compiler::Compiler::compile(
   // If compiling with -O0, propagate optimization level to callees
   if (resolvedOptions.optimizationLevel == cudaq::OptimizationLevel::O0)
     disableQuantumOptimization(moduleOp);
+
+  // TEMPORARY(implicit-output): `sample`, `observe` and `run` add implicit
+  // output and do not collect records. Remove when they move onto `launch`;
+  // see docs/design/record-and-launch.md.
+  if (!options.explicitOutput && moduleHasExplicitRecords(moduleOp))
+    throw std::runtime_error(recordRequiresLaunch(kernelName));
 
   bool hasConditionalsOnMeasRes = hasConditionalsOnMeasureResults(moduleOp);
 
@@ -792,10 +827,56 @@ mlir::ModuleOp cudaq_internal::compiler::Compiler::lowerQuakeCodeBuildModule(
   return moduleOp;
 }
 
+/// Whether the Quake of kernel \p kernelName, as registered by `nvq++`, has an
+/// explicit record (`cudaq::record`), which is a `quake.evince` with the
+/// `record` attribute, or a batch (`cudaq::batch`).
+/// The answer is cached, as it only depends on the program.
+static bool kernelHasExplicitRecords(const std::string &kernelName) {
+  static std::mutex mutex;
+  static std::unordered_map<std::string, bool> cache;
+  {
+    std::lock_guard<std::mutex> lock(mutex);
+    if (auto it = cache.find(kernelName); it != cache.end())
+      return it->second;
+  }
+  bool found = false;
+  try {
+    auto quake = cudaq::get_quake_by_name(kernelName);
+    // A batch prints as `quake.batch @callee(...)`.
+    found = quake.find("quake.batch @") != std::string::npos;
+    std::size_t pos = 0;
+    while (!found &&
+           (pos = quake.find("quake.evince", pos)) != std::string::npos) {
+      auto eol = quake.find('\n', pos);
+      // The attribute prints as a bare `record` in the attribute dictionary.
+      // Only an explicit record has a label, so text in a label that looks
+      // like the attribute does not change the answer.
+      auto line = std::string_view(quake).substr(pos, eol - pos);
+      if (line.find("{record") != std::string_view::npos ||
+          line.find(", record") != std::string_view::npos) {
+        found = true;
+        break;
+      }
+      pos += 12;
+    }
+  } catch (...) {
+    // No registered Quake: nothing is known to record.
+  }
+  std::lock_guard<std::mutex> lock(mutex);
+  cache[kernelName] = found;
+  return found;
+}
+
 cudaq::CompiledModule cudaq_internal::compiler::compileModule(
     cudaq::CompileTarget target, cudaq::CompileOptions options,
     const cudaq::SourceModule &src, cudaq::KernelArgs args, bool isEntryPoint) {
   if (!target.overrideAOTCompilation && src.getFunctionPtr()) {
+    // TEMPORARY(implicit-output): the AOT-compiled code has the implicit
+    // output of `sample`, `observe` and `run` and no record schema, so a
+    // kernel that records can only be started with `launch`. Remove when they
+    // move onto `launch`; see docs/design/record-and-launch.md.
+    if (!options.explicitOutput && kernelHasExplicitRecords(src.getName()))
+      throw std::runtime_error(recordRequiresLaunch(src.getName()));
     // We are allowed to use the AOT-compiled module as-is, so nothing to do.
     CUDAQ_INFO("No JIT compilation required. Using AOT-compiled module as-is.");
     return cudaq::CompiledModule{src};

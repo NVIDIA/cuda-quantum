@@ -19,6 +19,7 @@ add_library(${LIBRARY_NAME}
     algorithms/draw.cpp
     algorithms/encoding.cpp
     algorithms/policy_compile_options.cpp
+    algorithms/launch_local.cpp
     algorithms/run.cpp
     algorithms/schedule.cpp
     analysis/Dem.cpp

@@ -26,6 +26,7 @@ set(COMMON_RUNTIME_SRC
   ExtraPayloadProvider.cpp
   Future.cpp
   NoiseModel.cpp
+  RecordDecoder.cpp
   RecordLogParser.cpp
   Resources.cpp
   RuntimeTarget.cpp

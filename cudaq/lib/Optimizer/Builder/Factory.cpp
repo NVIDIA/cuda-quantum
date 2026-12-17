@@ -209,6 +209,16 @@ void factory::createGlobalCtorCall(ModuleOp mod, FlatSymbolRefAttr ctor) {
                               ArrayAttr::get(ctx, data));
 }
 
+Value factory::createCStringLiteral(OpBuilder &builder, Location loc,
+                                    StringRef text) {
+  auto strLitTy = cc::PointerType::get(cc::ArrayType::get(
+      builder.getContext(), builder.getI8Type(), text.size() + 1));
+  Value lit = cc::CreateStringLiteralOp::create(builder, loc, strLitTy,
+                                                builder.getStringAttr(text));
+  return cc::CastOp::create(builder, loc,
+                            cc::PointerType::get(builder.getI8Type()), lit);
+}
+
 cc::LoopOp factory::createInvariantLoop(
     OpBuilder &builder, Location loc, Value totalIterations,
     llvm::function_ref<void(OpBuilder &, Location, Region &, Block &)>

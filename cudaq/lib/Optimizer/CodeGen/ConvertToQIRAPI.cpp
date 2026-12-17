@@ -765,6 +765,79 @@ struct BundleCableOpRewrite
   }
 };
 
+/// Lower `quake.batch` to a call to the runtime, which runs the kernel once per
+/// execution. The arguments are packed into a struct on the stack, and a
+/// function generated for the callee unpacks them and calls it.
+struct BatchOpRewrite : public OpConversionPattern<cudaq::quake::BatchOp> {
+  using OpConversionPattern::OpConversionPattern;
+
+  LogicalResult
+  matchAndRewrite(cudaq::quake::BatchOp batch, OpAdaptor adaptor,
+                  ConversionPatternRewriter &rewriter) const override {
+    auto loc = batch.getLoc();
+    auto *ctx = rewriter.getContext();
+    auto module = batch->getParentOfType<ModuleOp>();
+    auto callee = SymbolTable::lookupNearestSymbolFrom<func::FuncOp>(
+        batch, batch.getCalleeAttr());
+    auto i8PtrTy = cudaq::cc::PointerType::get(rewriter.getI8Type());
+    SmallVector<Type> argTys(adaptor.getArgs().getTypes());
+    Type structTy = cudaq::cc::StructType::get(ctx, argTys);
+    Type structPtrTy = cudaq::cc::PointerType::get(structTy);
+
+    // The function that runs the callee once. It depends only on the callee,
+    // so every batch of the callee shares it.
+    std::string executeName = callee.getName().str() + ".batch";
+    auto execute = module.lookupSymbol<func::FuncOp>(executeName);
+    if (!execute) {
+      OpBuilder::InsertionGuard guard(rewriter);
+      rewriter.setInsertionPointToEnd(module.getBody());
+      execute = func::FuncOp::create(
+          rewriter, loc, executeName,
+          FunctionType::get(ctx, TypeRange{i8PtrTy}, TypeRange{}));
+      execute.setPrivate();
+      rewriter.setInsertionPointToStart(execute.addEntryBlock());
+      SmallVector<Value> actuals;
+      if (!argTys.empty()) {
+        Value packed = cudaq::cc::CastOp::create(rewriter, loc, structPtrTy,
+                                                 execute.getArgument(0));
+        for (auto [i, ty] : llvm::enumerate(argTys)) {
+          Value member = cudaq::cc::ComputePtrOp::create(
+              rewriter, loc, cudaq::cc::PointerType::get(ty), packed,
+              ArrayRef<cudaq::cc::ComputePtrArg>{static_cast<std::int32_t>(i)});
+          actuals.push_back(cudaq::cc::LoadOp::create(rewriter, loc, member));
+        }
+      }
+      func::CallOp::create(rewriter, loc, callee.getFunctionType().getResults(),
+                           callee.getName(), actuals);
+      func::ReturnOp::create(rewriter, loc);
+    }
+
+    Value packed;
+    if (argTys.empty()) {
+      Value zero = arith::ConstantIntOp::create(rewriter, loc, 0, 64);
+      packed = cudaq::cc::CastOp::create(rewriter, loc, i8PtrTy, zero);
+    } else {
+      Value buffer = cudaq::cc::AllocaOp::create(rewriter, loc, structTy);
+      for (auto [i, arg] : llvm::enumerate(adaptor.getArgs())) {
+        Value member = cudaq::cc::ComputePtrOp::create(
+            rewriter, loc, cudaq::cc::PointerType::get(arg.getType()), buffer,
+            ArrayRef<cudaq::cc::ComputePtrArg>{static_cast<std::int32_t>(i)});
+        cudaq::cc::StoreOp::create(rewriter, loc, arg, member);
+      }
+      packed = cudaq::cc::CastOp::create(rewriter, loc, i8PtrTy, buffer);
+    }
+    Value executePtr = cudaq::cc::FuncToPtrOp::create(
+        rewriter, loc, i8PtrTy,
+        func::ConstantOp::create(rewriter, loc, execute.getFunctionType(),
+                                 execute.getName()));
+    func::CallOp::create(
+        rewriter, loc, TypeRange{}, cudaq::opt::QIRBatch,
+        ArrayRef<Value>{executePtr, packed, adaptor.getCount()});
+    rewriter.eraseOp(batch);
+    return success();
+  }
+};
+
 struct DeallocOpRewrite : public OpConversionPattern<cudaq::quake::DeallocOp> {
   using OpConversionPattern::OpConversionPattern;
 
@@ -2659,11 +2732,12 @@ struct FullQIR {
     auto *ctx = patterns.getContext();
     patterns.insert<
         /* Rewrites for qubit management and aggregation. */
-        AllocaOpToCallsRewrite<Self>, BundleCableOpRewrite<Self>,
-        ConcatOpRewrite<Self>, DeallocOpRewrite, DiscriminateOpRewrite,
-        ExtractRefOpRewrite<Self>, NullCableOpToCallsRewrite<Self>,
-        NullWireOpToCallsRewrite<Self>, QmemRAIIOpRewrite<Self>, SinkOpRewrite,
-        SplitCableOpRewrite<Self>, SubveqOpRewrite<Self>,
+        AllocaOpToCallsRewrite<Self>, BatchOpRewrite,
+        BundleCableOpRewrite<Self>, ConcatOpRewrite<Self>, DeallocOpRewrite,
+        DiscriminateOpRewrite, ExtractRefOpRewrite<Self>,
+        NullCableOpToCallsRewrite<Self>, NullWireOpToCallsRewrite<Self>,
+        QmemRAIIOpRewrite<Self>, SinkOpRewrite, SplitCableOpRewrite<Self>,
+        SubveqOpRewrite<Self>,
 
         /* Irregular quantum operators. */
         CustomUnitaryOpPattern<Self>, ExpPauliOpPattern<Self>,
@@ -2974,6 +3048,19 @@ struct QuakeToQIRAPIPass
     QIRAPITypeConverter typeConverter(opaquePtr);
     SmallVector<StringRef> apiField;
     splitTransportTriple(apiField, api);
+    // Only the full QIR runtime runs a batch. A profile needs it decomposed.
+    if (apiField[0] == "base-profile" || apiField[0] == "adaptive-profile") {
+      auto result = getOperation()->walk([&](cudaq::quake::BatchOp batch) {
+        batch.emitError("a batch cannot be lowered to the '")
+            << apiField[0] << "' profile; run the decompose-batch pass before "
+            << "this conversion";
+        return WalkResult::interrupt();
+      });
+      if (result.wasInterrupted()) {
+        signalPassFailure();
+        return;
+      }
+    }
     if (apiField[0] == "full") {
       if (opaquePtr)
         processOperation<FullQIR</*opaquePtr=*/true>>(typeConverter);
@@ -3076,6 +3163,17 @@ struct QuakeToQIRAPIPrepPass
       if (failed(irBuilder.loadIntrinsicWithAliases(module, "qir_full",
                                                     typeAliases))) {
         module.emitError("could not load full QIR declarations.");
+        signalPassFailure();
+        return;
+      }
+      bool hasBatch = false;
+      module.walk([&](cudaq::quake::BatchOp) {
+        hasBatch = true;
+        return WalkResult::interrupt();
+      });
+      if (hasBatch &&
+          failed(irBuilder.loadIntrinsic(module, cudaq::opt::QIRBatch))) {
+        module.emitError("could not load the QIR batch function.");
         signalPassFailure();
         return;
       }

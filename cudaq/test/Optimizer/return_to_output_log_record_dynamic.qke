@@ -1,0 +1,33 @@
+// ========================================================================== //
+// Copyright (c) 2026 NVIDIA Corporation & Affiliates.                        //
+// All rights reserved.                                                       //
+//                                                                            //
+// This source code and the accompanying materials are made available under   //
+// the terms of the Apache License 2.0 which accompanies this distribution.   //
+// ========================================================================== //
+
+// RUN: cudaq-opt --return-to-output-log %s | FileCheck %s
+
+// A sequence whose length is known only at run time is recorded with the span
+// helpers inside the envelope.
+
+// CHECK-LABEL: func.func @ints
+// CHECK:       cc.string_literal "cudaq.record.v1"
+// CHECK:       call @__quantum__rt__tuple_record_output(
+// CHECK:       call @__quantum__rt__int_span_record_output(
+// CHECK-LABEL: func.func @bools
+// CHECK:       call @__quantum__rt__bool_span_record_output(
+// CHECK-LABEL: func.func @floats
+// CHECK:       call @__quantum__rt__float_span_record_output(
+func.func @ints(%v: !cc.sequence<i32>) {
+  quake.evince %v : (!cc.sequence<i32>) -> () {record}
+  return
+}
+func.func @bools(%v: !cc.sequence<i1>) {
+  quake.evince %v : (!cc.sequence<i1>) -> () {record}
+  return
+}
+func.func @floats(%v: !cc.sequence<f32>) {
+  quake.evince %v : (!cc.sequence<f32>) -> () {record}
+  return
+}

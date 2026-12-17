@@ -1,0 +1,25 @@
+// ========================================================================== //
+// Copyright (c) 2026 NVIDIA Corporation & Affiliates.                        //
+// All rights reserved.                                                       //
+//                                                                            //
+// This source code and the accompanying materials are made available under   //
+// the terms of the Apache License 2.0 which accompanies this distribution.   //
+// ========================================================================== //
+
+// RUN: cudaq-opt --convert-to-qir-api=api=base-profile --verify-diagnostics --split-input-file %s
+// RUN: cudaq-opt --convert-to-qir-api=api=adaptive-profile --verify-diagnostics --split-input-file %s
+// RUN: cudaq-opt --decompose-batch --convert-to-qir-api=api=base-profile %s | FileCheck %s
+
+// A profile has no runtime that runs a batch, so the batch must be decomposed
+// first.
+
+func.func private @experiment(%n: i32)
+
+func.func @entry(%n: i32, %shots: i64) {
+  // expected-error@+1 {{a batch cannot be lowered to the}}
+  quake.batch @experiment(%n : i32) count %shots
+  return
+}
+
+// CHECK-LABEL: func.func @entry
+// CHECK-NOT:     quake.batch

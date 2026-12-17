@@ -10,9 +10,12 @@
 
 #include "cudaq/utils/cudaq_utils.h"
 #include <cctype>
+#include <cerrno>
 #include <charconv>
+#include <cmath>
 #include <cstddef>
 #include <cstdint>
+#include <cstdlib>
 #include <cstring>
 #include <limits>
 #include <new>
@@ -67,6 +70,35 @@ inline std::size_t parseSize(std::string_view value) {
   return parsed;
 }
 
+template <typename T>
+T parseFloat(const std::string &value) {
+  static_assert(std::is_same_v<T, float> || std::is_same_v<T, double>);
+  // The `<charconv>` float overloads are annotated as introduced in
+  // macOS 26.0 and are unavailable at CUDA-Q's macOS 13.0 deployment
+  // target. Use `std::strtof`/`std::strtod` and enforce the same
+  // "full-token, no leading whitespace" grammar via an end-pointer check
+  // and an `isspace` prefix guard. They accept `inf`/`infinity`/`nan`
+  // case-insensitively; those non-finite spellings are the runtime's own
+  // output and must round-trip.
+  if (value.empty() || std::isspace(static_cast<unsigned char>(value.front())))
+    throw std::runtime_error("Invalid floating-point value");
+
+  char *end = nullptr;
+  errno = 0;
+  T parsed{};
+  if constexpr (std::is_same_v<T, float>)
+    parsed = std::strtof(value.c_str(), &end);
+  else
+    parsed = std::strtod(value.c_str(), &end);
+  // `ERANGE` with an infinite result is an overflow. With a finite result it
+  // is an underflow, which still yields the nearest subnormal value or zero:
+  // the runtime writes subnormal values, so they must round-trip too.
+  if (end != value.c_str() + value.size() ||
+      (errno == ERANGE && std::isinf(parsed)))
+    throw std::runtime_error("Invalid floating-point value");
+  return parsed;
+}
+
 //===----------------------------------------------------------------------===//
 // Type conversion infrastructure for string-to-value parsing
 //===----------------------------------------------------------------------===//
@@ -102,34 +134,7 @@ template <typename T>
 class FloatConverter : public TypeConverterBase<T> {
 public:
   T convert(const std::string &value) const override {
-    // The `<charconv>` float overloads are annotated as introduced in
-    // macOS 26.0 and are unavailable at CUDA-Q's macOS 13.0 deployment
-    // target. Use `std::stof`/`std::stod` and enforce the same
-    // "full-token, no leading whitespace" grammar via an explicit
-    // length check and an `isspace` prefix guard. `stof`/`stod` accept
-    // `inf`/`infinity`/`nan` case-insensitively; those non-finite
-    // spellings are the runtime's own output (see the `ostringstream`
-    // emitter) and must round-trip.
-    if (value.empty() ||
-        std::isspace(static_cast<unsigned char>(value.front())))
-      throw std::runtime_error("Invalid floating-point value");
-
-    try {
-      std::size_t parsedLength = 0;
-      T parsed{};
-      if constexpr (std::is_same_v<T, float>)
-        parsed = std::stof(value, &parsedLength);
-      else
-        parsed = std::stod(value, &parsedLength);
-      if (parsedLength != value.size())
-        throw std::runtime_error("Invalid floating-point value");
-      return parsed;
-    } catch (const std::logic_error &) {
-      // `std::invalid_argument` (no conversion) and `std::out_of_range`
-      // (overflow/underflow) both derive from `std::logic_error`; the
-      // record grammar treats them identically.
-      throw std::runtime_error("Invalid floating-point value");
-    }
+    return parseFloat<T>(value);
   }
 };
 

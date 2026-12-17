@@ -7,6 +7,7 @@
  ******************************************************************************/
 
 #include "PassDetails.h"
+#include "cudaq/Optimizer/Builder/Factory.h"
 #include "cudaq/Optimizer/Builder/Intrinsics.h"
 #include "cudaq/Optimizer/Builder/Runtime.h"
 #include "cudaq/Optimizer/CodeGen/Passes.h"
@@ -26,27 +27,53 @@ namespace cudaq::opt {
 using namespace mlir;
 
 namespace {
-class ReturnRewrite : public OpRewritePattern<cudaq::quake::EvinceOp> {
+class LowerEvinceToOutputLog : public OpRewritePattern<cudaq::quake::EvinceOp> {
 public:
-  ReturnRewrite(MLIRContext *ctx, bool allowDynamic)
-      : OpRewritePattern(ctx), allowDynamic(allowDynamic) {}
+  LowerEvinceToOutputLog(MLIRContext *ctx, bool allowDynamic, bool *anyFailed)
+      : OpRewritePattern(ctx), allowDynamic(allowDynamic),
+        anyFailed(anyFailed) {}
 
-  // This is where the heavy lifting is done. We take the return op's operand(s)
-  // and convert them to calls to the QIR output logging functions with the
-  // appropriate label information.
+  // Lower quake.evince to QIR output calls. Both the legacy run wrapper and
+  // explicit record calls produce quake.evince operations.
   LogicalResult matchAndRewrite(cudaq::quake::EvinceOp log,
                                 PatternRewriter &rewriter) const override {
     auto loc = log.getLoc();
+    bool failed = false;
+    // The record attribute distinguishes source record calls from the legacy
+    // .run wrapper's quake.evince. Keep the wrapper's output format until run
+    // publishes its return value through record.
+    bool explicitRecord = log.getRecord();
+    // An explicit record is wrapped in a one-element tuple whose reserved label
+    // carries the encoding version and the user's label, so the decoder can
+    // find the record boundary and its label.
+    if (explicitRecord) {
+      std::string env = cudaq::opt::RecordEnvelopeLabel;
+      if (auto userLabel = log.getLabel())
+        env += ":" + encodeLabel(*userLabel);
+      Value label = makeLabel(loc, rewriter, env);
+      Value one = arith::ConstantIntOp::create(rewriter, loc, 1, 64);
+      func::CallOp::create(rewriter, loc, TypeRange{},
+                           cudaq::opt::QIRTupleRecordOutput,
+                           ArrayRef<Value>{one, label});
+    }
     // For each operand, generate a QIR logging call.
     for (auto operand : log.getOperands())
-      genOutputLog(loc, rewriter, operand, std::nullopt, allowDynamic);
+      genOutputLog(loc, rewriter, operand, std::nullopt, allowDynamic,
+                   explicitRecord, failed);
+    // The error is already emitted. Finish the rewrite and fail the pass, since
+    // a pattern may not fail after it has modified the IR.
+    if (failed)
+      *anyFailed = true;
     rewriter.eraseOp(log);
     return success();
   }
 
+  // When \p explicitRecord is set, output that cannot be serialized is a
+  // compile-time error (recorded in \p failed) instead of a run-time trap or a
+  // silently dropped value.
   static void genOutputLog(Location loc, PatternRewriter &rewriter, Value val,
-                           std::optional<StringRef> prefix,
-                           bool allowDynamic = false) {
+                           std::optional<StringRef> prefix, bool allowDynamic,
+                           bool explicitRecord, bool &failed) {
     Type valTy = val.getType();
     TypeSwitch<Type>(valTy)
         .Case([&](IntegerType intTy) {
@@ -107,7 +134,8 @@ public:
             Value w = cudaq::cc::ExtractValueOp::create(
                 rewriter, loc, structTy.getMember(i), val,
                 ArrayRef<cudaq::cc::ExtractValueArg>{i});
-            genOutputLog(loc, rewriter, w, offset, allowDynamic);
+            genOutputLog(loc, rewriter, w, offset, allowDynamic, explicitRecord,
+                         failed);
           }
         })
         .Case([&](cudaq::cc::ArrayType arrTy) {
@@ -125,7 +153,8 @@ public:
             Value w = cudaq::cc::ExtractValueOp::create(
                 rewriter, loc, arrTy.getElementType(), val,
                 ArrayRef<cudaq::cc::ExtractValueArg>{i});
-            genOutputLog(loc, rewriter, w, offset, allowDynamic);
+            genOutputLog(loc, rewriter, w, offset, allowDynamic, explicitRecord,
+                         failed);
           }
         })
         .Case([&](cudaq::cc::SequenceType vecTy) {
@@ -183,14 +212,21 @@ public:
                     rewriter, loc, buffTy, buffer,
                     ArrayRef<cudaq::cc::ComputePtrArg>{i});
                 Value w = cudaq::cc::LoadOp::create(rewriter, loc, v);
-                genOutputLog(loc, rewriter, w, offset, allowDynamic);
+                genOutputLog(loc, rewriter, w, offset, allowDynamic,
+                             explicitRecord, failed);
               }
               return;
             }
           }
           // Dynamic size: use runtime span logging helpers.
-          if (!allowDynamic)
+          if (!allowDynamic) {
+            if (explicitRecord) {
+              emitError(loc, "cannot record a sequence whose length is known "
+                             "only at run time on this target");
+              failed = true;
+            }
             return;
+          }
           auto eleTy = vecTy.getElementType();
           auto i8PtrTy = cudaq::cc::PointerType::get(rewriter.getI8Type());
           Value size = cudaq::cc::SequenceSizeOp::create(
@@ -224,6 +260,12 @@ public:
             LLVM_DEBUG(llvm::dbgs()
                        << "ReturnToOutputLog -- unsupported element type: "
                        << eleTy << "\n");
+            if (explicitRecord) {
+              emitError(loc, "cannot record a sequence with this element "
+                             "type");
+              failed = true;
+              return;
+            }
             Value one = arith::ConstantIntOp::create(rewriter, loc, 1, 64);
             func::CallOp::create(rewriter, loc, TypeRange{},
                                  cudaq::opt::QISTrap, ValueRange{one});
@@ -231,6 +273,11 @@ public:
         })
         .Default([&](Type) {
           // If we reach here, we don't know how to handle this type.
+          if (explicitRecord) {
+            emitError(loc, "cannot record a value of this type");
+            failed = true;
+            return;
+          }
           Value one = arith::ConstantIntOp::create(rewriter, loc, 1, 64);
           func::CallOp::create(rewriter, loc, TypeRange{}, cudaq::opt::QISTrap,
                                ValueRange{one});
@@ -270,17 +317,30 @@ public:
     return {"error"};
   }
 
+  /// Encode \p label so it fits in one tab-separated field of a log line:
+  /// control characters and `%` become `%` and two uppercase hex digits.
+  static std::string encodeLabel(StringRef label) {
+    static constexpr char hex[] = "0123456789ABCDEF";
+    std::string out;
+    for (unsigned char c : label) {
+      if (c < 0x20 || c == 0x7F || c == '%') {
+        out += '%';
+        out += hex[c >> 4];
+        out += hex[c & 0xF];
+      } else {
+        out += static_cast<char>(c);
+      }
+    }
+    return out;
+  }
+
   static Value makeLabel(Location loc, PatternRewriter &rewriter,
                          StringRef label) {
-    auto strLitTy = cudaq::cc::PointerType::get(cudaq::cc::ArrayType::get(
-        rewriter.getContext(), rewriter.getI8Type(), label.size() + 1));
-    Value lit = cudaq::cc::CreateStringLiteralOp::create(
-        rewriter, loc, strLitTy, rewriter.getStringAttr(label));
-    auto i8PtrTy = cudaq::cc::PointerType::get(rewriter.getI8Type());
-    return cudaq::cc::CastOp::create(rewriter, loc, i8PtrTy, lit);
+    return cudaq::opt::factory::createCStringLiteral(rewriter, loc, label);
   }
 
   bool allowDynamic;
+  bool *anyFailed;
 };
 
 struct ReturnToOutputLogPass
@@ -317,9 +377,11 @@ struct ReturnToOutputLogPass
     }
 
     RewritePatternSet patterns(ctx);
-    patterns.insert<ReturnRewrite>(ctx, allowDynamicResult);
+    bool anyFailed = false;
+    patterns.insert<LowerEvinceToOutputLog>(ctx, allowDynamicResult,
+                                            &anyFailed);
     LLVM_DEBUG(llvm::dbgs() << "Before return to output logging:\n" << module);
-    if (failed(applyPatternsGreedily(module, std::move(patterns))))
+    if (failed(applyPatternsGreedily(module, std::move(patterns))) || anyFailed)
       signalPassFailure();
     LLVM_DEBUG(llvm::dbgs() << "After return to output logging:\n" << module);
   }

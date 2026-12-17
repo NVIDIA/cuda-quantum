@@ -6,7 +6,7 @@
 # the terms of the Apache License 2.0 which accompanies this distribution.     #
 # ============================================================================ #
 
-add_executable(test_record RecordParserTester.cpp)
+add_executable(test_record RecordParserTester.cpp RecordDecoderTester.cpp)
 
 target_include_directories(test_record PRIVATE ..)
 target_link_libraries(test_record
@@ -14,6 +14,8 @@ target_link_libraries(test_record
     cudaq
     cudaq-common
     cudaq-logger
+    nvqir
+    nvqir-qpp
     gtest_main
     cudaq-platform-default)
 

@@ -1,0 +1,28 @@
+// ========================================================================== //
+// Copyright (c) 2026 NVIDIA Corporation & Affiliates.                        //
+// All rights reserved.                                                       //
+//                                                                            //
+// This source code and the accompanying materials are made available under   //
+// the terms of the Apache License 2.0 which accompanies this distribution.   //
+// ========================================================================== //
+
+// RUN: cudaq-opt --return-to-output-log=allow-dynamic-result=false \
+// RUN:   --split-input-file --verify-diagnostics %s
+
+// Where dynamic output is unavailable, an explicit record is rejected.
+
+func.func @no_dynamic(%v: !cc.sequence<i32>) {
+  // expected-error@+1 {{length is known only at run time}}
+  quake.evince %v : (!cc.sequence<i32>) -> () {record}
+  return
+}
+
+// -----
+
+// Without dynamic output the length check comes first, whatever the element.
+
+func.func @no_element(%v: !cc.sequence<!cc.struct<{i32, f64}>>) {
+  // expected-error@+1 {{length is known only at run time}}
+  quake.evince %v : (!cc.sequence<!cc.struct<{i32, f64}>>) -> () {record}
+  return
+}

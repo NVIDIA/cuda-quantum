@@ -43,6 +43,25 @@ def ConvertToQIR : Pass<"quake-to-qir", "mlir::ModuleOp"> {
   ];
 }
 
+def DecomposeBatch : Pass<"decompose-batch", "mlir::ModuleOp"> {
+  let summary = "Replace quake.batch with a loop that runs the kernel.";
+  let description = [{
+    Replaces each `quake.batch` with the reference form of a batch: write the
+    batch frame, then for each execution write the shot's begin marker, call
+    the kernel, and write the shot's end marker with status 0. The markers use
+    the QIR output calls, so the log has the format of a batch that the runtime
+    runs natively.
+
+    This is for a target that cannot run a batch itself. It is in no default
+    pipeline; a target lists it.
+    An execution that fails ends the program before its end marker, so the
+    log shows it as failed and the later executions as not run.
+  }];
+  let dependentDialects = ["cudaq::cc::CCDialect", "mlir::func::FuncDialect",
+                           "mlir::LLVM::LLVMDialect",
+                           "mlir::arith::ArithDialect"];
+}
+
 def DelayMeasurements : Pass<"delay-measurements", "mlir::func::FuncOp"> {
   let summary = "Move measurements as late as possible";
   let description = [{

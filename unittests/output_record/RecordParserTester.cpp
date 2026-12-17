@@ -206,6 +206,28 @@ CUDAQ_TEST(ParserTester, checkFloatingPointValueParsing) {
   EXPECT_TRUE(std::isnan(values[8]));
 }
 
+CUDAQ_TEST(ParserTester, checkSubnormalValueParsing) {
+  // Subnormal values read back exactly; only overflow is an error.
+  {
+    cudaq::RecordLogParser parser;
+    parser.parse("OUTPUT\tDOUBLE\t5e-324\tf64\n"
+                 "OUTPUT\tDOUBLE\t-1e-310\tf64\n");
+    ASSERT_EQ(parser.getBufferSize(), 2 * sizeof(double));
+    std::array<double, 2> values{};
+    std::memcpy(values.data(), parser.getBufferPtr(), sizeof(values));
+    EXPECT_EQ(values[0], std::numeric_limits<double>::denorm_min());
+    EXPECT_EQ(values[1], -1e-310);
+  }
+  {
+    cudaq::RecordLogParser parser;
+    parser.parse("OUTPUT\tDOUBLE\t1e-45\tf32\n");
+    ASSERT_EQ(parser.getBufferSize(), sizeof(float));
+    float value = 0;
+    std::memcpy(&value, parser.getBufferPtr(), sizeof(value));
+    EXPECT_EQ(value, std::numeric_limits<float>::denorm_min());
+  }
+}
+
 //===----------------------------------------------------------------------===//
 // Ordered and labeled containers
 //===----------------------------------------------------------------------===//

@@ -20,6 +20,7 @@ add_cudaq_library(OptCodeGen
   ConvertToQIRProfile.cpp
   ConvertToQIR.cpp
   ConvertToQIRAPI.cpp
+  DecomposeBatch.cpp
   DelayMeasurements.cpp
   EraseCGEvince.cpp
   OptUtils.cpp

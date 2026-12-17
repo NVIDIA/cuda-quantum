@@ -790,6 +790,61 @@ def quake_CallByRefOp : QuakeOp<"call_by_ref",
   }];
 }
 
+def quake_BatchOp : QuakeOp<"batch", [CallOpInterface, SymbolUserOpInterface]> {
+  let summary = "Run a kernel a given number of times as independent executions.";
+  let description = [{
+    Runs the kernel `callee` `count` times with the same arguments, which are
+    evaluated once when the operation starts. Each run is an execution of its
+    own: it allocates its own qubits and shares no state with the other runs,
+    other than the arguments. Everything a run publishes is kept apart from
+    the other runs. The operation has no results; a value the kernel returns is
+    discarded.
+
+    Unlike a call, the callee does not run as a part of the caller. Do not
+    inline the callee, and do not merge, reorder, or hoist the operation. As
+    with a call, the operation is not known to be free of effects.
+
+    The arguments must be classical.
+
+    Example:
+    ```mlir
+    quake.batch @experiment(%theta : f64) count %shots
+    ```
+  }];
+
+  let arguments = (ins
+    FlatSymbolRefAttr:$callee,
+    Variadic<AnyType>:$args,
+    I64:$count,
+    // Required by `CallOpInterface`.
+    OptionalAttr<DictArrayAttr>:$arg_attrs,
+    OptionalAttr<DictArrayAttr>:$res_attrs
+  );
+
+  let assemblyFormat = [{
+    $callee `(` ($args^ `:` type($args))? `)` `count` $count attr-dict
+  }];
+
+  let extraClassDeclaration = [{
+    operand_range getArgOperands() { return getArgs(); }
+
+    mlir::MutableOperandRange getArgOperandsMutable() {
+      return getArgsMutable();
+    }
+
+    mlir::CallInterfaceCallable getCallableForCallee() {
+      return (*this)->getAttrOfType<mlir::SymbolRefAttr>(getCalleeAttrName());
+    }
+
+    void setCalleeFromCallable(mlir::CallInterfaceCallable callee) {
+      (*this)->setAttr(getCalleeAttrName(),
+                       llvm::cast<mlir::SymbolRefAttr>(callee));
+    }
+
+    mlir::LogicalResult verifySymbolUses(mlir::SymbolTableCollection &);
+  }];
+}
+
 //===----------------------------------------------------------------------===//
 // Qubit value semantics: NullWire, Sink
 //===----------------------------------------------------------------------===//
@@ -2165,11 +2220,21 @@ def quake_EvinceOp : QuakeOp<"evince"> {
     Do not read this overly literally. Using this operation on a value of
     quantum type simply does \e not mean that a qubit is anything more than
     evincive and interesting.
+
+    An `evince` that carries the `record` attribute is an explicit user record
+    (`cudaq::record` / `cudaq.record`). It has exactly one classical operand and
+    no results; quantum operands are rejected. `label` is the optional
+    user-supplied string literal.
   }];
 
   let arguments = (ins
     Variadic<AnyType>:$args,
-    UnitAttr:$compilerGenerated
+    UnitAttr:$compilerGenerated,
+    OptionalAttr<StrAttr>:$label,
+    // TEMPORARY(implicit-output): once implicit output is removed and the
+    // return values of `run` are records, every `evince` is an explicit record
+    // and this attribute can go.
+    UnitAttr:$record
   );
   let results = (outs Variadic<AnyQLinearType>:$outs);
   let hasVerifier = 1;
@@ -2181,7 +2246,8 @@ def quake_EvinceOp : QuakeOp<"evince"> {
       for (mlir::Value v : args)
         if (cudaq::quake::isLinearType(v.getType()))
           resultTypes.push_back(v.getType());
-      build($_builder, $_state, resultTypes, args, compilerGenerated);
+      build($_builder, $_state, resultTypes, args, compilerGenerated,
+            /*label=*/nullptr, /*record=*/false);
     }]>
   ];
   let assemblyFormat =

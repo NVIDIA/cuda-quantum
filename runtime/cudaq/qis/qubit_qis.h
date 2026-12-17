@@ -11,6 +11,7 @@
 #include "common/SampleResult.h"
 #include "cudaq/host_config.h"
 #include "cudaq/operators.h"
+#include "cudaq/qis/batch.h"
 #include "cudaq/qis/measure_handle.h"
 #include "cudaq/qis/modifiers.h"
 #include "cudaq/qis/pauli_word.h"
@@ -18,6 +19,7 @@
 #include "cudaq/qis/qkernel.h"
 #include "cudaq/qis/qreg.h"
 #include "cudaq/qis/qvector.h"
+#include "cudaq/qis/record.h"
 #include "cudaq/utils/cudaq_utils.h"
 #include <algorithm>
 #include <cstdint>
