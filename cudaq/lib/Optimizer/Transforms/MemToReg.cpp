@@ -1298,7 +1298,8 @@ public:
       }
     };
     SmallVector<Value> unwrapCtrls;
-    if constexpr (!cudaq::quake::isMeasure<OP>) {
+    if constexpr (!cudaq::quake::isMeasure<OP> &&
+                  !std::is_same_v<OP, cudaq::quake::BarrierOp>) {
       convert(op.getControls());
       unwrapCtrls = newOperands;
     }
@@ -1337,6 +1338,10 @@ public:
       // Result 0 is the measured bits; the wires follow it.
       constexpr int wireResultOffset = 1;
       threadWires(newOp, wireResultOffset, wireResultOffset);
+    } else if constexpr (std::is_same_v<OP, cudaq::quake::BarrierOp>) {
+      SmallVector<Type> wireTys(wireCount(unwrapTargs), wireTy);
+      auto newOp = OP::create(rewriter, loc, wireTys, unwrapTargs);
+      threadWires(newOp, 0, 0);
     } else {
       // Any operand that is a wire in the new operation is in the result
       // vector. Those new results are propagated to wrap operations.
@@ -2022,15 +2027,14 @@ public:
     auto func = getOperation();
     auto *ctx = &getContext();
     RewritePatternSet patterns(ctx);
-    patterns.insert<WRAPPER_QUANTUM_OPS, ResetOpPattern, DeallocOpPattern,
-                    EvinceOpPattern>(ctx, refAnalysis);
+    patterns.insert<WRAPPER_QUANTUM_OPS, Wrapper<cudaq::quake::BarrierOp>,
+                    ResetOpPattern, DeallocOpPattern, EvinceOpPattern>(
+        ctx, refAnalysis);
     ConversionTarget target(*ctx);
-    target
-        .addDynamicallyLegalOp<RAW_QUANTUM_OPS, cudaq::quake::ResetOp,
-                               cudaq::quake::DeallocOp, cudaq::quake::EvinceOp>(
-            [&](Operation *op) {
-              return !hasValuePromotedRef(op, refAnalysis);
-            });
+    target.addDynamicallyLegalOp<RAW_QUANTUM_OPS, cudaq::quake::BarrierOp,
+                                 cudaq::quake::ResetOp, cudaq::quake::DeallocOp,
+                                 cudaq::quake::EvinceOp>(
+        [&](Operation *op) { return !hasValuePromotedRef(op, refAnalysis); });
     target.addLegalOp<cudaq::quake::UnwrapOp, cudaq::quake::WrapOp,
                       cudaq::quake::NullWireOp, cudaq::quake::SinkOp>();
     if (failed(applyPartialConversion(func, target, std::move(patterns)))) {
