@@ -241,6 +241,32 @@ def test_schwefel_gradients(optimizer, dimension):
                                                  got_optimal_parameters))
 
 
+@pytest.mark.parametrize("optimizer_cls", [
+    cudaq.optimizers.LBFGS,
+    cudaq.optimizers.GradientDescent,
+    cudaq.optimizers.Adam,
+    cudaq.optimizers.SGD,
+    cudaq.optimizers.SPSA,
+])
+@pytest.mark.parametrize("lower, upper", [
+    pytest.param([-1.0], None, id="lower"),
+    pytest.param(None, [2.0], id="upper"),
+    pytest.param([-1.0], [2.0], id="both"),
+])
+def test_ensmallen_rejects_unsupported_bounds(optimizer_cls, lower, upper):
+    optimizer = optimizer_cls()
+    if lower is not None:
+        optimizer.lower_bounds = lower
+    if upper is not None:
+        optimizer.upper_bounds = upper
+
+    def objective(x):
+        pytest.fail("Unsupported bounds must be rejected before evaluation")
+
+    with pytest.raises(ValueError, match="lower_bounds or upper_bounds"):
+        optimizer.optimize(1, objective)
+
+
 @pytest.mark.parametrize("optimizer_cls, step", [
     (cudaq.optimizers.Adam, 1e-3),
     (cudaq.optimizers.Adam, 1e-2),
