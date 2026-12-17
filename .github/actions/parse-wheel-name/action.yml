@@ -13,7 +13,7 @@ outputs:
     description: "Linux platform (linux/amd64 or linux/arm64)."
     value: ${{ steps.parse.outputs.platform }}
   python_version:
-    description: "Python version (e.g. 3.11)."
+    description: "Python version (e.g. 3.12)."
     value: ${{ steps.parse.outputs.python_version }}
 
 runs:

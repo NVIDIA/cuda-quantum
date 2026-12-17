@@ -9,7 +9,7 @@
 ARG base_image=redhat/ubi9:9.6
 FROM ${base_image}
 
-ARG python_version=3.11
+ARG python_version=3.12
 ARG pip_install_flags="--user"
 ARG preinstalled_modules="numpy pytest nvidia-cublas-cu12"
 
@@ -22,7 +22,7 @@ RUN if [ -n "$preinstalled_modules" ]; then \
     fi
 
 ARG optional_dependencies=
-ARG cuda_quantum_wheel=cuda_quantum_cu12-0.0.0-cp311-cp311-manylinux_2_28_x86_64.whl
+ARG cuda_quantum_wheel=cuda_quantum_cu12-0.0.0-cp312-cp312-manylinux_2_28_x86_64.whl
 COPY $cuda_quantum_wheel /tmp/$cuda_quantum_wheel
 ARG cudaq_core_wheel=cudaq_core-*.whl
 COPY $cudaq_core_wheel /tmp/core/

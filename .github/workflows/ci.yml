@@ -397,7 +397,7 @@ jobs:
       DOCKERHUB_READONLY_TOKEN: ${{ secrets.DOCKERHUB_READONLY_TOKEN }}
     with:
       platform: linux/amd64
-      python_version: "3.11"
+      python_version: "3.12"
       cuda_version: "13.0"
       devdeps_image:
         ${{
@@ -426,7 +426,7 @@ jobs:
     strategy:
       matrix:
         platform: [amd64, arm64]
-        python_version: ['3.11', '3.13', '3.14']
+        python_version: ['3.12', '3.13', '3.14']
         cuda_version: ["13.0"]
       fail-fast: ${{ github.event_name == 'merge_group' }}
     uses: ./.github/workflows/python_wheels.yml
@@ -453,7 +453,7 @@ jobs:
         ${{ matrix.platform == 'amd64' &&
         needs.python_devel_wheel.outputs.devel_artifact_name || '' }}
       build_devel_wheel:
-        ${{ matrix.platform == 'arm64' && matrix.python_version == '3.11' &&
+        ${{ matrix.platform == 'arm64' && matrix.python_version == '3.12' &&
         matrix.cuda_version == '13.0' }}
       build_logical_wheel:
         ${{ matrix.platform == 'amd64' && matrix.cuda_version == '13.0' }}
@@ -470,7 +470,7 @@ jobs:
     strategy:
       matrix:
         platform: [amd64, arm64]
-        python_version: ['3.11', '3.13', '3.14']
+        python_version: ['3.12', '3.13', '3.14']
         cuda_version: ["12.6"]
       fail-fast: ${{ github.event_name == 'merge_group' }}
     uses: ./.github/workflows/python_wheels.yml
@@ -503,7 +503,7 @@ jobs:
     strategy:
       matrix:
         platform: [amd64, arm64]
-        python_version: ['3.11', '3.13', '3.14']
+        python_version: ['3.12', '3.13', '3.14']
         cuda_version: ["12.6"]
       fail-fast: ${{ github.event_name == 'merge_group' }}
     uses: ./.github/workflows/python_wheels.yml
@@ -532,7 +532,7 @@ jobs:
     uses: ./.github/workflows/edem_wheels.yml
     with:
       platform: ${{ matrix.platform }}
-      python_versions: "['3.11', '3.13', '3.14']"
+      python_versions: "['3.12', '3.13', '3.14']"
       # Catch changed sources under an already published version early.
       pypi_version_check: lenient
 
@@ -543,7 +543,7 @@ jobs:
     uses: ./.github/workflows/python_metapackages.yml
     with:
       cudaq_version: ${{ needs.python_wheels.outputs.cudaq_version }}
-      python_versions: "['3.11', '3.13', '3.14']"
+      python_versions: "['3.12', '3.13', '3.14']"
       cuda_versions: "['', '12.6', '13.0']"
       wheel_artifacts: "pycudaq-*"
       logical_wheel_artifacts: "cudaq_logical-*"
