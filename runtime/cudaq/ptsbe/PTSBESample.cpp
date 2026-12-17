@@ -22,13 +22,18 @@
 
 namespace cudaq::ptsbe::detail {
 
+/// Kernel name without the Python id suffix.
+static std::string displayName(const std::string &kernelName) {
+  return kernelName.substr(0, kernelName.find(".."));
+}
+
 void validatePTSBEKernel(const std::string &kernelName,
                          const ExecutionContext &ctx) {
   if (cudaq::detail::hasConditionalFeedback(kernelName, &ctx)) {
     throw std::runtime_error(
         "PTSBE does not support operations that depend on a measurement "
         "result. Kernel '" +
-        kernelName +
+        displayName(kernelName) +
         "' contains conditional logic based on measurement outcomes. "
         "The gate sequence must be deterministic for pre-trajectory sampling.");
   }
@@ -40,34 +45,72 @@ void validatePTSBETrace(const std::string &kernelName,
   for (const auto &inst : trace)
     if (inst.type == TraceInstructionType::Reset)
       throw std::runtime_error("PTSBE does not support `reset` yet. Kernel '" +
-                               kernelName + "' resets qubit " +
+                               displayName(kernelName) + "' resets qubit " +
                                std::to_string(inst.targets.front()) + ".");
 
+  // Once supported, they will need the `explicit_measurements` option.
   const auto midCircuit = findMidCircuitMeasurements(trace);
   if (!midCircuit.empty())
     throw std::runtime_error(
         "PTSBE does not support mid-circuit measurements yet. Kernel '" +
-        kernelName + "' measures qubit " +
+        displayName(kernelName) + "' measures qubit " +
         std::to_string(trace[midCircuit.front()].targets.front()) +
         " and then uses it again. Use `cudaq::run` (`cudaq.run` in Python) "
         "for this kernel.");
 }
 
-bool warnNamedRegisters(const std::string &kernelName, ExecutionContext &ctx) {
-  for (const auto &inst : ctx.kernelTrace) {
+void validatePTSBEExplicitMeasurements(const Trace &kernelTrace) {
+  for (const auto &inst : kernelTrace)
+    if (inst.type == cudaq::TraceInstructionType::Measurement)
+      return;
+  throw std::runtime_error(
+      "The sampling option `explicit_measurements` is not supported on a "
+      "kernel without any measurement operation.");
+}
+
+// TODO remove both once `sample_async` supports these.
+void validatePTSBEAsyncTrace(const std::string &kernelName,
+                             std::span<const TraceInstruction> trace) {
+  for (const auto &inst : trace)
+    if (inst.type == TraceInstructionType::Reset)
+      throw std::runtime_error(
+          "PTSBE `sample_async` does not support `reset`. Kernel '" +
+          displayName(kernelName) + "' resets qubit " +
+          std::to_string(inst.targets.front()) + ".");
+
+  const auto midCircuit = findMidCircuitMeasurements(trace);
+  if (!midCircuit.empty())
+    throw std::runtime_error(
+        "PTSBE `sample_async` does not support mid-circuit measurements. "
+        "Kernel '" +
+        displayName(kernelName) + "' measures qubit " +
+        std::to_string(trace[midCircuit.front()].targets.front()) +
+        " and then uses it again.");
+}
+
+void validatePTSBEAsyncNoise(const std::string &kernelName,
+                             std::span<const TraceInstruction> trace) {
+  for (std::size_t i = 0; i < trace.size(); ++i)
+    if (trace[i].type == TraceInstructionType::Noise && trace[i].channel &&
+        !trace[i].channel->is_unitary_mixture())
+      throw std::runtime_error(
+          "PTSBE `sample_async` does not support noise channels that are not "
+          "unitary mixtures. Kernel '" +
+          displayName(kernelName) + "' has channel '" + trace[i].name +
+          "' at trace index " + std::to_string(i) + ".");
+}
+
+void validateNamedRegisters(const std::string &kernelName,
+                            const ExecutionContext &ctx) {
+  for (const auto &inst : ctx.kernelTrace)
     if (inst.type == cudaq::TraceInstructionType::Measurement &&
-        inst.register_name && *inst.register_name != "__global__") {
-      std::cerr << "WARNING: Kernel \"" << kernelName
-                << "\" uses named measurement results but is invoked via "
-                   "ptsbe::sample (or ptsbe.sample). PTSBE outputs a single "
-                   "global register; "
-                   "named sub-registers are not preserved. Use `cudaq::run` "
-                   "to retrieve individual measurement results."
-                << std::endl;
-      return true;
-    }
-  }
-  return false;
+        inst.register_name && *inst.register_name != "__global__")
+      throw std::runtime_error(
+          "PTSBE does not support named measurement results. Kernel '" +
+          displayName(kernelName) + "' stores a measurement in '" +
+          *inst.register_name +
+          "'. PTSBE returns a single global register. Use `cudaq::run` "
+          "(`cudaq.run` in Python) to get individual measurement results.");
 }
 
 void validatePTSBEPreconditions(quantum_platform &platform,
@@ -84,16 +127,21 @@ void validatePTSBEPreconditions(quantum_platform &platform,
 }
 
 std::vector<std::size_t>
-extractMeasureQubits(std::span<const TraceInstruction> trace) {
+extractMeasureQubits(std::span<const TraceInstruction> trace,
+                     bool explicitMeasurements) {
   std::vector<std::size_t> qubits;
   for (const auto &inst : trace) {
     if (inst.type != TraceInstructionType::Measurement)
       continue;
     for (auto id : inst.targets) {
-      if (std::find(qubits.begin(), qubits.end(), id) == qubits.end())
+      if (explicitMeasurements ||
+          std::find(qubits.begin(), qubits.end(), id) == qubits.end())
         qubits.push_back(id);
     }
   }
+  // As in `cudaq::sample`: by qubit index unless the measurements are explicit.
+  if (!explicitMeasurements)
+    std::ranges::sort(qubits);
   return qubits;
 }
 
@@ -340,6 +388,16 @@ void validatePTSBEOptions(const PTSBEOptions &options) {
                                 "qubits, `qubit_batch_sizes` cannot be 0.");
 }
 
+void setEstimatedProbabilities(std::span<cudaq::KrausTrajectory> trajectories) {
+  double total = 0.0;
+  for (const auto &trajectory : trajectories)
+    total += trajectory.weight;
+  if (total <= 0.0)
+    return;
+  for (auto &trajectory : trajectories)
+    trajectory.estimated_probability = trajectory.weight / total;
+}
+
 PTSBatch buildPTSBatchFromTrace(PTSBETrace &&trace, const PTSBEOptions &options,
                                 std::size_t shots) {
   PTSBatch batch;
@@ -351,7 +409,8 @@ PTSBatch buildPTSBatchFromTrace(PTSBETrace &&trace, const PTSBEOptions &options,
       .last_qubit_batch_threshold = options.last_qubit_batch_threshold};
 
   batch.trace = std::move(trace);
-  batch.measureQubits = extractMeasureQubits(batch.trace);
+  batch.measureQubits =
+      extractMeasureQubits(batch.trace, options.explicit_measurements);
   auto noiseResult = extractNoiseSites(batch.trace, options.kraus_remixing);
   for (const auto &site : noiseResult.noise_sites) {
     // TODO: Remove this check once sampling and execution support general
@@ -387,6 +446,7 @@ PTSBatch buildPTSBatchFromTrace(PTSBETrace &&trace, const PTSBEOptions &options,
         strategy->generateTrajectories(noiseResult.noise_sites, maxTrajs);
   }
 
+  setEstimatedProbabilities(batch.trajectories);
   if (!batch.trajectories.empty() && shots > 0)
     allocateShots(batch.trajectories, shots, options.shot_allocation);
 
