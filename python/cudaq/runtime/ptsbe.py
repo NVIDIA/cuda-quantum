@@ -128,7 +128,8 @@ def _check_unsupported_kernel(kernel):
             f"`cudaq.ptsbe.sample` only supports kernels that return None. "
             f"Kernel '{kernel.name}' has return type "
             f"'{mlirTypeToPyType(kernel.return_type)}'. PTSBE has no `run`; "
-            f"use `cudaq.run` for kernels that return values.")
+            f"use `cudaq.run` or `cudaq.run_async` for kernels that return "
+            f"values.")
 
     if _kernel_has_conditionals_on_measure(kernel):
         raise RuntimeError(
