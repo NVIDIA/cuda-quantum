@@ -689,6 +689,7 @@ void TensorNetState<ScalarType>::computeMPSFactorize(
         m_cutnHandle, workDesc, CUTENSORNET_MEMSPACE_DEVICE,
         CUTENSORNET_WORKSPACE_SCRATCH, scratchPad.d_scratch, worksize));
   } else {
+    HANDLE_CUTN_ERROR(cutensornetDestroyWorkspaceDescriptor(workDesc));
     throw std::runtime_error("ERROR: Insufficient workspace size on Device!");
   }
   std::int64_t hostWorkspaceSize;
@@ -701,6 +702,7 @@ void TensorNetState<ScalarType>::computeMPSFactorize(
   if (hostWorkspaceSize > 0) {
     hostWork = malloc(hostWorkspaceSize);
     if (!hostWork) {
+      HANDLE_CUTN_ERROR(cutensornetDestroyWorkspaceDescriptor(workDesc));
       throw std::runtime_error("Unable to allocate " +
                                std::to_string(hostWorkspaceSize) +
                                " bytes for cuTensorNet host workspace.");
@@ -721,6 +723,7 @@ void TensorNetState<ScalarType>::computeMPSFactorize(
 
   if (hostWork)
     free(hostWork);
+  HANDLE_CUTN_ERROR(cutensornetDestroyWorkspaceDescriptor(workDesc));
 }
 
 template <typename ScalarType>
