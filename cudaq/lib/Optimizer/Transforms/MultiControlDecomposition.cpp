@@ -135,20 +135,38 @@ SmallVector<Value> Decomposer::createWireAncillas(Location loc,
 /// 2. apply original gate
 /// 3. ancilla restoration
 LogicalResult Decomposer::v_decomposition(cudaq::quake::OperatorInterface op) {
+  // validate and count controls before creating `extract_ref` operations
+  // valid controls are ones that
+  // - are !quake.{wire,ref} type
+  // - are !quake.veq<> type with static size
+  std::size_t numDecomposableCtrls = 0;
+  for (Value control : op.getControls()) {
+    Type controlTy = control.getType();
+    if (isa<cudaq::quake::RefType, cudaq::quake::WireType>(controlTy))
+      ++numDecomposableCtrls;
+    else if (auto veq = dyn_cast<cudaq::quake::VeqType>(controlTy)) {
+      if (!veq.hasSpecifiedSize())
+        return failure();
+      numDecomposableCtrls += veq.getSize();
+    } else
+      return failure();
+  }
+
+  // We only decompose operations with multiple controls.
+  if (numDecomposableCtrls <= 1)
+    return failure();
+
+  // Leave CCX and CCZ for later decomposition
+  if (numDecomposableCtrls == 2 &&
+      isa<cudaq::quake::XOp, cudaq::quake::ZOp>(op))
+    return failure();
+
   builder.setInsertionPoint(op);
   // First, we need to extract controls from any `veq` that might been used as
   // a control for this operation.
   SmallVector<Value> controls;
   SmallVector<bool> negatedControls;
   if (failed(extractControls(op, controls, negatedControls)))
-    return failure();
-
-  // We only decompose operations with multiple controls.
-  if (controls.size() <= 1)
-    return failure();
-
-  // Leave CCX and CCZ for later decomposition
-  if (controls.size() == 2 && isa<cudaq::quake::XOp, cudaq::quake::ZOp>(op))
     return failure();
 
   // Operator info
