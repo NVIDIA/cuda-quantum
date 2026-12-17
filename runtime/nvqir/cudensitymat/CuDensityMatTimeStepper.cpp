@@ -12,12 +12,17 @@
 #include "CuDensityMatUtils.h"
 #include <cstdint>
 #include <map>
+#include <stdexcept>
 
 namespace cudaq {
 CuDensityMatTimeStepper::CuDensityMatTimeStepper(
     cudensitymatHandle_t handle,
     std::unique_ptr<dynamics::CuDensityMatOperator> liouvillian)
-    : m_handle(handle), m_liouvillian(std::move(liouvillian)) {};
+    : m_handle(handle), m_liouvillian(std::move(liouvillian)) {
+  if (!m_liouvillian)
+    throw std::invalid_argument(
+        "CuDensityMatTimeStepper requires a Liouvillian operator.");
+}
 
 CuDensityMatTimeStepper::~CuDensityMatTimeStepper() = default;
 

@@ -127,11 +127,6 @@ public:
       const std::vector<std::int64_t> &modeExtents,
       const std::unordered_map<std::string, std::complex<double>> &parameters);
 
-  /// @brief Clear the current callback context
-  // Callback context may contain Python objects, hence needs to be clear before
-  // shutdown to prevent race condition.
-  void clearCallbackContext();
-
   ~CuDensityMatOpConverter();
 
 private:

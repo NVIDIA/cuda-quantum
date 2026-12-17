@@ -73,7 +73,13 @@ TEST_F(CuDensityMatTimeStepperTest, ComputeStepUninitializedHandle) {
   EXPECT_THROW(invalidStepper.compute(state_, 0.0, {}), std::runtime_error);
 }
 
-// Compute step when liouvillian is missing
+// A missing operator is rejected on construction
+TEST_F(CuDensityMatTimeStepperTest, ConstructWithoutLiouvillian) {
+  EXPECT_THROW(CuDensityMatTimeStepper(handle_, nullptr),
+               std::invalid_argument);
+}
+
+// Compute step when the operator holds no cuDensityMat handle
 TEST_F(CuDensityMatTimeStepperTest, ComputeStepNoLiouvillian) {
   CuDensityMatTimeStepper invalidStepper(
       handle_, std::make_unique<dynamics::CuDensityMatOperator>(

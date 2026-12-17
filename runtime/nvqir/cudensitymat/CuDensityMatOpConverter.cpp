@@ -289,11 +289,6 @@ cudaq::dynamics::CuDensityMatOpConverter::CuDensityMatOpConverter(
   }
 }
 
-void cudaq::dynamics::CuDensityMatOpConverter::clearCallbackContext() {
-  m_scalarCallbacks.clear();
-  m_tensorCallbacks.clear();
-}
-
 namespace {
 // Destroy operator resources: terms, elementary operators, device buffers,
 // and callback contexts. Only call once the operator that references them has

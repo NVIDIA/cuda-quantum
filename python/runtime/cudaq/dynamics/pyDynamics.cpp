@@ -292,13 +292,9 @@ NB_MODULE(nvqir_dynamics_bindings, m) {
           return splitStates;
         });
 
-  // Helper to clear context (performance/callback) after an evolve simulation.
-  // Note: the callback contexts contain Python functions, hence must be cleared
-  // before the actual shutdown.
+  // Helper to dump the performance trace after an evolve simulation. Callback
+  // contexts are owned by the operators and released along with them.
   m.def("clearContext", []() {
-    cudaq::dynamics::Context::getCurrentContext()
-        ->getOpConverter()
-        .clearCallbackContext();
     if (cudaq::detail::should_log(cudaq::detail::LogLevel::trace))
       cudaq::dynamics::dumpPerfTrace();
   });

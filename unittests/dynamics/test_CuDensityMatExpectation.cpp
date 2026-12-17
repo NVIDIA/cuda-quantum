@@ -36,6 +36,12 @@ protected:
   }
 };
 
+// A missing operator is rejected on construction
+TEST_F(CuDensityMatExpectationTest, constructWithoutOperator) {
+  EXPECT_THROW(CuDensityMatExpectation(handle_, nullptr),
+               std::invalid_argument);
+}
+
 TEST_F(CuDensityMatExpectationTest, checkCompute) {
   const std::vector<std::int64_t> dims = {10};
   // Check number operator on boson Fock space
