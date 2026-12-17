@@ -14,6 +14,7 @@ add_cudaq_unittest("OptimizerUnitTests" "optimizer-unit-tests"
         DecompositionPatternsTest.cpp
         DecompositionPatternSelectionTest.cpp
         CliffordTSynthesisTester.cpp
+        U3SynthesisTester.cpp
         StatePreparationTest.cpp
         SingleQubitChainTest.cpp
     INCLUDES

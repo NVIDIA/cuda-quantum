@@ -179,6 +179,12 @@ std::hash<cudaq::config::QuakeReferenceSemanticsProfile>::operator()(
 
 std::size_t std::hash<cudaq::config::QuakeUnmappedProfile>::operator()(
     const cudaq::config::QuakeUnmappedProfile &profile) const noexcept {
+  if (profile.u3Synthesis) {
+    // Disable caching when a custom callable is provided
+    // TODO: currently cache hits are avoided by returning garbage hashes. Make
+    // hashing a fallible operation instead.
+    return (std::size_t)std::rand();
+  }
   std::size_t seed = 0;
   for (const auto &gate : profile.basisGates)
     cudaq::detail::hashCombine(seed, gate);
