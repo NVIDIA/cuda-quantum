@@ -50,6 +50,12 @@
 #                                   fails; without it, no RoCE is built.
 #                                   Defaults to $HOME/cudaq/holoscan-sensor-bridge;
 #                                   set it to the empty string to never enable them.
+#   DAQIRI_INSTALL_DIR              daqiri install from install_devdeps.sh
+#                                   (cudaq_realtime_build_daqiri). The daqiri
+#                                   bridge provider (and its tools) are built
+#                                   when it exists. Defaults to
+#                                   ${DAQIRI_ROOT:-/tmp/daqiri}/install; set it
+#                                   to the empty string to never build them.
 #
 # Prerequisites:
 # - CMake 4.0+, Ninja 1.10+ (custom commands with a DEPFILE)
@@ -140,6 +146,18 @@ if [ -n "$hsb_src_dir" ] && [ -d "$hsb_src_dir" ]; then
   )
 fi
 
+# The daqiri bridge provider needs a daqiri install; enable it if we find one.
+# An explicitly empty DAQIRI_INSTALL_DIR opts out of the search.
+daqiri_install_dir=${DAQIRI_INSTALL_DIR-${DAQIRI_ROOT:-/tmp/daqiri}/install}
+daqiri_cmake_args=(-DCUDAQ_REALTIME_ENABLE_DAQIRI=OFF)
+if [ -n "$daqiri_install_dir" ] && [ -d "$daqiri_install_dir" ]; then
+  echo "daqiri detected in $daqiri_install_dir. Enabling the daqiri bridge provider."
+  daqiri_cmake_args=(
+    -DCUDAQ_REALTIME_ENABLE_DAQIRI=ON
+    "-DDAQIRI_INSTALL_DIR=$daqiri_install_dir"
+  )
+fi
+
 ccache_args=()
 if [ -x "$(command -v ccache)" ]; then
   echo "ccache detected. Configuring build to use ccache for faster recompilation."
@@ -179,6 +197,7 @@ cmake_args=(
   "-DCUDAQ_REALTIME_BUILD_TESTS=${CUDAQ_REALTIME_BUILD_TESTS:-ON}"
   "-DCUDAQ_REALTIME_BUILD_EXAMPLES=${CUDAQ_REALTIME_BUILD_EXAMPLES:-OFF}"
   "${hsb_cmake_args[@]}"
+  "${daqiri_cmake_args[@]}"
   ${ccache_args[@]+"${ccache_args[@]}"}
   ${sanitizer_args[@]+"${sanitizer_args[@]}"}
   ${cuda_flags:+"-DCMAKE_CUDA_FLAGS=$cuda_flags"}

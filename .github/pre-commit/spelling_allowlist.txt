@@ -3,6 +3,7 @@ AFQMC
 ALAP
 API
 APIs
+ARP
 AST
 Aer
 AlmaLinux
@@ -158,6 +159,7 @@ MultiGraph
 MyST
 NGC
 NIC
+NICs
 NVIDIA
 NVLink
 NVQIR
@@ -279,6 +281,7 @@ UCC
 UCCSD
 UCX
 UDD
+UDP
 UMA
 UTF
 Uhrig
@@ -426,6 +429,7 @@ cwd
 cx
 cyclotomic
 cz
+daqiri
 dataclass
 dataclasses
 dataflow
@@ -556,6 +560,7 @@ hyperedge
 hypergraph
 hz
 iXZ
+ibverbs
 idx
 iff
 importlib
