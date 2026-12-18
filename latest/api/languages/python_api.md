@@ -7616,6 +7616,16 @@ discriminated bits into an integer.)
 
     :   tuple of (optimal_value, optimal_parameters)
 
+    Raises[:]{.colon}
+
+    :   [**ValueError**](https://docs.python.org/3/builtins/exceptions.html#ValueError "(in Python v3.15)"){.reference
+        .external} -- If [`lower_bounds`{.docutils .literal
+        .notranslate}]{.pre} or [`upper_bounds`{.docutils .literal
+        .notranslate}]{.pre} is set on an optimizer that does not
+        support bounds. Use [`COBYLA`{.docutils .literal
+        .notranslate}]{.pre} or [`NelderMead`{.docutils .literal
+        .notranslate}]{.pre} for bounded optimization.
+
 ```{=html}
 <!-- -->
 ```
@@ -7664,15 +7674,19 @@ discriminated bits into an integer.)
 
     :   Lower bounds for optimization parameters (optional).
 
-        Constrains the search space by specifying minimum allowed values
-        for each parameter. When specified, the length must match the
-        problem dimension.
+        Only [`COBYLA`{.docutils .literal .notranslate}]{.pre} and
+        [`NelderMead`{.docutils .literal .notranslate}]{.pre} support
+        lower bounds. Specify one minimum value per parameter. For other
+        optimizers, setting this property causes [`optimize()`{.docutils
+        .literal .notranslate}]{.pre} to raise [`ValueError`{.docutils
+        .literal .notranslate}]{.pre}.
 
         Example
 
         ::: {.highlight-python .notranslate}
         ::: highlight
-            optimizer.lower_bounds = [-2.0, -2.0]  # For 2D problem
+            optimizer = cudaq.optimizers.COBYLA()
+            optimizer.lower_bounds = [-2.0, -2.0]
         :::
         :::
 
@@ -7700,15 +7714,19 @@ discriminated bits into an integer.)
 
     :   Upper bounds for optimization parameters (optional).
 
-        Constrains the search space by specifying maximum allowed values
-        for each parameter. When specified, the length must match the
-        problem dimension.
+        Only [`COBYLA`{.docutils .literal .notranslate}]{.pre} and
+        [`NelderMead`{.docutils .literal .notranslate}]{.pre} support
+        upper bounds. Specify one maximum value per parameter. For other
+        optimizers, setting this property causes [`optimize()`{.docutils
+        .literal .notranslate}]{.pre} to raise [`ValueError`{.docutils
+        .literal .notranslate}]{.pre}.
 
         Example
 
         ::: {.highlight-python .notranslate}
         ::: highlight
-            optimizer.upper_bounds = [2.0, 2.0]  # For 2D problem
+            optimizer = cudaq.optimizers.COBYLA()
+            optimizer.upper_bounds = [2.0, 2.0]
         :::
         :::
 
@@ -7754,15 +7772,19 @@ discriminated bits into an integer.)
 
     :   Lower bounds for optimization parameters (optional).
 
-        Constrains the search space by specifying minimum allowed values
-        for each parameter. When specified, the length must match the
-        problem dimension.
+        Only [`COBYLA`{.docutils .literal .notranslate}]{.pre} and
+        [`NelderMead`{.docutils .literal .notranslate}]{.pre} support
+        lower bounds. Specify one minimum value per parameter. For other
+        optimizers, setting this property causes [`optimize()`{.docutils
+        .literal .notranslate}]{.pre} to raise [`ValueError`{.docutils
+        .literal .notranslate}]{.pre}.
 
         Example
 
         ::: {.highlight-python .notranslate}
         ::: highlight
-            optimizer.lower_bounds = [-2.0, -2.0]  # For 2D problem
+            optimizer = cudaq.optimizers.COBYLA()
+            optimizer.lower_bounds = [-2.0, -2.0]
         :::
         :::
 
@@ -7790,15 +7812,19 @@ discriminated bits into an integer.)
 
     :   Upper bounds for optimization parameters (optional).
 
-        Constrains the search space by specifying maximum allowed values
-        for each parameter. When specified, the length must match the
-        problem dimension.
+        Only [`COBYLA`{.docutils .literal .notranslate}]{.pre} and
+        [`NelderMead`{.docutils .literal .notranslate}]{.pre} support
+        upper bounds. Specify one maximum value per parameter. For other
+        optimizers, setting this property causes [`optimize()`{.docutils
+        .literal .notranslate}]{.pre} to raise [`ValueError`{.docutils
+        .literal .notranslate}]{.pre}.
 
         Example
 
         ::: {.highlight-python .notranslate}
         ::: highlight
-            optimizer.upper_bounds = [2.0, 2.0]  # For 2D problem
+            optimizer = cudaq.optimizers.COBYLA()
+            optimizer.upper_bounds = [2.0, 2.0]
         :::
         :::
 
@@ -7844,15 +7870,19 @@ discriminated bits into an integer.)
 
     :   Lower bounds for optimization parameters (optional).
 
-        Constrains the search space by specifying minimum allowed values
-        for each parameter. When specified, the length must match the
-        problem dimension.
+        Only [`COBYLA`{.docutils .literal .notranslate}]{.pre} and
+        [`NelderMead`{.docutils .literal .notranslate}]{.pre} support
+        lower bounds. Specify one minimum value per parameter. For other
+        optimizers, setting this property causes [`optimize()`{.docutils
+        .literal .notranslate}]{.pre} to raise [`ValueError`{.docutils
+        .literal .notranslate}]{.pre}.
 
         Example
 
         ::: {.highlight-python .notranslate}
         ::: highlight
-            optimizer.lower_bounds = [-2.0, -2.0]  # For 2D problem
+            optimizer = cudaq.optimizers.COBYLA()
+            optimizer.lower_bounds = [-2.0, -2.0]
         :::
         :::
 
@@ -7880,15 +7910,19 @@ discriminated bits into an integer.)
 
     :   Upper bounds for optimization parameters (optional).
 
-        Constrains the search space by specifying maximum allowed values
-        for each parameter. When specified, the length must match the
-        problem dimension.
+        Only [`COBYLA`{.docutils .literal .notranslate}]{.pre} and
+        [`NelderMead`{.docutils .literal .notranslate}]{.pre} support
+        upper bounds. Specify one maximum value per parameter. For other
+        optimizers, setting this property causes [`optimize()`{.docutils
+        .literal .notranslate}]{.pre} to raise [`ValueError`{.docutils
+        .literal .notranslate}]{.pre}.
 
         Example
 
         ::: {.highlight-python .notranslate}
         ::: highlight
-            optimizer.upper_bounds = [2.0, 2.0]  # For 2D problem
+            optimizer = cudaq.optimizers.COBYLA()
+            optimizer.upper_bounds = [2.0, 2.0]
         :::
         :::
 
@@ -7934,15 +7968,19 @@ discriminated bits into an integer.)
 
     :   Lower bounds for optimization parameters (optional).
 
-        Constrains the search space by specifying minimum allowed values
-        for each parameter. When specified, the length must match the
-        problem dimension.
+        Only [`COBYLA`{.docutils .literal .notranslate}]{.pre} and
+        [`NelderMead`{.docutils .literal .notranslate}]{.pre} support
+        lower bounds. Specify one minimum value per parameter. For other
+        optimizers, setting this property causes [`optimize()`{.docutils
+        .literal .notranslate}]{.pre} to raise [`ValueError`{.docutils
+        .literal .notranslate}]{.pre}.
 
         Example
 
         ::: {.highlight-python .notranslate}
         ::: highlight
-            optimizer.lower_bounds = [-2.0, -2.0]  # For 2D problem
+            optimizer = cudaq.optimizers.COBYLA()
+            optimizer.lower_bounds = [-2.0, -2.0]
         :::
         :::
 
@@ -7970,15 +8008,19 @@ discriminated bits into an integer.)
 
     :   Upper bounds for optimization parameters (optional).
 
-        Constrains the search space by specifying maximum allowed values
-        for each parameter. When specified, the length must match the
-        problem dimension.
+        Only [`COBYLA`{.docutils .literal .notranslate}]{.pre} and
+        [`NelderMead`{.docutils .literal .notranslate}]{.pre} support
+        upper bounds. Specify one maximum value per parameter. For other
+        optimizers, setting this property causes [`optimize()`{.docutils
+        .literal .notranslate}]{.pre} to raise [`ValueError`{.docutils
+        .literal .notranslate}]{.pre}.
 
         Example
 
         ::: {.highlight-python .notranslate}
         ::: highlight
-            optimizer.upper_bounds = [2.0, 2.0]  # For 2D problem
+            optimizer = cudaq.optimizers.COBYLA()
+            optimizer.upper_bounds = [2.0, 2.0]
         :::
         :::
 
@@ -8097,15 +8139,19 @@ discriminated bits into an integer.)
 
     :   Lower bounds for optimization parameters (optional).
 
-        Constrains the search space by specifying minimum allowed values
-        for each parameter. When specified, the length must match the
-        problem dimension.
+        Only [`COBYLA`{.docutils .literal .notranslate}]{.pre} and
+        [`NelderMead`{.docutils .literal .notranslate}]{.pre} support
+        lower bounds. Specify one minimum value per parameter. For other
+        optimizers, setting this property causes [`optimize()`{.docutils
+        .literal .notranslate}]{.pre} to raise [`ValueError`{.docutils
+        .literal .notranslate}]{.pre}.
 
         Example
 
         ::: {.highlight-python .notranslate}
         ::: highlight
-            optimizer.lower_bounds = [-2.0, -2.0]  # For 2D problem
+            optimizer = cudaq.optimizers.COBYLA()
+            optimizer.lower_bounds = [-2.0, -2.0]
         :::
         :::
 
@@ -8147,15 +8193,19 @@ discriminated bits into an integer.)
 
     :   Upper bounds for optimization parameters (optional).
 
-        Constrains the search space by specifying maximum allowed values
-        for each parameter. When specified, the length must match the
-        problem dimension.
+        Only [`COBYLA`{.docutils .literal .notranslate}]{.pre} and
+        [`NelderMead`{.docutils .literal .notranslate}]{.pre} support
+        upper bounds. Specify one maximum value per parameter. For other
+        optimizers, setting this property causes [`optimize()`{.docutils
+        .literal .notranslate}]{.pre} to raise [`ValueError`{.docutils
+        .literal .notranslate}]{.pre}.
 
         Example
 
         ::: {.highlight-python .notranslate}
         ::: highlight
-            optimizer.upper_bounds = [2.0, 2.0]  # For 2D problem
+            optimizer = cudaq.optimizers.COBYLA()
+            optimizer.upper_bounds = [2.0, 2.0]
         :::
         :::
 
@@ -8232,15 +8282,19 @@ discriminated bits into an integer.)
 
     :   Lower bounds for optimization parameters (optional).
 
-        Constrains the search space by specifying minimum allowed values
-        for each parameter. When specified, the length must match the
-        problem dimension.
+        Only [`COBYLA`{.docutils .literal .notranslate}]{.pre} and
+        [`NelderMead`{.docutils .literal .notranslate}]{.pre} support
+        lower bounds. Specify one minimum value per parameter. For other
+        optimizers, setting this property causes [`optimize()`{.docutils
+        .literal .notranslate}]{.pre} to raise [`ValueError`{.docutils
+        .literal .notranslate}]{.pre}.
 
         Example
 
         ::: {.highlight-python .notranslate}
         ::: highlight
-            optimizer.lower_bounds = [-2.0, -2.0]  # For 2D problem
+            optimizer = cudaq.optimizers.COBYLA()
+            optimizer.lower_bounds = [-2.0, -2.0]
         :::
         :::
 
@@ -8283,15 +8337,19 @@ discriminated bits into an integer.)
 
     :   Upper bounds for optimization parameters (optional).
 
-        Constrains the search space by specifying maximum allowed values
-        for each parameter. When specified, the length must match the
-        problem dimension.
+        Only [`COBYLA`{.docutils .literal .notranslate}]{.pre} and
+        [`NelderMead`{.docutils .literal .notranslate}]{.pre} support
+        upper bounds. Specify one maximum value per parameter. For other
+        optimizers, setting this property causes [`optimize()`{.docutils
+        .literal .notranslate}]{.pre} to raise [`ValueError`{.docutils
+        .literal .notranslate}]{.pre}.
 
         Example
 
         ::: {.highlight-python .notranslate}
         ::: highlight
-            optimizer.upper_bounds = [2.0, 2.0]  # For 2D problem
+            optimizer = cudaq.optimizers.COBYLA()
+            optimizer.upper_bounds = [2.0, 2.0]
         :::
         :::
 
@@ -8351,15 +8409,19 @@ discriminated bits into an integer.)
 
     :   Lower bounds for optimization parameters (optional).
 
-        Constrains the search space by specifying minimum allowed values
-        for each parameter. When specified, the length must match the
-        problem dimension.
+        Only [`COBYLA`{.docutils .literal .notranslate}]{.pre} and
+        [`NelderMead`{.docutils .literal .notranslate}]{.pre} support
+        lower bounds. Specify one minimum value per parameter. For other
+        optimizers, setting this property causes [`optimize()`{.docutils
+        .literal .notranslate}]{.pre} to raise [`ValueError`{.docutils
+        .literal .notranslate}]{.pre}.
 
         Example
 
         ::: {.highlight-python .notranslate}
         ::: highlight
-            optimizer.lower_bounds = [-2.0, -2.0]  # For 2D problem
+            optimizer = cudaq.optimizers.COBYLA()
+            optimizer.lower_bounds = [-2.0, -2.0]
         :::
         :::
 
@@ -8401,15 +8463,19 @@ discriminated bits into an integer.)
 
     :   Upper bounds for optimization parameters (optional).
 
-        Constrains the search space by specifying maximum allowed values
-        for each parameter. When specified, the length must match the
-        problem dimension.
+        Only [`COBYLA`{.docutils .literal .notranslate}]{.pre} and
+        [`NelderMead`{.docutils .literal .notranslate}]{.pre} support
+        upper bounds. Specify one maximum value per parameter. For other
+        optimizers, setting this property causes [`optimize()`{.docutils
+        .literal .notranslate}]{.pre} to raise [`ValueError`{.docutils
+        .literal .notranslate}]{.pre}.
 
         Example
 
         ::: {.highlight-python .notranslate}
         ::: highlight
-            optimizer.upper_bounds = [2.0, 2.0]  # For 2D problem
+            optimizer = cudaq.optimizers.COBYLA()
+            optimizer.upper_bounds = [2.0, 2.0]
         :::
         :::
 

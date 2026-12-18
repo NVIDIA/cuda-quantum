@@ -12113,6 +12113,21 @@ to refer to the element type in generic code. [`fp32`{.docutils .literal
         gradient vector (dF / dx_i, for all i parameters). This function
         must return a scalar double, the value of this function at the
         current input parameters.
+
+        Use [`cudaq::optimizers::cobyla`{.docutils .literal
+        .notranslate}]{.pre} or
+        [`cudaq::optimizers::neldermead`{.docutils .literal
+        .notranslate}]{.pre} for bounded optimization. Supply one value
+        per parameter in each bound vector. Ensmallen optimizers
+        ([`lbfgs`{.docutils .literal .notranslate}]{.pre},
+        [`gradient_descent`{.docutils .literal .notranslate}]{.pre},
+        [`adam`{.docutils .literal .notranslate}]{.pre},
+        [`sgd`{.docutils .literal .notranslate}]{.pre}, and
+        [`spsa`{.docutils .literal .notranslate}]{.pre}) throw
+        [`std::invalid_argument`{.docutils .literal .notranslate}]{.pre}
+        before evaluating the objective if either
+        [`lower_bounds`{.docutils .literal .notranslate}]{.pre} or
+        [`upper_bounds`{.docutils .literal .notranslate}]{.pre} is set.
     :::
 
 ```{=html}

@@ -4775,6 +4775,11 @@ are the logical resources only; see <code class="code docutils literal notransla
 <dt class="field-even">Returns<span class="colon">:</span></dt>
 <dd class="field-even"><p>tuple of (optimal_value, optimal_parameters)</p>
 </dd>
+<dt class="field-odd">Raises<span class="colon">:</span></dt>
+<dd class="field-odd"><p><a class="reference external" href="https://docs.python.org/3/builtins/exceptions.html#ValueError" title="(in Python v3.15)"><strong>ValueError</strong></a> – If <code class="docutils literal notranslate"><span class="pre">lower_bounds</span></code> or <code class="docutils literal notranslate"><span class="pre">upper_bounds</span></code> is set on an optimizer
+that does not support bounds. Use <code class="docutils literal notranslate"><span class="pre">COBYLA</span></code> or <code class="docutils literal notranslate"><span class="pre">NelderMead</span></code> for bounded
+optimization.</p>
+</dd>
 </dl>
 </dd></dl>
 
@@ -4815,11 +4820,12 @@ avoid poor local minima. The length must match the problem dimension.</p>
 <dt class="sig sig-object py" id="cudaq.optimizers.GradientDescent.lower_bounds">
 <em class="property"><span class="pre">property</span><span class="w"> </span></em><span class="sig-name descname"><span class="pre">lower_bounds</span></span><a class="headerlink" href="#cudaq.optimizers.GradientDescent.lower_bounds" title="Permalink to this definition">¶</a></dt>
 <dd><p>Lower bounds for optimization parameters (optional).</p>
-<p>Constrains the search space by specifying minimum allowed values for
-each parameter. When specified, the length must match the
-problem dimension.</p>
+<p>Only <code class="docutils literal notranslate"><span class="pre">COBYLA</span></code> and <code class="docutils literal notranslate"><span class="pre">NelderMead</span></code> support lower bounds. Specify one
+minimum value per parameter. For other optimizers, setting this
+property causes <code class="docutils literal notranslate"><span class="pre">optimize()</span></code> to raise <code class="docutils literal notranslate"><span class="pre">ValueError</span></code>.</p>
 <p class="rubric">Example</p>
-<div class="highlight-python notranslate"><div class="highlight"><pre><span></span><span class="n">optimizer</span><span class="o">.</span><span class="n">lower_bounds</span> <span class="o">=</span> <span class="p">[</span><span class="o">-</span><span class="mf">2.0</span><span class="p">,</span> <span class="o">-</span><span class="mf">2.0</span><span class="p">]</span>  <span class="c1"># For 2D problem</span>
+<div class="highlight-python notranslate"><div class="highlight"><pre><span></span><span class="n">optimizer</span> <span class="o">=</span> <span class="n">cudaq</span><span class="o">.</span><span class="n">optimizers</span><span class="o">.</span><span class="n">COBYLA</span><span class="p">()</span>
+<span class="n">optimizer</span><span class="o">.</span><span class="n">lower_bounds</span> <span class="o">=</span> <span class="p">[</span><span class="o">-</span><span class="mf">2.0</span><span class="p">,</span> <span class="o">-</span><span class="mf">2.0</span><span class="p">]</span>
 </pre></div>
 </div>
 <dl class="field-list simple">
@@ -4847,11 +4853,12 @@ convergence or until another stopping criterion is met.</p>
 <dt class="sig sig-object py" id="cudaq.optimizers.GradientDescent.upper_bounds">
 <em class="property"><span class="pre">property</span><span class="w"> </span></em><span class="sig-name descname"><span class="pre">upper_bounds</span></span><a class="headerlink" href="#cudaq.optimizers.GradientDescent.upper_bounds" title="Permalink to this definition">¶</a></dt>
 <dd><p>Upper bounds for optimization parameters (optional).</p>
-<p>Constrains the search space by specifying maximum allowed values for
-each parameter. When specified, the length must match the
-problem dimension.</p>
+<p>Only <code class="docutils literal notranslate"><span class="pre">COBYLA</span></code> and <code class="docutils literal notranslate"><span class="pre">NelderMead</span></code> support upper bounds. Specify one
+maximum value per parameter. For other optimizers, setting this
+property causes <code class="docutils literal notranslate"><span class="pre">optimize()</span></code> to raise <code class="docutils literal notranslate"><span class="pre">ValueError</span></code>.</p>
 <p class="rubric">Example</p>
-<div class="highlight-python notranslate"><div class="highlight"><pre><span></span><span class="n">optimizer</span><span class="o">.</span><span class="n">upper_bounds</span> <span class="o">=</span> <span class="p">[</span><span class="mf">2.0</span><span class="p">,</span> <span class="mf">2.0</span><span class="p">]</span>  <span class="c1"># For 2D problem</span>
+<div class="highlight-python notranslate"><div class="highlight"><pre><span></span><span class="n">optimizer</span> <span class="o">=</span> <span class="n">cudaq</span><span class="o">.</span><span class="n">optimizers</span><span class="o">.</span><span class="n">COBYLA</span><span class="p">()</span>
+<span class="n">optimizer</span><span class="o">.</span><span class="n">upper_bounds</span> <span class="o">=</span> <span class="p">[</span><span class="mf">2.0</span><span class="p">,</span> <span class="mf">2.0</span><span class="p">]</span>
 </pre></div>
 </div>
 <dl class="field-list simple">
@@ -4889,11 +4896,12 @@ avoid poor local minima. The length must match the problem dimension.</p>
 <dt class="sig sig-object py" id="cudaq.optimizers.COBYLA.lower_bounds">
 <em class="property"><span class="pre">property</span><span class="w"> </span></em><span class="sig-name descname"><span class="pre">lower_bounds</span></span><a class="headerlink" href="#cudaq.optimizers.COBYLA.lower_bounds" title="Permalink to this definition">¶</a></dt>
 <dd><p>Lower bounds for optimization parameters (optional).</p>
-<p>Constrains the search space by specifying minimum allowed values for
-each parameter. When specified, the length must match the
-problem dimension.</p>
+<p>Only <code class="docutils literal notranslate"><span class="pre">COBYLA</span></code> and <code class="docutils literal notranslate"><span class="pre">NelderMead</span></code> support lower bounds. Specify one
+minimum value per parameter. For other optimizers, setting this
+property causes <code class="docutils literal notranslate"><span class="pre">optimize()</span></code> to raise <code class="docutils literal notranslate"><span class="pre">ValueError</span></code>.</p>
 <p class="rubric">Example</p>
-<div class="highlight-python notranslate"><div class="highlight"><pre><span></span><span class="n">optimizer</span><span class="o">.</span><span class="n">lower_bounds</span> <span class="o">=</span> <span class="p">[</span><span class="o">-</span><span class="mf">2.0</span><span class="p">,</span> <span class="o">-</span><span class="mf">2.0</span><span class="p">]</span>  <span class="c1"># For 2D problem</span>
+<div class="highlight-python notranslate"><div class="highlight"><pre><span></span><span class="n">optimizer</span> <span class="o">=</span> <span class="n">cudaq</span><span class="o">.</span><span class="n">optimizers</span><span class="o">.</span><span class="n">COBYLA</span><span class="p">()</span>
+<span class="n">optimizer</span><span class="o">.</span><span class="n">lower_bounds</span> <span class="o">=</span> <span class="p">[</span><span class="o">-</span><span class="mf">2.0</span><span class="p">,</span> <span class="o">-</span><span class="mf">2.0</span><span class="p">]</span>
 </pre></div>
 </div>
 <dl class="field-list simple">
@@ -4921,11 +4929,12 @@ convergence or until another stopping criterion is met.</p>
 <dt class="sig sig-object py" id="cudaq.optimizers.COBYLA.upper_bounds">
 <em class="property"><span class="pre">property</span><span class="w"> </span></em><span class="sig-name descname"><span class="pre">upper_bounds</span></span><a class="headerlink" href="#cudaq.optimizers.COBYLA.upper_bounds" title="Permalink to this definition">¶</a></dt>
 <dd><p>Upper bounds for optimization parameters (optional).</p>
-<p>Constrains the search space by specifying maximum allowed values for
-each parameter. When specified, the length must match the
-problem dimension.</p>
+<p>Only <code class="docutils literal notranslate"><span class="pre">COBYLA</span></code> and <code class="docutils literal notranslate"><span class="pre">NelderMead</span></code> support upper bounds. Specify one
+maximum value per parameter. For other optimizers, setting this
+property causes <code class="docutils literal notranslate"><span class="pre">optimize()</span></code> to raise <code class="docutils literal notranslate"><span class="pre">ValueError</span></code>.</p>
 <p class="rubric">Example</p>
-<div class="highlight-python notranslate"><div class="highlight"><pre><span></span><span class="n">optimizer</span><span class="o">.</span><span class="n">upper_bounds</span> <span class="o">=</span> <span class="p">[</span><span class="mf">2.0</span><span class="p">,</span> <span class="mf">2.0</span><span class="p">]</span>  <span class="c1"># For 2D problem</span>
+<div class="highlight-python notranslate"><div class="highlight"><pre><span></span><span class="n">optimizer</span> <span class="o">=</span> <span class="n">cudaq</span><span class="o">.</span><span class="n">optimizers</span><span class="o">.</span><span class="n">COBYLA</span><span class="p">()</span>
+<span class="n">optimizer</span><span class="o">.</span><span class="n">upper_bounds</span> <span class="o">=</span> <span class="p">[</span><span class="mf">2.0</span><span class="p">,</span> <span class="mf">2.0</span><span class="p">]</span>
 </pre></div>
 </div>
 <dl class="field-list simple">
@@ -4963,11 +4972,12 @@ avoid poor local minima. The length must match the problem dimension.</p>
 <dt class="sig sig-object py" id="cudaq.optimizers.NelderMead.lower_bounds">
 <em class="property"><span class="pre">property</span><span class="w"> </span></em><span class="sig-name descname"><span class="pre">lower_bounds</span></span><a class="headerlink" href="#cudaq.optimizers.NelderMead.lower_bounds" title="Permalink to this definition">¶</a></dt>
 <dd><p>Lower bounds for optimization parameters (optional).</p>
-<p>Constrains the search space by specifying minimum allowed values for
-each parameter. When specified, the length must match the
-problem dimension.</p>
+<p>Only <code class="docutils literal notranslate"><span class="pre">COBYLA</span></code> and <code class="docutils literal notranslate"><span class="pre">NelderMead</span></code> support lower bounds. Specify one
+minimum value per parameter. For other optimizers, setting this
+property causes <code class="docutils literal notranslate"><span class="pre">optimize()</span></code> to raise <code class="docutils literal notranslate"><span class="pre">ValueError</span></code>.</p>
 <p class="rubric">Example</p>
-<div class="highlight-python notranslate"><div class="highlight"><pre><span></span><span class="n">optimizer</span><span class="o">.</span><span class="n">lower_bounds</span> <span class="o">=</span> <span class="p">[</span><span class="o">-</span><span class="mf">2.0</span><span class="p">,</span> <span class="o">-</span><span class="mf">2.0</span><span class="p">]</span>  <span class="c1"># For 2D problem</span>
+<div class="highlight-python notranslate"><div class="highlight"><pre><span></span><span class="n">optimizer</span> <span class="o">=</span> <span class="n">cudaq</span><span class="o">.</span><span class="n">optimizers</span><span class="o">.</span><span class="n">COBYLA</span><span class="p">()</span>
+<span class="n">optimizer</span><span class="o">.</span><span class="n">lower_bounds</span> <span class="o">=</span> <span class="p">[</span><span class="o">-</span><span class="mf">2.0</span><span class="p">,</span> <span class="o">-</span><span class="mf">2.0</span><span class="p">]</span>
 </pre></div>
 </div>
 <dl class="field-list simple">
@@ -4995,11 +5005,12 @@ convergence or until another stopping criterion is met.</p>
 <dt class="sig sig-object py" id="cudaq.optimizers.NelderMead.upper_bounds">
 <em class="property"><span class="pre">property</span><span class="w"> </span></em><span class="sig-name descname"><span class="pre">upper_bounds</span></span><a class="headerlink" href="#cudaq.optimizers.NelderMead.upper_bounds" title="Permalink to this definition">¶</a></dt>
 <dd><p>Upper bounds for optimization parameters (optional).</p>
-<p>Constrains the search space by specifying maximum allowed values for
-each parameter. When specified, the length must match the
-problem dimension.</p>
+<p>Only <code class="docutils literal notranslate"><span class="pre">COBYLA</span></code> and <code class="docutils literal notranslate"><span class="pre">NelderMead</span></code> support upper bounds. Specify one
+maximum value per parameter. For other optimizers, setting this
+property causes <code class="docutils literal notranslate"><span class="pre">optimize()</span></code> to raise <code class="docutils literal notranslate"><span class="pre">ValueError</span></code>.</p>
 <p class="rubric">Example</p>
-<div class="highlight-python notranslate"><div class="highlight"><pre><span></span><span class="n">optimizer</span><span class="o">.</span><span class="n">upper_bounds</span> <span class="o">=</span> <span class="p">[</span><span class="mf">2.0</span><span class="p">,</span> <span class="mf">2.0</span><span class="p">]</span>  <span class="c1"># For 2D problem</span>
+<div class="highlight-python notranslate"><div class="highlight"><pre><span></span><span class="n">optimizer</span> <span class="o">=</span> <span class="n">cudaq</span><span class="o">.</span><span class="n">optimizers</span><span class="o">.</span><span class="n">COBYLA</span><span class="p">()</span>
+<span class="n">optimizer</span><span class="o">.</span><span class="n">upper_bounds</span> <span class="o">=</span> <span class="p">[</span><span class="mf">2.0</span><span class="p">,</span> <span class="mf">2.0</span><span class="p">]</span>
 </pre></div>
 </div>
 <dl class="field-list simple">
@@ -5037,11 +5048,12 @@ avoid poor local minima. The length must match the problem dimension.</p>
 <dt class="sig sig-object py" id="cudaq.optimizers.LBFGS.lower_bounds">
 <em class="property"><span class="pre">property</span><span class="w"> </span></em><span class="sig-name descname"><span class="pre">lower_bounds</span></span><a class="headerlink" href="#cudaq.optimizers.LBFGS.lower_bounds" title="Permalink to this definition">¶</a></dt>
 <dd><p>Lower bounds for optimization parameters (optional).</p>
-<p>Constrains the search space by specifying minimum allowed values for
-each parameter. When specified, the length must match the
-problem dimension.</p>
+<p>Only <code class="docutils literal notranslate"><span class="pre">COBYLA</span></code> and <code class="docutils literal notranslate"><span class="pre">NelderMead</span></code> support lower bounds. Specify one
+minimum value per parameter. For other optimizers, setting this
+property causes <code class="docutils literal notranslate"><span class="pre">optimize()</span></code> to raise <code class="docutils literal notranslate"><span class="pre">ValueError</span></code>.</p>
 <p class="rubric">Example</p>
-<div class="highlight-python notranslate"><div class="highlight"><pre><span></span><span class="n">optimizer</span><span class="o">.</span><span class="n">lower_bounds</span> <span class="o">=</span> <span class="p">[</span><span class="o">-</span><span class="mf">2.0</span><span class="p">,</span> <span class="o">-</span><span class="mf">2.0</span><span class="p">]</span>  <span class="c1"># For 2D problem</span>
+<div class="highlight-python notranslate"><div class="highlight"><pre><span></span><span class="n">optimizer</span> <span class="o">=</span> <span class="n">cudaq</span><span class="o">.</span><span class="n">optimizers</span><span class="o">.</span><span class="n">COBYLA</span><span class="p">()</span>
+<span class="n">optimizer</span><span class="o">.</span><span class="n">lower_bounds</span> <span class="o">=</span> <span class="p">[</span><span class="o">-</span><span class="mf">2.0</span><span class="p">,</span> <span class="o">-</span><span class="mf">2.0</span><span class="p">]</span>
 </pre></div>
 </div>
 <dl class="field-list simple">
@@ -5069,11 +5081,12 @@ convergence or until another stopping criterion is met.</p>
 <dt class="sig sig-object py" id="cudaq.optimizers.LBFGS.upper_bounds">
 <em class="property"><span class="pre">property</span><span class="w"> </span></em><span class="sig-name descname"><span class="pre">upper_bounds</span></span><a class="headerlink" href="#cudaq.optimizers.LBFGS.upper_bounds" title="Permalink to this definition">¶</a></dt>
 <dd><p>Upper bounds for optimization parameters (optional).</p>
-<p>Constrains the search space by specifying maximum allowed values for
-each parameter. When specified, the length must match the
-problem dimension.</p>
+<p>Only <code class="docutils literal notranslate"><span class="pre">COBYLA</span></code> and <code class="docutils literal notranslate"><span class="pre">NelderMead</span></code> support upper bounds. Specify one
+maximum value per parameter. For other optimizers, setting this
+property causes <code class="docutils literal notranslate"><span class="pre">optimize()</span></code> to raise <code class="docutils literal notranslate"><span class="pre">ValueError</span></code>.</p>
 <p class="rubric">Example</p>
-<div class="highlight-python notranslate"><div class="highlight"><pre><span></span><span class="n">optimizer</span><span class="o">.</span><span class="n">upper_bounds</span> <span class="o">=</span> <span class="p">[</span><span class="mf">2.0</span><span class="p">,</span> <span class="mf">2.0</span><span class="p">]</span>  <span class="c1"># For 2D problem</span>
+<div class="highlight-python notranslate"><div class="highlight"><pre><span></span><span class="n">optimizer</span> <span class="o">=</span> <span class="n">cudaq</span><span class="o">.</span><span class="n">optimizers</span><span class="o">.</span><span class="n">COBYLA</span><span class="p">()</span>
+<span class="n">optimizer</span><span class="o">.</span><span class="n">upper_bounds</span> <span class="o">=</span> <span class="p">[</span><span class="mf">2.0</span><span class="p">,</span> <span class="mf">2.0</span><span class="p">]</span>
 </pre></div>
 </div>
 <dl class="field-list simple">
@@ -5182,11 +5195,12 @@ avoid poor local minima. The length must match the problem dimension.</p>
 <dt class="sig sig-object py" id="cudaq.optimizers.Adam.lower_bounds">
 <em class="property"><span class="pre">property</span><span class="w"> </span></em><span class="sig-name descname"><span class="pre">lower_bounds</span></span><a class="headerlink" href="#cudaq.optimizers.Adam.lower_bounds" title="Permalink to this definition">¶</a></dt>
 <dd><p>Lower bounds for optimization parameters (optional).</p>
-<p>Constrains the search space by specifying minimum allowed values for
-each parameter. When specified, the length must match the
-problem dimension.</p>
+<p>Only <code class="docutils literal notranslate"><span class="pre">COBYLA</span></code> and <code class="docutils literal notranslate"><span class="pre">NelderMead</span></code> support lower bounds. Specify one
+minimum value per parameter. For other optimizers, setting this
+property causes <code class="docutils literal notranslate"><span class="pre">optimize()</span></code> to raise <code class="docutils literal notranslate"><span class="pre">ValueError</span></code>.</p>
 <p class="rubric">Example</p>
-<div class="highlight-python notranslate"><div class="highlight"><pre><span></span><span class="n">optimizer</span><span class="o">.</span><span class="n">lower_bounds</span> <span class="o">=</span> <span class="p">[</span><span class="o">-</span><span class="mf">2.0</span><span class="p">,</span> <span class="o">-</span><span class="mf">2.0</span><span class="p">]</span>  <span class="c1"># For 2D problem</span>
+<div class="highlight-python notranslate"><div class="highlight"><pre><span></span><span class="n">optimizer</span> <span class="o">=</span> <span class="n">cudaq</span><span class="o">.</span><span class="n">optimizers</span><span class="o">.</span><span class="n">COBYLA</span><span class="p">()</span>
+<span class="n">optimizer</span><span class="o">.</span><span class="n">lower_bounds</span> <span class="o">=</span> <span class="p">[</span><span class="o">-</span><span class="mf">2.0</span><span class="p">,</span> <span class="o">-</span><span class="mf">2.0</span><span class="p">]</span>
 </pre></div>
 </div>
 <dl class="field-list simple">
@@ -5229,11 +5243,12 @@ adjust based on convergence behavior.</p>
 <dt class="sig sig-object py" id="cudaq.optimizers.Adam.upper_bounds">
 <em class="property"><span class="pre">property</span><span class="w"> </span></em><span class="sig-name descname"><span class="pre">upper_bounds</span></span><a class="headerlink" href="#cudaq.optimizers.Adam.upper_bounds" title="Permalink to this definition">¶</a></dt>
 <dd><p>Upper bounds for optimization parameters (optional).</p>
-<p>Constrains the search space by specifying maximum allowed values for
-each parameter. When specified, the length must match the
-problem dimension.</p>
+<p>Only <code class="docutils literal notranslate"><span class="pre">COBYLA</span></code> and <code class="docutils literal notranslate"><span class="pre">NelderMead</span></code> support upper bounds. Specify one
+maximum value per parameter. For other optimizers, setting this
+property causes <code class="docutils literal notranslate"><span class="pre">optimize()</span></code> to raise <code class="docutils literal notranslate"><span class="pre">ValueError</span></code>.</p>
 <p class="rubric">Example</p>
-<div class="highlight-python notranslate"><div class="highlight"><pre><span></span><span class="n">optimizer</span><span class="o">.</span><span class="n">upper_bounds</span> <span class="o">=</span> <span class="p">[</span><span class="mf">2.0</span><span class="p">,</span> <span class="mf">2.0</span><span class="p">]</span>  <span class="c1"># For 2D problem</span>
+<div class="highlight-python notranslate"><div class="highlight"><pre><span></span><span class="n">optimizer</span> <span class="o">=</span> <span class="n">cudaq</span><span class="o">.</span><span class="n">optimizers</span><span class="o">.</span><span class="n">COBYLA</span><span class="p">()</span>
+<span class="n">optimizer</span><span class="o">.</span><span class="n">upper_bounds</span> <span class="o">=</span> <span class="p">[</span><span class="mf">2.0</span><span class="p">,</span> <span class="mf">2.0</span><span class="p">]</span>
 </pre></div>
 </div>
 <dl class="field-list simple">
@@ -5302,11 +5317,12 @@ avoid poor local minima. The length must match the problem dimension.</p>
 <dt class="sig sig-object py" id="cudaq.optimizers.SGD.lower_bounds">
 <em class="property"><span class="pre">property</span><span class="w"> </span></em><span class="sig-name descname"><span class="pre">lower_bounds</span></span><a class="headerlink" href="#cudaq.optimizers.SGD.lower_bounds" title="Permalink to this definition">¶</a></dt>
 <dd><p>Lower bounds for optimization parameters (optional).</p>
-<p>Constrains the search space by specifying minimum allowed values for
-each parameter. When specified, the length must match the
-problem dimension.</p>
+<p>Only <code class="docutils literal notranslate"><span class="pre">COBYLA</span></code> and <code class="docutils literal notranslate"><span class="pre">NelderMead</span></code> support lower bounds. Specify one
+minimum value per parameter. For other optimizers, setting this
+property causes <code class="docutils literal notranslate"><span class="pre">optimize()</span></code> to raise <code class="docutils literal notranslate"><span class="pre">ValueError</span></code>.</p>
 <p class="rubric">Example</p>
-<div class="highlight-python notranslate"><div class="highlight"><pre><span></span><span class="n">optimizer</span><span class="o">.</span><span class="n">lower_bounds</span> <span class="o">=</span> <span class="p">[</span><span class="o">-</span><span class="mf">2.0</span><span class="p">,</span> <span class="o">-</span><span class="mf">2.0</span><span class="p">]</span>  <span class="c1"># For 2D problem</span>
+<div class="highlight-python notranslate"><div class="highlight"><pre><span></span><span class="n">optimizer</span> <span class="o">=</span> <span class="n">cudaq</span><span class="o">.</span><span class="n">optimizers</span><span class="o">.</span><span class="n">COBYLA</span><span class="p">()</span>
+<span class="n">optimizer</span><span class="o">.</span><span class="n">lower_bounds</span> <span class="o">=</span> <span class="p">[</span><span class="o">-</span><span class="mf">2.0</span><span class="p">,</span> <span class="o">-</span><span class="mf">2.0</span><span class="p">]</span>
 </pre></div>
 </div>
 <dl class="field-list simple">
@@ -5349,11 +5365,12 @@ lead to slow convergence.</p>
 <dt class="sig sig-object py" id="cudaq.optimizers.SGD.upper_bounds">
 <em class="property"><span class="pre">property</span><span class="w"> </span></em><span class="sig-name descname"><span class="pre">upper_bounds</span></span><a class="headerlink" href="#cudaq.optimizers.SGD.upper_bounds" title="Permalink to this definition">¶</a></dt>
 <dd><p>Upper bounds for optimization parameters (optional).</p>
-<p>Constrains the search space by specifying maximum allowed values for
-each parameter. When specified, the length must match the
-problem dimension.</p>
+<p>Only <code class="docutils literal notranslate"><span class="pre">COBYLA</span></code> and <code class="docutils literal notranslate"><span class="pre">NelderMead</span></code> support upper bounds. Specify one
+maximum value per parameter. For other optimizers, setting this
+property causes <code class="docutils literal notranslate"><span class="pre">optimize()</span></code> to raise <code class="docutils literal notranslate"><span class="pre">ValueError</span></code>.</p>
 <p class="rubric">Example</p>
-<div class="highlight-python notranslate"><div class="highlight"><pre><span></span><span class="n">optimizer</span><span class="o">.</span><span class="n">upper_bounds</span> <span class="o">=</span> <span class="p">[</span><span class="mf">2.0</span><span class="p">,</span> <span class="mf">2.0</span><span class="p">]</span>  <span class="c1"># For 2D problem</span>
+<div class="highlight-python notranslate"><div class="highlight"><pre><span></span><span class="n">optimizer</span> <span class="o">=</span> <span class="n">cudaq</span><span class="o">.</span><span class="n">optimizers</span><span class="o">.</span><span class="n">COBYLA</span><span class="p">()</span>
+<span class="n">optimizer</span><span class="o">.</span><span class="n">upper_bounds</span> <span class="o">=</span> <span class="p">[</span><span class="mf">2.0</span><span class="p">,</span> <span class="mf">2.0</span><span class="p">]</span>
 </pre></div>
 </div>
 <dl class="field-list simple">
@@ -5405,11 +5422,12 @@ avoid poor local minima. The length must match the problem dimension.</p>
 <dt class="sig sig-object py" id="cudaq.optimizers.SPSA.lower_bounds">
 <em class="property"><span class="pre">property</span><span class="w"> </span></em><span class="sig-name descname"><span class="pre">lower_bounds</span></span><a class="headerlink" href="#cudaq.optimizers.SPSA.lower_bounds" title="Permalink to this definition">¶</a></dt>
 <dd><p>Lower bounds for optimization parameters (optional).</p>
-<p>Constrains the search space by specifying minimum allowed values for
-each parameter. When specified, the length must match the
-problem dimension.</p>
+<p>Only <code class="docutils literal notranslate"><span class="pre">COBYLA</span></code> and <code class="docutils literal notranslate"><span class="pre">NelderMead</span></code> support lower bounds. Specify one
+minimum value per parameter. For other optimizers, setting this
+property causes <code class="docutils literal notranslate"><span class="pre">optimize()</span></code> to raise <code class="docutils literal notranslate"><span class="pre">ValueError</span></code>.</p>
 <p class="rubric">Example</p>
-<div class="highlight-python notranslate"><div class="highlight"><pre><span></span><span class="n">optimizer</span><span class="o">.</span><span class="n">lower_bounds</span> <span class="o">=</span> <span class="p">[</span><span class="o">-</span><span class="mf">2.0</span><span class="p">,</span> <span class="o">-</span><span class="mf">2.0</span><span class="p">]</span>  <span class="c1"># For 2D problem</span>
+<div class="highlight-python notranslate"><div class="highlight"><pre><span></span><span class="n">optimizer</span> <span class="o">=</span> <span class="n">cudaq</span><span class="o">.</span><span class="n">optimizers</span><span class="o">.</span><span class="n">COBYLA</span><span class="p">()</span>
+<span class="n">optimizer</span><span class="o">.</span><span class="n">lower_bounds</span> <span class="o">=</span> <span class="p">[</span><span class="o">-</span><span class="mf">2.0</span><span class="p">,</span> <span class="o">-</span><span class="mf">2.0</span><span class="p">]</span>
 </pre></div>
 </div>
 <dl class="field-list simple">
@@ -5451,11 +5469,12 @@ to noise. Typical values range from 0.1 to 0.5.</p>
 <dt class="sig sig-object py" id="cudaq.optimizers.SPSA.upper_bounds">
 <em class="property"><span class="pre">property</span><span class="w"> </span></em><span class="sig-name descname"><span class="pre">upper_bounds</span></span><a class="headerlink" href="#cudaq.optimizers.SPSA.upper_bounds" title="Permalink to this definition">¶</a></dt>
 <dd><p>Upper bounds for optimization parameters (optional).</p>
-<p>Constrains the search space by specifying maximum allowed values for
-each parameter. When specified, the length must match the
-problem dimension.</p>
+<p>Only <code class="docutils literal notranslate"><span class="pre">COBYLA</span></code> and <code class="docutils literal notranslate"><span class="pre">NelderMead</span></code> support upper bounds. Specify one
+maximum value per parameter. For other optimizers, setting this
+property causes <code class="docutils literal notranslate"><span class="pre">optimize()</span></code> to raise <code class="docutils literal notranslate"><span class="pre">ValueError</span></code>.</p>
 <p class="rubric">Example</p>
-<div class="highlight-python notranslate"><div class="highlight"><pre><span></span><span class="n">optimizer</span><span class="o">.</span><span class="n">upper_bounds</span> <span class="o">=</span> <span class="p">[</span><span class="mf">2.0</span><span class="p">,</span> <span class="mf">2.0</span><span class="p">]</span>  <span class="c1"># For 2D problem</span>
+<div class="highlight-python notranslate"><div class="highlight"><pre><span></span><span class="n">optimizer</span> <span class="o">=</span> <span class="n">cudaq</span><span class="o">.</span><span class="n">optimizers</span><span class="o">.</span><span class="n">COBYLA</span><span class="p">()</span>
+<span class="n">optimizer</span><span class="o">.</span><span class="n">upper_bounds</span> <span class="o">=</span> <span class="p">[</span><span class="mf">2.0</span><span class="p">,</span> <span class="mf">2.0</span><span class="p">]</span>
 </pre></div>
 </div>
 <dl class="field-list simple">
