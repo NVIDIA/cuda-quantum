@@ -243,19 +243,10 @@ def test_named_measurement_result_rejected(depol_noise):
         future.get()
 
 
-def test_reset_rejected(depol_noise, reset_kernel):
-    with pytest.raises(RuntimeError, match="does not support `reset` yet"):
-        cudaq.ptsbe.sample(reset_kernel, noise_model=depol_noise)
-
-
-def test_mid_circuit_measurement_rejected(depol_noise, measure_twice_kernel):
-    message = "does not support mid-circuit measurements yet"
-    with pytest.raises(RuntimeError, match=message):
+def test_mid_circuit_measurement_requires_explicit_measurements(
+        depol_noise, measure_twice_kernel):
+    with pytest.raises(RuntimeError, match="explicit_measurements"):
         cudaq.ptsbe.sample(measure_twice_kernel, noise_model=depol_noise)
-    with pytest.raises(RuntimeError, match=message):
-        cudaq.ptsbe.sample(measure_twice_kernel,
-                           noise_model=depol_noise,
-                           explicit_measurements=True)
 
 
 def test_sample_async_reset_rejected(depol_noise, reset_kernel):
@@ -272,4 +263,17 @@ def test_sample_async_mid_circuit_measurement_rejected(depol_noise,
     with pytest.raises(
             RuntimeError,
             match="`sample_async` does not support mid-circuit measurements"):
+        future.get()
+
+
+def test_sample_async_general_noise_rejected(bell_kernel):
+    noise = cudaq.NoiseModel()
+    noise.add_all_qubit_channel("h", cudaq.AmplitudeDampingChannel(0.1))
+    future = cudaq.ptsbe.sample_async(bell_kernel,
+                                      noise_model=noise,
+                                      shots_count=10)
+    with pytest.raises(
+            RuntimeError,
+            match="`sample_async` does not support noise channels that are not "
+            "unitary mixtures"):
         future.get()
