@@ -1608,6 +1608,7 @@ class PyASTBridge(ast.NodeVisitor):
             self.emitFatalError("unsupported target in tuple deconstruction",
                                 self.currentNode)
 
+    # FIXME: handle `start` argument.
     def __enumerateIterable(self, node):
         if len(node.args) != 1 or node.keywords:
             self.emitFatalError(
@@ -4464,6 +4465,9 @@ class PyASTBridge(ast.NodeVisitor):
                             self.emitFatalError(
                                 f"non-homogenous list not allowed - must all be "
                                 f"same type: {elts}", node)
+                # `visit_List` combines multiple qubit references into a `veq`.
+                if len(elts) > 1 and quake.RefType.isinstance(base_elTy):
+                    return self.getVeqType()
                 return get_list_type(pyval, base_elTy)
             elif isinstance(pyval, ast.Call):
                 if isinstance(pyval.func, ast.Name):
@@ -4581,7 +4585,8 @@ class PyASTBridge(ast.NodeVisitor):
         if quake.RefType.isinstance(listElemTy):
             if (not is_range_source and
                     quake.VeqType.isinstance(orig_iterable_type) and
-                    not hasFilter):
+                    not hasFilter and isinstance(node.elt, ast.Name) and
+                    node.elt.id in target_types):
                 self.pushValue(iterable)
                 return
             if (is_range_source or
@@ -5221,7 +5226,7 @@ class PyASTBridge(ast.NodeVisitor):
                     # drive the loop directly off the range bounds (as
                     # above) and derive `enumerate's` 0-based index from the
                     # loop variable arithmetically, since `step` is always a
-                    # compile-time constant. FIXME: handle `start` argument.
+                    # compile-time constant.
                     iterable = None
                     startVal, endVal, stepVal, isDecrementing = \
                         self.__processRangeLoopIterationBounds(

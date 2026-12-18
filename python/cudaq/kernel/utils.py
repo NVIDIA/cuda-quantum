@@ -474,11 +474,15 @@ def mlirTryCreateStructType(mlirEleTypes, name=None, context=None):
 
 
 def _list_type_from_annotation(elementType, annotation, ctx, emitError):
-    if isQuantumReferenceType(elementType):
-        source = ast.unparse(annotation) if isinstance(annotation,
-                                                       ast.AST) else annotation
+    if quake.RefType.isinstance(elementType):
+        source = (ast.unparse(annotation)
+                  if isinstance(annotation, ast.AST) else "list[cudaq.qubit]")
         emitError(f"{source} is not supported. Use cudaq.qview for a sequence "
                   "of qubits.")
+    elif isQuantumReferenceType(elementType):
+        kind = "registers" if quake.VeqType.isinstance(
+            elementType) else "structs"
+        emitError(f"A list of quantum {kind} is not supported.")
     return cc.SequenceType.get(elementType, ctx)
 
 

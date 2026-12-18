@@ -49,7 +49,7 @@ def test_issue_4897_corrected():
 
 
 def test_issue_4897_higher_expectations():
-    # The adjoint must also reverse the secondary induction variable `index`.
+    # A separate loop variable selects the angle for each rotation.
     @cudaq.kernel
     def rotate_each(qubits: cudaq.qview, angles: list[float]):
         index = 0
