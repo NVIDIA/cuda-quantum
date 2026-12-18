@@ -413,13 +413,13 @@ PTSBE rejects the following with an error that names the cause:
    * - A measurement result stored in a variable
      - For example ``r = mz(q[0])`` (``auto r = mz(q[0]);``), even if it is
        not used. PTSBE returns a single global register.
-   * - ``reset`` or a mid-circuit measurement
-     - Not supported yet.
-   * - A noise channel that is not a unitary mixture
-     - Not supported yet. For example an amplitude damping channel.
-
-With ``sample_async``, the errors for the last three rows are raised when the
-result is retrieved.
+   * - A mid-circuit measurement without ``explicit_measurements=True``
+     - Set ``explicit_measurements=True`` so every measurement is recorded in
+       order.
+   * - ``reset``, a mid-circuit measurement, or a non-unitary-mixture channel
+       with ``sample_async``
+     - Supported in ``sample`` only (on ``nvidia`` and ``qpp-cpu``). With
+       ``sample_async``, the error is raised when the result is retrieved.
 
 There is no PTSBE version of ``observe``.
 
@@ -479,6 +479,23 @@ Set the target:
 
 See :doc:`../backends/backends` for full details on each target including precision and
 qubit count limits.
+
+Environment Variables (Generalized Trajectory Walker)
+^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+
+When a kernel uses non-unitary noise channels, ``reset``, or mid-circuit
+measurements, ``ptsbe.sample`` executes through the trajectory walker engine,
+which honors two optional runtime environment variables:
+
+* ``CUDAQ_PTSBE_READOUT``: Controls terminal readout mode for proportional shot
+  allocation (``immediate`` by default, sampling directly off each completed
+  leaf state; set to ``replay`` to resolve and merge all trajectories first and
+  replay each unique leaf from ``|0>``). Non-proportional shot allocation
+  strategies (``UNIFORM``, ``LOW_WEIGHT_BIAS``, ``HIGH_WEIGHT_BIAS``) always
+  use replay readout.
+* ``CUDAQ_PTSBE_CACHE_BYTES``: Memory budget in bytes for the FIFO branch
+  snapshot cache (GPU device memory on ``nvidia``; defaults to 4 GiB; set to
+  ``0`` to disable snapshots and replay secondary branches from ``|0>``).
 
 References
 ^^^^^^^^^^^
