@@ -22,9 +22,11 @@
 #include <cstdint>
 #include <cstring>
 #include <cuda_runtime.h>
+#include <future>
 #include <gtest/gtest.h>
 #include <string>
 #include <thread>
+#include <utility>
 #include <vector>
 
 #ifndef GPU_LOOPBACK_BRIDGE_PATH
@@ -134,6 +136,8 @@ protected:
     ASSERT_EQ(cudaq_dispatch_manager_create(&manager), CUDAQ_OK);
     ASSERT_EQ(cudaMalloc(&d_entries, sizeof(cudaq_function_entry_t)),
               cudaSuccess);
+    ASSERT_EQ(cudaMalloc(&d_second_entries, sizeof(cudaq_function_entry_t)),
+              cudaSuccess);
   }
 
   void TearDown() override {
@@ -146,6 +150,7 @@ protected:
     if (manager)
       cudaq_dispatch_manager_destroy(manager);
     cudaFree(d_entries);
+    cudaFree(d_second_entries);
     // The set_control override's words, when a test allocated them: freed
     // after the dispatcher that polled them has been stopped.
     if (override_stats)
@@ -192,18 +197,34 @@ protected:
     return d;
   }
 
-  // One DEVICE_CALL entry for `fn`.
-  void install(cudaq_dispatcher_t *d, void *fn) {
+  // One DEVICE_CALL entry for `fn`, in `entries` (d_entries when null).
+  void install(cudaq_dispatcher_t *d, void *fn,
+               cudaq_function_entry_t *entries = nullptr) {
+    if (!entries)
+      entries = d_entries;
     cudaq_function_entry_t entry;
     std::memset(&entry, 0, sizeof(entry));
     entry.handler.device_fn_ptr = fn;
     entry.function_id = kFunctionId;
     entry.dispatch_mode = CUDAQ_DISPATCH_DEVICE_CALL;
     ASSERT_EQ(
-        cudaMemcpy(d_entries, &entry, sizeof(entry), cudaMemcpyHostToDevice),
+        cudaMemcpy(entries, &entry, sizeof(entry), cudaMemcpyHostToDevice),
         cudaSuccess);
-    cudaq_function_table_t table{d_entries, 1};
+    cudaq_function_table_t table{entries, 1};
     ASSERT_EQ(cudaq_dispatcher_set_function_table(d, &table), CUDAQ_OK);
+  }
+
+  // A dispatcher wired to a bridge of its own, with this binary's handler
+  // looked up (which links its module) and installed in `entries`.
+  std::pair<cudaq_realtime_bridge_handle_t, cudaq_dispatcher_t *>
+  linked_dispatcher(cudaq_function_entry_t *entries) {
+    auto b = bridge();
+    auto *d = dispatcher();
+    EXPECT_EQ(cudaq_dispatcher_set_bridge(d, b), CUDAQ_OK);
+    void *fn = nullptr;
+    EXPECT_EQ(cudaq_dispatcher_get_device_handler(d, kHandler, &fn), CUDAQ_OK);
+    install(d, fn, entries);
+    return {b, d};
   }
 
   // The deprecated override: device words of this fixture's in place of the
@@ -294,6 +315,7 @@ protected:
 
   cudaq_dispatch_manager_t *manager = nullptr;
   cudaq_function_entry_t *d_entries = nullptr;
+  cudaq_function_entry_t *d_second_entries = nullptr;
   int *override_shutdown = nullptr;
   std::uint64_t *override_stats = nullptr;
   std::vector<cudaq_dispatcher_t *> dispatchers;
@@ -466,6 +488,48 @@ TEST_F(GpuDataplaneTest, RestartZeroesTheCount) {
   std::uint64_t second = 0;
   ASSERT_EQ(cudaq_dispatcher_get_processed(d, &second), CUDAQ_OK);
   EXPECT_EQ(second, first);
+}
+
+// Under lazy module loading, a first load beside a resident kernel can wait
+// for it.  Both dispatchers are linked, and so loaded, before either starts,
+// so the second start() loads nothing beside the first one's kernel.  A start
+// that does wait returns once the first dispatcher is stopped.
+TEST_F(GpuDataplaneTest, SecondDispatcherStartsBesideARunningOne) {
+  auto [b1, d1] = linked_dispatcher(d_entries);
+  auto [b2, d2] = linked_dispatcher(d_second_entries);
+  ASSERT_EQ(cudaq_dispatcher_start(d1), CUDAQ_OK);
+  auto started = std::async(std::launch::async,
+                            [d = d2] { return cudaq_dispatcher_start(d); });
+  if (started.wait_for(std::chrono::seconds(10)) != std::future_status::ready) {
+    ADD_FAILURE() << "start() waited for the other dispatcher's kernel";
+    cudaq_dispatcher_stop(d1);
+  }
+  ASSERT_EQ(started.get(), CUDAQ_OK);
+  round_trip(b2, d2);
+  round_trip(b1, d1);
+}
+
+// Unloading a module waits for every resident kernel, so destroy() leaves a
+// stopped dispatcher's module loaded while another dispatcher runs, and the
+// last stop unloads it.  A destroy that does wait returns once the running
+// dispatcher is stopped.
+TEST_F(GpuDataplaneTest, DestroyBesideARunningDispatcher) {
+  auto [b1, d1] = linked_dispatcher(d_entries);
+  auto [b2, d2] = linked_dispatcher(d_second_entries);
+  ASSERT_EQ(cudaq_dispatcher_start(d1), CUDAQ_OK);
+  ASSERT_EQ(cudaq_dispatcher_start(d2), CUDAQ_OK);
+  round_trip(b2, d2);
+
+  dispatchers.erase(std::find(dispatchers.begin(), dispatchers.end(), d2));
+  auto destroyed = std::async(std::launch::async,
+                              [d = d2] { return cudaq_dispatcher_destroy(d); });
+  if (destroyed.wait_for(std::chrono::seconds(10)) !=
+      std::future_status::ready) {
+    ADD_FAILURE() << "destroy() waited for the other dispatcher's kernel";
+    cudaq_dispatcher_stop(d1);
+  }
+  ASSERT_EQ(destroyed.get(), CUDAQ_OK);
+  round_trip(b1, d1);
 }
 
 // The deprecated override still routes the kernel's flag and count to the
