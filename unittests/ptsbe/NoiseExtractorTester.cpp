@@ -10,6 +10,7 @@
 #include "common/Trace.h"
 #include "cudaq/ptsbe/NoiseExtractor.h"
 #include "cudaq/ptsbe/PTSBESample.h"
+#include "cudaq/ptsbe/strategies/ProbabilisticSamplingStrategy.h"
 #include "cudaq/qis/execution_manager.h"
 #include <gtest/gtest.h>
 #include <limits>
@@ -145,21 +146,23 @@ TEST(NoiseExtractorTest, PhaseFlipChannelIsUnitaryMixture) {
   EXPECT_TRUE(result.noise_sites[0].channel.is_unitary_mixture());
 }
 
-// TODO: Convert this rejection test to a check of amplitude damping
-// statistics once general-noise trajectory execution is available.
-TEST(NoiseExtractorTest, AmplitudeDampingIsNotUnitaryMixture) {
+TEST(NoiseExtractorTest, AmplitudeDampingBuildsBatchWithResidual) {
   auto trace = createSimpleCircuit();
   cudaq::noise_model noise_model;
 
   noise_model.add_channel("h", {0}, cudaq::amplitude_damping_channel(0.1));
 
   auto ptsbe = detail::buildPTSBETrace(trace, noise_model);
-  try {
-    auto result = detail::buildPTSBatchFromTrace(std::move(ptsbe), {}, 1);
-    (void)result;
-    FAIL() << "Expected an exception for non-unitary-mixture channel";
-  } catch (...) {
-  }
+  PTSBEOptions options;
+  options.strategy = std::make_shared<ProbabilisticSamplingStrategy>(42, 200);
+  auto batch = detail::buildPTSBatchFromTrace(std::move(ptsbe), options, 100);
+  EXPECT_EQ(batch.totalShots(), 100u);
+  EXPECT_FALSE(batch.trajectories.empty());
+  bool sawResidual = false;
+  for (const auto &traj : batch.trajectories)
+    for (const auto &sel : traj.kraus_selections)
+      sawResidual |= sel.is_residual;
+  EXPECT_TRUE(sawResidual);
 }
 
 TEST(NoiseExtractorTest, PreservesInstructionOrder) {
@@ -310,22 +313,21 @@ TEST(NoiseExtractorTest, KrausConversion) {
   }
 }
 
-// TODO: Convert this rejection test to a check of amplitude damping
-// statistics once general-noise trajectory execution is available.
-TEST(NoiseExtractorTest, ValidationErrorMessages) {
+TEST(NoiseExtractorTest, RoundedZeroResidualBuildsBaseOnlyBatch) {
   auto trace = createSimpleCircuit();
   cudaq::noise_model noise_model;
 
-  // Rounding the residual to zero does not provide unitary operators.
+  // Rounding the residual to zero leaves unitary_ops empty, so the channel
+  // still routes through the walker with base-only tokens.
   noise_model.add_channel("h", {0}, cudaq::amplitude_damping_channel(5e-10));
 
   auto ptsbe = detail::buildPTSBETrace(trace, noise_model);
-  try {
-    auto result = detail::buildPTSBatchFromTrace(std::move(ptsbe), {}, 1);
-    (void)result;
-    FAIL() << "Should have thrown for non-unitary-mixture channel";
-  } catch (...) {
-  }
+  auto batch = detail::buildPTSBatchFromTrace(std::move(ptsbe), {}, 10);
+  EXPECT_EQ(batch.totalShots(), 10u);
+  ASSERT_FALSE(batch.trajectories.empty());
+  for (const auto &traj : batch.trajectories)
+    for (const auto &sel : traj.kraus_selections)
+      EXPECT_FALSE(sel.is_residual);
 }
 
 TEST(NoiseExtractorTest, Integration_MultipleChannelsSameInstruction) {

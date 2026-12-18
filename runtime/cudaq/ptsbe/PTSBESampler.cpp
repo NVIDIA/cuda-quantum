@@ -8,6 +8,7 @@
 
 #include "PTSBESample.h"
 #include "PTSBESamplerImpl.h"
+#include "TrajectoryWalker.h"
 #include "common/Environment.h"
 #include "common/ExecutionContext.h"
 #include "cudaq/ptsbe/policy.h"
@@ -301,16 +302,20 @@ std::vector<cudaq::sample_result> dispatchPTSBE(SimulatorType &sim,
 
 } // namespace
 
+bool needsTrajectoryWalker(std::span<const TraceInstruction> trace) {
+  for (const auto &inst : trace) {
+    if (inst.type == TraceInstructionType::Reset)
+      return true;
+    if (inst.type == TraceInstructionType::Noise && inst.channel &&
+        !inst.channel->empty() && !inst.channel->is_unitary_mixture())
+      return true;
+  }
+  return !findMidCircuitMeasurements(trace).empty();
+}
+
 std::vector<cudaq::sample_result> samplePTSBE(const PTSBatch &batch) {
-  // TODO remove once the trajectory walker handles residual tokens
-  for (const auto &traj : batch.trajectories)
-    for (const auto &sel : traj.kraus_selections)
-      if (sel.is_residual)
-        throw std::runtime_error(
-            "PTSBE cannot run the noise channel after '" + sel.op_name +
-            "' at circuit location " + std::to_string(sel.circuit_location) +
-            ": it is not a unitary mixture, and that needs the trajectory "
-            "walker, which is not available yet.");
+  if (needsTrajectoryWalker(batch.trace))
+    return samplePTSBEWithWalker(batch);
 
   auto *baseSim = nvqir::getCircuitSimulatorInternal();
 
