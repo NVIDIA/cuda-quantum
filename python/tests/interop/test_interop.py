@@ -313,7 +313,6 @@ def test_callbacks():
     cudaq_test_cpp_algo.run0(entry, 4)
 
 
-@pytest.mark.skip(reason="temporarily disabled")
 def test_callbacks_b():
     pytest.importorskip('cudaq_test_cpp_algo', exc_type=ModuleNotFoundError)
 
