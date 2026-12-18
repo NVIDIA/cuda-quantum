@@ -216,11 +216,14 @@ CUDAQ_TEST(ExecutePTSBETest, TrajectoryWithNoiseInsertion) {
   EXPECT_EQ(result.count("1"), 10u);
 }
 
-/// A residual token is rejected until the trajectory walker exists
-CUDAQ_TEST(ExecutePTSBETest, ResidualSelectionThrows) {
+/// A residual token is resolved by the trajectory walker on the live state.
+CUDAQ_TEST(ExecutePTSBETest, ResidualSelectionResolvesAmplitudeDamping) {
+  cudaq::set_random_seed(42);
+  // On |1>, amplitude_damping(0.2)'s residual POVM has R_0 = 0 and R_1 =
+  // |1><1|, so every draw on the residual branch jumps to |0>.
   ptsbe::PTSBatch batch;
   batch.trace = {
-      {ptsbe::TraceInstructionType::Gate, "id", {0}, {}, {}},
+      {ptsbe::TraceInstructionType::Gate, "x", {0}, {}, {}},
       {ptsbe::TraceInstructionType::Noise,
        "amplitude_damping",
        {0},
@@ -230,18 +233,14 @@ CUDAQ_TEST(ExecutePTSBETest, ResidualSelectionThrows) {
   };
   batch.measureQubits = {0};
 
-  KrausSelection residual(1, {0}, "id", 0, true);
+  KrausSelection residual(1, {0}, "x", 0, true);
   residual.is_residual = true;
-  batch.trajectories.push_back(KrausTrajectory(0, {residual}, 0.2, 10));
+  batch.trajectories.push_back(KrausTrajectory(0, {residual}, 0.2, 25));
 
-  try {
-    ptsbe::detail::samplePTSBEWithLifecycle(batch);
-    FAIL() << "expected std::runtime_error";
-  } catch (const std::runtime_error &e) {
-    const std::string msg = e.what();
-    EXPECT_NE(msg.find("trajectory walker"), std::string::npos) << msg;
-    EXPECT_NE(msg.find("circuit location 1"), std::string::npos) << msg;
-  }
+  auto results = ptsbe::detail::samplePTSBEWithLifecycle(batch);
+  ASSERT_EQ(results.size(), 1u);
+  EXPECT_EQ(results[0].count("0"), 25u);
+  EXPECT_EQ(results[0].count("1"), 0u);
 }
 
 /// Multi-qubit circuit with noise on specific qubit

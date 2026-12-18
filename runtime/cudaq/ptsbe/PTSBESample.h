@@ -18,9 +18,9 @@
 /// `cudaq::sample_result`) which may optionally carry execution data.
 ///
 /// Limitations:
-/// - PTSBE does not support mid-circuit measurements (MCM) or `reset`
 /// - Dynamic circuits with conditional logic are rejected
-/// - Supports only unitary mixture noise
+/// - Mid-circuit measurements require `explicit_measurements = true`
+/// - `sample_async` supports unitary-mixture noise without `reset` or MCM
 ///
 
 #pragma once
@@ -57,13 +57,17 @@ namespace cudaq::ptsbe::detail {
 void validatePTSBEKernel(const std::string &kernelName,
                          const ExecutionContext &ctx);
 
-/// @brief Reject a PTSBE trace with a reset or a mid-circuit measurement
+/// @brief Validate a PTSBE trace against the sampling options.
+///
+/// Rejects mid-circuit measurements unless `explicitMeasurements` is true.
 ///
 /// @param kernelName Name of the kernel, for the error message
 /// @param trace PTSBE trace of the kernel
-/// @throws std::runtime_error if the trace has either
+/// @param explicitMeasurements Whether `explicit_measurements` is enabled
+/// @throws std::runtime_error if mid-circuit measurements lack the option
 void validatePTSBETrace(const std::string &kernelName,
-                        std::span<const TraceInstruction> trace);
+                        std::span<const TraceInstruction> trace,
+                        bool explicitMeasurements = false);
 
 /// @brief Reject `explicit_measurements` for a kernel with no measurement
 ///
@@ -111,8 +115,10 @@ void validatePTSBEOptions(const PTSBEOptions &options);
 /// @param trace Raw circuit trace
 /// @param noise_model Noise model used to resolve inline apply_noise channels
 /// @return PTSBETrace with resolved channels for Noise entries
-[[nodiscard]] PTSBETrace buildPTSBETrace(const cudaq::Trace &trace,
-                                         const cudaq::noise_model &noise_model);
+[[nodiscard]] PTSBETrace buildPTSBETrace(
+    const cudaq::Trace &trace, const cudaq::noise_model &noise_model,
+    std::unordered_map<std::size_t, std::size_t> *gateNoiseControlCounts =
+        nullptr);
 
 /// @brief Extract measured qubit IDs from the trace's Measurement entries.
 ///
@@ -190,11 +196,12 @@ void setEstimatedProbabilities(std::span<cudaq::KrausTrajectory> trajectories);
 /// @param trace Pre-built PTSBE trace (moved into the batch)
 /// @param options PTSBE configuration options
 /// @param shots Total number of shots to allocate
+/// @param gateNoiseControlCounts Optional map from gate-noise trace index to
+///        the number of trailing control qubits in `targets`
 /// @return PTSBatch ready for execution
-/// @throws std::invalid_argument if a channel is still a general Kraus
-///         channel after preprocessing
-PTSBatch buildPTSBatchFromTrace(PTSBETrace &&trace, const PTSBEOptions &options,
-                                std::size_t shots);
+PTSBatch buildPTSBatchFromTrace(
+    PTSBETrace &&trace, const PTSBEOptions &options, std::size_t shots,
+    std::unordered_map<std::size_t, std::size_t> gateNoiseControlCounts = {});
 
 /// @brief Run PTSBE sampling (internal API matching runSampling pattern)
 ///
@@ -215,8 +222,9 @@ PTSBatch buildPTSBatchFromTrace(PTSBETrace &&trace, const PTSBEOptions &options,
 ///        limits
 /// @return ptsbe::sample_result with optional execution data
 /// @throws std::runtime_error if platform is not a simulator, noise model is
-///         missing, or the kernel has feedback, a named measurement register,
-///         a reset or a mid-circuit measurement
+///         missing, the kernel has classical feedback or a named measurement
+///         register, a mid-circuit measurement lacks `explicit_measurements`,
+///         or `isAsync` is true with unsupported dynamic/general-noise ops
 template <typename KernelFunctor>
 sample_result runSamplingPTSBE(KernelFunctor &&wrappedKernel,
                                quantum_platform &platform,
@@ -253,14 +261,16 @@ sample_result runSamplingPTSBE(KernelFunctor &&wrappedKernel,
   validateNamedRegisters(kernelName, traceCtx);
 
   // Stage 2: build the PTSBE trace once, shared between execution data + batch
-  auto ptsbeTrace = buildPTSBETrace(traceCtx.kernelTrace, noiseModel);
+  std::unordered_map<std::size_t, std::size_t> gateNoiseControlCounts;
+  auto ptsbeTrace = buildPTSBETrace(traceCtx.kernelTrace, noiseModel,
+                                    &gateNoiseControlCounts);
   if (isAsync)
     validatePTSBEAsyncTrace(kernelName, ptsbeTrace);
-  validatePTSBETrace(kernelName, ptsbeTrace);
+  validatePTSBETrace(kernelName, ptsbeTrace, options.explicit_measurements);
 
   // Stage 3: build the PTSBatch (trajectory generation + shot allocation)
-  auto batch = buildPTSBatchFromTrace(std::move(ptsbeTrace), options, shots);
-  // Not reached until `buildPTSBatchFromTrace` accepts general channels.
+  auto batch = buildPTSBatchFromTrace(std::move(ptsbeTrace), options, shots,
+                                      std::move(gateNoiseControlCounts));
   if (isAsync)
     validatePTSBEAsyncNoise(kernelName, batch.trace);
   batch.includeSequentialData =
@@ -273,14 +283,17 @@ sample_result runSamplingPTSBE(KernelFunctor &&wrappedKernel,
   cudaq::info("[ptsbe] Allocated {} shots across {} trajectories",
               batch.totalShots(), batch.trajectories.size());
 
-  // Stages 4+5: replay the batch as its own policy execution. executeBatch runs
-  // it under the policy machinery (samplePTSBE allocates the batch qubits,
-  // endExecution releases them) and returns the per-trajectory results, which
-  // we aggregate into the final result.
+  // Stages 4+5: execute the batch. Keep the existing fast path unchanged when
+  // there are no non-unitary channels, resets, or mid-circuit measurements.
   std::vector<std::unordered_map<std::string, double>> probabilities;
   if (executionData && !options.proportional)
     batch.outcomeProbabilities = &probabilities;
-  auto perTrajectoryResults = executeBatch(policy, batch);
+  auto perTrajectoryResults =
+      needsTrajectoryWalker(batch.trace)
+          ? executeWithPTSBEPolicy(
+                policy, shots,
+                [&] { return runTrajectoryWalker(batch, shots, options); })
+          : executeBatch(policy, batch);
   sample_result result(aggregateResults(perTrajectoryResults));
 
   // Stage 6: attach trajectories + execution data on the result if requested
