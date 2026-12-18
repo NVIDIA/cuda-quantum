@@ -783,7 +783,11 @@ pyLaunchModule(const std::string &name, ModuleOp mod,
   auto kernelOptLevel = cudaq::runtime::getOptimizationLevel(func).value_or(
       static_cast<unsigned>(config.second.optimizationLevel));
   auto targetHash =
-      cudaq::detail::hashVal(config.first, config.second, kernelOptLevel);
+      cudaq::detail::hashVal<true>(config.first, config.second, kernelOptLevel);
+  if (!targetHash)
+    CUDAQ_INFO("Compile target for module {} is not hashable; caching is "
+               "disabled",
+               name);
 
   // We don't cache kernels that inline all arguments, as any change to the
   // runtime arguments would invalidate the cache. Currently, synthesis is
@@ -793,7 +797,7 @@ pyLaunchModule(const std::string &name, ModuleOp mod,
   // the values. Platforms that set `fullySpecialize` have never cached.
   const bool hasLiveArguments = llvm::any_of(
       func.getArguments(), [](Value arg) { return !arg.use_empty(); });
-  bool cacheable = cache && targetHash != 0 &&
+  bool cacheable = cache && targetHash.has_value() &&
                    (!cudaq_internal::compiler::specializesArguments(target) ||
                     (!target.fullySpecialize && !hasLiveArguments));
 
@@ -846,7 +850,7 @@ pyLaunchModule(const std::string &name, ModuleOp mod,
     return cudaq::streamlinedLaunchModule(compiled, rawArgs);
   }
 
-  cudaq::detail::CompiledModuleCache::Key key{name, targetHash, programDigest};
+  cudaq::detail::CompiledModuleCache::Key key{name, *targetHash, programDigest};
   auto result = cache->getOrCompile(
       key, [&]() -> cudaq::detail::CompiledModuleCache::SharedCompiledModule {
         // This callback runs for exactly one caller of this key. Followers
@@ -859,16 +863,16 @@ pyLaunchModule(const std::string &name, ModuleOp mod,
 
   switch (result.role) {
   case cudaq::detail::CompiledModuleCache::Role::Producer:
-    CUDAQ_INFO("Caching module {} with hash ({}, {})", name, targetHash,
+    CUDAQ_INFO("Caching module {} with hash ({}, {})", name, *targetHash,
                digestLogValue(programDigest));
     break;
   case cudaq::detail::CompiledModuleCache::Role::Follower:
     CUDAQ_INFO("Joined existing compilation for module {} with hash ({}, {})",
-               name, targetHash, digestLogValue(programDigest));
+               name, *targetHash, digestLogValue(programDigest));
     break;
   case cudaq::detail::CompiledModuleCache::Role::ReadyReader:
     CUDAQ_INFO("Reusing cached module with name {} and hash ({}, {})", name,
-               targetHash, digestLogValue(programDigest));
+               *targetHash, digestLogValue(programDigest));
     break;
   }
 

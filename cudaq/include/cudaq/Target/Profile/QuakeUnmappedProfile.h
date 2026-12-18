@@ -8,6 +8,7 @@
 
 #pragma once
 
+#include "cudaq/Support/Hash.h"
 #include <functional>
 #include <memory>
 #include <optional>
@@ -127,7 +128,7 @@ struct QuakeUnmappedProfile {
 } // namespace cudaq::config
 
 template <>
-struct std::hash<cudaq::config::QuakeUnmappedProfile> {
-  std::size_t
-  operator()(const cudaq::config::QuakeUnmappedProfile &profile) const noexcept;
+struct cudaq::fallible_hash<cudaq::config::QuakeUnmappedProfile> {
+  std::optional<std::size_t>
+  operator()(const cudaq::config::QuakeUnmappedProfile &profile) const;
 };

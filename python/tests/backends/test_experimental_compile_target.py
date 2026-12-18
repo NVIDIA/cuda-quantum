@@ -490,6 +490,21 @@ def test_u3_synthesis_replaces_rotation_synthesis():
     assert "quake.t" in names
 
 
+def test_u3_synthesis_bypasses_kernel_cache():
+    calls = []
+
+    def synthesize(theta, phi, lam, epsilon):
+        calls.append((theta, phi, lam, epsilon))
+        return ["h", "t", "sdg", "h"]
+
+    # A target holding a callable is unhashable, so every launch recompiles
+    # and calls the synthesizer again.
+    set_custom_target(u3_synthesis_target(synthesize))
+    cudaq.sample(one_qubit_rotation_chain, shots_count=1)
+    cudaq.sample(one_qubit_rotation_chain, shots_count=1)
+    assert len(calls) == 2
+
+
 def test_u3_synthesis_python_exception_propagates():
 
     def synthesize(theta, phi, lam, epsilon):
