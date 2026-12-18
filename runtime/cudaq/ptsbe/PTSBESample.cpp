@@ -183,11 +183,9 @@ extractQubitIds(const std::vector<cudaq::QuditInfo> &qudits) {
   return ids;
 }
 
-static void convertTraceInstruction(
-    const cudaq::Trace::Instruction &inst,
-    const cudaq::noise_model &noise_model,
-    std::vector<TraceInstruction> &result,
-    std::unordered_map<std::size_t, std::size_t> *gateNoiseControlCounts) {
+static void convertTraceInstruction(const cudaq::Trace::Instruction &inst,
+                                    const cudaq::noise_model &noise_model,
+                                    std::vector<TraceInstruction> &result) {
   auto targets = extractQubitIds(inst.targets);
   auto controls = extractQubitIds(inst.controls);
 
@@ -231,13 +229,8 @@ static void convertTraceInstruction(
       if (!channel.is_unitary_mixture())
         channel.generateUnitaryParameters();
       auto parameters = channel.parameters;
-      if (gateNoiseControlCounts && !controls.empty())
-        (*gateNoiseControlCounts)[result.size()] = controls.size();
-      result.push_back({TraceInstructionType::Noise,
-                        channel.get_type_name(),
-                        noiseQubits,
-                        {},
-                        std::move(parameters),
+      result.push_back({TraceInstructionType::Noise, channel.get_type_name(),
+                        noiseQubits, controls, std::move(parameters),
                         std::move(channel)});
     }
     return;
@@ -274,16 +267,15 @@ static void convertTraceInstruction(
   }
 }
 
-PTSBETrace buildPTSBETrace(
-    const cudaq::Trace &trace, const cudaq::noise_model &noise_model,
-    std::unordered_map<std::size_t, std::size_t> *gateNoiseControlCounts) {
+PTSBETrace buildPTSBETrace(const cudaq::Trace &trace,
+                           const cudaq::noise_model &noise_model) {
   PTSBETrace result;
   bool hasMeasurement = false;
   // Number of `mz` noise entries after each Measurement entry, by index.
   std::unordered_map<std::size_t, std::size_t> mzNoiseCount;
   for (const auto &inst : trace) {
     const auto start = result.size();
-    convertTraceInstruction(inst, noise_model, result, gateNoiseControlCounts);
+    convertTraceInstruction(inst, noise_model, result);
     if (inst.type == cudaq::TraceInstructionType::Measurement) {
       hasMeasurement = true;
       mzNoiseCount[start] = result.size() - start - 1;
@@ -396,9 +388,8 @@ void setEstimatedProbabilities(std::span<cudaq::KrausTrajectory> trajectories) {
     trajectory.estimated_probability = trajectory.weight / total;
 }
 
-PTSBatch buildPTSBatchFromTrace(
-    PTSBETrace &&trace, const PTSBEOptions &options, std::size_t shots,
-    std::unordered_map<std::size_t, std::size_t> gateNoiseControlCounts) {
+PTSBatch buildPTSBatchFromTrace(PTSBETrace &&trace, const PTSBEOptions &options,
+                                std::size_t shots) {
   PTSBatch batch;
   batch.qubitBatchOptions = {
       .qubit_batch_sizes = options.qubit_batch_sizes,
@@ -406,7 +397,6 @@ PTSBatch buildPTSBatchFromTrace(
       .proportional = options.proportional,
       .shots_per_qubit_batch = options.shots_per_qubit_batch,
       .last_qubit_batch_threshold = options.last_qubit_batch_threshold};
-  batch.gateNoiseControlCounts = std::move(gateNoiseControlCounts);
 
   batch.trace = std::move(trace);
   batch.measureQubits =

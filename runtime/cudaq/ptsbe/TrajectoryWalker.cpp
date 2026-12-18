@@ -204,17 +204,19 @@ struct PreparedNoiseSite {
   std::vector<std::vector<std::complex<double>>> residualPovm;
 };
 
-// `buildPTSBETrace` stores gate-attached noise qubits as
-// `[gate.targets..., gate.controls...]`, whereas `WalkerSimulator` and
-// `density-matrix-cpu` expect `[controls..., targets...]` with `targets[0]` as
-// the MSB. Rotating the trailing controls to the front restores MSB order.
+// `buildPTSBETrace` stores the noise qubits of a controlled gate as
+// `[gate.targets..., gate.controls...]` and repeats the controls in
+// `inst.controls`, whereas `WalkerSimulator` and `density-matrix-cpu` expect
+// `[controls..., targets...]` with `targets[0]` as the MSB. Rotating the
+// trailing controls to the front restores MSB order.
 std::vector<std::size_t>
-computeWalkerNoiseTargets(const TraceInstruction &inst,
-                          std::size_t numTrailingControls) {
+computeWalkerNoiseTargets(const TraceInstruction &inst) {
   std::vector<std::size_t> targets = inst.targets;
-  if (numTrailingControls > 0 && numTrailingControls < targets.size()) {
+  const auto &controls = inst.controls;
+  if (!controls.empty() && controls.size() < targets.size() &&
+      std::equal(controls.rbegin(), controls.rend(), targets.rbegin())) {
     const auto split =
-        targets.end() - static_cast<std::ptrdiff_t>(numTrailingControls);
+        targets.end() - static_cast<std::ptrdiff_t>(controls.size());
     std::rotate(targets.begin(), split, targets.end());
   }
   return targets;
@@ -222,9 +224,7 @@ computeWalkerNoiseTargets(const TraceInstruction &inst,
 
 std::vector<PreparedNoiseSite>
 prepareNoiseSites(std::span<const TraceInstruction> trace,
-                  std::span<const NoisePoint> noiseSites,
-                  const std::unordered_map<std::size_t, std::size_t>
-                      &gateNoiseControlCounts) {
+                  std::span<const NoisePoint> noiseSites) {
   std::vector<PreparedNoiseSite> prepared;
   prepared.reserve(noiseSites.size());
 
@@ -241,12 +241,8 @@ prepareNoiseSites(std::span<const TraceInstruction> trace,
     item.point = &site;
     item.isUnitaryMixture = site.channel.is_unitary_mixture();
 
-    std::size_t trailingControls = 0;
-    if (auto it = gateNoiseControlCounts.find(site.circuit_location);
-        it != gateNoiseControlCounts.end())
-      trailingControls = it->second;
-    item.walkerTargets = computeWalkerNoiseTargets(trace[site.circuit_location],
-                                                   trailingControls);
+    item.walkerTargets =
+        computeWalkerNoiseTargets(trace[site.circuit_location]);
 
     if (item.isUnitaryMixture) {
       item.scaledOps = site.channel.unitary_ops;
@@ -551,8 +547,7 @@ public:
                          std::mt19937_64 &splitRng,
                          std::size_t cacheBudgetBytes)
       : sim_(simulator), walker_(walker), batch_(batch), trace_(batch.trace),
-        preparedSites_(prepareNoiseSites(batch.trace, noiseSites,
-                                         batch.gateNoiseControlCounts)),
+        preparedSites_(prepareNoiseSites(batch.trace, noiseSites)),
         measLayout_(buildMeasurementLayout(batch.trace)), splitRng_(splitRng),
         cache_(snapshots, computeStateBytes(numQubits(batch.trace)),
                cacheBudgetBytes) {

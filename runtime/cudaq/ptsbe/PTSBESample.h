@@ -110,15 +110,15 @@ void validatePTSBEOptions(const PTSBEOptions &options);
 /// @brief Build the PTSBE instruction sequence from a raw cudaq::Trace.
 ///
 /// `mz` noise follows a final measurement and precedes a mid-circuit one, as
-/// in the simulators, so that it can change the measured bit.
+/// in the simulators, so that it can change the measured bit. The noise of a
+/// controlled gate has the gate's targets then its controls in `targets`, and
+/// the controls again in `controls`.
 ///
 /// @param trace Raw circuit trace
 /// @param noise_model Noise model used to resolve inline apply_noise channels
 /// @return PTSBETrace with resolved channels for Noise entries
-[[nodiscard]] PTSBETrace buildPTSBETrace(
-    const cudaq::Trace &trace, const cudaq::noise_model &noise_model,
-    std::unordered_map<std::size_t, std::size_t> *gateNoiseControlCounts =
-        nullptr);
+[[nodiscard]] PTSBETrace buildPTSBETrace(const cudaq::Trace &trace,
+                                         const cudaq::noise_model &noise_model);
 
 /// @brief Extract measured qubit IDs from the trace's Measurement entries.
 ///
@@ -196,12 +196,9 @@ void setEstimatedProbabilities(std::span<cudaq::KrausTrajectory> trajectories);
 /// @param trace Pre-built PTSBE trace (moved into the batch)
 /// @param options PTSBE configuration options
 /// @param shots Total number of shots to allocate
-/// @param gateNoiseControlCounts Optional map from gate-noise trace index to
-///        the number of trailing control qubits in `targets`
 /// @return PTSBatch ready for execution
-PTSBatch buildPTSBatchFromTrace(
-    PTSBETrace &&trace, const PTSBEOptions &options, std::size_t shots,
-    std::unordered_map<std::size_t, std::size_t> gateNoiseControlCounts = {});
+PTSBatch buildPTSBatchFromTrace(PTSBETrace &&trace, const PTSBEOptions &options,
+                                std::size_t shots);
 
 /// @brief Run PTSBE sampling (internal API matching runSampling pattern)
 ///
@@ -261,16 +258,13 @@ sample_result runSamplingPTSBE(KernelFunctor &&wrappedKernel,
   validateNamedRegisters(kernelName, traceCtx);
 
   // Stage 2: build the PTSBE trace once, shared between execution data + batch
-  std::unordered_map<std::size_t, std::size_t> gateNoiseControlCounts;
-  auto ptsbeTrace = buildPTSBETrace(traceCtx.kernelTrace, noiseModel,
-                                    &gateNoiseControlCounts);
+  auto ptsbeTrace = buildPTSBETrace(traceCtx.kernelTrace, noiseModel);
   if (isAsync)
     validatePTSBEAsyncTrace(kernelName, ptsbeTrace);
   validatePTSBETrace(kernelName, ptsbeTrace, options.explicit_measurements);
 
   // Stage 3: build the PTSBatch (trajectory generation + shot allocation)
-  auto batch = buildPTSBatchFromTrace(std::move(ptsbeTrace), options, shots,
-                                      std::move(gateNoiseControlCounts));
+  auto batch = buildPTSBatchFromTrace(std::move(ptsbeTrace), options, shots);
   if (isAsync)
     validatePTSBEAsyncNoise(kernelName, batch.trace);
   batch.includeSequentialData =

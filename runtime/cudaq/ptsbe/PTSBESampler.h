@@ -50,12 +50,6 @@ struct PTSBatch {
   std::vector<std::unordered_map<std::string, double>> *outcomeProbabilities =
       nullptr;
 
-  /// @brief For gate-attached noise on controlled gates, maps the Noise entry's
-  /// trace index to the number of trailing control qubits in `targets`.
-  /// Used by the trajectory walker to restore `[controls..., targets...]` MSB
-  /// order for `WalkerSimulator`.
-  std::unordered_map<std::size_t, std::size_t> gateNoiseControlCounts;
-
   /// @brief Calculate total shots across all trajectories
   std::size_t totalShots() const;
 };
