@@ -105,7 +105,8 @@ extern __device__ void *cudaq_dev_enter_kernel(void *storage, void *ctx,
 /// RPC header and `*out_response` at the TX frame paired with it, and return
 /// CUDAQ_RX_DEV_READY.  Return CUDAQ_RX_DEV_SHUTDOWN instead, leaving both
 /// outputs unchanged, once the shutdown flag handed to
-/// `cudaq_dev_enter_kernel` is set.
+/// `cudaq_dev_enter_kernel` is set, or once the transport can receive no more
+/// requests (a connection error, for example).
 /// Frames the transport itself cannot dispatch (bad descriptors, out-of-range
 /// slots) are recycled internally and never surface.
 ///
