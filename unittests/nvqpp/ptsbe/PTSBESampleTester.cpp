@@ -164,35 +164,34 @@ CUDAQ_TEST(PTSBESampleTest, ValidateTraceAcceptsFinalMeasurements) {
   EXPECT_NO_THROW(detail::validatePTSBETrace("testKernel", trace));
 }
 
-CUDAQ_TEST(PTSBESampleTest, ValidateTraceRejectsReset) {
+CUDAQ_TEST(PTSBESampleTest, ValidateTraceAllowsReset) {
   const std::vector<TraceInstruction> trace{
       {TraceInstructionType::Gate, "h", {1}, {}, {}},
       {TraceInstructionType::Reset, "reset", {1}, {}, {}},
       {TraceInstructionType::Measurement, "mz", {1}, {}, {}}};
-  try {
-    detail::validatePTSBETrace("testKernel", trace);
-    FAIL() << "Expected an exception for reset";
-  } catch (const std::runtime_error &e) {
-    EXPECT_EQ(std::string(e.what()), "PTSBE does not support `reset` yet. "
-                                     "Kernel 'testKernel' resets qubit 1.");
-  }
+  EXPECT_NO_THROW(detail::validatePTSBETrace("testKernel", trace, false));
+  EXPECT_NO_THROW(detail::validatePTSBETrace("testKernel", trace, true));
 }
 
-CUDAQ_TEST(PTSBESampleTest, ValidateTraceRejectsMidCircuitMeasurement) {
+CUDAQ_TEST(PTSBESampleTest, ValidateTraceMidCircuitNeedsExplicitMeasurements) {
   const std::vector<TraceInstruction> trace{
       {TraceInstructionType::Measurement, "mz", {0}, {}, {}},
       {TraceInstructionType::Gate, "h", {0}, {}, {}},
       {TraceInstructionType::Measurement, "mz", {0}, {}, {}}};
   try {
-    detail::validatePTSBETrace("testKernel", trace);
-    FAIL() << "Expected an exception for a mid-circuit measurement";
+    detail::validatePTSBETrace("testKernel", trace, false);
+    FAIL() << "Expected an exception for a mid-circuit measurement without "
+              "explicit_measurements";
   } catch (const std::runtime_error &e) {
-    EXPECT_NE(std::string(e.what()).find(
-                  "PTSBE does not support mid-circuit measurements yet. "
-                  "Kernel 'testKernel' measures qubit 0"),
+    EXPECT_NE(std::string(e.what()).find("explicit_measurements"),
               std::string::npos)
         << e.what();
+    EXPECT_NE(
+        std::string(e.what()).find("Kernel 'testKernel' measures qubit 0"),
+        std::string::npos)
+        << e.what();
   }
+  EXPECT_NO_THROW(detail::validatePTSBETrace("testKernel", trace, true));
 }
 
 /// Expect `call` to throw a std::runtime_error whose message contains `text`.
@@ -216,24 +215,27 @@ concept PTSBESampleCallable =
 static_assert(PTSBESampleCallable<void (*)()>);
 static_assert(!PTSBESampleCallable<bool (*)()>);
 
-CUDAQ_TEST(PTSBESampleTest, SampleRejectsReset) {
+CUDAQ_TEST(PTSBESampleTest, SampleSupportsReset) {
   cudaq::noise_model noise;
   noise.add_all_qubit_channel("h", cudaq::depolarization_channel(0.01));
-  expectRuntimeError([&] { sample(noise, 10, resetKernel); },
-                     "PTSBE does not support `reset` yet");
+  const auto result = sample(noise, 50, resetKernel);
+  EXPECT_EQ(result.get_total_shots(), 50u);
+  EXPECT_EQ(result.count("00"), 50u);
 }
 
-CUDAQ_TEST(PTSBESampleTest, SampleRejectsMidCircuitMeasurement) {
+CUDAQ_TEST(PTSBESampleTest, SampleMidCircuitNeedsExplicitMeasurements) {
   cudaq::noise_model noise;
   noise.add_all_qubit_channel("h", cudaq::depolarization_channel(0.01));
   expectRuntimeError([&] { sample(noise, 10, measureTwiceKernel); },
-                     "PTSBE does not support mid-circuit measurements yet");
+                     "explicit_measurements");
 
-  // The same with `explicit_measurements`.
-  sample_options options{.shots = 10, .noise = noise};
+  sample_options options{.shots = 40, .noise = noise};
   options.ptsbe.explicit_measurements = true;
-  expectRuntimeError([&] { sample(options, measureTwiceKernel); },
-                     "PTSBE does not support mid-circuit measurements yet");
+  const auto result = sample(options, measureTwiceKernel);
+  EXPECT_EQ(result.get_total_shots(), 40u);
+  EXPECT_EQ(result.sequential_data().size(), 40u);
+  for (const auto &bits : result.sequential_data())
+    EXPECT_EQ(bits.size(), 2u);
 }
 
 /// `explicit_measurements` gives the bits in measurement order, as in
@@ -303,6 +305,15 @@ CUDAQ_TEST(PTSBESampleTest, SampleAsyncRejectsMidCircuitMeasurement) {
   expectRuntimeError(
       [&] { future.get(); },
       "`sample_async` does not support mid-circuit measurements");
+}
+
+CUDAQ_TEST(PTSBESampleTest, SampleAsyncRejectsGeneralNoise) {
+  cudaq::noise_model noise;
+  noise.add_all_qubit_channel("h", cudaq::amplitude_damping_channel(0.1));
+  auto future = sample_async(noise, 10, bellKernel);
+  expectRuntimeError(
+      [&] { future.get(); },
+      "`sample_async` does not support noise channels that are not unitary");
 }
 
 /// `sample_async` has its own check for reset and mid-circuit measurement.
