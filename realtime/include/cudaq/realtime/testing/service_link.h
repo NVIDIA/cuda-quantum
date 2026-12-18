@@ -11,7 +11,7 @@
 /// @file service_link.h
 /// @brief One service and the caller connected to it, for lifecycle only.
 ///
-/// Owns one `cudaq-realtime-test-server` process, one caller and, once the
+/// Owns one test server process, one caller and, once the
 /// caller is connected, the ring client over its rings.  It reads neither
 /// side's arguments: a bring-up function (`links/`) builds both, and this class
 /// forwards each to its own side.  Nor does it fix the bring-up order.  UDP and

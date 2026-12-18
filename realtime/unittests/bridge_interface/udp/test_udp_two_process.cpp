@@ -54,13 +54,13 @@
 /// rx_poll/tx_publish hooks.  That is the property worth testing here, and the
 /// only way to test it is to assert the two are indistinguishable from outside.
 
+#include "handlers/increment.h"
 #include "two_process/increment_expectations.h"
 #include "two_process/ring_expectations.h"
 #include "two_process/service_expectations.h"
 #include "two_process/test_params.h"
 #include "cudaq/realtime/daemon/dispatcher/cudaq_realtime.h"
 #include "cudaq/realtime/daemon/dispatcher/dispatch_kernel_launch.h"
-#include "cudaq/realtime/testing/handlers/increment.h"
 #include "cudaq/realtime/testing/links/udp_link.h"
 #include "cudaq/realtime/testing/service_link.h"
 #include <cstddef>
@@ -96,8 +96,12 @@ class UdpTwoProcess : public ::testing::TestWithParam<TestParams> {
 protected:
   void SetUp() override {
     const TestParams &params = GetParam();
-    const LinkConfig config{CUDAQ_REALTIME_TEST_SERVER_PATH, params.kernel_type,
-                            params.dispatcher, kNumSlots, kSlotSize};
+    const LinkConfig config{CUDAQ_REALTIME_TEST_SERVER_PATH,
+                            params.kernel_type,
+                            params.dispatcher,
+                            kNumSlots,
+                            kSlotSize,
+                            /*handlers=*/{increment::kName}};
     std::string error;
     ASSERT_TRUE(bring_up_udp(link, config, error)) << error;
   }
