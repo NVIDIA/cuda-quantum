@@ -3287,9 +3287,24 @@ QuakeBridgeVisitor::Result QuakeBridgeVisitor::visit(clang::InitListExpr *x) {
   if (!initListTy)
     return fail();
 
+  // The aggregate is built in memory on the stack. Only the outermost list is
+  // checked, as it is sized for the whole aggregate. Nested lists are built in
+  // place within it and must not be reported again.
+  bool outermost = !insideInitializerList;
+  if (outermost && !initializerIsGlobal &&
+      isa<cc::StructType, cc::ArrayType>(*initListTy) &&
+      countScalarElements(*initListTy) > largeInitializerElements)
+    reportClangWarning(x, mangler,
+                       "initializing a large aggregate on the stack; consider "
+                       "a smaller aggregate");
+
   // Now visit the elements of the list, if any.
   OperandStack stack;
-  if (!traverseOperands(x->children(), stack))
+  bool saveInsideInitializerList = insideInitializerList;
+  insideInitializerList = true;
+  bool ok = traverseOperands(x->children(), stack);
+  insideInitializerList = saveInsideInitializerList;
+  if (!ok)
     return fail();
 
   // And finish the post-order traversal.
@@ -3300,9 +3315,34 @@ bool QuakeBridgeVisitor::lowerInitList(clang::InitListExpr *x,
                                        OperandStack &stack, Type initListTy) {
   auto loc = toLocation(x);
   std::int32_t size = x->getNumInits();
+  // An array whose list has fewer elements than the array is completed with
+  // the array filler. Only zero filling is supported.
+  auto *filler = x->getArrayFiller();
+  // An aggregate filler is an initializer list whose elements are all implicit
+  // zeros.
+  auto isZeroFiller = [](auto &self, clang::Expr *e) -> bool {
+    if (!e || isa<clang::ImplicitValueInitExpr>(e))
+      return true;
+    auto *list = dyn_cast<clang::InitListExpr>(e);
+    if (!list)
+      return false;
+    for (auto *init : list->inits())
+      if (!self(self, init))
+        return false;
+    return !list->hasArrayFiller() || self(self, list->getArrayFiller());
+  };
+  auto fillerIsZero = [&]() { return isZeroFiller(isZeroFiller, filler); };
   if (size == 0) {
-    // Nothing in the list. Just allocate the type.
-    return stack.push(cc::AllocaOp::create(builder, loc, initListTy));
+    // Nothing in the list. Allocate the type. Scalars and arrays are zero
+    // initialized, since `T x{}` and `T x[N] = {}` value initialize them.
+    auto alloca = cc::AllocaOp::create(builder, loc, initListTy);
+    if (isa<IntegerType, FloatType, cc::ArrayType>(initListTy)) {
+      if (!fillerIsZero() || !zeroInitializeMemory(builder, loc, alloca)) {
+        TODO_x(loc, x, mangler, "empty initializer list for this type");
+        return false;
+      }
+    }
+    return stack.push(alloca);
   }
 
   // List has 1 or more members.
@@ -3345,6 +3385,16 @@ bool QuakeBridgeVisitor::lowerInitList(clang::InitListExpr *x,
   auto structTy = dyn_cast<cc::StructType>(initListTy);
   std::int32_t structMems = structTy ? structTy.getMembers().size() : 0;
   std::int32_t numEles = structMems ? size / structMems : size;
+  // The declared size of an array can be larger than the list. The remaining
+  // elements are zero filled below.
+  if (auto declTy = dyn_cast<cc::ArrayType>(initListTy))
+    if (!declTy.isUnknownSize() && declTy.getSize() > numEles) {
+      if (!fillerIsZero()) {
+        TODO_x(loc, x, mangler, "array filler that is not a zero value");
+        return false;
+      }
+      numEles = declTy.getSize();
+    }
   // Generate the array size value.
   Value arrSize =
       arith::ConstantIntOp::create(builder, loc, builder.getI64Type(), numEles);
@@ -3366,16 +3416,19 @@ bool QuakeBridgeVisitor::lowerInitList(clang::InitListExpr *x,
   if (initializerIsGlobal && lastValuesAreConstant) {
     static unsigned counter = 0;
     auto *ctx = builder.getContext();
-    auto globalTy = cc::ArrayType::get(ctx, eleTy, size);
+    // The elements after the end of the list are zero.
+    std::int32_t globalSize = std::max(size, numEles);
+    auto globalTy = cc::ArrayType::get(ctx, eleTy, globalSize);
     SmallVector<Attribute> values;
     auto f64Ty = builder.getF64Type();
     for (Value v : last) {
       auto fp = opt::factory::maybeValueOfFloatConstant(v);
       values.push_back(FloatAttr::get(f64Ty, *fp));
     }
+    values.resize(globalSize, FloatAttr::get(f64Ty, 0.0));
     // NB: Unfortunately, the LLVM-IR dialect doesn't lower DenseF64ArrayAttr to
     // LLVM IR without throwing errors.
-    auto tensorTy = RankedTensorType::get(size, eleTy);
+    auto tensorTy = RankedTensorType::get(globalSize, eleTy);
     auto f64Attr = DenseElementsAttr::get(tensorTy, values);
     // Create a unique name.
     std::string name = "__nvqpp__rodata_init_" + std::to_string(counter++);
@@ -3399,13 +3452,64 @@ bool QuakeBridgeVisitor::lowerInitList(clang::InitListExpr *x,
   // A list that initializes an array is always an array allocation, even when
   // it has a single element. Otherwise, `arr[0]` would index a scalar.
   bool allocateArray = numEles > 1 || isa<cc::ArrayType>(initListTy);
-  Value alloca = allocateArray
-                     ? cc::AllocaOp::create(builder, loc, eleTy, arrSize)
-                     : cc::AllocaOp::create(builder, loc, eleTy);
+
+  // An aggregate member is lowered by its own initializer list into a
+  // temporary. Instead of copying the temporary into the member, build the
+  // member in place: allocate this aggregate before the first temporary and
+  // use the member's address in place of the temporary. This is only done for
+  // a struct, and only when all the uses of the temporary are in this block.
+  SmallVector<std::int32_t> inPlace;
+  cc::AllocaOp earliest;
+  if (structMems && !allocateArray) {
+    auto *block = builder.getInsertionBlock();
+    for (auto iter : llvm::enumerate(last)) {
+      auto temp = iter.value().getDefiningOp<cc::AllocaOp>();
+      auto ptrTy = dyn_cast<cc::PointerType>(iter.value().getType());
+      if (!temp || !ptrTy || temp->getBlock() != block ||
+          ptrTy.getElementType() != structTy.getMembers()[iter.index()] ||
+          !isa<cc::StructType, cc::ArrayType>(ptrTy.getElementType()))
+        continue;
+      if (!llvm::all_of(temp->getUsers(), [&](Operation *user) {
+            return user->getBlock() == block;
+          }))
+        continue;
+      // A temporary that is the value of more than one member is not forwarded.
+      if (llvm::count(last, iter.value()) != 1)
+        continue;
+      inPlace.push_back(iter.index());
+      if (!earliest || temp->isBeforeInBlock(earliest))
+        earliest = temp;
+    }
+  }
+
+  Value alloca;
+  SmallVector<std::pair<Value, Value>> forwards;
+  {
+    OpBuilder::InsertionGuard guard(builder);
+    if (earliest)
+      builder.setInsertionPoint(earliest);
+    alloca = allocateArray ? cc::AllocaOp::create(builder, loc, eleTy, arrSize)
+                           : cc::AllocaOp::create(builder, loc, eleTy);
+    for (auto index : inPlace) {
+      auto memberTy = structTy.getMembers()[index];
+      Value memberPtr =
+          cc::ComputePtrOp::create(builder, loc, cc::PointerType::get(memberTy),
+                                   alloca, ArrayRef<cc::ComputePtrArg>{index});
+      forwards.emplace_back(last[index], memberPtr);
+    }
+  }
+  // The member is initialized where the temporary was. Use its address.
+  for (auto [temp, memberPtr] : forwards) {
+    temp.replaceAllUsesWith(memberPtr);
+    temp.getDefiningOp()->erase();
+  }
 
   // Store the values in the allocated memory
   for (auto iter : llvm::enumerate(last)) {
     std::int32_t i = iter.index();
+    // This member was built in place.
+    if (llvm::is_contained(inPlace, i))
+      continue;
     auto v = iter.value();
     Value ptr;
     if (structMems) {
@@ -3433,12 +3537,27 @@ bool QuakeBridgeVisitor::lowerInitList(clang::InitListExpr *x,
                                        ArrayRef<cc::ComputePtrArg>{i});
       }
     }
-    assert(ptr &&
-           (v.getType() ==
-            cast<cc::PointerType>(ptr.getType()).getElementType()) &&
-           "value type must match pointer element type");
+    // A member that is itself an aggregate is a pointer to the memory
+    // initialized by its own initializer list. Copy it into the member.
+    auto memberTy = cast<cc::PointerType>(ptr.getType()).getElementType();
+    if (v.getType() != memberTy)
+      if (auto vPtrTy = dyn_cast<cc::PointerType>(v.getType()))
+        if (vPtrTy.getElementType() == memberTy &&
+            isa<cc::StructType, cc::ArrayType>(memberTy))
+          v = cc::LoadOp::create(builder, loc, v);
+    if (!ptr || v.getType() != memberTy) {
+      TODO_x(loc, x, mangler, "initializer of this type");
+      return false;
+    }
     cc::StoreOp::create(builder, loc, v, ptr);
   }
+
+  // Zero fill the elements that follow the end of the list.
+  if (!structMems && numEles > size)
+    if (!zeroInitializeArrayTail(builder, loc, alloca, size, numEles)) {
+      TODO_x(loc, x, mangler, "array filler for this element type");
+      return false;
+    }
 
   return stack.push(alloca);
 }
