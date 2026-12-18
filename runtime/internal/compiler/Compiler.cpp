@@ -37,6 +37,7 @@
 #include "mlir/Dialect/Func/IR/FuncOps.h"
 #include "mlir/ExecutionEngine/ExecutionEngine.h"
 #include "mlir/IR/BuiltinOps.h"
+#include "mlir/IR/Diagnostics.h"
 #include "mlir/IR/MLIRContext.h"
 #include "mlir/IR/SymbolTable.h"
 #include "mlir/Parser/Parser.h"
@@ -303,9 +304,24 @@ void cudaq_internal::compiler::Compiler::applyPipeline(
     pipeline.printAsTextualPipeline(os);
     CUDAQ_INFO("Pass pipeline for {} = {}", kernelName, text);
   }
-  if (failed(cudaq_internal::compiler::runPassManager(pm,
-                                                      moduleOp.getOperation())))
-    throw std::runtime_error("Quake lowering failed.");
+  std::string errors;
+  ScopedDiagnosticHandler handler(
+      moduleOp.getContext(), [&errors](Diagnostic &diagnostic) {
+        if (diagnostic.getSeverity() != DiagnosticSeverity::Error)
+          return failure();
+        if (!errors.empty())
+          errors += '\n';
+        errors += diagnostic.str();
+        return failure();
+      });
+  const bool passFailed = failed(
+      cudaq_internal::compiler::runPassManager(pm, moduleOp.getOperation()));
+  if (passFailed) {
+    std::string message = "Quake lowering failed.";
+    if (!errors.empty())
+      message += "\n" + errors;
+    throw std::runtime_error(message);
+  }
 }
 
 std::tuple<ModuleOp, func::FuncOp, bool>

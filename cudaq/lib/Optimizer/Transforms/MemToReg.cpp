@@ -259,6 +259,7 @@ namespace {
 /// it. Two distinct SSA `!quake.ref` values that resolve to the same location
 /// name the same physical qubit.
 using QubitLoc = std::pair<Value, std::size_t>;
+} // namespace
 
 /// Resolve the abstract location \p ref names, if it has one. Returns nullopt
 /// when the position is not statically knowable, which callers must treat as
@@ -330,6 +331,8 @@ static void dedupQuantumRefs(func::FuncOp func) {
       }
   }
 }
+
+namespace {
 
 /// Determines, for every `!quake.ref` value in a function, the abstract qubit
 /// location it names and whether that location may be promoted to a wire.

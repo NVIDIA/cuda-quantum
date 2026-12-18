@@ -110,9 +110,9 @@ public:
       // device call library linkage (even though unused) should not cause any
       // problems.
       devFunc.setPrivate();
-      auto weakOdrLinkage = mlir::LLVM::linkage::Linkage::WeakODR;
+      auto weakOdrLinkage = LLVM::linkage::Linkage::WeakODR;
       auto linkage =
-          mlir::LLVM::LinkageAttr::get(rewriter.getContext(), weakOdrLinkage);
+          LLVM::LinkageAttr::get(rewriter.getContext(), weakOdrLinkage);
       devFunc->setAttr("llvm.linkage", linkage);
 
       // (3) Replace the device call with a no-inline call to prevent inlining

@@ -100,6 +100,7 @@ public:
     return success(changed);
   }
 };
+} // namespace
 
 /// Does \p v reach only a `quake.evince`, directly or as the result of a
 /// `cc.scope` that yields it? A value that is only logged does not outlive the
@@ -117,6 +118,8 @@ static bool feedsOnlyEvince(Value v) {
           return feedsOnlyEvince(scope.getResult(i));
   return false;
 }
+
+namespace {
 
 /// A kernel that returns a sequence that was made by a measurement, such as
 /// `std::vector<bool>`, copies the data of that sequence to the heap. When the
@@ -512,5 +515,4 @@ struct ElideEvinceCopyPass
       signalPassFailure();
   }
 };
-
 } // namespace

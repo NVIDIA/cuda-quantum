@@ -53,8 +53,9 @@ const char *kEpsilons[] = {"1e-2", "1e-3", "1e-4", "1e-5",
                            "1e-6", "1e-7", "1e-8"};
 
 const std::uint64_t kSeeds[] = {1, 2, 3, 4, 5, 6, 7};
+} // namespace
 
-std::vector<std::string> sweep_angles() {
+static std::vector<std::string> sweep_angles() {
   std::vector<std::string> angles;
   {
     ScopedDefaultPrecision high(512);
@@ -66,15 +67,18 @@ std::vector<std::string> sweep_angles() {
   return angles;
 }
 
+namespace {
+
 struct Cost {
   std::string error;
   int t_count = 0;
   size_t gate_count = 0;
 };
+} // namespace
 
-llvm::FailureOr<Cost> synthesize(const std::string &theta,
-                                 const std::string &epsilon,
-                                 std::uint64_t seed) {
+static llvm::FailureOr<Cost> synthesize(const std::string &theta,
+                                        const std::string &epsilon,
+                                        std::uint64_t seed) {
   ScopedDefaultPrecision prec(
       cudaq::synth::details::required_precision(Real(epsilon)));
 
@@ -89,14 +93,17 @@ llvm::FailureOr<Cost> synthesize(const std::string &theta,
               circuit->t_count(), circuit->size()};
 }
 
+namespace {
+
 struct Row {
   std::string theta;
   std::string epsilon;
   std::uint64_t seed = 0;
   Cost cost;
 };
+} // namespace
 
-std::vector<Row> recorded_rows() {
+static std::vector<Row> recorded_rows() {
   std::vector<Row> rows;
   std::istringstream data(cudaq::synth::test::kSweepData);
   std::string line;
@@ -119,6 +126,8 @@ std::vector<Row> recorded_rows() {
   }
   return rows;
 }
+
+namespace {
 
 TEST(GridsynthSweepTest, CostsMatchTheRecordedFixture) {
   const std::vector<Row> rows = recorded_rows();
@@ -155,5 +164,4 @@ TEST(GridsynthSweepTest, DISABLED_PrintSweepData) {
                   << ',' << cost->gate_count << '\n';
       }
 }
-
 } // namespace

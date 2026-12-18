@@ -55,8 +55,8 @@ public:
 
     auto numQubitsFunc = materializeState.getNumQubitsFunc();
     rewriter.setInsertionPoint(numQubits);
-    rewriter.replaceOpWithNewOp<func::CallOp>(
-        numQubits, numQubits.getType(), numQubitsFunc, mlir::ValueRange{});
+    rewriter.replaceOpWithNewOp<func::CallOp>(numQubits, numQubits.getType(),
+                                              numQubitsFunc, ValueRange{});
     return success();
   }
 };
@@ -95,9 +95,8 @@ public:
 
         auto initName = materializeState.getInitFunc();
         rewriter.setInsertionPoint(initState);
-        rewriter.replaceOpWithNewOp<func::CallOp>(initState,
-                                                  initState.getType(), initName,
-                                                  mlir::ValueRange{allocaOp});
+        rewriter.replaceOpWithNewOp<func::CallOp>(
+            initState, initState.getType(), initName, ValueRange{allocaOp});
 
         return success();
       }

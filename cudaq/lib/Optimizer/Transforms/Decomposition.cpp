@@ -37,16 +37,16 @@ struct Decomposition
   /// execution.
   LogicalResult initialize(MLIRContext *context) override {
     if (basis.empty() && enabledPatterns.empty()) {
-      mlir::emitWarning(mlir::UnknownLoc::get(context),
-                        "Decomposition: 'basis' must be specified");
+      emitWarning(UnknownLoc::get(context),
+                  "Decomposition: 'basis' must be specified");
       return failure();
     }
 
     RewritePatternSet owningPatterns(context);
 
     if (!basis.empty() && !enabledPatterns.empty()) {
-      mlir::emitWarning(
-          mlir::UnknownLoc::get(context),
+      emitWarning(
+          UnknownLoc::get(context),
           "Decomposition: basis is ignored when enabledPatterns is specified");
     }
 

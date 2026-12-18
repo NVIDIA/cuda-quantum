@@ -54,6 +54,18 @@ kDynamicPtrIndex: int = -2147483648
 
 ALLOWED_TYPES_IN_A_DATACLASS = [int, float, bool, qview]
 
+_BITWISE_OPS = {
+    ast.LShift: arith.ShLIOp,
+    ast.RShift: arith.ShRSIOp,
+    ast.BitAnd: arith.AndIOp,
+    ast.BitOr: arith.OrIOp,
+    ast.BitXor: arith.XOrIOp,
+}
+
+_QUBIT_ENUMERATE_ERROR = (
+    "`enumerate` over qubits requires a `for` statement that unpacks the index "
+    "and qubit. Use `for i, qubit in enumerate(q):`.")
+
 
 def _get_qualified_name(node) -> str | None:
     """Return the dotted name of a decorator AST node (e.g. "cudaq.kernel"),
@@ -1596,6 +1608,15 @@ class PyASTBridge(ast.NodeVisitor):
             self.emitFatalError("unsupported target in tuple deconstruction",
                                 self.currentNode)
 
+    # FIXME: handle `start` argument.
+    def __enumerateIterable(self, node):
+        if len(node.args) != 1 or node.keywords:
+            self.emitFatalError(
+                "enumerate takes one positional argument and no keywords "
+                "in CUDA-Q kernels",
+                node.keywords[0] if node.keywords else node)
+        return node.args[0]
+
     def __processRangeLoopIterationBounds(self, pyVals):
         """Analyze `range(...)` bounds and return the start, end, and step
         values, as well as whether or not this a decrementing range."""
@@ -2718,7 +2739,7 @@ class PyASTBridge(ast.NodeVisitor):
                 if isCtrl:
                     argGroups = [(numParams, numParams), (1, -1),
                                  (numTargets, numTargets)]
-                    # FIXME: we could allow this as long as we have 1 target
+                    # Controlled gates require explicit target operands.
                     kwargs['broadcast'] = False
                 elif numTargets == 1:
                     # when we have a single target and no controls, we generally
@@ -3092,21 +3113,12 @@ class PyASTBridge(ast.NodeVisitor):
                 return
 
             if node.func.id == 'enumerate':
-                # We have to have something "iterable" on the stack,
-                # could be coming from `range()` or an iterable like `qvector`
-                iterable = self.__groupValues(node.args, [1])
+                self.visit(self.__enumerateIterable(node))
+                iterable = self.popValue()
 
-                # Create a new iterable, `alloca cc.struct<i64, T>`
+                # A `cc.struct` cannot hold the `!quake.ref` in (index, qubit).
                 if quake.VeqType.isinstance(iterable.type):
-                    iterEleTy = self.getRefType()
-                    totalSize = quake.VeqSizeOp(self.getIntegerType(),
-                                                iterable).result
-
-                    def extractFunctor(idxVal):
-                        return quake.ExtractRefOp(iterEleTy,
-                                                  iterable,
-                                                  -1,
-                                                  index=idxVal).result
+                    self.emitFatalError(_QUBIT_ENUMERATE_ERROR, node)
                 elif cc.SequenceType.isinstance(iterable.type):
                     iterEleTy = cc.SequenceType.getElementType(iterable.type)
                     totalSize = cc.SequenceSizeOp(self.getIntegerType(),
@@ -4119,22 +4131,15 @@ class PyASTBridge(ast.NodeVisitor):
                         f'Invalid function or class type requested from '
                         f'the cudaq module ({node.func.attr})', node)
 
-                def maybeProposeOpAttrFix(opName, attrName):
-                    """Check the quantum operation attribute name and propose a
-                    smart fix message if possible.
+                def maybeProposeOpAttrFix():
+                    """Suggest a supported modifier for a misspelled gate call."""
+                    opName = node.func.value.id
+                    attrName = node.func.attr.lower()
+                    if 'control' in attrName or 'ctrl' in attrName:
+                        return f' Did you mean {opName}.ctrl(...)?'
 
-                    For example, if we have
-                    `x.control(...)` then remind the programmer the correct
-                    attribute is `x.ctrl(...)`.
-                    """
-                    # TODO Add more possibilities in the future...
-                    if (attrName == 'control') or ('control' in attrName) or (
-                            'ctrl' in attrName):
-                        return f'Did you mean {opName}.ctrl(...)?'
-
-                    if (attrName == 'adjoint') or ('adjoint' in attrName) or (
-                            'adj' in attrName):
-                        return f'Did you mean {opName}.adj(...)?'
+                    if 'adj' in attrName or attrName in ('dag', 'dagger'):
+                        return f' Did you mean {opName}.adj(...)?'
 
                     return ''
 
@@ -4154,9 +4159,8 @@ class PyASTBridge(ast.NodeVisitor):
                         return
                     self.emitFatalError(
                         f'Unknown attribute on quantum operation '
-                        f'{node.func.value.id} ({node.func.attr}). '
-                        f'{maybeProposeOpAttrFix(node.func.value.id, node.func.attr)}'
-                    )
+                        f'{node.func.value.id} ({node.func.attr}).'
+                        f'{maybeProposeOpAttrFix()}')
 
                 if self.__isRotationGate(node.func.value.id):
                     if node.func.attr == 'ctrl':
@@ -4175,9 +4179,8 @@ class PyASTBridge(ast.NodeVisitor):
                         return
                     self.emitFatalError(
                         f'Unknown attribute on quantum operation '
-                        f'{node.func.value.id} ({node.func.attr}). '
-                        f'{maybeProposeOpAttrFix(node.func.value.id, node.func.attr)}'
-                    )
+                        f'{node.func.value.id} ({node.func.attr}).'
+                        f'{maybeProposeOpAttrFix()}')
 
                 if node.func.value.id == 'swap' and node.func.attr == 'ctrl':
                     processQuakeCtor(node.func.value.id.title(),
@@ -4203,7 +4206,8 @@ class PyASTBridge(ast.NodeVisitor):
                                          numParams=3)
                         return
                     self.emitFatalError(
-                        f'unknown attribute {node.func.attr} on u3', node)
+                        f'unknown attribute {node.func.attr} on u3.'
+                        f'{maybeProposeOpAttrFix()}', node)
 
                 # custom `ctrl` and `adj`
                 if node.func.value.id in globalRegisteredOperations:
@@ -4212,7 +4216,8 @@ class PyASTBridge(ast.NodeVisitor):
                                 not node.func.attr == 'adj'):
                             self.emitFatalError(
                                 f'Unknown attribute on custom operation '
-                                f'{node.func.value.id} ({node.func.attr}).')
+                                f'{node.func.value.id} ({node.func.attr}).'
+                                f'{maybeProposeOpAttrFix()}')
 
                         unitary = globalRegisteredOperations[node.func.value.id]
                         numTargets = int(np.log2(np.sqrt(unitary.size)))
@@ -4395,6 +4400,24 @@ class PyASTBridge(ast.NodeVisitor):
 
         get_target_type(node.generators[0].target, iterTy)
 
+        def get_struct_type(pyval, elts, name="tuple"):
+            structTy = mlirTryCreateStructType(elts, name, context=self.ctx)
+            if structTy is not None:
+                return structTy
+            if any(self.isQuantumType(t) for t in elts):
+                self.emitFatalError(
+                    "Hybrid quantum-classical data types and nested "
+                    "quantum structs are not allowed.", pyval)
+            # Let __validate_container_entry diagnose the pointer at its source.
+            return cc.StructType.getNamed(name, elts)
+
+        def get_list_type(pyval, elementType):
+            if self.isQuantumType(elementType):
+                self.emitFatalError(
+                    "A classical list cannot contain quantum references.",
+                    pyval)
+            return cc.SequenceType.get(elementType)
+
         # We need to know the element type of the list we are creating.
         # Unfortunately, dynamic typing makes this a bit painful. I didn't find
         # a good way to fill in the type only once we have processed the
@@ -4413,13 +4436,7 @@ class PyASTBridge(ast.NodeVisitor):
                 elts = [get_item_type(v) for v in pyval.elts]
                 if None in elts:
                     return None
-                structTy = mlirTryCreateStructType(elts, context=self.ctx)
-                if not structTy:
-                    # we return anything here since, or rather to make sure
-                    # that, a comprehensive error is generated when `elt` is
-                    # walked below.
-                    return cc.StructType.getNamed("tuple", elts)
-                return structTy
+                return get_struct_type(pyval, elts)
             elif (isinstance(pyval, ast.Subscript) and
                   IntegerType.isinstance(get_item_type(pyval.slice))):
                 parentType = get_item_type(pyval.value)
@@ -4448,7 +4465,10 @@ class PyASTBridge(ast.NodeVisitor):
                             self.emitFatalError(
                                 f"non-homogenous list not allowed - must all be "
                                 f"same type: {elts}", node)
-                return cc.SequenceType.get(base_elTy)
+                # `visit_List` combines multiple qubit references into a `veq`.
+                if len(elts) > 1 and quake.RefType.isinstance(base_elTy):
+                    return self.getVeqType()
+                return get_list_type(pyval, base_elTy)
             elif isinstance(pyval, ast.Call):
                 if isinstance(pyval.func, ast.Name):
                     from .kernel_decorator import isa_kernel_decorator
@@ -4510,15 +4530,7 @@ class PyASTBridge(ast.NodeVisitor):
                             mlirTypeFromPyType(v, self.ctx)
                             for _, v in annotations.items()
                         ]
-                        structTy = mlirTryCreateStructType(elts,
-                                                           pyval.func.id,
-                                                           context=self.ctx)
-                        if not structTy:
-                            # we return anything here since, or rather to make
-                            # sure that, a comprehensive error is generated
-                            # when `elt` is walked below.
-                            return cc.StructType.getNamed(pyval.func.id, elts)
-                        return structTy
+                        return get_struct_type(pyval, elts, pyval.func.id)
                     elif pyval.func.id == 'len' or pyval.func.id == 'int':
                         return IntegerType.get_signless(64)
                     elif pyval.func.id == 'complex':
@@ -4573,7 +4585,8 @@ class PyASTBridge(ast.NodeVisitor):
         if quake.RefType.isinstance(listElemTy):
             if (not is_range_source and
                     quake.VeqType.isinstance(orig_iterable_type) and
-                    not hasFilter):
+                    not hasFilter and isinstance(node.elt, ast.Name) and
+                    node.elt.id in target_types):
                 self.pushValue(iterable)
                 return
             if (is_range_source or
@@ -4677,7 +4690,7 @@ class PyASTBridge(ast.NodeVisitor):
                 "unsupported list comprehension producing qubit references",
                 node)
 
-        resultVecTy = cc.SequenceType.get(listElemTy)
+        resultVecTy = get_list_type(node.elt, listElemTy)
         if listElemTy == self.getIntegerType(1):
             listElemTy = self.getIntegerType(8)
         listTy = cc.ArrayType.get(listElemTy)
@@ -5205,12 +5218,7 @@ class PyASTBridge(ast.NodeVisitor):
             # just building a for loop over the iterable object L and using the
             # index into that iterable and the element.
             elif node.iter.func.id == 'enumerate':
-                if len(node.iter.args) != 1:
-                    self.emitFatalError(
-                        "invalid number of arguments to enumerate "
-                        "- expecting 1 argument", node)
-
-                innerIterNode = node.iter.args[0]
+                innerIterNode = self.__enumerateIterable(node.iter)
                 if (isinstance(innerIterNode, ast.Call) and
                         isinstance(innerIterNode.func, ast.Name) and
                         innerIterNode.func.id == 'range'):
@@ -5218,7 +5226,7 @@ class PyASTBridge(ast.NodeVisitor):
                     # drive the loop directly off the range bounds (as
                     # above) and derive `enumerate's` 0-based index from the
                     # loop variable arithmetically, since `step` is always a
-                    # compile-time constant. FIXME: handle `start` argument.
+                    # compile-time constant.
                     iterable = None
                     startVal, endVal, stepVal, isDecrementing = \
                         self.__processRangeLoopIterationBounds(
@@ -5233,6 +5241,9 @@ class PyASTBridge(ast.NodeVisitor):
                 else:
                     self.visit(innerIterNode)
                     iterable = self.popValue()
+                    if (isinstance(node.target, ast.Name) and
+                            quake.VeqType.isinstance(iterable.type)):
+                        self.emitFatalError(_QUBIT_ENUMERATE_ERROR, node.iter)
                     getValues = lambda iterVar, v: (iterVar, v)
 
         if not getValues:
@@ -5950,52 +5961,14 @@ class PyASTBridge(ast.NodeVisitor):
                 self.emitFatalError("unhandled BinOp.Mod types",
                                     self.currentNode)
 
-        # FIXME: Refactor. The following error messages are all the same with
-        # minor variation.
-        if issubclass(nodeType, ast.LShift):
-            if IntegerType.isinstance(left.type):
-                self.pushValue(arith.ShLIOp(left, right).result)
-                return
-            else:
+        bitwiseOp = _BITWISE_OPS.get(nodeType)
+        if bitwiseOp is not None:
+            if not IntegerType.isinstance(left.type):
                 self.emitFatalError(
-                    "unsupported operand type(s) for BinOp.LShift; "
+                    f"unsupported operand type(s) for BinOp.{nodeType.__name__}; "
                     "only integers supported", self.currentNode)
-
-        if issubclass(nodeType, ast.RShift):
-            if IntegerType.isinstance(left.type):
-                self.pushValue(arith.ShRSIOp(left, right).result)
-                return
-            else:
-                self.emitFatalError(
-                    "unsupported operand type(s) for BinOp.RShift; "
-                    "only integers supported", self.currentNode)
-
-        if issubclass(nodeType, ast.BitAnd):
-            if IntegerType.isinstance(left.type):
-                self.pushValue(arith.AndIOp(left, right).result)
-                return
-            else:
-                self.emitFatalError(
-                    "unsupported operand type(s) for BinOp.BitAnd; "
-                    "only integers supported", self.currentNode)
-
-        if issubclass(nodeType, ast.BitOr):
-            if IntegerType.isinstance(left.type):
-                self.pushValue(arith.OrIOp(left, right).result)
-                return
-            else:
-                self.emitFatalError(
-                    "unsupported operand type(s) for BinOp.BitOr; "
-                    "only integers supported", self.currentNode)
-
-        if issubclass(nodeType, ast.BitXor):
-            if IntegerType.isinstance(left.type):
-                self.pushValue(arith.XOrIOp(left, right).result)
-                return
-            else:
-                self.emitFatalError(
-                    "unsupported operand type(s) for BinOp.BitXor; "
-                    "only integers supported.", self.currentNode)
+            self.pushValue(bitwiseOp(left, right).result)
+            return
 
         self.emitFatalError("unhandled binary operator", self.currentNode)
 

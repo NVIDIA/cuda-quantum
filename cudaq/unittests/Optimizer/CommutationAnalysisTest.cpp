@@ -41,21 +41,21 @@ protected:
     context.loadDialect<cudaq::quake::QuakeDialect>();
   }
 
-  OwningOpRef<ModuleOp> parseModule(llvm::StringRef source) {
+  OwningOpRef<ModuleOp> parseModule(StringRef source) {
     auto module = parseSourceString<ModuleOp>(source, &context);
     if (module && succeeded(verify(*module)))
       return module;
     return {};
   }
 
-  static func::FuncOp getFunction(ModuleOp module, llvm::StringRef name) {
+  static func::FuncOp getFunction(ModuleOp module, StringRef name) {
     auto function = module.lookupSymbol<func::FuncOp>(name);
     EXPECT_TRUE(function);
     return function;
   }
 
-  static llvm::SmallVector<Operation *> getOperators(func::FuncOp function) {
-    llvm::SmallVector<Operation *> operators;
+  static SmallVector<Operation *> getOperators(func::FuncOp function) {
+    SmallVector<Operation *> operators;
     for (Operation &operation : function.front())
       if (isa<cudaq::quake::OperatorInterface>(operation))
         operators.push_back(&operation);

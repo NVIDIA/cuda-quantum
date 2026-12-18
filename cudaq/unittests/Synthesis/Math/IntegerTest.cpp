@@ -16,10 +16,13 @@
 namespace {
 
 using cudaq::synth::Integer;
+} // namespace
 
 static long long ll(const Integer &n) {
   return static_cast<long long>(static_cast<std::int64_t>(n));
 }
+
+namespace {
 
 // ============================================================
 // ntz — number of trailing zeros
@@ -464,5 +467,4 @@ TEST(ShiftTest, LeftThenRight) {
     }
   }
 }
-
 } // namespace

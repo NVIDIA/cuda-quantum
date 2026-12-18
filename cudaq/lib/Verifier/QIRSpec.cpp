@@ -35,7 +35,7 @@ using namespace mlir;
 
 static bool isValidIntegerArithmeticInstruction(llvm::Instruction &inst) {
   const auto isValidIntegerBinaryInst = [](const auto &inst) {
-    if (!llvm::isa<llvm::BinaryOperator>(inst))
+    if (!isa<llvm::BinaryOperator>(inst))
       return false;
     const auto opCode = inst.getOpcode();
     static const std::vector<int> integerOps = {
@@ -51,13 +51,13 @@ static bool isValidIntegerArithmeticInstruction(llvm::Instruction &inst) {
   };
 
   return isValidIntegerBinaryInst(inst) ||
-         llvm::isa<llvm::ICmpInst, llvm::ZExtInst, llvm::SExtInst,
-                   llvm::TruncInst, llvm::SelectInst, llvm::PHINode>(inst);
+         isa<llvm::ICmpInst, llvm::ZExtInst, llvm::SExtInst, llvm::TruncInst,
+             llvm::SelectInst, llvm::PHINode>(inst);
 }
 
 static bool isValidFloatingArithmeticInstruction(llvm::Instruction &inst) {
   const auto isValidFloatBinaryInst = [](const auto &inst) {
-    if (!llvm::isa<llvm::BinaryOperator>(inst))
+    if (!isa<llvm::BinaryOperator>(inst))
       return false;
     const auto opCode = inst.getOpcode();
     static const std::vector<int> floatOps = {
@@ -68,14 +68,13 @@ static bool isValidFloatingArithmeticInstruction(llvm::Instruction &inst) {
            floatOps.end();
   };
 
-  return isValidFloatBinaryInst(inst) || llvm::isa<llvm::FCmpInst>(inst) ||
-         llvm::isa<llvm::FPExtInst>(inst) ||
-         llvm::isa<llvm::FPTruncInst>(inst) ||
-         llvm::isa<llvm::SelectInst>(inst) || llvm::isa<llvm::PHINode>(inst);
+  return isValidFloatBinaryInst(inst) || isa<llvm::FCmpInst>(inst) ||
+         isa<llvm::FPExtInst>(inst) || isa<llvm::FPTruncInst>(inst) ||
+         isa<llvm::SelectInst>(inst) || isa<llvm::PHINode>(inst);
 }
 
 static bool isValidOutputCallInstruction(llvm::Instruction &inst) {
-  if (auto *call = llvm::dyn_cast<llvm::CallBase>(&inst)) {
+  if (auto *call = dyn_cast<llvm::CallBase>(&inst)) {
     auto *calledFunc = call->getCalledFunction();
     if (!calledFunc)
       return false;
@@ -104,10 +103,9 @@ LogicalResult cudaq::verifier::verifyLLVMInstructions(
       continue;
     for (llvm::BasicBlock &block : func)
       for (llvm::Instruction &inst : block) {
-        bool isValidBaseProfileInstruction =
-            llvm::isa<llvm::CallBase>(inst) ||
-            llvm::isa<llvm::BranchInst>(inst) ||
-            llvm::isa<llvm::ReturnInst>(inst);
+        bool isValidBaseProfileInstruction = isa<llvm::CallBase>(inst) ||
+                                             isa<llvm::BranchInst>(inst) ||
+                                             isa<llvm::ReturnInst>(inst);
         bool isValidAdaptiveProfileInstruction = isValidBaseProfileInstruction;
         if (options.isBaseProfile && !isValidBaseProfileInstruction) {
           llvm::errs() << "QIR verification error - invalid instruction found: "
@@ -134,10 +132,10 @@ LogicalResult cudaq::verifier::verifyLLVMInstructions(
               return failure();
           }
         }
-        auto call = llvm::dyn_cast_or_null<llvm::CallBase>(&inst);
+        auto call = dyn_cast_or_null<llvm::CallBase>(&inst);
         if (call && !irProfileActive)
           for (auto &arg : call->args()) {
-            auto constExpr = llvm::dyn_cast_or_null<llvm::ConstantExpr>(arg);
+            auto constExpr = dyn_cast_or_null<llvm::ConstantExpr>(arg);
             if (constExpr &&
                 constExpr->getOpcode() != llvm::Instruction::GetElementPtr &&
                 constExpr->getOpcode() != llvm::Instruction::IntToPtr &&

@@ -10,11 +10,9 @@
 #include <algorithm>
 #include <regex>
 
-namespace {
-std::string configLocation(const std::filesystem::path &configPath) {
+static std::string configLocation(const std::filesystem::path &configPath) {
   return configPath.empty() ? std::string{} : " in " + configPath.string();
 }
-} // namespace
 
 std::string cudaq::config::TargetConfig::getCodeGenSpec(
     const std::map<std::string, std::string> &targetArgs) const {

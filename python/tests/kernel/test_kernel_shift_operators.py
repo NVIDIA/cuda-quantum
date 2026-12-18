@@ -76,17 +76,16 @@ def test_run_with_integer_left_shift_operator():
     @cudaq.kernel
     def kernel(n: int) -> int:
         q = cudaq.qvector(n)
+        x(q)
         m = mz(q)
-        r = 0
+        r = 1
         for i in range(n):
-            r = r & (m[i] << i)
+            r = r << (m[i] & 1)
 
         return r
 
     results = cudaq.run(kernel, 3, shots_count=2)
-    assert len(results) == 2
-    assert results[0] == 0
-    assert results[1] == 0
+    assert results == [8, 8]
 
 
 def test_run_with_non_integer_left_shift_operator():
@@ -108,22 +107,46 @@ def test_run_with_non_integer_left_shift_operator():
         e.value)
 
 
+def test_non_integer_bitwise_operands():
+
+    @cudaq.kernel
+    def right_shift(x: float) -> int:
+        return x >> 1
+
+    @cudaq.kernel
+    def bit_and(x: float) -> int:
+        return 2 & x
+
+    @cudaq.kernel
+    def bit_or(x: float) -> int:
+        return x | 1
+
+    @cudaq.kernel
+    def bit_xor(x: float) -> int:
+        return 2 ^ x
+
+    for kernel, op in [(right_shift, "RShift"), (bit_and, "BitAnd"),
+                       (bit_or, "BitOr"), (bit_xor, "BitXor")]:
+        with pytest.raises(RuntimeError) as error:
+            kernel.compile()
+        assert f"BinOp.{op}; only integers supported" in str(error.value)
+
+
 def test_run_with_integer_right_shift_operator():
 
     @cudaq.kernel
     def kernel(n: int) -> int:
         q = cudaq.qvector(n)
+        x(q)
         m = mz(q)
-        r = 0
+        r = -16
         for i in range(n):
-            r = r & (m[i] >> i)
+            r = r >> (m[i] & 1)
 
         return r
 
     results = cudaq.run(kernel, 3, shots_count=2)
-    assert len(results) == 2
-    assert results[0] == 0
-    assert results[1] == 0
+    assert results == [-2, -2]
 
 
 def test_run_with_integer_bitwise_or_operator():
@@ -131,17 +154,16 @@ def test_run_with_integer_bitwise_or_operator():
     @cudaq.kernel
     def kernel(n: int) -> int:
         q = cudaq.qvector(n)
+        x(q)
         m = mz(q)
-        r = 0
+        r = 1
         for i in range(n):
-            r = r | (m[i] >> i)
+            r = r | (m[i] << i)
 
         return r
 
     results = cudaq.run(kernel, 3, shots_count=2)
-    assert len(results) == 2
-    assert results[0] == 0
-    assert results[1] == 0
+    assert results == [7, 7]
 
 
 def test_run_with_integer_bitwise_xor_operator():
@@ -149,17 +171,16 @@ def test_run_with_integer_bitwise_xor_operator():
     @cudaq.kernel
     def kernel(n: int) -> int:
         q = cudaq.qvector(n)
+        x(q)
         m = mz(q)
-        r = 0
+        r = 1
         for i in range(n):
-            r = r ^ (m[i] >> i)
+            r = r ^ (m[i] << i)
 
         return r
 
     results = cudaq.run(kernel, 3, shots_count=2)
-    assert len(results) == 2
-    assert results[0] == 0
-    assert results[1] == 0
+    assert results == [6, 6]
 
 
 # leave for gdb debugging

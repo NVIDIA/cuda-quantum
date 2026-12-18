@@ -224,6 +224,7 @@ public:
     return plan;
   }
 };
+} // namespace
 
 static Operation *createNamedRotation(OpBuilder &builder, Location loc,
                                       Value wireIn, unsigned quarterTurns) {
@@ -353,6 +354,8 @@ static void applyFoldPlan(FoldPlan &plan) {
   for (auto &group : plan)
     applyRotationGroup(group);
 }
+
+namespace {
 
 // ============================================================================
 // Wire semantics implementation
@@ -651,7 +654,7 @@ public:
     // The subcircuit already identifies every relevant operation. Order that
     // slice from its quantum def-use edges instead of scanning ancestor blocks.
     for (auto *op : ops) {
-      llvm::SmallPtrSet<Operation *, 2> predecessors;
+      SmallPtrSet<Operation *, 2> predecessors;
       for (Value operand : cudaq::quake::getQuantumOperands(op)) {
         auto *predecessor = resolveScopeResult(operand).getDefiningOp();
         if (predecessor && ops.contains(predecessor))

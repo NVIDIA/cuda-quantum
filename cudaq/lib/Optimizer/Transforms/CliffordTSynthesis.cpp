@@ -64,17 +64,16 @@ struct RotationOptions {
 };
 
 struct SynthState {
-  mlir::ModuleOp module;
+  ModuleOp module;
   // Keyed on (theta bits, valueSemantics ? 1 : 0): a ref-form and a wire-form
   // helper for the same angle have different signatures, so they must not
   // collide.
   // Note: DenseMapInfo has no hash for `bool`, hence the unsigned tag.
-  llvm::DenseMap<std::pair<std::uint64_t, unsigned>, mlir::FlatSymbolRefAttr>
-      cache;
+  DenseMap<std::pair<std::uint64_t, unsigned>, FlatSymbolRefAttr> cache;
   // Angles (theta bits) gridsynth already failed on, so a failure costs the
   // retry ladder once rather than once per site. Not keyed on the form: only
   // theta and epsilon reach gridsynth.
-  llvm::DenseSet<std::uint64_t> failedAngles;
+  DenseSet<std::uint64_t> failedAngles;
   std::uint64_t hits = 0;
 };
 
@@ -179,7 +178,7 @@ static std::uint64_t saturatingShl(std::int64_t base, std::int32_t shift) {
 // run gridsynth, materialize the helper at module top level, and stash a
 // FlatSymbolRefAttr so subsequent rotations with the same angle and form just
 // emit a func.call.
-static llvm::FailureOr<mlir::FlatSymbolRefAttr>
+static FailureOr<FlatSymbolRefAttr>
 getOrCreateRzHelper(double theta, bool valueSemantics,
                     const RotationOptions &opts, SynthState &state,
                     PatternRewriter &rewriter) {
@@ -197,12 +196,12 @@ getOrCreateRzHelper(double theta, bool valueSemantics,
     LLVM_DEBUG(llvm::dbgs()
                << "clifford-t-synthesis: skipping known-failed theta=" << theta
                << '\n');
-    return llvm::failure();
+    return failure();
   }
 
   cudaq::synth::Real thetaReal(theta);
   cudaq::synth::Real epsilonReal(opts.epsilon);
-  llvm::FailureOr<cudaq::synth::Circuit> circuit = llvm::failure();
+  FailureOr<cudaq::synth::Circuit> circuit = failure();
   for (std::int32_t attempt = 0; attempt <= opts.retryCount; ++attempt) {
     // Geometric backoff: attempt N runs at 2^N times the baseline budgets, so
     // the common case pays the cheap budget and only an angle that actually
@@ -225,12 +224,12 @@ getOrCreateRzHelper(double theta, bool valueSemantics,
     synthOpts.maxOdgpScanSteps = saturatingShl(opts.maxOdgpScanSteps, attempt);
     synthOpts.seed = opts.seed;
     circuit = cudaq::synth::gridsynth(thetaReal, epsilonReal, synthOpts);
-    if (llvm::succeeded(circuit))
+    if (succeeded(circuit))
       break;
   }
-  if (llvm::failed(circuit)) {
+  if (failed(circuit)) {
     state.failedAngles.insert(bits);
-    return llvm::failure();
+    return failure();
   }
 
   MLIRContext *ctx = state.module.getContext();
@@ -259,7 +258,7 @@ getOrCreateRzHelper(double theta, bool valueSemantics,
   else
     func::ReturnOp::create(rewriter, loc);
 
-  auto symRef = mlir::FlatSymbolRefAttr::get(ctx, funcOp.getNameAttr());
+  auto symRef = FlatSymbolRefAttr::get(ctx, funcOp.getNameAttr());
   state.cache.try_emplace(key, symRef);
   return symRef;
 }
@@ -363,7 +362,7 @@ struct RzPattern : OpRewritePattern<cudaq::quake::RzOp> {
 
     auto symRef = getOrCreateRzHelper(check.theta, valueSemantics, opts, *state,
                                       rewriter);
-    if (llvm::failed(symRef)) {
+    if (failed(symRef)) {
       op.emitError("clifford-t-synthesis: gridsynth failed for theta=")
           << check.theta << " after " << (opts.retryCount + 1)
           << " attempts; raise --max-factoring-iterations or "

@@ -47,23 +47,29 @@ using namespace mlir;
 namespace {
 /// Bit flags for the control-flow to be simulated.
 enum class JumpKind { None = 0, Continue = 1, Break = 2, Return = 4 };
+} // namespace
 
 template <typename T>
-JumpKind getJumpKind(T) {
+static JumpKind getJumpKind(T) {
   return JumpKind::None;
 }
+
 template <>
 JumpKind getJumpKind(cudaq::cc::UnwindContinueOp) {
   return JumpKind::Continue;
 }
+
 template <>
 JumpKind getJumpKind(cudaq::cc::UnwindBreakOp) {
   return JumpKind::Break;
 }
+
 template <>
 JumpKind getJumpKind(cudaq::cc::UnwindReturnOp) {
   return JumpKind::Return;
 }
+
+namespace {
 
 /// Analyze the function.
 ///
@@ -523,5 +529,4 @@ public:
     }
   }
 };
-
 } // namespace

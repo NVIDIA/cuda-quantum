@@ -86,7 +86,7 @@ static std::optional<WirePathEnd> traceWire(Value wire) {
   }
 }
 
-static llvm::SmallVector<bool> getPolarities(Operation *operation) {
+static SmallVector<bool> getPolarities(Operation *operation) {
   if (auto gate = dyn_cast<cudaq::quake::OperatorInterface>(operation))
     return cudaq::quake::getControlPolarities(gate);
   return {};
@@ -108,7 +108,7 @@ getChainFlow(Operation *operation,
 static Operation *
 matchNextOperation(cudaq::quake::detail::WireFlow &flow, Operation *head,
                    cudaq::opt::SingleQubitChainPredicate isSupported) {
-  llvm::SmallVector<std::optional<WirePathEnd>> pathEnds;
+  SmallVector<std::optional<WirePathEnd>> pathEnds;
   pathEnds.reserve(flow.results.size());
   for (Value output : flow.results)
     pathEnds.push_back(traceWire(output));
@@ -236,7 +236,7 @@ bool cudaq::opt::isChainHead(Operation *operation,
 
 void cudaq::opt::forEachSingleQubitChain(
     Block &block, SingleQubitChainPredicate isSupported,
-    llvm::function_ref<void(SingleQubitChain &)> visit) {
+    function_ref<void(SingleQubitChain &)> visit) {
   Operation *next = block.empty() ? nullptr : &block.front();
   while (Operation *operation = next) {
     auto flow = getMemberFlow(operation, isSupported);
@@ -286,8 +286,8 @@ void cudaq::opt::replaceSingleQubitChain(SingleQubitChain &&chain,
   head->erase();
 }
 
-void cudaq::opt::forEachNestedBlock(
-    Region &region, llvm::function_ref<void(Block &)> rewriteBlock) {
+void cudaq::opt::forEachNestedBlock(Region &region,
+                                    function_ref<void(Block &)> rewriteBlock) {
   for (Block &block : region) {
     rewriteBlock(block);
     for (Operation &operation : block)

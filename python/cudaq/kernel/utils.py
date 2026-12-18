@@ -473,6 +473,19 @@ def mlirTryCreateStructType(mlirEleTypes, name=None, context=None):
     return quake.StruqType.getNamed(name, mlirEleTypes, context=context)
 
 
+def _list_type_from_annotation(elementType, annotation, ctx, emitError):
+    if quake.RefType.isinstance(elementType):
+        source = (ast.unparse(annotation)
+                  if isinstance(annotation, ast.AST) else "list[cudaq.qubit]")
+        emitError(f"{source} is not supported. Use cudaq.qview for a sequence "
+                  "of qubits.")
+    elif isQuantumReferenceType(elementType):
+        kind = "registers" if quake.VeqType.isinstance(
+            elementType) else "structs"
+        emitError(f"A list of quantum {kind} is not supported.")
+    return cc.SequenceType.get(elementType, ctx)
+
+
 def mlirTypeFromAnnotation(annotation,
                            ctx,
                            raiseError=False,
@@ -580,7 +593,8 @@ def mlirTypeFromAnnotation(annotation,
                                                ctx,
                                                raiseError=raiseError,
                                                cudaqAliases=cudaqAliases)
-            return cc.SequenceType.get(listEleTy)
+            return _list_type_from_annotation(listEleTy, annotation, ctx,
+                                              localEmitFatalError)
 
         if isinstance(annotation,
                       ast.Subscript) and (annotation.value.id == 'tuple' or
@@ -724,7 +738,8 @@ def mlirTypeFromPyType(argType, ctx, **kwargs):
         pyEleTy = get_args(argType)
         if len(pyEleTy) == 1:
             eleTy = mlirTypeFromPyType(pyEleTy[0], ctx)
-            return cc.SequenceType.get(eleTy, ctx)
+            return _list_type_from_annotation(eleTy, argType, ctx,
+                                              emitFatalError)
         argType = list
 
     if argType in [list, np.ndarray, List]:

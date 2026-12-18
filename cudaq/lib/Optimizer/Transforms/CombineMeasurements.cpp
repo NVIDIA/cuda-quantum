@@ -43,7 +43,7 @@ struct Analysis {
   Analysis(Analysis &&) = delete;
   Analysis &operator=(const Analysis &) = delete;
 
-  mlir::DenseMap<mlir::Value, std::size_t> measurements;
+  DenseMap<Value, std::size_t> measurements;
   OutputNamesType resultQubitVals;
   cudaq::quake::MzOp lastMeasurement;
 

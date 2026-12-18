@@ -61,7 +61,7 @@ static bool isExactGate(Operation *operation) {
              1;
 }
 
-static llvm::SmallVector<bool> getPolarities(Operation *operation) {
+static SmallVector<bool> getPolarities(Operation *operation) {
   return cudaq::quake::getControlPolarities(
       cast<cudaq::quake::OperatorInterface>(operation));
 }
@@ -70,7 +70,7 @@ static void appendExactGate(cudaq::synth::Circuit &circuit,
                             Operation *operation) {
   using cudaq::synth::Gate;
   const bool isAdj = cast<cudaq::quake::OperatorInterface>(operation).isAdj();
-  llvm::TypeSwitch<Operation *>(operation)
+  TypeSwitch<Operation *>(operation)
       .Case<cudaq::quake::HOp>([&](auto) { circuit.push_back(Gate::H); })
       .Case<cudaq::quake::SOp>([&](auto) {
         if (isAdj) {
@@ -105,7 +105,7 @@ static void appendExactGate(cudaq::synth::Circuit &circuit,
 }
 
 static cudaq::synth::Circuit
-buildMatrixProduct(llvm::ArrayRef<Operation *> operations) {
+buildMatrixProduct(ArrayRef<Operation *> operations) {
   cudaq::synth::Circuit circuit;
   for (Operation *operation : llvm::reverse(operations))
     appendExactGate(circuit, operation);
@@ -123,7 +123,7 @@ static CircuitCost emittedCost(const cudaq::synth::Circuit &circuit) {
   return {circuit.t_count(), emittedGateCount};
 }
 
-static CircuitCost inputCost(llvm::ArrayRef<Operation *> chain) {
+static CircuitCost inputCost(ArrayRef<Operation *> chain) {
   return {
       static_cast<int>(llvm::count_if(chain, llvm::IsaPred<cudaq::quake::TOp>)),
       chain.size()};
@@ -131,9 +131,9 @@ static CircuitCost inputCost(llvm::ArrayRef<Operation *> chain) {
 
 template <typename OpTy>
 static void emitGate(OpBuilder &builder, Location location,
-                     llvm::SmallVectorImpl<Value> &controls, Value &target,
+                     SmallVectorImpl<Value> &controls, Value &target,
                      DenseBoolArrayAttr negatedControls) {
-  llvm::SmallVector<Value> targets{target};
+  SmallVector<Value> targets{target};
   auto resultTypes = cudaq::quake::getWireResultTypes(controls, targets);
   auto operation = OpTy::create(
       builder, location, resultTypes, /*is_adj=*/false,
@@ -142,12 +142,12 @@ static void emitGate(OpBuilder &builder, Location location,
   target = targets.front();
 }
 
-static llvm::SmallVector<Value>
-emitCircuit(OpBuilder &builder, Location location, ValueRange inputs,
-            llvm::ArrayRef<bool> controlPolarities,
-            const cudaq::synth::Circuit &circuit) {
+static SmallVector<Value> emitCircuit(OpBuilder &builder, Location location,
+                                      ValueRange inputs,
+                                      ArrayRef<bool> controlPolarities,
+                                      const cudaq::synth::Circuit &circuit) {
   ValueRange controlInputs = inputs.drop_back();
-  llvm::SmallVector<Value> controls(controlInputs.begin(), controlInputs.end());
+  SmallVector<Value> controls(controlInputs.begin(), controlInputs.end());
   Value target = inputs.back();
   DenseBoolArrayAttr negatedControls =
       cudaq::opt::makeNegatedControlsAttr(builder, controlPolarities);
@@ -172,7 +172,7 @@ emitCircuit(OpBuilder &builder, Location location, ValueRange inputs,
     case cudaq::synth::Gate::W:
       Value angle =
           cudaq::opt::factory::createF64Constant(location, builder, M_PI_4);
-      llvm::SmallVector<Value> targets{target};
+      SmallVector<Value> targets{target};
       auto resultTypes = cudaq::quake::getWireResultTypes(controls, targets);
       auto phase = cudaq::quake::PhaseOp::create(
           builder, location, resultTypes, /*is_adj=*/false, ValueRange{angle},
@@ -202,7 +202,7 @@ static void normalizeBlock(Block &block) {
 
         Operation *head = chain.operations.front();
         OpBuilder builder(head);
-        llvm::SmallVector<Value> outputs =
+        SmallVector<Value> outputs =
             emitCircuit(builder, head->getLoc(), chain.inputs,
                         getPolarities(head), normalized);
         cudaq::opt::replaceSingleQubitChain(std::move(chain), outputs);
