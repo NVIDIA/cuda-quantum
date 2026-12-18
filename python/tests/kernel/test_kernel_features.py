@@ -18,7 +18,6 @@ import cudaq
 from cudaq import spin
 
 from test_helpers import h2_hamiltonian_4q
-from cudaq._metadata import assertions_enabled as _cudaq_assertions_enabled
 
 
 @pytest.fixture(autouse=True)
@@ -592,13 +591,7 @@ def test_exp_pauli_zz():
     assert '11' in counts
 
 
-_skip_stim_p1 = pytest.mark.skipif(
-    _cudaq_assertions_enabled,
-    reason="https://github.com/NVIDIA/cuda-quantum/issues/4026")
-
-
-@pytest.mark.parametrize(
-    'target', ['default', pytest.param('stim', marks=_skip_stim_p1)])
+@pytest.mark.parametrize('target', ['default', 'stim'])
 def test_dynamic_circuit(target):
     """Test that we correctly handle circuits with 
        mid-circuit measurements and conditionals."""
@@ -1034,18 +1027,112 @@ def test_list_list_string_argument_error():
     assert 'str is not a sup' in repr(e)
 
 
-def test_broadcast():
+@pytest.mark.parametrize(
+    "rows, expected",
+    [([[0, 1]], "11"),
+     pytest.param([[0, 1], [2, 3, 4]], "11111", id="ragged-2627")])
+def test_broadcast(rows, expected):
+    size = len(expected)
 
     @cudaq.kernel
     def kernel(l: list[list[int]]):
-        q = cudaq.qvector(2)
+        q = cudaq.qvector(size)
         for inner in l:
             for i in inner:
                 x(q[i])
 
     # list[list[int]] is a single argument, not a broadcast — verify it runs.
-    counts = cudaq.sample(kernel, [[0, 1]])
-    assert '11' in counts
+    assert cudaq.sample(kernel, rows, shots_count=8)[expected] == 8
+
+
+def test_local_list_argument_to_subkernel_2240():
+
+    @cudaq.kernel
+    def flip(q: cudaq.qview, indices: List[int]):
+        for i in indices:
+            x(q[i])
+
+    @cudaq.kernel
+    def kernel():
+        q = cudaq.qvector(3)
+        indices = [0, 2]
+        flip(q, indices)
+
+    assert cudaq.sample(kernel, shots_count=8)["101"] == 8
+
+
+def test_qubit_comprehension_uses_element_expression():
+
+    @cudaq.kernel
+    def repeated():
+        q = cudaq.qvector(3)
+        x([q[0] for qb in q])
+
+    @cudaq.kernel
+    def captured():
+        q = cudaq.qvector(3)
+        other = q[1]
+        x([other for qb in q[:1]])
+
+    assert cudaq.sample(repeated, shots_count=8)["100"] == 8
+    assert cudaq.sample(captured, shots_count=8)["010"] == 8
+
+
+def test_qubit_list_comprehensions():
+
+    @cudaq.kernel
+    def flat():
+        q = cudaq.qvector(2)
+        refs = [qb for qb in q]
+        x(refs)
+
+    assert cudaq.sample(flat, shots_count=8)["11"] == 8
+
+    @cudaq.kernel
+    def indexed():
+        q = cudaq.qvector(3)
+        refs = [[q[0], q[2]][i] for i in range(2)]
+        x(refs)
+
+    assert cudaq.sample(indexed, shots_count=8)["101"] == 8
+
+    @cudaq.kernel
+    def selected():
+        q = cudaq.qvector(3)
+        refs = [[qb, q[2]][1] for qb in q[:1]]
+        x(refs)
+
+    assert cudaq.sample(selected, shots_count=8)["001"] == 8
+
+    @cudaq.kernel
+    def mixed():
+        q = cudaq.qvector(2)
+        items = [(1, qb) for qb in q]
+
+    @cudaq.kernel
+    def nested():
+        q = cudaq.qvector(2)
+        items = [[qb] for qb in q]
+
+    @cudaq.kernel
+    def registers():
+        q = cudaq.qvector(2)
+        items = [[qb, q[0]] for qb in q]
+
+    @cudaq.kernel
+    def pairs():
+        q = cudaq.qvector(2)
+        items = [(qb, q[0]) for qb in q]
+
+    list_error = "classical list cannot contain quantum references"
+    cases = [(mixed, "(1, qb)", "Hybrid quantum-classical"),
+             (nested, "[qb]", list_error),
+             (registers, "[qb, q[0]]", list_error),
+             (pairs, "(qb, q[0])", list_error)]
+    for kernel, source, message in cases:
+        with pytest.raises(RuntimeError, match=message) as error:
+            kernel.compile()
+        assert f"offending source -> {source}" in str(error.value)
 
 
 def test_list_creation_with_cast():
@@ -1302,6 +1389,51 @@ def test_stored_enumerate_range():
         return total
 
     assert kernel() == 28
+
+
+def test_unsupported_enumerate_start():
+
+    @cudaq.kernel
+    def direct(values: list[int]) -> int:
+        total = 0
+        for i, value in enumerate(values, start=1):
+            total += i * value
+        return total
+
+    @cudaq.kernel
+    def stored(values: list[int]) -> int:
+        total = 0
+        pairs = enumerate(values, start=1)
+        for i, value in pairs:
+            total += i * value
+        return total
+
+    @cudaq.kernel
+    def stepped() -> int:
+        total = 0
+        for i, value in enumerate(range(2, 7, 2), start=1):
+            total += i * value
+        return total
+
+    @cudaq.kernel
+    def positional(values: list[int]):
+        q = cudaq.qvector(len(values) + 1)
+        for i, value in enumerate(values, 1):
+            x(q[i])
+
+    @cudaq.kernel
+    def stored_positional(values: list[int]) -> int:
+        pairs = enumerate(values, 1)
+        return len(pairs)
+
+    for kernel, source in [(direct, "start=1"), (stored, "start=1"),
+                           (stepped, "start=1"),
+                           (positional, "enumerate(values, 1)"),
+                           (stored_positional, "enumerate(values, 1)")]:
+        with pytest.raises(RuntimeError,
+                           match="enumerate.*one positional") as error:
+            kernel.compile()
+        assert f"offending source -> {source}" in str(error.value)
 
 
 def test_unsupported_enumerate_qubits():
@@ -1633,6 +1765,39 @@ def test_disallow_list_no_element_type():
         print(test)
 
 
+def test_qubit_list_annotation():
+    from dataclasses import dataclass
+
+    with pytest.raises(RuntimeError, match=r"list\[cudaq.qubit\].*cudaq.qview"):
+
+        @cudaq.kernel
+        def apply_first(q: list[cudaq.qubit]):
+            x(q[0])
+
+    @dataclass(slots=True)
+    class Register:
+        data: list[cudaq.qubit]
+
+    with pytest.raises(RuntimeError,
+                       match=r"list\[cudaq\.qubit\].*cudaq\.qview"):
+
+        @cudaq.kernel
+        def apply_register(reg: Register):
+            x(reg.data[0])
+
+    with pytest.raises(RuntimeError, match="list of quantum registers"):
+
+        @cudaq.kernel
+        def apply_view(views: list[cudaq.qview]):
+            x(views[0])
+
+    with pytest.raises(RuntimeError, match="list of quantum structs"):
+
+        @cudaq.kernel
+        def apply_pair(pairs: list[tuple[cudaq.qubit, cudaq.qubit]]):
+            x(pairs[0][0])
+
+
 def test_invalid_cudaq_type():
 
     with pytest.raises(RuntimeError) as e:
@@ -1659,6 +1824,18 @@ def test_bool_list_elements():
 
     counts = cudaq.sample(kernel, [True], shots_count=100)
     assert '0' in counts and len(counts) == 1
+
+
+def test_compare_list_element_to_float_2203():
+
+    @cudaq.kernel
+    def kernel(values: List[float]):
+        q = cudaq.qubit()
+        if values[0] == 1.0:
+            x(q)
+
+    assert cudaq.observe(kernel, spin.z(0), [1.0]).expectation() == -1.0
+    assert cudaq.observe(kernel, spin.z(0), [1.5]).expectation() == 1.0
 
 
 def test_list_float_pass_list_int():
@@ -1732,6 +1909,23 @@ def test_no_valueerror_np_array():
         mz(q)
 
     test(np.array([1., 2.]))
+
+
+def test_numpy_array_argument_position_3477():
+
+    @cudaq.kernel
+    def first(values: np.array):
+        q = cudaq.qubit()
+        ry(values[1], q)
+
+    @cudaq.kernel
+    def second(index: int, values: np.array):
+        q = cudaq.qubit()
+        ry(values[index], q)
+
+    values = np.array([0., np.pi])
+    assert cudaq.sample(first, values, shots_count=8)["1"] == 8
+    assert cudaq.sample(second, 1, values, shots_count=8)["1"] == 8
 
 
 def test_draw():
@@ -1897,6 +2091,30 @@ def test_user_error_op_attr_1446():
         test_kernel.compile()
     assert ('Unknown attribute on quantum' in repr(e) and
             'Did you mean ' not in repr(e))
+
+
+def test_gate_modifier_suggestions():
+
+    @cudaq.kernel
+    def dagger():
+        q = cudaq.qubit()
+        s.dagger(q)
+
+    @cudaq.kernel
+    def uppercase():
+        q = cudaq.qvector(2)
+        ry.CTRL(0.5, q[0], q[1])
+
+    @cudaq.kernel
+    def adjoint():
+        q = cudaq.qubit()
+        u3.adjoint(0.1, 0.2, 0.3, q)
+
+    for kernel, suggestion in [(dagger, "s.adj"), (uppercase, "ry.ctrl"),
+                               (adjoint, "u3.adj")]:
+        with pytest.raises(RuntimeError) as error:
+            kernel.compile()
+        assert f"Did you mean {suggestion}(...)?" in str(error.value)
 
 
 def test_ctrl_wrong_dtype_1447():
@@ -2673,6 +2891,15 @@ def test_disallow_hybrid_types():
             x(h.q[h.i])
 
         testtest.compile()
+
+    @cudaq.kernel
+    def comprehension():
+        q = cudaq.qvector(2)
+        items = [hybrid(q, i) for i in range(2)]
+
+    with pytest.raises(RuntimeError, match="Hybrid quantum-classical") as error:
+        comprehension.compile()
+    assert "offending source -> hybrid(q, i)" in str(error.value)
 
 
 def test_disallow_quantum_struct_return():
