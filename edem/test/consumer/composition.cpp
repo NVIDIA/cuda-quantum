@@ -6,6 +6,7 @@
  * the terms of the Apache License 2.0 which accompanies this distribution.    *
  ******************************************************************************/
 #include "cudaq/edem/composition.hpp"
+#include "cudaq/edem/diagram.hpp"
 #include "cudaq/edem/noise.hpp"
 #include <array>
 #include <cstdint>
@@ -150,6 +151,30 @@ int main() {
   description.detector_ports_sizes = &width;
   description.blocks = &block;
   check(PackedEDEM::construct(description, value) == CUDAQ_EDEM_OK);
+  // Two occurrences of one definition, contracted with and without a stated
+  // boundary, and a value with nothing to open.
+  const std::uint32_t nodes[] = {0, 0};
+  const cudaq_edem_diagram diagram{1, 2, &value.view(), nodes, 0, nullptr};
+  const cudaq_gf2_diagram_port kept_fault{1, 0}, kept_detector{0, 0};
+  const cudaq_gf2_boundary boundary{1, 1, &kept_fault, &kept_detector};
+  PackedEDEM both, crossed;
+  check(cudaq::edem::contract(diagram, nullptr, 0, nullptr, both) ==
+        CUDAQ_EDEM_OK);
+  check(cudaq::edem::contract(diagram, nullptr, 0, &boundary, crossed) ==
+        CUDAQ_EDEM_OK);
+  cudaq_edem_shape shape;
+  cudaq_gf2_map_shape map;
+  check(cudaq_edem_get_shape(&both.view(), &shape) == CUDAQ_EDEM_OK &&
+        shape.fault_ports_count == 2 && shape.detector_ports_count == 2);
+  check(cudaq_gf2_map_get_shape(&crossed.view().map, &map) == CUDAQ_GF2_OK &&
+        map.input_bundle_count == 1 && map.block_count == 0);
+  failure_sites([&](const cudaq_gf2_memory *memory) {
+    PackedEDEM result;
+    return cudaq::edem::contract(diagram, nullptr, 0, &boundary, result,
+                                 memory);
+  });
+  check(cudaq::edem::open_inputs(value, nullptr, 0, crossed) == CUDAQ_EDEM_OK);
+  check(crossed.size() == value.size());
   cudaq::edem::ColumnMapping mapping;
   check(cudaq::edem::factorize_dem(value, copy) == CUDAQ_EDEM_OK);
   check(cudaq::edem::coalesce_dem_columns(copy, adopted, mapping) ==

@@ -71,6 +71,35 @@ cudaq_gf2_status cudaq_gf2_csc_apply(const cudaq_gf2_csc_view *matrix,
                                      const uint8_t *offset, uint8_t *output,
                                      uint64_t output_size);
 
+/* Sparse arithmetic on validated matrices; content validation is a separate
+ * setup operation. Results are canonical and written to caller arrays, which
+ * must be disjoint from each other and from the operands. The returned view
+ * borrows them. On failure, result is unchanged; the arrays may be modified.
+ *
+ * The product left * right has left->rows rows and right->columns columns,
+ * and needs left->columns == right->rows. Caller capacities: right->columns +
+ * 1 offsets, the row indices that cudaq_gf2_csc_multiply_bound returns, and
+ * left->rows scratch bytes. The bound counts, per result column, the nonzeros
+ * of the left columns that the right column selects, capped by the row count;
+ * the product may have fewer nonzeros. */
+cudaq_gf2_status cudaq_gf2_csc_multiply_bound(const cudaq_gf2_csc_view *left,
+                                              const cudaq_gf2_csc_view *right,
+                                              uint64_t *nonzeros);
+cudaq_gf2_status cudaq_gf2_csc_multiply(
+    const cudaq_gf2_csc_view *left, const cudaq_gf2_csc_view *right,
+    uint64_t *column_offsets, uint64_t offsets_capacity, uint32_t *row_indices,
+    uint64_t indices_capacity, void *scratch, uint64_t scratch_bytes,
+    cudaq_gf2_csc_view *result);
+
+/* The sum left + right of two matrices of one shape: entries in both cancel.
+ * Caller capacities: columns + 1 offsets and left->nonzeros + right->nonzeros
+ * row indices. */
+cudaq_gf2_status
+cudaq_gf2_csc_add(const cudaq_gf2_csc_view *left,
+                  const cudaq_gf2_csc_view *right, uint64_t *column_offsets,
+                  uint64_t offsets_capacity, uint32_t *row_indices,
+                  uint64_t indices_capacity, cudaq_gf2_csc_view *result);
+
 #ifdef __cplusplus
 }
 #endif
