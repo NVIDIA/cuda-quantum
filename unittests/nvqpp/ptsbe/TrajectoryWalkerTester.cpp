@@ -164,7 +164,7 @@ CUDAQ_TEST(TrajectoryWalkerTest, PhaseDampingMergesAcrossTapes) {
   // Phase damping has only 2 Kraus operators, so after merging BASE_0 and
   // RESIDUAL->0 there can be at most 2 unique trajectories.
   ASSERT_TRUE(res.has_execution_data());
-  EXPECT_LE(res.execution_data().trajectories.size(), 2u);
+  EXPECT_LE(res.execution_data().trajectories.size(), 2);
   double probSum = 0.0;
   for (const auto &traj : res.execution_data().trajectories) {
     probSum += traj.estimated_probability;
@@ -230,17 +230,17 @@ CUDAQ_TEST(TrajectoryWalkerTest, MidCircuitMeasurementCollapsesState) {
 
   EXPECT_EQ(res.get_total_shots(), shots);
   EXPECT_EQ(res.count("000") + res.count("111"), shots);
-  EXPECT_EQ(res.count("011"), 0u);
-  EXPECT_EQ(res.count("100"), 0u);
+  EXPECT_EQ(res.count("011"), 0);
+  EXPECT_EQ(res.count("100"), 0);
   EXPECT_NEAR(static_cast<double>(res.count("000")) / shots, 0.5, 0.04);
   EXPECT_EQ(res.sequential_data().size(), shots);
 
   ASSERT_TRUE(res.has_execution_data());
   const auto &trajs = res.execution_data().trajectories;
-  EXPECT_EQ(trajs.size(), 2u);
+  EXPECT_EQ(trajs.size(), 2);
   for (const auto &t : trajs) {
-    ASSERT_EQ(t.measurement_outcomes.size(), 1u);
-    ASSERT_EQ(t.branch_probabilities.size(), 1u);
+    ASSERT_EQ(t.measurement_outcomes.size(), 1);
+    ASSERT_EQ(t.branch_probabilities.size(), 1);
     EXPECT_NEAR(t.branch_probabilities[0], 0.5, 1e-6);
   }
 }
@@ -267,12 +267,12 @@ CUDAQ_TEST(TrajectoryWalkerTest, UnmeasuredResetOnEntangledBellPair) {
 
     EXPECT_EQ(res.get_total_shots(), shots) << "mode=" << mode;
     EXPECT_EQ(res.count("00") + res.count("01"), shots) << "mode=" << mode;
-    EXPECT_EQ(res.count("10"), 0u) << "mode=" << mode;
-    EXPECT_EQ(res.count("11"), 0u) << "mode=" << mode;
+    EXPECT_EQ(res.count("10"), 0) << "mode=" << mode;
+    EXPECT_EQ(res.count("11"), 0) << "mode=" << mode;
     EXPECT_NEAR(static_cast<double>(res.count("00")) / shots, 0.5, 0.04)
         << "mode=" << mode;
     ASSERT_TRUE(res.has_execution_data());
-    EXPECT_EQ(res.execution_data().trajectories.size(), 2u) << "mode=" << mode;
+    EXPECT_EQ(res.execution_data().trajectories.size(), 2) << "mode=" << mode;
     for (const auto &t : res.execution_data().trajectories)
       EXPECT_TRUE(t.measurement_outcomes.empty());
   }
@@ -335,9 +335,9 @@ CUDAQ_TEST(TrajectoryWalkerTest, SnapshotCacheEvictionAndFallback) {
   const auto noCache = runWithBudget("0");
 
   for (const auto &res : {fullCache, tightCache, tinyCache, noCache}) {
-    EXPECT_EQ(res.get_total_shots(), 600u);
+    EXPECT_EQ(res.get_total_shots(), 600);
     for (const auto &[bits, count] : res.to_map()) {
-      ASSERT_EQ(bits.size(), 3u);
+      ASSERT_EQ(bits.size(), 3);
       EXPECT_EQ(bits[1], '0') << "reset qubit measured 1: " << bits;
     }
     EXPECT_EQ(res.to_map(), fullCache.to_map());
@@ -380,8 +380,8 @@ CUDAQ_TEST(TrajectoryWalkerTest, ImmediateMatchesReplayReadout) {
 
   const auto imm = runProportional("immediate");
   const auto rep = runProportional("replay");
-  EXPECT_EQ(imm.get_total_shots(), 600u);
-  EXPECT_EQ(rep.get_total_shots(), 600u);
+  EXPECT_EQ(imm.get_total_shots(), 600);
+  EXPECT_EQ(rep.get_total_shots(), 600);
   ASSERT_EQ(imm.execution_data().trajectories.size(),
             rep.execution_data().trajectories.size());
   for (std::size_t i = 0; i < imm.execution_data().trajectories.size(); ++i) {
@@ -409,9 +409,9 @@ CUDAQ_TEST(TrajectoryWalkerTest, DeepNonUnitaryCircuitNormStability) {
   noise.add_all_qubit_channel("r1", cudaq::amplitude_damping_channel(gamma));
 
   const auto res = sample(noise, 500, kernel);
-  EXPECT_EQ(res.get_total_shots(), 500u);
+  EXPECT_EQ(res.get_total_shots(), 500);
   // (1 - 0.2)^80 ~ 1.76e-8, so virtually every shot decays to |0>.
-  EXPECT_EQ(res.count("0"), 500u);
+  EXPECT_EQ(res.count("0"), 500);
 
   // Hand-built replay test with 45 sequential raw amplitude-damping jumps
   // (gamma = 0.02 -> each raw K1 scales amplitudes by sqrt(0.02) ~ 0.1414;
@@ -441,10 +441,10 @@ CUDAQ_TEST(TrajectoryWalkerTest, DeepNonUnitaryCircuitNormStability) {
       cudaq::KrausTrajectory(0, std::move(sels), 1.0, 200));
 
   const auto perTraj = detail::samplePTSBEWithLifecycle(batch);
-  ASSERT_EQ(perTraj.size(), 1u);
-  EXPECT_EQ(perTraj[0].size(), 1u);
+  ASSERT_EQ(perTraj.size(), 1);
+  EXPECT_EQ(perTraj[0].size(), 1);
   // Every X maps |0> -> |1> and raw K1 maps |1> -> |0>, ending in |0>.
-  EXPECT_EQ(perTraj[0].count("0"), 200u);
+  EXPECT_EQ(perTraj[0].count("0"), 200);
 }
 
 /// High-gamma scaled Kraus ops (`gamma = 0.999` -> gain ~31.6 per op; 30 ops
@@ -462,8 +462,8 @@ CUDAQ_TEST(TrajectoryWalkerTest, HighGammaScaledKrausDoesNotOverflowFp32) {
   noise.add_all_qubit_channel("r1", cudaq::amplitude_damping_channel(0.999));
 
   const auto res = sample(noise, 400, kernel);
-  EXPECT_EQ(res.get_total_shots(), 400u);
-  EXPECT_EQ(res.count("0"), 400u);
+  EXPECT_EQ(res.get_total_shots(), 400);
+  EXPECT_EQ(res.count("0"), 400);
 }
 
 /// A fixed seed yields identical counts, sequential data, and trajectories.
@@ -519,9 +519,9 @@ CUDAQ_TEST(TrajectoryWalkerTest, ExhaustiveAndOrderedStrategiesWithMCM) {
     opts.ptsbe.return_execution_data = true;
     opts.ptsbe.strategy = strategy;
     const auto res = sample(opts, mcmKernel);
-    EXPECT_EQ(res.get_total_shots(), 1000u);
-    EXPECT_EQ(res.count("01"), 0u);
-    EXPECT_EQ(res.count("10"), 0u);
+    EXPECT_EQ(res.get_total_shots(), 1000);
+    EXPECT_EQ(res.count("01"), 0);
+    EXPECT_EQ(res.count("10"), 0);
     double sumEst = 0.0;
     for (const auto &t : res.execution_data().trajectories)
       sumEst += t.estimated_probability;
@@ -546,7 +546,7 @@ CUDAQ_TEST(TrajectoryWalkerTest, KrausRemixingAndMaxTrajectories) {
   remixOpts.ptsbe.max_trajectories = 8;
   remixOpts.ptsbe.kraus_remixing = KrausRemixingOptions{};
   const auto remixRes = sample(remixOpts, adKernel);
-  EXPECT_EQ(remixRes.get_total_shots(), 2000u);
+  EXPECT_EQ(remixRes.get_total_shots(), 2000);
 
   cudaq::set_random_seed(2026);
   sample_options plainOpts{.shots = 2000, .noise = generalNoise};
@@ -577,7 +577,7 @@ CUDAQ_TEST(TrajectoryWalkerTest,
     opts.ptsbe.return_execution_data = true;
     opts.ptsbe.shot_allocation = ShotAllocationStrategy(allocType);
     const auto res = sample(opts, kernel);
-    EXPECT_EQ(res.get_total_shots(), 3000u);
+    EXPECT_EQ(res.get_total_shots(), 3000);
 
     double reweightedP0 = 0.0;
     double sumEst = 0.0;
@@ -615,9 +615,9 @@ CUDAQ_TEST(TrajectoryWalkerTest, ReplayModeCrossTapeMerging) {
   sample_options opts{.shots = 3000, .noise = noise};
   opts.ptsbe.return_execution_data = true;
   const auto res = sample(opts, kernel);
-  EXPECT_EQ(res.get_total_shots(), 3000u);
+  EXPECT_EQ(res.get_total_shots(), 3000);
   ASSERT_TRUE(res.has_execution_data());
-  EXPECT_EQ(res.execution_data().trajectories.size(), 2u);
+  EXPECT_EQ(res.execution_data().trajectories.size(), 2);
   const double expectedP0 = 0.5 * (1.0 + std::sqrt(1.0 - lambda));
   EXPECT_NEAR(static_cast<double>(res.count("0")) / 3000.0, expectedP0, 0.03);
 }
@@ -643,9 +643,9 @@ CUDAQ_TEST(TrajectoryWalkerTest, MultiTapeSamplePTSBEBothReadoutModes) {
     ScopedEnvVar env("CUDAQ_PTSBE_READOUT", mode);
     cudaq::set_random_seed(42);
     const auto perTraj = detail::samplePTSBEWithLifecycle(batch);
-    ASSERT_EQ(perTraj.size(), 2u);
-    EXPECT_EQ(perTraj[0].count("1"), 150u);
-    EXPECT_EQ(perTraj[1].count("0"), 250u);
+    ASSERT_EQ(perTraj.size(), 2);
+    EXPECT_EQ(perTraj[0].count("1"), 150);
+    EXPECT_EQ(perTraj[1].count("0"), 250);
   }
 }
 

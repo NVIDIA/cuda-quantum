@@ -238,9 +238,9 @@ CUDAQ_TEST(ExecutePTSBETest, ResidualSelectionResolvesAmplitudeDamping) {
   batch.trajectories.push_back(KrausTrajectory(0, {residual}, 0.2, 25));
 
   auto results = ptsbe::detail::samplePTSBEWithLifecycle(batch);
-  ASSERT_EQ(results.size(), 1u);
-  EXPECT_EQ(results[0].count("0"), 25u);
-  EXPECT_EQ(results[0].count("1"), 0u);
+  ASSERT_EQ(results.size(), 1);
+  EXPECT_EQ(results[0].count("0"), 25);
+  EXPECT_EQ(results[0].count("1"), 0);
 }
 
 /// Multi-qubit circuit with noise on specific qubit

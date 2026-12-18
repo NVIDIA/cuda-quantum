@@ -156,7 +156,7 @@ TEST(NoiseExtractorTest, AmplitudeDampingBuildsBatchWithResidual) {
   PTSBEOptions options;
   options.strategy = std::make_shared<ProbabilisticSamplingStrategy>(42, 200);
   auto batch = detail::buildPTSBatchFromTrace(std::move(ptsbe), options, 100);
-  EXPECT_EQ(batch.totalShots(), 100u);
+  EXPECT_EQ(batch.totalShots(), 100);
   EXPECT_FALSE(batch.trajectories.empty());
   bool sawResidual = false;
   for (const auto &traj : batch.trajectories)
@@ -323,7 +323,7 @@ TEST(NoiseExtractorTest, RoundedZeroResidualBuildsBaseOnlyBatch) {
 
   auto ptsbe = detail::buildPTSBETrace(trace, noise_model);
   auto batch = detail::buildPTSBatchFromTrace(std::move(ptsbe), {}, 10);
-  EXPECT_EQ(batch.totalShots(), 10u);
+  EXPECT_EQ(batch.totalShots(), 10);
   ASSERT_FALSE(batch.trajectories.empty());
   for (const auto &traj : batch.trajectories)
     for (const auto &sel : traj.kraus_selections)

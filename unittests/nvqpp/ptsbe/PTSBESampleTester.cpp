@@ -219,8 +219,8 @@ CUDAQ_TEST(PTSBESampleTest, SampleSupportsReset) {
   cudaq::noise_model noise;
   noise.add_all_qubit_channel("h", cudaq::depolarization_channel(0.01));
   const auto result = sample(noise, 50, resetKernel);
-  EXPECT_EQ(result.get_total_shots(), 50u);
-  EXPECT_EQ(result.count("00"), 50u);
+  EXPECT_EQ(result.get_total_shots(), 50);
+  EXPECT_EQ(result.count("00"), 50);
 }
 
 CUDAQ_TEST(PTSBESampleTest, SampleMidCircuitNeedsExplicitMeasurements) {
@@ -232,10 +232,10 @@ CUDAQ_TEST(PTSBESampleTest, SampleMidCircuitNeedsExplicitMeasurements) {
   sample_options options{.shots = 40, .noise = noise};
   options.ptsbe.explicit_measurements = true;
   const auto result = sample(options, measureTwiceKernel);
-  EXPECT_EQ(result.get_total_shots(), 40u);
-  EXPECT_EQ(result.sequential_data().size(), 40u);
+  EXPECT_EQ(result.get_total_shots(), 40);
+  EXPECT_EQ(result.sequential_data().size(), 40);
   for (const auto &bits : result.sequential_data())
-    EXPECT_EQ(bits.size(), 2u);
+    EXPECT_EQ(bits.size(), 2);
 }
 
 /// `explicit_measurements` gives the bits in measurement order, as in
