@@ -186,6 +186,9 @@ public:
   /// Additional configuration mapping (if this is a multi-configuration target)
   std::vector<BackendFeatureMap> ConfigMap;
 
+  /// Find an argument by its unqualified name or nvq++ option spelling.
+  const TargetArgument *findArgument(std::string_view key) const;
+
   // Helper to determine the codegen config based on CLI arguments
   std::string
   getCodeGenSpec(const std::map<std::string, std::string> &targetArgs) const;

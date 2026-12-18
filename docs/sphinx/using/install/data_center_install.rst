@@ -231,6 +231,40 @@ components have been built.
   instructions for installing the necessary prerequisites and build dependencies, 
   and have set the necessary environment variables as described in this document.
 
+QDMI target
++++++++++++
+
+Enable the QDMI target to run CUDA-Q kernels on devices registered with the
+MQT Core QDMI driver. Append the following option to the source build command.
+
+.. code-block:: bash
+
+    bash scripts/build_cudaq.sh -- -DCUDAQ_ENABLE_QDMI_BACKEND=ON
+
+CMake fetches a pinned MQT Core source archive and verifies its checksum. To
+use a local checkout, set ``CUDAQ_MQT_CORE_SOURCE_DIR`` to its path. MQT Core
+builds against its own LLVM installation. Set ``CUDAQ_MQT_CORE_TOOLCHAIN_FILE``
+if the build needs a toolchain file to find that installation.
+
+For a Python wheel, pass the same definitions in ``CMAKE_ARGS`` when building
+the CUDA-Q frontend wheel. In a split build, the QDMI target's native libraries
+are installed with the frontend's Runtime component.
+
+Select a device at compile time with
+``nvq++ --target qdmi --qdmi-device mqt.ddsim.default program.cpp`` or in Python
+with ``cudaq.set_target("qdmi", device="mqt.ddsim.default")``. DDSIM is bundled
+with the target. In Python, installing a provider package makes its devices
+available by ID. For example, install ``iqm-qdmi``, set ``IQM_TOKEN``, and
+select ``iqm.emerald``. For Amazon Braket, install ``amazon-braket-qdmi``,
+select an AWS profile with access to an S3 result bucket, and use
+``amazon.braket.sv1``. Standalone C++ applications can point
+``MQT_CORE_QDMI_MANIFEST_DIRS`` at the provider manifest directories.
+
+A specialized kernel may measure each qubit after its last gate. MQT Core
+selects a program format supported by the device and handles qubit mapping.
+Asynchronous calls return in-process futures that remain valid when you
+change targets.
+
 .. _cudaq-python-from-source:
 
 Python Support
