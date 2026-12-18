@@ -38,12 +38,16 @@ cudaq_edem_status cudaq_edem_is_dem(const cudaq_edem_view *value,
  * This ordering supplies occurrence coordinates: (occurrence, local port,
  * local indicator or row). Repeated definitions have distinct occurrences.
  *
- * This first implementation evaluates basis columns through the existing
- * typed-map apply operation. It is a monolithic reference operation, not an
- * incremental/window algorithm. Temporary storage uses memory->scratch;
- * result storage uses memory->result. No source or scratch pointer survives.
- * NULL memory selects heap resources. Owner must be empty; failure preserves
- * owner/view outputs, but need not roll back arena consumption. */
+ * This is a reference operation. To compose EDEMs, use cudaq_edem_contract
+ * (cudaq/edem/diagram.h): on the diagram that wires each occurrence to the
+ * next, with the boundary that keeps everything, it returns the same bytes.
+ * This operation shares no code with contraction. It evaluates basis columns
+ * through the typed-map apply operation and materializes the complete
+ * result, so its cost grows with the number of source columns and
+ * downstream maps. Temporary storage uses memory->scratch; result storage
+ * uses memory->result. No source or scratch pointer survives. NULL memory
+ * selects heap resources. Owner must be empty; failure preserves owner/view
+ * outputs, but need not roll back arena consumption. */
 cudaq_edem_status cudaq_edem_compose_chain(const cudaq_edem_view *occurrences,
                                            uint32_t count,
                                            const cudaq_gf2_memory *memory,
@@ -62,6 +66,36 @@ cudaq_edem_status cudaq_edem_project_dem(const cudaq_edem_view *value,
                                          const cudaq_gf2_memory *memory,
                                          cudaq_gf2_owned_buffer *owner,
                                          cudaq_edem_dem_view *result);
+
+/* One input code bundle to open. input_code is its ordinal among the input
+ * code bundles, as in a VIRTUAL, SYNDROME or LOGICAL endpoint. prior is
+ * finite and within [0, 1]; reserved is zero. */
+typedef struct cudaq_edem_opening {
+  uint32_t input_code;
+  uint32_t reserved;
+  double prior;
+} cudaq_edem_opening;
+
+/* Replace input code bundles by fault ports: what enters on an opened bundle
+ * is treated as unknown. The coordinates of the bundle, its V, then S, then L
+ * wires, become the indicators of one new fault port. Each is an independent
+ * mechanism with probability prior, and its response column is the column of
+ * its coordinate. The new fault ports follow the existing ones, in the order
+ * of openings. A bundle is opened at most once. Other ports, their order and
+ * the existing laws are unchanged; input code bundles that are not opened
+ * stay exposed.
+ *
+ * To close an input bundle with zero instead, contract with a boundary that
+ * does not list it (cudaq/edem/diagram.h). A value whose input bundles are
+ * all opened and that has no output code bundle is closed, so
+ * cudaq_edem_project_dem accepts it.
+ * Ownership and memory rules are the same as compose_chain. */
+cudaq_edem_status cudaq_edem_open_inputs(const cudaq_edem_view *value,
+                                         const cudaq_edem_opening *openings,
+                                         uint32_t count,
+                                         const cudaq_gf2_memory *memory,
+                                         cudaq_gf2_owned_buffer *owner,
+                                         cudaq_edem_view *result);
 
 #ifdef __cplusplus
 }

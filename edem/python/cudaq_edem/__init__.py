@@ -22,6 +22,7 @@ from ._core import (
     FORMAT_VERSION,
     CodePresentation,
     DEM,
+    Diagram,
     EDEM,
     Endpoint,
     EndpointDirection,
@@ -34,6 +35,7 @@ from ._core import (
     compose_chain,
     coalesce_dem_columns,
     factorize_dem,
+    open_inputs,
     project_DEM,
 )
 
@@ -51,6 +53,7 @@ __all__ = [
     "FORMAT_VERSION",
     "CodePresentation",
     "DEM",
+    "Diagram",
     "EDEM",
     "Endpoint",
     "EndpointDirection",
@@ -64,5 +67,6 @@ __all__ = [
     "coalesce_dem_columns",
     "factorize_dem",
     "get_cmake_dir",
+    "open_inputs",
     "project_DEM",
 ]
