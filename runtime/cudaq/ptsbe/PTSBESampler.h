@@ -102,9 +102,9 @@ std::vector<cudaq::sample_result> samplePTSBE(const PTSBatch &batch);
 /// mid-circuit measurement, or a non-unitary-mixture noise channel).
 bool needsTrajectoryWalker(std::span<const TraceInstruction> trace);
 
-/// @brief Execute `batch` through the trajectory walker, resolving residual
-/// tokens, mid-circuit measurements and `reset` instructions in-place on
-/// `batch.trajectories`.
+/// @brief Run `batch` through the trajectory walker. Replaces
+/// `batch.trajectories` with the resolved trajectories and returns one result
+/// for each. Needs an active ExecutionContext.
 std::vector<cudaq::sample_result>
 runTrajectoryWalker(PTSBatch &batch, std::size_t shots,
                     const PTSBEOptions &options);
