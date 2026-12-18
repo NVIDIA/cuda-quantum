@@ -109,10 +109,14 @@ default. :func:`cudaq.is_inlining_enabled` reports the current setting.
     cudaq.set_inlining(True)  # back to the default
     assert cudaq.is_inlining_enabled()
 
-The setting applies to kernels that are compiled after it is changed, and it
-does not change a kernel that was already compiled. Set it before defining the
-kernels it should affect. The same choice is available when compiling C++ code
-with :code:`nvq++`, with the :code:`-fno-inlining` option.
+The setting applies whenever a kernel is compiled, and it is not fixed at the
+time the kernel is defined. A kernel may be compiled (JIT) again at runtime,
+for example when it is launched. Such a recompilation uses the setting that is
+in effect at that moment, so changing the setting can affect a kernel that was
+compiled earlier. To get consistent results, set it before defining or
+launching the kernels it should affect, and avoid changing it while kernels are
+in use. The same choice is available when compiling C++ code with
+:code:`nvq++`, with the :code:`-fno-inlining` option.
 
 LLVM-based Python packages
 ++++++++++++++++++++++++++
