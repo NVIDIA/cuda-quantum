@@ -33,6 +33,7 @@ class MLIRContext;
 class DialectRegistry;
 class Value;
 class ExecutionEngine;
+class Operation;
 class PassManager;
 } // namespace mlir
 
@@ -154,12 +155,15 @@ mlir::MLIRContext *initializeContext();
 /// `unique_ptr`
 void deleteContext(mlir::MLIRContext *);
 
-/// @brief Initialize the `OpBuilder`, return the raw pointer which we'll wrap
-/// in an `unique_ptr`.
-mlir::ImplicitLocOpBuilder *initializeBuilder(mlir::MLIRContext *,
-                                              std::vector<KernelBuilderType> &,
-                                              std::vector<QuakeValue> &,
-                                              std::string &kernelName);
+/// @brief Initialize the `OpBuilder` and owning `ModuleOp`, returning raw
+/// pointers which we'll wrap in `unique_ptr`s.
+std::pair<mlir::ImplicitLocOpBuilder *, mlir::Operation *>
+initializeBuilder(mlir::MLIRContext *, std::vector<KernelBuilderType> &,
+                  std::vector<QuakeValue> &, std::string &kernelName);
+
+/// @brief Delete function for the `ModuleOp` pointer, also given to the
+/// `unique_ptr`
+void deleteModule(mlir::Operation *module);
 
 /// @brief Delete function for the builder pointer, also given to the
 /// `unique_ptr`
@@ -413,6 +417,9 @@ private:
   /// implementation details out of CUDA-Q code
   std::unique_ptr<mlir::MLIRContext, void (*)(mlir::MLIRContext *)> context;
 
+  /// @brief Handle to the owning MLIR `ModuleOp`, destroyed before `context`
+  std::unique_ptr<mlir::Operation, void (*)(mlir::Operation *)> moduleOp;
+
   /// @brief Handle to the MLIR `OpBuilder`, stored as a pointer here to keep
   /// implementation details out of CUDA-Q code
   std::unique_ptr<mlir::ImplicitLocOpBuilder,
@@ -445,20 +452,32 @@ private:
   }
 
   /// @brief Storage for any user-provided state-vector data.
-  detail::StateVectorStorage stateVectorStorage;
+  std::unique_ptr<detail::StateVectorStorage> stateVectorStorage =
+      std::make_unique<detail::StateVectorStorage>();
 
 public:
   /// @brief The constructor, takes the input `KernelBuilderType`s which is
   /// used to create the MLIR function type
   kernel_builder(std::vector<detail::KernelBuilderType> &types)
       : context(detail::initializeContext(), detail::deleteContext),
-        opBuilder(nullptr, [](mlir::ImplicitLocOpBuilder *) {}),
-        jitEngine(nullptr, [](mlir::ExecutionEngine *) {}) {
-    auto *ptr =
+        moduleOp(nullptr, detail::deleteModule),
+        opBuilder(nullptr, detail::deleteBuilder),
+        jitEngine(nullptr, detail::deleteJitEngine) {
+    auto [builderPtr, modulePtr] =
         detail::initializeBuilder(context.get(), types, arguments, kernelName);
-    opBuilder = std::unique_ptr<mlir::ImplicitLocOpBuilder,
-                                void (*)(mlir::ImplicitLocOpBuilder *)>(
-        ptr, detail::deleteBuilder);
+    moduleOp.reset(modulePtr);
+    opBuilder.reset(builderPtr);
+  }
+
+  kernel_builder(kernel_builder &&) = default;
+
+  kernel_builder &operator=(kernel_builder &&other) noexcept {
+    static_assert(std::is_nothrow_move_constructible_v<kernel_builder>);
+    if (this != &other) {
+      this->~kernel_builder();
+      ::new (static_cast<void *>(this)) kernel_builder(std::move(other));
+    }
+    return *this;
   }
 
   /// @brief Return the `QuakeValue` arguments
@@ -502,13 +521,13 @@ public:
   /// reference may contain garbage. This behavior is identical to a C++ lambda
   /// capture by reference.
   QuakeValue qalloc(std::vector<std::complex<double>> &state) {
-    return detail::qalloc(*opBuilder.get(), stateVectorStorage,
+    return detail::qalloc(*opBuilder.get(), *stateVectorStorage,
                           detail::StateVectorVariant{&state},
                           simulation_precision::fp64);
   }
   // Overload for complex<float> vector.
   QuakeValue qalloc(std::vector<std::complex<float>> &state) {
-    return detail::qalloc(*opBuilder.get(), stateVectorStorage,
+    return detail::qalloc(*opBuilder.get(), *stateVectorStorage,
                           detail::StateVectorVariant{&state},
                           simulation_precision::fp32);
   }
@@ -516,7 +535,7 @@ public:
   // Overload for `cudaq::state`
   QuakeValue qalloc(const cudaq::state &state) {
     return detail::qalloc(*opBuilder.get(), const_cast<cudaq::state *>(&state),
-                          stateVectorStorage);
+                          *stateVectorStorage);
   }
 
   /// @brief Return a `QuakeValue` representing the constant floating-point
@@ -981,7 +1000,7 @@ public:
   void jitCode(std::vector<std::string> extraLibPaths = {}) override {
     auto [wasChanged, ptr] =
         detail::jitCode(*opBuilder, jitEngine.get(), jitEngineToModuleHash,
-                        kernelName, extraLibPaths, stateVectorStorage);
+                        kernelName, extraLibPaths, *stateVectorStorage);
     // If we had a jitEngine, but the code changed, delete the one we had.
     if (jitEngine && wasChanged)
       detail::deleteJitEngine(jitEngine.release());
@@ -1005,7 +1024,7 @@ public:
       jitCode(extraLibPaths);
     }
     detail::invokeCode(*opBuilder, jitEngine.get(), kernelName, argsArray,
-                       extraLibPaths, stateVectorStorage);
+                       extraLibPaths, *stateVectorStorage);
   }
 
   /// @brief The call operator for the kernel_builder, takes as input the

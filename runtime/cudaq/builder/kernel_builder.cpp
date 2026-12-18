@@ -140,17 +140,17 @@ MLIRContext *initializeContext() {
 void deleteContext(MLIRContext *context) { delete context; }
 void deleteJitEngine(ExecutionEngine *jit) { delete jit; }
 
-ImplicitLocOpBuilder *
+std::pair<ImplicitLocOpBuilder *, Operation *>
 initializeBuilder(MLIRContext *context,
                   std::vector<KernelBuilderType> &inputTypes,
                   std::vector<QuakeValue> &arguments, std::string &kernelName) {
   CUDAQ_INFO("Creating the MLIR ImplicitOpBuilder.");
 
   auto location = FileLineColLoc::get(context, "<builder>", 1, 1);
-  auto *opBuilder = new ImplicitLocOpBuilder(location, context);
+  auto opBuilder = std::make_unique<ImplicitLocOpBuilder>(location, context);
 
-  auto moduleOp = opBuilder->create<ModuleOp>();
-  opBuilder->setInsertionPointToEnd(moduleOp.getBody());
+  OwningOpRef<ModuleOp> moduleOp(opBuilder->create<ModuleOp>());
+  opBuilder->setInsertionPointToEnd(moduleOp->getBody());
 
   // Convert our cudaq builder Types into mlir::Types
   std::vector<Type> types;
@@ -182,7 +182,11 @@ initializeBuilder(MLIRContext *context,
   opBuilder->setInsertionPointToStart(entryBlock);
   auto terminator = opBuilder->create<func::ReturnOp>();
   opBuilder->setInsertionPoint(terminator);
-  return opBuilder;
+  return {opBuilder.release(), moduleOp.release().getOperation()};
+}
+void deleteModule(Operation *module) {
+  if (module)
+    module->erase();
 }
 void deleteBuilder(ImplicitLocOpBuilder *builder) { delete builder; }
 
@@ -977,7 +981,8 @@ jitCode(ImplicitLocOpBuilder &builder, ExecutionEngine *jit,
 
   CUDAQ_INFO("kernel_builder running jitCode.");
 
-  auto module = currentModule.clone();
+  mlir::OwningOpRef<mlir::ModuleOp> ownedModule(currentModule.clone());
+  auto module = *ownedModule;
   auto ctx = module.getContext();
   SmallVector<mlir::NamedAttribute> names;
   names.emplace_back(mlir::StringAttr::get(ctx, kernelName),
@@ -1057,7 +1062,6 @@ jitCode(ImplicitLocOpBuilder &builder, ExecutionEngine *jit,
   CUDAQ_INFO(" - Creating the MLIR ExecutionEngine");
   auto uniqueJit = cudaq_internal::compiler::takeEngineOrThrow(
       cudaq_internal::compiler::createExecutionEngine(module, opts));
-  jit = uniqueJit.release();
 
   CUDAQ_INFO("- JIT Engine created successfully.");
 
@@ -1068,16 +1072,17 @@ jitCode(ImplicitLocOpBuilder &builder, ExecutionEngine *jit,
   // Need to first invoke the init_func()
   auto kernelInitFunc = properName + ".init_func";
   auto kernelInit = reinterpret_cast<void (*)()>(
-      cudaq_internal::compiler::lookupOrThrow(*jit, kernelInitFunc));
+      cudaq_internal::compiler::lookupOrThrow(*uniqueJit, kernelInitFunc));
   kernelInit();
 
   // Need to first invoke the kernelRegFunc()
   auto kernelRegFunc = properName + ".kernelRegFunc";
   auto kernelReg = reinterpret_cast<void (*)()>(
-      cudaq_internal::compiler::lookupOrThrow(*jit, kernelRegFunc));
+      cudaq_internal::compiler::lookupOrThrow(*uniqueJit, kernelRegFunc));
   kernelReg();
 
   // Map this JIT Engine to its unique hash integer.
+  jit = uniqueJit.release();
   jitHash.insert({jit, moduleHash});
   return std::make_tuple(true, jit);
 }
@@ -1129,7 +1134,8 @@ std::string to_quake(ImplicitLocOpBuilder &builder) {
   // the programmer is done building up the kernel even though they've asked
   // to look at the quake code. So we'll clone here, and add the return op
   // (we have to or the print out string will be invalid (verifier failed)).
-  auto clonedModule = module.clone();
+  mlir::OwningOpRef<mlir::ModuleOp> ownedClonedModule(module.clone());
+  auto clonedModule = *ownedClonedModule;
 
   func::FuncOp unwrappedParentFunc = llvm::cast<func::FuncOp>(parentFunc);
   llvm::StringRef symName = unwrappedParentFunc.getSymName();
