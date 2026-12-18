@@ -90,8 +90,9 @@ quantum error correction (QEC) decoders [Patti2025]_.
 
 PTSBE requires:
 
-- A static circuit — no mid-circuit measurements, no ``reset``, and no
-  measurement-dependent conditional logic.
+- A circuit without measurement-dependent conditional logic. ``reset`` and
+  mid-circuit measurements are supported; see `Unsupported Kernels`_ for the
+  conditions.
 - A local simulator backend.
 
 Quick Start
@@ -325,6 +326,11 @@ as with ``cudaq.sample`` (``cudaq::sample``). Set ``explicit_measurements`` to
 get every measurement in the order it happened instead, as with the same
 option of ``cudaq.sample``. It also populates the sequential data. A kernel
 without a measurement is rejected with this option.
+
+A kernel with a mid-circuit measurement needs ``explicit_measurements``. The
+trajectories then also branch on the outcome of each mid-circuit measurement,
+so the execution data can hold more trajectories than ``max_trajectories``.
+The same holds for a channel that is not a unitary mixture.
 
 .. tab:: Python
 
