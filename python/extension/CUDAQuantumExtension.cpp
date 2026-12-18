@@ -6,6 +6,7 @@
  * the terms of the Apache License 2.0 which accompanies this distribution.    *
  ******************************************************************************/
 
+#include "common/CommandLineOptions.h"
 #include "cudaq.h"
 #include "cudaq_internal/compiler/RuntimeMLIR.h"
 #include "runtime/common/py_AnalogHamiltonian.h"
@@ -221,6 +222,19 @@ NB_MODULE(_quakeDialects, m) {
       "Provide the seed for backend quantum kernel simulation, and for "
       "randomized compiler passes such as Clifford+T synthesis. A seed of 0 "
       "leaves both unseeded.");
+  cudaqRuntime.def(
+      "set_inlining",
+      [](bool enabled) {
+        cudaq::setCommandLineOption(cudaq::CommandLineOption::NoInlining,
+                                    enabled ? 0 : 1);
+      },
+      nanobind::arg("enabled"),
+      "Choose whether calls between kernels are inlined when a kernel is "
+      "compiled. Inlining is on by default. This applies to kernels that are "
+      "compiled after the call, so set it before defining them.");
+  cudaqRuntime.def(
+      "is_inlining_enabled", []() { return !cudaq::isInliningDisabled(); },
+      "Whether calls between kernels are inlined when a kernel is compiled.");
   cudaqRuntime.def("num_available_gpus", &num_available_gpus,
                    "The number of available GPUs detected on the system.");
 

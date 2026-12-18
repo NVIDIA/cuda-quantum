@@ -7,6 +7,7 @@
  ******************************************************************************/
 
 #include "kernel_builder.h"
+#include "common/CommandLineOptions.h"
 #include "common/Environment.h"
 #include "common/FmtCore.h"
 #include "cudaq_internal/compiler/ExecutionEngine.h"
@@ -23,6 +24,7 @@
 #include "cudaq/Optimizer/Transforms/Passes.h"
 #include "cudaq/platform/quantum_platform.h"
 #include "cudaq/runtime/logger/logger.h"
+#include "llvm/Support/CodeGen.h"
 #include "mlir/Dialect/LLVMIR/LLVMDialect.h"
 #include "mlir/Dialect/Math/IR/Math.h"
 #include "mlir/ExecutionEngine/ExecutionEngine.h"
@@ -991,7 +993,8 @@ jitCode(ImplicitLocOpBuilder &builder, ExecutionEngine *jit,
   {
     PassManager pm(context);
     pm.addInstrumentation(std::make_unique<cudaq::TracePassInstrumentation>());
-    cudaq::opt::addKernelBuilderJITPrepPipeline(pm);
+    cudaq::opt::addKernelBuilderJITPrepPipeline(pm,
+                                                cudaq::isInliningDisabled());
     if (failed(pm.run(module)))
       throw std::runtime_error(
           "cudaq::builder failed to JIT compile the Quake representation.");
@@ -1036,6 +1039,11 @@ jitCode(ImplicitLocOpBuilder &builder, ExecutionEngine *jit,
   auto transformerTemp = [](llvm::Module *m) { return llvm::ErrorSuccess(); };
   opts.transformer = std::move(transformerTemp);
   opts.jitCodeGenOptLevel = llvm::CodeGenOptLevel::None;
+  // `-O` sets the level of the machine code generation, the same as it does
+  // for `llc`. Without it, the level stays `None`.
+  if (auto level = cudaq::getCodeGenOptLevel())
+    if (auto codeGenLevel = llvm::CodeGenOpt::getLevel(*level))
+      opts.jitCodeGenOptLevel = *codeGenLevel;
   SmallVector<StringRef, 4> sharedLibs;
   for (auto &lib : extraLibPaths) {
     CUDAQ_INFO("Extra library loaded: {}", lib);

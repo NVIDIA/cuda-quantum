@@ -12,6 +12,7 @@
 #include "ProgramFingerprint.h"
 #include "common/AnalogHamiltonian.h"
 #include "common/ArgumentWrapper.h"
+#include "common/CommandLineOptions.h"
 #include "common/Environment.h"
 #include "common/Timing.h"
 #include "cudaq_internal/compiler/ArgumentConversion.h"
@@ -1385,7 +1386,8 @@ static ModuleOp cleanLowerToCodegenKernel(ModuleOp mod,
     pm.addInstrumentation(std::make_unique<cudaq::TracePassInstrumentation>());
     std::string transport = getTransportLayer();
     cudaq::opt::addAOTPipelineConvertToQIR(
-        pm, transport, cudaq::opt::CodegenMode::normalize_and_optimize);
+        pm, transport, cudaq::opt::CodegenMode::normalize_and_optimize,
+        cudaq::isInliningDisabled());
     executeMLIRPassManager(mod, pm);
     return mod;
   }

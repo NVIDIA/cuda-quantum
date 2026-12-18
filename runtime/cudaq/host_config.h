@@ -69,6 +69,29 @@ public:
 #ifdef NVQPP_TARGET_BACKEND_CONFIG
 inline TargetSetter targetSetter(NVQPP_TARGET_BACKEND_CONFIG);
 #endif
+
+/// @brief Hands the options that `nvq++` was given to the runtime at program
+/// startup. See `common/CommandLineOptions.h` for the codes.
+class CommandLineOptionsSetter {
+public:
+  CommandLineOptionsSetter(const int *table, unsigned long numEntries,
+                           const char *strings, unsigned long stringsSize);
+};
+
+#ifdef NVQPP_COMMAND_LINE_OPTIONS
+/// The (code, value) pairs, flattened. Read only data.
+inline constexpr int commandLineOptionTable[] = {NVQPP_COMMAND_LINE_OPTIONS};
+/// The strings that values may refer to, each ended by a zero. One zero if
+/// there are none, because an array cannot be empty.
+#ifdef NVQPP_COMMAND_LINE_STRINGS
+inline constexpr char commandLineOptionStrings[] = {NVQPP_COMMAND_LINE_STRINGS};
+#else
+inline constexpr char commandLineOptionStrings[] = {0};
+#endif
+inline CommandLineOptionsSetter commandLineOptionsSetter(
+    commandLineOptionTable, sizeof(commandLineOptionTable) / (2 * sizeof(int)),
+    commandLineOptionStrings, sizeof(commandLineOptionStrings));
+#endif
 } // namespace detail
 
 } // namespace cudaq

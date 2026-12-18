@@ -134,6 +134,8 @@ Backend Configuration
 .. autofunction:: cudaq::reset_target
 .. autofunction:: cudaq::set_noise
 .. autofunction:: cudaq::unset_noise
+.. autofunction:: cudaq::set_inlining
+.. autofunction:: cudaq::is_inlining_enabled
 .. autofunction:: cudaq::register_set_target_callback
 .. autofunction:: cudaq::unregister_set_target_callback
 

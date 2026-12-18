@@ -33,9 +33,9 @@ from .common.fermionic_swap import fermionic_swap_builder
 from .common.givens import givens_builder
 from .kernel_decorator import DecoratorCapture, LinkedKernelCapture, isa_kernel_decorator
 from .quake_value import QuakeValue
-from .utils import (boundaryDiagnostic, containsMeasureHandle, emitFatalError,
-                    emitWarning, nvqppPrefix, getMLIRContext, recover_func_op,
-                    mlirTypeToPyType, cudaq__unique_attr_name,
+from .utils import (aotPrepPipeline, boundaryDiagnostic, containsMeasureHandle,
+                    emitFatalError, emitWarning, nvqppPrefix, getMLIRContext,
+                    recover_func_op, mlirTypeToPyType, cudaq__unique_attr_name,
                     mlirTypeFromPyType, emitErrorIfInvalidPauli,
                     globalRegisteredOperations, set_optimization_level_attr,
                     get_optimization_level_attr)
@@ -1791,8 +1791,7 @@ class PyKernel(object):
         if not hasattr(self, 'qkeModule'):
             self.qkeModule = cudaq_runtime.cloneModule(self.module)
             ctx = getMLIRContext()
-            pm = PassManager.parse("builtin.module(aot-prep-pipeline)",
-                                   context=ctx)
+            pm = PassManager.parse(aotPrepPipeline(), context=ctx)
             try:
                 with trace.span("cudaq.pipeline.aot"):
                     cudaq_runtime.runPassManager(pm, self.qkeModule)

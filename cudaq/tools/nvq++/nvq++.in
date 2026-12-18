@@ -140,10 +140,10 @@ function f_option_handling {
 	-fadd-dealloc)
 		ENABLE_ADD_DEALLOC=true
 		;;
-	-fno-aggressive-inline)
+	-fno-aggressive-inline | -fno-inlining)
 		ENABLE_AGGRESSIVE_INLINE=false
 		;;
-	-faggressive-inline)
+	-faggressive-inline | -finlining)
 		ENABLE_AGGRESSIVE_INLINE=true
 		;;
 	-fno-apply-specialization)
@@ -333,7 +333,12 @@ function show_help {
 	Enable/disable insertion of quantum deallocation operations.
 
 -f[no-]aggressive-inline
-	Enable/disable inlining pass.
+	Enable/disable inlining pass. When disabled, --disable-inlining is also
+	passed to cudaq-quake, cudaq-opt and cudaq-translate, so no stage inlines
+	calls between kernels.
+
+-f[no-]inlining
+	Alias for -f[no-]aggressive-inline.
 
 -f[no-]apply-specialization
 	Enable/disable specialization of quake.apply ops.
@@ -554,6 +559,7 @@ ENABLE_APPLY_SPECIALIZATION=true
 ENABLE_INJECT_IMPLICIT_OUTPUT=true
 ENABLE_LAMBDA_LIFTING=true
 QUANTUM_OPT_LEVEL=
+OPT_LEVEL=
 ENABLE_MLIR_LIB_LINKING=true
 DELETE_TEMPS=true
 TARGET_CONFIG=
@@ -871,6 +877,18 @@ while [ $# -ne 0 ]; do
 	-v)
 		ECHO=true
 		;;
+	-O | -O0 | -O1 | -O2 | -O3 | -Os | -Oz)
+		# Record the level, so the program can honor it. The compiler still
+		# gets the flag, like any other option that is not handled here.
+		case "$1" in
+		-O) OPT_LEVEL=1 ;;
+		-Os) OPT_LEVEL=4 ;;
+		-Oz) OPT_LEVEL=5 ;;
+		*) OPT_LEVEL="${1#-O}" ;;
+		esac
+		ARGS="${ARGS} $1"
+		CUDAQ_QUAKE_ARGS="${CUDAQ_QUAKE_ARGS} --Xcudaq $1"
+		;;
 	-std=*)
 		CPPSTD="$1"
 		CUDAQ_QUAKE_ARGS="${CUDAQ_QUAKE_ARGS} $1"
@@ -964,6 +982,46 @@ if [ -n "${QUANTUM_OPT_LEVEL}" ]; then
     esac
     CUDAQ_QUAKE_ARGS="${CUDAQ_QUAKE_ARGS} --quantum-opt-level=${QUANTUM_OPT_LEVEL}"
 fi
+
+# Without inlining, tell every tool in the pipeline, not only the opt pass
+# list that is built here. The pipelines that cudaq-opt and cudaq-translate
+# add themselves would otherwise inline.
+if ! ${ENABLE_AGGRESSIVE_INLINE}; then
+	CUDAQ_QUAKE_ARGS="${CUDAQ_QUAKE_ARGS} --disable-inlining"
+	CUDAQ_OPT_ARGS="${CUDAQ_OPT_ARGS} --disable-inlining"
+	CUDAQ_TRANSLATE_ARGS="${CUDAQ_TRANSLATE_ARGS} --disable-inlining"
+fi
+
+# Record the options in the program, as a table of (code, value) pairs. The
+# codes are those of `cudaq::CommandLineOption`, in
+# `runtime/common/CommandLineOptions.h`. All of the values here are integers.
+# An option with a string value would also define NVQPP_COMMAND_LINE_STRINGS,
+# a list of bytes (not text, to survive the shell) for the string block.
+# The table is a flat list of integers, so that the define has no braces or
+# spaces for the shell to treat specially.
+CLI_OPTIONS="3,$(${ENABLE_AGGRESSIVE_INLINE} && echo 0 || echo 1)"
+if [ -n "${OPT_LEVEL}" ]; then
+	CLI_OPTIONS="${CLI_OPTIONS},1,${OPT_LEVEL}"
+fi
+if [ -n "${QUANTUM_OPT_LEVEL}" ]; then
+	CLI_OPTIONS="${CLI_OPTIONS},2,${QUANTUM_OPT_LEVEL}"
+fi
+
+# Pass `-O` on to the stages that optimize the LLVM code and generate the
+# object code. (The front end has it already, as `--Xcudaq -O`.) Without a `-O`,
+# those stages keep their own defaults. Neither `llc` nor the code generator
+# has size levels, so `-Os` and `-Oz` use the default level 2 for them.
+if [ -n "${OPT_LEVEL}" ]; then
+	case "${OPT_LEVEL}" in
+	4) TRANSLATE_OPT_ARGS="--opt-level=2 --size-level=1"; LLC_OPT_LEVEL=2 ;;
+	5) TRANSLATE_OPT_ARGS="--opt-level=2 --size-level=2"; LLC_OPT_LEVEL=2 ;;
+	*) TRANSLATE_OPT_ARGS="--opt-level=${OPT_LEVEL}"; LLC_OPT_LEVEL="${OPT_LEVEL}" ;;
+	esac
+	CUDAQ_TRANSLATE_ARGS="${CUDAQ_TRANSLATE_ARGS} ${TRANSLATE_OPT_ARGS}"
+	LLC_FLAGS="-O${LLC_OPT_LEVEL}${LLC_FLAGS#-O2}"
+fi
+
+PREPROCESSOR_DEFINES="${PREPROCESSOR_DEFINES} -D NVQPP_COMMAND_LINE_OPTIONS=${CLI_OPTIONS}"
 
 # Configure the NVQIR link line if this is in refactored mode
 NVQIR_LIBS="${NVQIR_LIBS}${NVQIR_SIMULATION_BACKEND}"

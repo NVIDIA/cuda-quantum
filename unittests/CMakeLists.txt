@@ -257,6 +257,16 @@ target_link_libraries(test_exec_ctx_thread
   gtest_main)
 cudaq_gtest_discover_tests(test_exec_ctx_thread DISCOVERY_TIMEOUT 120)
 
+# This test is compiled with the defines that nvq++ generates, to check that
+# host_config.h turns them into data that the runtime can read.
+add_executable(test_command_line_options common/CommandLineOptionsTester.cpp)
+set_source_files_properties(common/CommandLineOptionsTester.cpp PROPERTIES
+  COMPILE_DEFINITIONS
+  "NVQPP_COMMAND_LINE_OPTIONS=3,1,1,2;NVQPP_COMMAND_LINE_STRINGS=104,105,0,111,107,0")
+target_include_directories(test_command_line_options PRIVATE ${CMAKE_SOURCE_DIR}/runtime)
+target_link_libraries(test_command_line_options PRIVATE cudaq gtest_main)
+cudaq_gtest_discover_tests(test_command_line_options DISCOVERY_TIMEOUT 120)
+
 add_executable(test_base64 common/Base64Tester.cpp)
 target_link_libraries(test_base64 PRIVATE cudaq gtest_main)
 cudaq_gtest_discover_tests(test_base64 DISCOVERY_TIMEOUT 120)

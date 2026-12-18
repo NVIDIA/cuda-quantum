@@ -398,6 +398,8 @@ _register_target_config = cudaq_runtime._register_target_config
 _discover_external_backends()
 del _discover_external_backends
 set_random_seed = cudaq_runtime.set_random_seed
+set_inlining = cudaq_runtime.set_inlining
+is_inlining_enabled = cudaq_runtime.is_inlining_enabled
 mpi = cudaq_runtime.mpi
 num_available_gpus = cudaq_runtime.num_available_gpus
 
@@ -637,6 +639,10 @@ def parse_args(args: Sequence[str] | None = None):
 
     This function must be called explicitly. Importing ``cudaq`` does not
     inspect or parse command-line arguments.
+
+    Besides the target options, it accepts ``--cudaq-full-stack-trace`` and
+    ``--cudaq-disable-inlining``. The latter keeps calls between kernels instead
+    of inlining them, like ``cudaq.set_inlining(False)``.
     """
     import argparse
 
@@ -647,6 +653,9 @@ def parse_args(args: Sequence[str] | None = None):
     parser.add_argument('--cudaq-full-stack-trace',
                         action='store_true',
                         dest='full_stack_trace')
+    parser.add_argument('--cudaq-disable-inlining',
+                        action='store_true',
+                        dest='disable_inlining')
 
     # Parse only known arguments to avoid errors from unrecognized options
     args, _ = parser.parse_known_args(args)
@@ -654,8 +663,14 @@ def parse_args(args: Sequence[str] | None = None):
     if not args.full_stack_trace:
         sys.tracebacklimit = 0
 
+    # Do not inline calls between kernels. This is `set_inlining(False)`, so it
+    # applies to the kernels that are compiled after this call.
+    if args.disable_inlining:
+        set_inlining(False)
+
     args = vars(args)  # convert to dict
     args.pop('full_stack_trace', None)
+    args.pop('disable_inlining', None)
 
     cudaq_runtime.initialize_cudaq(**args)
 

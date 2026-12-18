@@ -36,8 +36,10 @@ namespace cudaq {
 /// optimizer. `targetMachine` must outlive the returned std::function.
 /// Note: this is a modified version of mlir::makeOptimizingTransformer that
 /// disables vectorization by default.
-std::function<llvm::Error(llvm::Module *)>
-makeOptimizingTransformer(unsigned optLevel, unsigned sizeLevel,
-                          llvm::TargetMachine *targetMachine,
-                          bool allowVectorization = false);
+/// If `disableInlining` is set, the functions that the module defines are
+/// marked `noinline` first, so that the optimizer leaves the calls between
+/// them in place. A function that must always be inlined is left alone.
+std::function<llvm::Error(llvm::Module *)> makeOptimizingTransformer(
+    unsigned optLevel, unsigned sizeLevel, llvm::TargetMachine *targetMachine,
+    bool allowVectorization = false, bool disableInlining = false);
 } // namespace cudaq

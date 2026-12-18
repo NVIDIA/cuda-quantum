@@ -1,0 +1,36 @@
+// ========================================================================== //
+// Copyright (c) 2026 NVIDIA Corporation & Affiliates.                        //
+// All rights reserved.                                                       //
+//                                                                            //
+// This source code and the accompanying materials are made available under   //
+// the terms of the Apache License 2.0 which accompanies this distribution.   //
+// ========================================================================== //
+
+// cudaq-translate inlines calls between kernels on the way to QIR, unless it
+// is told not to.
+
+// RUN: cudaq-translate --convert-to=qir %s | FileCheck %s --check-prefix=INLINED
+// RUN: cudaq-translate --convert-to=qir --disable-inlining %s | FileCheck %s --check-prefix=KEPT
+
+// The base profile has no calls, so it cannot be generated without inlining.
+// RUN: not cudaq-translate --convert-to=qir-base --disable-inlining %s 2>&1 | FileCheck %s --check-prefix=BASE
+
+func.func @callee(%arg0: !quake.ref) {
+  quake.x %arg0 : (!quake.ref) -> ()
+  return
+}
+
+func.func @caller() attributes {"cudaq-entrypoint", "cudaq-kernel"} {
+  %0 = quake.alloca !quake.ref
+  call @callee(%0) : (!quake.ref) -> ()
+  return
+}
+
+// INLINED-LABEL: define void @caller()
+// INLINED-NOT:     call void @callee
+// INLINED:         call void @__quantum__qis__x
+
+// KEPT-LABEL: define void @caller()
+// KEPT:         call void @callee
+
+// BASE: unexpected call in QIR base profile
