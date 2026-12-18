@@ -445,15 +445,18 @@ struct NullCableOpToIntRewrite
     return success();
   }
 };
+} // namespace
 
 template <typename OP>
-Type getInitialType(OP op, unsigned off) {
+static Type getInitialType(OP op, unsigned off) {
   ArrayAttr initialArgs =
       op->template getAttrOfType<ArrayAttr>(InitialArgTypesAttrName);
   if (!initialArgs)
     return {};
   return cast<TypeAttr>(initialArgs[off]).getValue();
 }
+
+namespace {
 
 template <typename M>
 struct ApplyNoiseOpRewrite
@@ -1206,6 +1209,7 @@ struct UnwrapOpErase : public OpConversionPattern<cudaq::quake::UnwrapOp> {
 // The control-value invokers take one control-polarity mask word per this many
 // control operands. `NVQIR.cpp` decodes the same width.
 static constexpr unsigned invokeMaskWordBits = 64;
+} // namespace
 
 static bool isaVeqArgument(Type ty) {
   // TODO: Need a way to identify arrays when using the opaque pointer
@@ -1220,6 +1224,7 @@ static bool isaVeqArgument(Type ty) {
 }
 
 namespace {
+
 /// The controls of a gate in the order the generalized invokers take them:
 /// registers as (length, Array *) pairs, then qubits as Qubit *.
 struct PartitionedControls {
@@ -1283,6 +1288,8 @@ static void appendControlMask(ArrayRef<bool> open, SmallVectorImpl<Value> &args,
     args.emplace_back(arith::ConstantIntOp::create(
         rewriter, loc, static_cast<std::int64_t>(word), 64));
 }
+
+namespace {
 
 template <typename M>
 struct CustomUnitaryOpPattern : public QubitHelperConversionPattern<
@@ -2017,7 +2024,7 @@ struct QuantumGatePattern : public OpConversionPattern<OP> {
           std::swap(opParams[0], opParams[1]);
           auto fltTy = cast<FloatType>(opParams[0].getType());
           Value pi = arith::ConstantFloatOp::create(rewriter, loc, fltTy,
-                                                    llvm::APFloat{M_PI});
+                                                    APFloat{M_PI});
           opParams[0] = arith::SubFOp::create(rewriter, loc, opParams[0], pi);
           opParams[1] = arith::AddFOp::create(rewriter, loc, opParams[1], pi);
         } else if constexpr (std::is_same_v<OP, cudaq::quake::U3Op>) {
@@ -2398,6 +2405,7 @@ struct CallableClosurePattern
     return success();
   }
 };
+} // namespace
 
 //===----------------------------------------------------------------------===//
 //===----------------------------------------------------------------------===//
@@ -2431,8 +2439,6 @@ static void commonQuakeHandlingPatterns(RewritePatternSet &patterns,
 //===----------------------------------------------------------------------===//
 // QEC declaration-op lowering patterns.
 //===----------------------------------------------------------------------===//
-
-namespace {
 
 // Materialize the `Result*` post-conversion type expected by the QIR
 // runtime ABI.
@@ -2565,6 +2571,8 @@ unpackSequence(Location loc, ConversionPatternRewriter &rewriter,
   return {asPtrPtr, size};
 }
 
+namespace {
+
 struct DetectorOpConversion
     : public OpConversionPattern<cudaq::qec::DetectorOp> {
   using OpConversionPattern::OpConversionPattern;
@@ -2624,7 +2632,6 @@ struct PairDetectorsOpConversion
     return success();
   }
 };
-
 } // namespace
 
 static void commonQECHandlingPatterns(RewritePatternSet &patterns,
@@ -2642,9 +2649,11 @@ static void commonQECHandlingPatterns(RewritePatternSet &patterns,
 /// conversion to the LLVM dialect, where the type converter maps it to
 /// `!llvm.ptr`.
 template <bool opaquePtr>
-Type GetOpaquePointerType(MLIRContext *ctx) {
+static Type GetOpaquePointerType(MLIRContext *ctx) {
   return cudaq::cc::PointerType::get(NoneType::get(ctx));
 }
+
+namespace {
 
 /// The modifier class for the "full QIR" API.
 template <bool opaquePtr>
@@ -3251,7 +3260,6 @@ struct QuakeToQIRAPIFinalPass
     cudaq::opt::setQIRProfileModuleFlags(module, api);
   }
 };
-
 } // namespace
 
 /// Does any call in \p module target a kernel that the module also defines?

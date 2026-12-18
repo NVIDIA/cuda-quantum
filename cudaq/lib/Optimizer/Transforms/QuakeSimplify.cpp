@@ -164,7 +164,7 @@ static void eraseOrForward(cudaq::quake::OperatorInterface operation,
     return;
   }
 
-  llvm::SmallVector<Value> wires;
+  SmallVector<Value> wires;
   for (Value control : operation.getControls())
     if (isa<cudaq::quake::WireType>(control.getType()))
       wires.push_back(control);

@@ -422,10 +422,10 @@ void cudaq::opt::registerCliffordTPipelines() {
 }
 
 void cudaq::opt::addPhaseLifecycle(OpPassManager &pm) {
-  pm.addNestedPass<func::FuncOp>(mlir::createCSEPass());
+  pm.addNestedPass<func::FuncOp>(createCSEPass());
   pm.addNestedPass<func::FuncOp>(cudaq::opt::createNormalizePhasePlacement());
   pm.addNestedPass<func::FuncOp>(cudaq::opt::createLowerPhase());
-  pm.addNestedPass<func::FuncOp>(mlir::createCanonicalizerPass());
+  pm.addNestedPass<func::FuncOp>(createCanonicalizerPass());
 }
 
 void cudaq::opt::addJITDeployPipeline(OpPassManager &pm,

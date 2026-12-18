@@ -20,11 +20,12 @@
 #include <string>
 
 using namespace mlir;
-using namespace cudaq::opt;
+
+static bool isGate(Operation *op) {
+  return isa<cudaq::quake::OperatorInterface>(op);
+}
 
 namespace {
-
-bool isGate(Operation *op) { return isa<cudaq::quake::OperatorInterface>(op); }
 
 /// Parse `text` and expose the gates of its one function in textual order.
 struct Fixture {
@@ -45,21 +46,24 @@ struct Fixture {
     });
   }
 
-  Operation *next(unsigned i) { return getNextInChain(gates[i], isGate); }
-  Operation *prev(unsigned i) { return getPrevInChain(gates[i], isGate); }
-  bool head(unsigned i) { return isChainHead(gates[i], isGate); }
+  Operation *next(unsigned i) {
+    return cudaq::opt::getNextInChain(gates[i], isGate);
+  }
+  Operation *prev(unsigned i) {
+    return cudaq::opt::getPrevInChain(gates[i], isGate);
+  }
+  bool head(unsigned i) { return cudaq::opt::isChainHead(gates[i], isGate); }
 
   /// next and prev are one relation read in two directions.
   void expectInverse() {
     for (Operation *op : gates) {
-      if (Operation *n = getNextInChain(op, isGate))
-        EXPECT_EQ(getPrevInChain(n, isGate), op);
-      if (Operation *p = getPrevInChain(op, isGate))
-        EXPECT_EQ(getNextInChain(p, isGate), op);
+      if (Operation *n = cudaq::opt::getNextInChain(op, isGate))
+        EXPECT_EQ(cudaq::opt::getPrevInChain(n, isGate), op);
+      if (Operation *p = cudaq::opt::getPrevInChain(op, isGate))
+        EXPECT_EQ(cudaq::opt::getNextInChain(p, isGate), op);
     }
   }
 };
-
 } // namespace
 
 TEST(SingleQubitChainTest, StraightLine) {
@@ -258,8 +262,8 @@ TEST(SingleQubitChainTest, ForEachVisitsHeadsInOrderAndSurvivesErasure) {
   ASSERT_TRUE(func);
   SmallVector<unsigned> sizes;
   SmallVector<std::string> headNames;
-  forEachSingleQubitChain(
-      func.getBody().front(), isGate, [&](SingleQubitChain &chain) {
+  cudaq::opt::forEachSingleQubitChain(
+      func.getBody().front(), isGate, [&](cudaq::opt::SingleQubitChain &chain) {
         sizes.push_back(chain.operations.size());
         headNames.push_back(
             chain.operations.front()->getName().getStringRef().str());

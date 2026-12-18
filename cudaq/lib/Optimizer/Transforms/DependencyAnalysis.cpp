@@ -47,10 +47,12 @@ typedef std::size_t PhysicalQID;
 /// A `VirtualQID` is a unique identifier for a virtual wire.
 /// It is a handy way to refer to a specific virtual wire.
 typedef std::size_t VirtualQID;
+} // namespace
 
 /// Given a `quake` operation and an result index for a wire result,
 /// returns the corresponding operand index for the wire input.
-std::size_t getOperandIDXFromResultIDX(std::size_t resultidx, Operation *op) {
+static std::size_t getOperandIDXFromResultIDX(std::size_t resultidx,
+                                              Operation *op) {
   // The results for a measure are `(!quake.measure, !quake.wire)`
   if (isa<RAW_MEASURE_OPS>(op))
     return 0;
@@ -68,7 +70,8 @@ std::size_t getOperandIDXFromResultIDX(std::size_t resultidx, Operation *op) {
 /// returns the corresponding result index for the wire result.
 /// This is almost the inverse of `getOperandIDXFromResultIDX`,
 /// and is the inverse if `quake.measure` results are ignored.
-std::size_t getResultIDXFromOperandIDX(std::size_t operand_idx, Operation *op) {
+static std::size_t getResultIDXFromOperandIDX(std::size_t operand_idx,
+                                              Operation *op) {
   // The results for a measure are `(!quake.measure, !quake.wire)`
   if (isa<RAW_MEASURE_OPS>(op))
     return 1;
@@ -85,6 +88,8 @@ std::size_t getResultIDXFromOperandIDX(std::size_t operand_idx, Operation *op) {
   assert(operand_idx >= numPrecedingClassical && "invalid operand index");
   return operand_idx - numPrecedingClassical;
 }
+
+namespace {
 
 /// Represents a qubit lifetime from the first cycle it is in use
 /// to the last cycle it is in use (inclusive).
@@ -775,8 +780,8 @@ protected:
 
   /// A helper to gather the MLIR values that will be used as operands for this
   /// operation when generating code, based on the dependencies of this node.
-  SmallVector<mlir::Value> gatherOperands(OpBuilder &builder) {
-    SmallVector<mlir::Value> operands(dependencies.size());
+  SmallVector<Value> gatherOperands(OpBuilder &builder) {
+    SmallVector<Value> operands(dependencies.size());
     for (std::size_t i = 0; i < dependencies.size(); i++) {
       auto dependency = dependencies[i];
 
@@ -1910,8 +1915,7 @@ public:
   TerminatorDependencyNode(Operation *terminator,
                            SmallVector<DependencyEdge> dependencies)
       : OpDependencyNode(terminator, dependencies) {
-    assert(terminator->hasTrait<mlir::OpTrait::ReturnLike>() &&
-           "Invalid terminator");
+    assert(terminator->hasTrait<OpTrait::ReturnLike>() && "Invalid terminator");
     for (auto dependency : dependencies)
       if (dependency.qid.has_value())
         qids.insert(dependency.qid.value());
@@ -2634,7 +2638,7 @@ public:
       freevars.insert(freevar);
     }
 
-    results = SmallVector<mlir::Type>(op.getResultTypes());
+    results = SmallVector<Type>(op.getResultTypes());
     // Unfortunately, some metadata won't be computed properly by
     // OpDependencyNode constructor, so recompute here
     height = 0;
@@ -2920,12 +2924,13 @@ public:
     this->DependencyNode::updateQID(old_qid, new_qid);
   }
 };
+} // namespace
 
 /// Validates that \p op meets the assumptions:
 /// * operations are in linear value semantics
 /// * control flow operations (except `if`s) are not allowed
 /// * memory stores may be rearranged (this is not a hard error)
-bool validateOp(Operation *op) {
+static bool validateOp(Operation *op) {
   if (isQuakeOperation(op) && !cudaq::quake::isLinearValueForm(op) &&
       !isa<cudaq::quake::DiscriminateOp>(op)) {
     op->emitRemark("DependencyAnalysisPass: requires all quake operations to "
@@ -2939,19 +2944,19 @@ bool validateOp(Operation *op) {
     return false;
   }
 
-  if (isa<mlir::BranchOpInterface>(op)) {
+  if (isa<BranchOpInterface>(op)) {
     op->emitRemark("DependencyAnalysisPass: branching operations are not "
                    "supported. Function will be skipped");
     return false;
   }
 
-  if (isa<mlir::CallOpInterface>(op)) {
+  if (isa<CallOpInterface>(op)) {
     op->emitRemark("DependencyAnalysisPass: function calls are not supported. "
                    "Function will be skipped");
     return false;
   }
 
-  if (hasEffect<mlir::MemoryEffects::Write>(op) && !isQuakeOperation(op)) {
+  if (hasEffect<MemoryEffects::Write>(op) && !isQuakeOperation(op)) {
     op->emitWarning("DependencyAnalysisPass: memory stores are volatile and "
                     "may be reordered");
   }
@@ -2968,7 +2973,7 @@ bool validateOp(Operation *op) {
 
 /// Validates that \p func meets the assumptions:
 /// * function bodies contain a single block
-[[maybe_unused]] bool validateFunc(func::FuncOp func) {
+[[maybe_unused]] static bool validateFunc(func::FuncOp func) {
   if (func.getBlocks().size() != 1) {
     func.emitRemark("DependencyAnalysisPass: multiple blocks are not "
                     "supported. Function will be skipped");
@@ -2984,6 +2989,8 @@ bool validateOp(Operation *op) {
 
   return true;
 }
+
+namespace {
 
 class DependencyAnalysisEngine {
 private:
@@ -3004,7 +3011,7 @@ public:
   /// only happen if the entirety of a wire is irrelevant to the block
   /// terminator, in which case it is considered to be dead code)
   DependencyBlock *
-  visitBlock(mlir::Block *b,
+  visitBlock(Block *b,
              SmallVector<DependencyNode::DependencyEdge> dependencies) {
     SmallVector<ArgDependencyNode *> argdnodes;
     for (auto targ : b->getArguments()) {
@@ -3032,7 +3039,7 @@ public:
         roots[node] = &op;
 
       if (isTerminator) {
-        assert(op.hasTrait<mlir::OpTrait::IsTerminator>() &&
+        assert(op.hasTrait<OpTrait::IsTerminator>() &&
                "Illegal terminator op!");
         terminator = static_cast<TerminatorDependencyNode *>(node);
       }
@@ -3277,5 +3284,4 @@ struct DependencyAnalysisPass
     }
   }
 };
-
 } // namespace

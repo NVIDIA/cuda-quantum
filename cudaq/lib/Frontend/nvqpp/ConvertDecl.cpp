@@ -76,7 +76,7 @@ bool QuakeBridgeVisitor::needToLowerFunction(const clang::FunctionDecl *decl) {
   return false;
 }
 
-llvm::StringRef QuakeBridgeVisitor::getSymbolName(const clang::NamedDecl *x) {
+StringRef QuakeBridgeVisitor::getSymbolName(const clang::NamedDecl *x) {
   if (auto *parm = dyn_cast<clang::ParmVarDecl>(x))
     if (auto *func = dyn_cast<clang::FunctionDecl>(parm->getDeclContext()))
       if (auto *pattern = func->getTemplateInstantiationPattern())
@@ -84,17 +84,17 @@ llvm::StringRef QuakeBridgeVisitor::getSymbolName(const clang::NamedDecl *x) {
           if (patternParm->isParameterPack() &&
               patternParm->getName() == parm->getName()) {
             // Every element of the pack is named for the pack.
-            std::string name = (parm->getName() + "." +
-                                llvm::Twine(parm->getFunctionScopeIndex()))
-                                   .str();
+            std::string name =
+                (parm->getName() + "." + Twine(parm->getFunctionScopeIndex()))
+                    .str();
             return astContext->Idents.get(name).getName();
           }
   return x->getName();
 }
 
-llvm::SmallVector<const clang::FieldDecl *>
+SmallVector<const clang::FieldDecl *>
 QuakeBridgeVisitor::getKernelClassMembers(const clang::FunctionDecl *x) {
-  llvm::SmallVector<const clang::FieldDecl *> members;
+  SmallVector<const clang::FieldDecl *> members;
   auto *method = dyn_cast<clang::CXXMethodDecl>(x);
   if (!method || method->isStatic() || method->getParent()->isLambda() ||
       method->getOverloadedOperator() != clang::OO_Call ||
@@ -667,7 +667,7 @@ QuakeBridgeVisitor::declareVariable(clang::VarDecl *x, Type type,
   }
   if (auto qType = dyn_cast<cudaq::quake::VeqType>(type)) {
     // Variable is of !quake.veq type.
-    mlir::Value qreg;
+    Value qreg;
     std::size_t qregSize = qType.getSize();
     if (qregSize == 0 || (x->hasInit() && init)) {
       // This is a `qreg q(N);` or `qreg &name = exp;`
@@ -678,7 +678,7 @@ QuakeBridgeVisitor::declareVariable(clang::VarDecl *x, Type type,
       qreg = *init;
     } else {
       // this is a qreg<N> q;
-      auto qregSizeVal = mlir::arith::ConstantIntOp::create(
+      auto qregSizeVal = arith::ConstantIntOp::create(
           builder, loc, builder.getIntegerType(64), qregSize);
       if (qregSize != 0)
         qreg = cudaq::quake::AllocaOp::create(builder, loc, qType);
@@ -696,8 +696,8 @@ QuakeBridgeVisitor::declareVariable(clang::VarDecl *x, Type type,
       symbolTable.insert(name, *init);
       return std::nullopt;
     }
-    auto zero = mlir::arith::ConstantIntOp::create(
-        builder, loc, builder.getIntegerType(64), 0);
+    auto zero = arith::ConstantIntOp::create(builder, loc,
+                                             builder.getIntegerType(64), 0);
     auto qregSizeOne = cudaq::quake::AllocaOp::create(
         builder, loc, cudaq::quake::VeqType::get(builder.getContext(), 1));
     Value addressTheQubit =

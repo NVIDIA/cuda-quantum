@@ -79,6 +79,7 @@ namespace {
 struct ExpPauliTargetPlan {
   SmallVector<cudaq::opt::StaticQubitTarget> qubits;
 };
+} // namespace
 
 /// Validate and plan every scalar qubit represented by ExpPauli targets.
 ///
@@ -109,7 +110,6 @@ planStaticExpPauliTargets(ValueRange targets, std::size_t expectedQubits) {
     return std::nullopt;
   return plan;
 }
-} // namespace
 
 std::optional<std::size_t>
 cudaq::getKnownNumControls(cudaq::quake::OperatorInterface op) {
@@ -199,11 +199,11 @@ static LogicalResult checkAndExtractControls(cudaq::quake::OperatorInterface op,
     PATTERN##Type()                                                            \
         : cudaq::DecompositionPatternType(                                     \
               std::vector<cudaq::DecompositionPatternVariant>{__VA_ARGS__}) {} \
-    llvm::StringRef getPatternName() const override { return #PATTERN; }       \
-    std::unique_ptr<mlir::RewritePattern>                                      \
-    create(mlir::MLIRContext *context, mlir::PatternBenefit benefit = 1,       \
-           llvm::ArrayRef<std::size_t> disabledCtrlCnts = {}) const override { \
-      std::unique_ptr<mlir::RewritePattern> pattern =                          \
+    StringRef getPatternName() const override { return #PATTERN; }             \
+    std::unique_ptr<RewritePattern>                                            \
+    create(MLIRContext *context, PatternBenefit benefit = 1,                   \
+           ArrayRef<std::size_t> disabledCtrlCnts = {}) const override {       \
+      std::unique_ptr<RewritePattern> pattern =                                \
           RewritePattern::create<PATTERN>(context, benefit, disabledCtrlCnts); \
       return pattern;                                                          \
     }                                                                          \
@@ -348,12 +348,12 @@ struct ExpPauliDecomposition
               auto symbol = module.lookupSymbol(globalName);
               if (auto global = dyn_cast<cudaq::cc::GlobalOp>(symbol)) {
                 auto attr = global.getValue();
-                if (auto strAttr = dyn_cast<mlir::StringAttr>(attr.value()))
+                if (auto strAttr = dyn_cast<StringAttr>(attr.value()))
                   optPauliWordStr = strAttr.getValue();
                 else {
-                  auto elementsAttr = cast<mlir::ElementsAttr>(attr.value());
+                  auto elementsAttr = cast<ElementsAttr>(attr.value());
                   auto eleTy = elementsAttr.getElementType();
-                  auto values = elementsAttr.getValues<mlir::Attribute>();
+                  auto values = elementsAttr.getValues<Attribute>();
 
                   std::string pauliWordString;
                   pauliWordString.reserve(values.size());
@@ -2042,6 +2042,7 @@ struct RzAdjToRz
   }
 };
 REGISTER_DECOMPOSITION_PATTERN(RzAdjToRz, {"rz<adj>", "rz"});
+} // namespace
 
 //===----------------------------------------------------------------------===//
 // Rotations to U3
@@ -2075,6 +2076,8 @@ static Value getSignedAngle(Op op, PatternRewriter &rewriter) {
     angle = arith::NegFOp::create(rewriter, op.getLoc(), angle);
   return angle;
 }
+
+namespace {
 
 // quake.rx(θ) [controls] target
 // ──────────────────────────────────
@@ -2258,11 +2261,9 @@ struct U3ToRotations : public cudaq::DecompositionPattern<U3ToRotationsType,
 };
 REGISTER_DECOMPOSITION_PATTERN(U3ToRotations, {"u3", "rz", "rx"},
                                {"u3(n)", "rz(n)", "rx(n)"});
-
 } // namespace
 
-void cudaq::populateWithAllDecompositionPatterns(
-    mlir::RewritePatternSet &patterns) {
+void cudaq::populateWithAllDecompositionPatterns(RewritePatternSet &patterns) {
   // For deterministic ordering, sort the registered pattern types by name
   // Note that this assumes that no additional patterns are registered at
   // runtime.

@@ -228,7 +228,7 @@ static Value getStructMember(Location loc, OpBuilder &builder, Value arg,
 static Value loopWithAccumulator(
     OpBuilder &builder, Location loc, Value count, Value accumulator,
     Value initVal,
-    llvm::function_ref<Value(OpBuilder &, Location, Value /*i*/, Value /*acc*/)>
+    function_ref<Value(OpBuilder &, Location, Value /*i*/, Value /*acc*/)>
         perIteration) {
   cudaq::cc::StoreOp::create(builder, loc, initVal, accumulator);
   cudaq::opt::factory::createInvariantLoop(

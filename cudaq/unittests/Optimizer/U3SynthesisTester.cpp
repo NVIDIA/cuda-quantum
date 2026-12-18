@@ -36,11 +36,15 @@ constexpr const char *twoU3Module = R"mlir(
   }
 )mlir";
 
-OwningOpRef<ModuleOp> parseTwoU3Module(MLIRContext &context) {
+} // namespace
+
+static OwningOpRef<ModuleOp> parseTwoU3Module(MLIRContext &context) {
   context.loadDialect<arith::ArithDialect, func::FuncDialect,
                       cudaq::quake::QuakeDialect>();
   return parseSourceString<ModuleOp>(twoU3Module, &context);
 }
+
+namespace {
 
 TEST(U3Synthesis, ReusesDecompositionForEqualAngles) {
   MLIRContext context;

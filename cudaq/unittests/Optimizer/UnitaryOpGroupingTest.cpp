@@ -27,7 +27,7 @@ using cudaq::quake::detail::UnitaryOpGroupingAnalysis;
 
 /// Assert that \p actual contains the expected operation pointers in the same
 /// order.
-static void expectOperations(llvm::ArrayRef<Operation *> actual,
+static void expectOperations(ArrayRef<Operation *> actual,
                              std::initializer_list<Operation *> expected) {
   ASSERT_EQ(actual.size(), expected.size());
 
@@ -139,7 +139,7 @@ static void loadTestDialects(MLIRContext &context) {
 /// Create a CUDA-Q kernel with one entry block and leave \p builder at the
 /// start of that block.
 static func::FuncOp createKernel(ModuleOp module, OpBuilder &builder,
-                                 llvm::StringRef name,
+                                 StringRef name,
                                  ArrayRef<Type> inputTypes = {}) {
   Location loc = builder.getUnknownLoc();
   builder.setInsertionPointToEnd(module.getBody());
@@ -161,8 +161,7 @@ protected:
   }
 
   /// Create a kernel in the fixture module using its MLIR context.
-  func::FuncOp createKernel(llvm::StringRef name,
-                            ArrayRef<Type> inputTypes = {}) {
+  func::FuncOp createKernel(StringRef name, ArrayRef<Type> inputTypes = {}) {
     OpBuilder builder(&context);
     return ::createKernel(*module, builder, name, inputTypes);
   }
@@ -1312,7 +1311,7 @@ TEST_F(BuilderUnitaryOpGroupingAnalysisTest, ExpPauliWithVeqTargetIsUnitary) {
   auto *h = cudaq::quake::HOp::create(builder, loc, q).getOperation();
   auto *expPauli = cudaq::quake::ExpPauliOp::create(
                        builder, loc, ValueRange{theta}, ValueRange{},
-                       ValueRange{vec}, llvm::StringRef("XYZ"))
+                       ValueRange{vec}, StringRef("XYZ"))
                        .getOperation();
   auto *x = cudaq::quake::XOp::create(builder, loc, q).getOperation();
   func::ReturnOp::create(builder, loc);

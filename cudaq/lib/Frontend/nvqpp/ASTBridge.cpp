@@ -55,10 +55,9 @@ public:
         mainFileVirtualName(std::move(mainFileVirtualName)),
         mainFileRealPath(std::move(mainFileRealPath)) {}
 
-  void maybeAddDependency(llvm::StringRef filename, bool fromModule,
-                          bool isSystem, bool isModuleFile,
-                          bool isMissing) override {
-    llvm::SmallString<256> resolved;
+  void maybeAddDependency(StringRef filename, bool fromModule, bool isSystem,
+                          bool isModuleFile, bool isMissing) override {
+    SmallString<256> resolved;
     if (!mainFileRealPath.empty() && filename == mainFileVirtualName) {
       resolved.assign(mainFileRealPath);
     } else if (llvm::sys::fs::real_path(filename, resolved)) {
@@ -107,9 +106,9 @@ void cudaq::ASTBridgeAction::attachDependencyFileGenerator(
 
 // Generate a list (as a vector) of all the reachable functions recorded in the
 // call graph, \p cgn.
-static llvm::SmallVector<clang::Decl *>
+static SmallVector<clang::Decl *>
 listReachableFunctions(clang::CallGraphNode *cgn) {
-  llvm::SmallVector<clang::Decl *> result;
+  SmallVector<clang::Decl *> result;
   for (auto call : *cgn) {
     auto *decl = call.Callee->getDecl();
     if (auto *nd = dyn_cast<clang::NamedDecl>(decl)) {
@@ -214,10 +213,9 @@ trimmedMangledTypeName(clang::QualType ty,
 /// Arguments that are not types (`template <bool B>`, `template <int N>`,
 /// template template arguments, ...) are skipped; the mangled name of the
 /// specialization that the callers append after this identifies them.
-static void
-appendTypeArgumentNames(std::string &name,
-                        llvm::ArrayRef<clang::TemplateArgument> args,
-                        clang::ItaniumMangleContext *mangler) {
+static void appendTypeArgumentNames(std::string &name,
+                                    ArrayRef<clang::TemplateArgument> args,
+                                    clang::ItaniumMangleContext *mangler) {
   for (const auto &arg : args) {
     if (arg.getKind() == clang::TemplateArgument::Type)
       name += trimmedMangledTypeName(arg.getAsType(), mangler);
@@ -289,12 +287,13 @@ static_assert(cudaq::detail::derivedDeclsAreKnown<
               clang::DecompositionDecl, clang::OMPCapturedExprDecl,
               clang::VarTemplateSpecializationDecl,
               clang::VarTemplatePartialSpecializationDecl>());
+} // namespace
 
 /// Is \p ty a CUDA-Q quantum type? That is `qubit`, `qudit`, `qvector`, and the
 /// rest of the containers of qubits. A reference to one is one, and so is a
 /// pointer to one, an array of them, and a template that is specialized on one
 /// (`std::vector<cudaq::qubit>`).
-bool isQuantumType(clang::QualType ty) {
+static bool isQuantumType(clang::QualType ty) {
   ty = ty.getNonReferenceType();
   while (!ty.isNull()) {
     if (auto *ptr = ty->getAs<clang::PointerType>())
@@ -339,7 +338,7 @@ bool isQuantumType(clang::QualType ty) {
 
 /// Is \p x a kernel, or a generator of a custom operation, as it is declared by
 /// any of its declarations or by its definition?
-bool isKernelOrGenerator(const clang::FunctionDecl *x) {
+static bool isKernelOrGenerator(const clang::FunctionDecl *x) {
   using Consumer = cudaq::ASTBridgeAction::ASTBridgeConsumer;
   auto is = [](const clang::FunctionDecl *f) {
     return Consumer::isQuantum(f) || Consumer::isCustomOpGenerator(f);
@@ -356,7 +355,7 @@ bool isKernelOrGenerator(const clang::FunctionDecl *x) {
 /// The functions of the CUDA-Q library and of the standard library work with
 /// quantum types without being kernels, and so do the functions that are marked
 /// as intrinsics (`__qpu_intrinsic__`) by any of their declarations.
-bool isFencedFunction(const clang::FunctionDecl *x) {
+static bool isFencedFunction(const clang::FunctionDecl *x) {
   if (cudaq::isInNamespace(x, "cudaq") || cudaq::isInNamespace(x, "std"))
     return true;
   auto &srcMgr = x->getASTContext().getSourceManager();
@@ -370,13 +369,15 @@ bool isFencedFunction(const clang::FunctionDecl *x) {
 }
 
 /// A function that is not a kernel cannot take a quantum type.
-void reportQuantumParameters(const clang::FunctionDecl *x,
-                             clang::ItaniumMangleContext *mangler) {
+static void reportQuantumParameters(const clang::FunctionDecl *x,
+                                    clang::ItaniumMangleContext *mangler) {
   for (auto *parm : x->parameters())
     if (isQuantumType(parm->getType()))
       cudaq::detail::reportClangError(
           parm, mangler, "may not use quantum types in non-kernel functions");
 }
+
+namespace {
 
 /// The QPU code finder class is used to find all function definitions that the
 /// user has annotated with a QPU attribute (`__qpu__`). The finder is a simple
@@ -701,7 +702,7 @@ private:
   // A class that is being visited. Need to run semantics checks on it if and
   // only if it has a quantum kernel.
   const clang::CXXRecordDecl *checkedClass = nullptr;
-  llvm::SmallPtrSet<const clang::CXXRecordDecl *, 8> membersChecked;
+  SmallPtrSet<const clang::CXXRecordDecl *, 8> membersChecked;
   bool ignoreTemplate = false;
   // The traversal is in a non-kernel function, where a quantum type cannot be
   // used by a variable.
@@ -920,7 +921,7 @@ void ASTBridgeAction::ASTBridgeConsumer::HandleTranslationUnit(
   }
 
   // If no errors, then proceed to lowering the kernels.
-  llvm::SmallVector<clang::Decl *> reachableFuncs =
+  SmallVector<clang::Decl *> reachableFuncs =
       listReachableFunctions(callGraphBuilder.getRoot());
   auto *ctx = module->getContext();
   detail::QuakeBridgeVisitor visitor(

@@ -928,7 +928,7 @@ cc::GlobalOp IRBuilder::genStringGlobal(Location loc, StringRef name,
 }
 
 cc::GlobalOp IRBuilder::genCStringLiteral(Location loc, ModuleOp module,
-                                          llvm::StringRef cstring) {
+                                          StringRef cstring) {
   auto uniqName = "cstr." + hashStringByContent(cstring);
   if (auto stringLit = module.lookupSymbol<cc::GlobalOp>(uniqName))
     return stringLit;
@@ -969,7 +969,7 @@ std::string IRBuilder::hashStringByContent(StringRef sref) {
   hash.update(sref);
   llvm::MD5::MD5Result result;
   hash.final(result);
-  llvm::SmallString<64> str;
+  SmallString<64> str;
   llvm::MD5::stringifyResult(result, str);
   return str.c_str();
 }

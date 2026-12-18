@@ -16,8 +16,6 @@
 #include <cstdint>
 #include <numeric>
 
-using namespace cudaq;
-
 namespace nvqir {
 
 /// @brief Collection of information about a noise type in Stim
@@ -86,7 +84,7 @@ protected:
   stim::Circuit recordedCircuit;
 
   std::optional<StimNoiseType>
-  isValidStimNoiseChannel(const kraus_channel &channel) const {
+  isValidStimNoiseChannel(const cudaq::kraus_channel &channel) const {
 
     // Check the old way first
     switch (channel.noise_type) {
@@ -179,7 +177,7 @@ protected:
   std::size_t getBatchSize() {
     // Default to single shot
     std::size_t batch_size = 1;
-    auto *executionContext = getExecutionContext();
+    auto *executionContext = cudaq::getExecutionContext();
     if (executionContext &&
         (executionContext->name == "sample" ||
          executionContext->name == "ptsbe-sample") &&
@@ -206,7 +204,7 @@ protected:
 
     // Now it's msmSample[error_mechanism_index][measure_idx]
     msmSample = msmSample.transposed();
-    CountsDictionary counts;
+    cudaq::CountsDictionary counts;
     std::vector<std::string> sequentialData;
     sequentialData.reserve(num_cols);
     for (std::size_t shot = 0; shot < num_cols; shot++) {
@@ -216,7 +214,7 @@ protected:
       counts[aShot]++;
       sequentialData.push_back(std::move(aShot));
     }
-    ExecutionResult execResult(counts);
+    cudaq::ExecutionResult execResult(counts);
     execResult.sequentialData = std::move(sequentialData);
 
     cudaq::msm_result result;
@@ -460,7 +458,7 @@ protected:
                          const std::vector<std::size_t> &controls,
                          const std::vector<std::size_t> &targets,
                          const std::vector<double> &params) override {
-    auto executionContext = getExecutionContext();
+    auto executionContext = cudaq::getExecutionContext();
 
     // Do nothing if no execution context
     if (!executionContext)
@@ -497,7 +495,7 @@ protected:
   }
 
   bool isValidNoiseChannel(const cudaq::noise_model_type &type) const override {
-    kraus_channel c;
+    cudaq::kraus_channel c;
     c.noise_type = type;
     return isValidStimNoiseChannel(c).has_value();
   }
@@ -750,7 +748,7 @@ public:
   cudaq::ExecutionResult sample(const std::vector<std::size_t> &qubits,
                                 const int shots,
                                 bool includeSequentialData = true) override {
-    auto executionContext = getExecutionContext();
+    auto executionContext = cudaq::getExecutionContext();
 
     if (executionContext->explicitMeasurements && qubits.empty() &&
         num_measurements == 0)
@@ -802,7 +800,7 @@ public:
     std::size_t first_bit_to_save = executionContext->explicitMeasurements
                                         ? 0
                                         : bits_per_sample - qubits.size();
-    CountsDictionary counts;
+    cudaq::CountsDictionary counts;
     if (includeSequentialData)
       sequentialData.reserve(shots);
     for (std::size_t shot = 0; shot < shots; shot++) {
@@ -813,7 +811,7 @@ public:
       if (includeSequentialData)
         sequentialData.push_back(std::move(aShot));
     }
-    ExecutionResult result(counts);
+    cudaq::ExecutionResult result(counts);
     if (includeSequentialData)
       result.sequentialData = std::move(sequentialData);
     return result;

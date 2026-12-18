@@ -28,15 +28,13 @@
 
 using namespace mlir;
 
-cudaq::cc::PointerType
-cudaq::opt::getCudaqQubitType(mlir::MLIRContext *context) {
+cudaq::cc::PointerType cudaq::opt::getCudaqQubitType(MLIRContext *context) {
   auto i64Ty = IntegerType::get(context, 64);
   auto arrI64Ty = cc::ArrayType::get(i64Ty);
   return cc::PointerType::get(arrI64Ty);
 }
 
-cudaq::cc::StructType
-cudaq::opt::getCudaqQubitSpanType(mlir::MLIRContext *context) {
+cudaq::cc::StructType cudaq::opt::getCudaqQubitSpanType(MLIRContext *context) {
   auto qubitTy = opt::getCudaqQubitType(context);
   auto i64Ty = IntegerType::get(context, 64);
   SmallVector<Type> members{qubitTy, i64Ty};
@@ -53,7 +51,7 @@ static Value packQubitSpans(Location loc, ConversionPatternRewriter &rewriter,
     auto nullPtrVal = cudaq::cc::CastOp::create(
         rewriter, loc, cudaq::opt::getCudaqQubitType(rewriter.getContext()),
         zero);
-    func::CallOp::create(rewriter, loc, mlir::TypeRange{},
+    func::CallOp::create(rewriter, loc, TypeRange{},
                          cudaq::opt::CudaqEMWriteToSpan,
                          ValueRange{newspan, nullPtrVal, zero});
   } else if (operands.size() == 1) {
@@ -74,7 +72,7 @@ static Value packQubitSpans(Location loc, ConversionPatternRewriter &rewriter,
     }
     // Allocate a fresh buffer.
     auto newBuffer = cudaq::cc::AllocaOp::create(rewriter, loc, i64Ty, sum);
-    func::CallOp::create(rewriter, loc, mlir::TypeRange{},
+    func::CallOp::create(rewriter, loc, TypeRange{},
                          cudaq::opt::CudaqEMWriteToSpan,
                          ValueRange{newspan, newBuffer, sum});
     // Copy the i64 values to the new buffer.
@@ -87,7 +85,7 @@ static Value packQubitSpans(Location loc, ConversionPatternRewriter &rewriter,
       auto sizePtr = cudaq::cc::ComputePtrOp::create(
           rewriter, loc, ptrI64Ty, v, ArrayRef<cudaq::cc::ComputePtrArg>{1});
       size = cudaq::cc::LoadOp::create(rewriter, loc, sizePtr);
-      func::CallOp::create(rewriter, loc, mlir::TypeRange{},
+      func::CallOp::create(rewriter, loc, TypeRange{},
                            cudaq::opt::CudaqEMConcatSpan,
                            ValueRange{dest, v, size});
       sum = arith::AddIOp::create(rewriter, loc, sum, size);
@@ -128,7 +126,7 @@ public:
           rewriter, loc, ptrI64Ty, buffer,
           ArrayRef<cudaq::cc::ComputePtrArg>{0});
       cudaq::cc::StoreOp::create(rewriter, loc, call.getResult(0), toAddr);
-      func::CallOp::create(rewriter, loc, mlir::TypeRange{},
+      func::CallOp::create(rewriter, loc, TypeRange{},
                            cudaq::opt::CudaqEMWriteToSpan,
                            ValueRange{qspan, buffer, one});
     } else {
@@ -152,10 +150,10 @@ public:
 
       Value buffer =
           cudaq::cc::AllocaOp::create(rewriter, loc, i64Ty, sizeOperand);
-      func::CallOp::create(rewriter, loc, mlir::TypeRange{},
+      func::CallOp::create(rewriter, loc, TypeRange{},
                            cudaq::opt::CudaqEMWriteToSpan,
                            ValueRange{qspan, buffer, sizeOperand});
-      func::CallOp::create(rewriter, loc, mlir::TypeRange{},
+      func::CallOp::create(rewriter, loc, TypeRange{},
                            cudaq::opt::CudaqEMAllocateVeq,
                            ValueRange{qspan, sizeOperand});
     }
@@ -172,7 +170,7 @@ public:
   matchAndRewrite(cudaq::quake::DeallocOp dealloc, OpAdaptor adaptor,
                   ConversionPatternRewriter &rewriter) const override {
     rewriter.replaceOpWithNewOp<func::CallOp>(
-        dealloc, mlir::TypeRange{}, cudaq::opt::CudaqEMReturn,
+        dealloc, TypeRange{}, cudaq::opt::CudaqEMReturn,
         ValueRange{adaptor.getReference()});
     return success();
   }
@@ -241,7 +239,7 @@ public:
     Value newspan = cudaq::cc::AllocaOp::create(rewriter, loc, qspanTy);
     auto one = arith::ConstantIntOp::create(rewriter, loc, 1, 64);
     auto buf1 = cudaq::cc::CastOp::create(rewriter, loc, ptrArrTy, buffer);
-    func::CallOp::create(rewriter, loc, mlir::TypeRange{},
+    func::CallOp::create(rewriter, loc, TypeRange{},
                          cudaq::opt::CudaqEMWriteToSpan,
                          ValueRange{newspan, buf1, one});
     rewriter.replaceOp(extract, newspan);
@@ -290,7 +288,7 @@ public:
                                         ArrayRef<cudaq::cc::ComputePtrArg>{lo});
     auto qspanTy = cudaq::opt::getCudaqQubitSpanType(rewriter.getContext());
     Value newspan = cudaq::cc::AllocaOp::create(rewriter, loc, qspanTy);
-    func::CallOp::create(rewriter, loc, mlir::TypeRange{},
+    func::CallOp::create(rewriter, loc, TypeRange{},
                          cudaq::opt::CudaqEMWriteToSpan,
                          ValueRange{newspan, buffer, length});
     rewriter.replaceOp(subveq, newspan);
@@ -305,9 +303,8 @@ public:
   LogicalResult
   matchAndRewrite(cudaq::quake::ResetOp resetOp, OpAdaptor adaptor,
                   ConversionPatternRewriter &rewriter) const override {
-    rewriter.replaceOpWithNewOp<func::CallOp>(resetOp, mlir::TypeRange{},
-                                              cudaq::opt::CudaqEMReset,
-                                              adaptor.getOperands());
+    rewriter.replaceOpWithNewOp<func::CallOp>(
+        resetOp, TypeRange{}, cudaq::opt::CudaqEMReset, adaptor.getOperands());
     return success();
   }
 };
@@ -363,7 +360,7 @@ public:
       return arith::ConstantIntOp::create(rewriter, loc, 0, 1);
     }();
     rewriter.template replaceOpWithNewOp<func::CallOp>(
-        qop, mlir::TypeRange{}, cudaq::opt::CudaqEMApply,
+        qop, TypeRange{}, cudaq::opt::CudaqEMApply,
         ValueRange{opString, numParams, params, controls, targets, isAdj});
     return success();
   }
@@ -393,7 +390,7 @@ public:
       // No name was given. Use a hash based on the source file location of the
       // measurement operation, to give something that ought to be relatively
       // unique.
-      std::size_t hash = mlir::hash_value(loc);
+      std::size_t hash = hash_value(loc);
       hash = (hash ^ (hash >> 16)) & 0xFFFF;
       mzName = std::string("r") + std::to_string(hash);
     }

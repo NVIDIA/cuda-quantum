@@ -206,16 +206,15 @@ void factory::createGlobalCtorCall(ModuleOp mod, FlatSymbolRefAttr ctor) {
   auto i32Ty = builder.getI32Type();
   constexpr int prio = 17;
   auto prioAttr = ArrayAttr::get(ctx, {IntegerAttr::get(i32Ty, prio)});
-  llvm::SmallVector<mlir::Attribute> data;
-  data.push_back(mlir::LLVM::ZeroAttr::get(mod.getContext()));
+  SmallVector<Attribute> data;
+  data.push_back(LLVM::ZeroAttr::get(mod.getContext()));
   LLVM::GlobalCtorsOp::create(builder, loc, ctorAttr, prioAttr,
                               ArrayAttr::get(ctx, data));
 }
 
 cc::LoopOp factory::createInvariantLoop(
     OpBuilder &builder, Location loc, Value totalIterations,
-    llvm::function_ref<void(OpBuilder &, Location, Region &, Block &)>
-        bodyBuilder) {
+    function_ref<void(OpBuilder &, Location, Region &, Block &)> bodyBuilder) {
   Value zero = arith::ConstantIntOp::create(builder, loc, 0, 64);
   Value one = arith::ConstantIntOp::create(builder, loc, 1, 64);
   Type i64Ty = builder.getI64Type();
@@ -287,8 +286,7 @@ Value factory::createTemporary(Location loc, OpBuilder &builder, Type type,
 // normalization, which would perform a similar transformation.
 cc::LoopOp factory::createMonotonicLoop(
     OpBuilder &builder, Location loc, Value start, Value stop, Value step,
-    llvm::function_ref<void(OpBuilder &, Location, Region &, Block &)>
-        bodyBuilder) {
+    function_ref<void(OpBuilder &, Location, Region &, Block &)> bodyBuilder) {
   IRBuilder irBuilder(builder.getContext());
   auto mod = builder.getBlock()->getParentOp()->getParentOfType<ModuleOp>();
   [[maybe_unused]] auto loadedIntrinsic =
@@ -393,7 +391,7 @@ cc::StructType factory::getDynamicBufferType(MLIRContext *ctx) {
                              ArrayRef<Type>{ptrTy, IntegerType::get(ctx, 64)});
 }
 
-cc::PointerType factory::getIndexedObjectType(mlir::Type eleTy) {
+cc::PointerType factory::getIndexedObjectType(Type eleTy) {
   return cc::PointerType::get(cc::ArrayType::get(eleTy));
 }
 
@@ -461,11 +459,10 @@ static unsigned alignmentInBits(Type ty) {
 // second 8 bytes (\p set2), flattening nested structs. \p used1 and \p used2
 // are the bits used in each half. Returns false if the struct cannot be passed
 // in registers.
-static bool
-splitStructMembers(cc::StructType structTy, unsigned &bits,
-                   SmallVectorImpl<Type> &set1, unsigned &used1,
-                   SmallVectorImpl<Type> &set2, unsigned &used2,
-                   llvm::function_ref<unsigned(unsigned)> scaleBits) {
+static bool splitStructMembers(cc::StructType structTy, unsigned &bits,
+                               SmallVectorImpl<Type> &set1, unsigned &used1,
+                               SmallVectorImpl<Type> &set2, unsigned &used2,
+                               function_ref<unsigned(unsigned)> scaleBits) {
   for (auto ty : structTy.getMembers()) {
     if (auto strTy = dyn_cast<cc::StructType>(ty)) {
       if (strTy.isEmpty() || strTy.getPacked())
@@ -604,7 +601,7 @@ bool factory::hasHiddenSRet(FunctionType funcTy) {
   return false;
 }
 
-bool factory::structUsesTwoArguments(mlir::Type ty) {
+bool factory::structUsesTwoArguments(Type ty) {
   // Unchecked! This is only valid if target is X86-64.
   auto structTy = dyn_cast<cc::StructType>(ty);
   if (!structTy || structTy.getBitSize() == 0 ||
@@ -873,9 +870,9 @@ factory::readGlobalConstantArray(cudaq::cc::GlobalOp &global) {
   std::vector<std::complex<double>> result{};
 
   auto attr = global.getValue();
-  auto elementsAttr = cast<mlir::ElementsAttr>(attr.value());
+  auto elementsAttr = cast<ElementsAttr>(attr.value());
   auto eleTy = elementsAttr.getElementType();
-  auto values = elementsAttr.getValues<mlir::Attribute>();
+  auto values = elementsAttr.getValues<Attribute>();
 
   for (auto it = values.begin(); it != values.end(); ++it) {
     auto valAttr = *it;
@@ -888,7 +885,7 @@ factory::readGlobalConstantArray(cudaq::cc::GlobalOp &global) {
         return {static_cast<double>(cast<IntegerAttr>(valAttr).getInt()),
                 static_cast<double>(0.0)};
       assert(isa<ComplexType>(eleTy));
-      auto arrayAttr = cast<mlir::ArrayAttr>(valAttr);
+      auto arrayAttr = cast<ArrayAttr>(valAttr);
       auto real = cast<FloatAttr>(arrayAttr[0]).getValue().convertToDouble();
       auto imag = cast<FloatAttr>(arrayAttr[1]).getValue().convertToDouble();
       return {real, imag};
@@ -899,9 +896,10 @@ factory::readGlobalConstantArray(cudaq::cc::GlobalOp &global) {
   return result;
 }
 
-std::pair<mlir::func::FuncOp, bool>
-factory::getOrAddFunc(mlir::Location loc, mlir::StringRef funcName,
-                      mlir::FunctionType funcTy, mlir::ModuleOp module) {
+std::pair<func::FuncOp, bool> factory::getOrAddFunc(Location loc,
+                                                    StringRef funcName,
+                                                    FunctionType funcTy,
+                                                    ModuleOp module) {
   auto func = module.lookupSymbol<func::FuncOp>(funcName);
   if (func) {
     if (!func.empty()) {

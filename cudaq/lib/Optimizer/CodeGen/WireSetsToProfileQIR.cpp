@@ -169,13 +169,13 @@ struct GeneralRewrite : OpConversionPattern<OP> {
           SmallVector<Value> callParamVals{one, fPtrVal,
                                            *adaptor.getControls().begin(),
                                            *adaptor.getTargets().begin()};
-          func::CallOp::create(rewriter, loc, mlir::TypeRange{},
+          func::CallOp::create(rewriter, loc, TypeRange{},
                                cudaq::opt::NVQIRInvokeWithControlBits,
                                callParamVals);
         } else {
           // Controlled parameterized QIS functions need the generalized
           // invocation ABI so that their rotation parameters are forwarded.
-          auto ptrTy = cudaq::cc::PointerType::get(mlir::NoneType::get(ctx));
+          auto ptrTy = cudaq::cc::PointerType::get(NoneType::get(ctx));
           Value fPtrVal =
               cudaq::cc::FuncToPtrOp::create(rewriter, loc, ptrTy, fVal);
           SmallVector<Value> callParamVals{
@@ -191,7 +191,7 @@ struct GeneralRewrite : OpConversionPattern<OP> {
               rewriter, loc, ptrTy, *adaptor.getControls().begin()));
           callParamVals.push_back(cudaq::cc::CastOp::create(
               rewriter, loc, ptrTy, *adaptor.getTargets().begin()));
-          cudaq::cc::VarargCallOp::create(rewriter, loc, mlir::TypeRange{},
+          cudaq::cc::VarargCallOp::create(rewriter, loc, TypeRange{},
                                           cudaq::opt::NVQIRGeneralizedInvokeAny,
                                           callParamVals);
         }
@@ -203,8 +203,7 @@ struct GeneralRewrite : OpConversionPattern<OP> {
       SmallVector<Value> qubits(adaptor.getControls().begin(),
                                 adaptor.getControls().end());
       qubits.append(adaptor.getTargets().begin(), adaptor.getTargets().end());
-      func::CallOp::create(rewriter, loc, mlir::TypeRange{}, funcName,
-                           operands);
+      func::CallOp::create(rewriter, loc, TypeRange{}, funcName, operands);
       rewriter.replaceOp(qop, qubits);
       return success();
     }
@@ -240,7 +239,7 @@ struct ResetRewrite : OpConversionPattern<cudaq::quake::ResetOp> {
     SmallVector<Value> qubits{adaptor.getTargets()};
     auto loc = reset.getLoc();
     std::string funcName = toQisBodyName(std::string("reset"));
-    func::CallOp::create(rewriter, loc, mlir::TypeRange{}, funcName,
+    func::CallOp::create(rewriter, loc, TypeRange{}, funcName,
                          adaptor.getOperands());
     rewriter.replaceOp(reset, qubits);
     return success();
@@ -336,7 +335,7 @@ struct MzRewrite : OpConversionPattern<cudaq::quake::MzOp> {
     idCon = cudaq::cc::CastOp::create(rewriter, loc, imTy, idCon);
     Value resultVal = cudaq::cc::CastOp::create(
         rewriter, loc, cudaq::cg::getResultType(rewriter.getContext()), idCon);
-    func::CallOp::create(rewriter, loc, mlir::TypeRange{}, funcName,
+    func::CallOp::create(rewriter, loc, TypeRange{}, funcName,
                          ValueRange{adaptor.getTargets()[0], resultVal});
     Value measOut = cudaq::cc::CastOp::create(rewriter, loc,
                                               rewriter.getI64Type(), resultVal);
@@ -354,7 +353,7 @@ struct MzRewrite : OpConversionPattern<cudaq::quake::MzOp> {
       Value nameValCStr =
           cudaq::cc::CastOp::create(rewriter, loc, cstrTy, nameVal);
 
-      func::CallOp::create(rewriter, loc, mlir::TypeRange{},
+      func::CallOp::create(rewriter, loc, TypeRange{},
                            cudaq::opt::QIRRecordOutput,
                            ValueRange{resultVal, nameValCStr});
     }
@@ -607,7 +606,7 @@ struct WireSetToProfileQIRPostPass
     for (Operation &op : moduleOp) {
       if (auto funcOp = dyn_cast<func::FuncOp>(op)) {
         if (op.hasAttr(cudaq::entryPointAttrName)) {
-          mlir::CallGraphNode *node =
+          CallGraphNode *node =
               callGraph.lookupNode(funcOp.getCallableRegion());
           std::optional<std::uint32_t> highestIdentity;
           std::optional<std::uint32_t> highestResult;
@@ -616,8 +615,7 @@ struct WireSetToProfileQIRPostPass
             if (it->isExternal())
               continue;
             auto *callableRegion = it->getCallableRegion();
-            auto parentFuncOp =
-                callableRegion->getParentOfType<mlir::func::FuncOp>();
+            auto parentFuncOp = callableRegion->getParentOfType<func::FuncOp>();
 
             if (auto reqQubits =
                     dyn_cast_if_present<StringAttr>(parentFuncOp->getAttr(

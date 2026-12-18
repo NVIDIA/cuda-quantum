@@ -15,12 +15,15 @@ namespace {
 
 using cudaq::synth::Clifford;
 using cudaq::synth::CLIFFORD_I;
+} // namespace
 
 static std::string describe(const Clifford &c) {
   std::ostringstream os;
   os << c;
   return os.str();
 }
+
+namespace {
 
 // ============================================================
 // Group inverse
@@ -69,5 +72,4 @@ TEST(CliffordInverseTest, InverseOfETimesX) {
   EXPECT_EQ(inverse, Clifford(2, 1, 2, 2)) << describe(inverse);
   EXPECT_EQ(e_x * inverse, CLIFFORD_I);
 }
-
 } // namespace
