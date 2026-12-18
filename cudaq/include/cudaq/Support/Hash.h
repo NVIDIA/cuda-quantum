@@ -8,6 +8,7 @@
 
 #pragma once
 
+#include <concepts>
 #include <cstddef>
 #include <functional>
 #include <optional>
@@ -17,15 +18,29 @@
 
 namespace cudaq {
 
+template <typename T>
+concept Hashable = requires(const T &value) {
+  { std::hash<T>{}(value) } -> std::same_as<std::size_t>;
+};
+
 /// A generalization of `std::hash` for types that may hold un-hash-able
 /// instances.
 ///
 /// Every `std::hash`-able type is automatically `fallible_hash`-able.
 template <typename T>
 struct fallible_hash {
-  std::optional<std::size_t> operator()(const T &value) const {
+  std::optional<std::size_t> operator()(const T &value) const
+    requires Hashable<T>
+  {
     return std::hash<T>{}(value);
   }
+};
+
+template <typename T>
+concept FallibleHashable = requires(const T &value) {
+  {
+    cudaq::fallible_hash<T>{}(value)
+  } -> std::same_as<std::optional<std::size_t>>;
 };
 
 namespace detail {
@@ -38,11 +53,11 @@ inline void hashCombineHelper(std::size_t &seed, std::size_t hash) {
 ///
 /// `T` is hashed with either `std::hash` or `cudaq::fallible_hash`, depending
 /// on whether \p seed is a `std::optional` type.
-template <typename T>
+template <Hashable T>
 void hashCombine(std::size_t &seed, const T &val) {
   hashCombineHelper(seed, std::hash<T>{}(val));
 }
-template <typename T>
+template <FallibleHashable T>
 void hashCombine(std::optional<std::size_t> &seed, const T &val) {
   if (!seed.has_value())
     return;

@@ -40,6 +40,7 @@ TEST(FallibleHash, DefersToStdHash) {
 static_assert(std::is_same_v<decltype(cudaq::detail::hashVal(1)), std::size_t>);
 static_assert(std::is_same_v<decltype(cudaq::detail::hashVal<true>(1)),
                              std::optional<std::size_t>>);
+static_assert(cudaq::FallibleHashable<cudaq::CompileTarget>);
 
 TEST(FallibleHash, HashValFailsIfAnyValueFails) {
   EXPECT_TRUE(cudaq::detail::hashVal<true>(1, std::string("a")));
