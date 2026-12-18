@@ -19,9 +19,7 @@
 #include <map>
 #include <sstream>
 
-namespace cudaq {
-
-void bindResources(nanobind::module_ &mod) {
+void cudaq::bindResources(nanobind::module_ &mod) {
   using namespace cudaq;
 
   nanobind::class_<Resources>(
@@ -112,5 +110,3 @@ This includes all gate counts.)#")
           "index to depth.\n")
       .def("clear", &Resources::clear, "Clear out all metadata from `self`.\n");
 }
-
-} // namespace cudaq

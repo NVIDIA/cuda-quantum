@@ -19,9 +19,7 @@
 #include "py_super_op.h"
 #include "cudaq/operators.h"
 
-namespace cudaq {
-
-void bindSuperOperatorWrapper(nanobind::module_ &mod) {
+void cudaq::bindSuperOperatorWrapper(nanobind::module_ &mod) {
   auto super_op_class = nanobind::class_<super_op>(mod, "SuperOperator");
 
   super_op_class
@@ -86,5 +84,3 @@ void bindSuperOperatorWrapper(nanobind::module_ &mod) {
           "Loop through each term of the super-operator.")
       .def(nanobind::self += nanobind::self, nanobind::is_operator());
 }
-
-} // namespace cudaq

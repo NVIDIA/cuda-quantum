@@ -11,9 +11,8 @@
 #include <exception>
 #include <stdexcept>
 
-namespace cudaq::detail {
-
-CompiledModuleCache::Result CompiledModuleCache::getOrCompile(
+cudaq::detail::CompiledModuleCache::Result
+cudaq::detail::CompiledModuleCache::getOrCompile(
     const Key &key, llvm::function_ref<SharedCompiledModule()> compile) {
   std::shared_ptr<CompilingEntry> compilingEntry;
   Role role;
@@ -100,5 +99,3 @@ CompiledModuleCache::Result CompiledModuleCache::getOrCompile(
   compilingEntry->promise.set_value(module);
   return {std::move(module), role};
 }
-
-} // namespace cudaq::detail

@@ -25,11 +25,9 @@
 #include "cudaq/operators.h"
 #include "cudaq/operators/serialization.h"
 
-namespace cudaq {
+using namespace cudaq;
 
-namespace {
-
-std::pair<std::unordered_map<std::string, std::string>, bool>
+static std::pair<std::unordered_map<std::string, std::string>, bool>
 introspectCallable(const nanobind::callable &func) {
   nanobind::module_ inspect = nanobind::module_::import_("inspect");
   nanobind::object argSpec = inspect.attr("getfullargspec")(func);
@@ -61,9 +59,10 @@ introspectCallable(const nanobind::callable &func) {
   return {std::move(paramDesc), acceptsKwargs};
 }
 
-scalar_callback wrapPythonCallable(nanobind::callable func,
-                                   const std::vector<std::string> &paramNames,
-                                   bool acceptsKwargs) {
+static scalar_callback
+wrapPythonCallable(nanobind::callable func,
+                   const std::vector<std::string> &paramNames,
+                   bool acceptsKwargs) {
   return [func = std::move(func), paramNames,
           acceptsKwargs](const parameter_map &params) -> std::complex<double> {
     nanobind::gil_scoped_acquire guard;
@@ -83,9 +82,7 @@ scalar_callback wrapPythonCallable(nanobind::callable func,
   };
 }
 
-} // anonymous namespace
-
-void bindScalarOperator(nanobind::module_ &mod) {
+static void bindScalarOperator(nanobind::module_ &mod) {
 
   nanobind::class_<scalar_operator>(mod, "ScalarOperator")
 
@@ -157,10 +154,8 @@ void bindScalarOperator(nanobind::module_ &mod) {
            "Returns the string representation of the operator.");
 }
 
-void bindScalarWrapper(nanobind::module_ &mod) {
+void cudaq::bindScalarWrapper(nanobind::module_ &mod) {
   bindScalarOperator(mod);
   nanobind::implicitly_convertible<double, scalar_operator>();
   nanobind::implicitly_convertible<std::complex<double>, scalar_operator>();
 }
-
-} // namespace cudaq

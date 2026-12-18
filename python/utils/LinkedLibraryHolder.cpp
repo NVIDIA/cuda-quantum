@@ -30,9 +30,12 @@ void __nvqir__setSimulatorInitCallback(void (*)());
 // Our hook into configuring the quantum platform.
 extern "C" void setQuantumPlatformInitCallback(void (*)());
 
+using namespace cudaq;
+
 namespace cudaq::mpi {
+
 void set_communicator(void *comm);
-}
+} // namespace cudaq::mpi
 
 namespace cudaq {
 
@@ -44,6 +47,8 @@ void resetExecutionManagerInternal();
 
 // File-scoped pointer for the NVQIR/platform lazy init callbacks.
 static LinkedLibraryHolder *activeHolder = nullptr;
+} // namespace cudaq
+
 static void lazyInitSimulator() {
   if (activeHolder && !activeHolder->isTargetInitialized())
     activeHolder->resetTarget();
@@ -83,15 +88,16 @@ static std::filesystem::path userPluginScope() {
   return {};
 }
 
-cudaq::config::HostEnvironment LinkedLibraryHolder::hostEnv() const {
+cudaq::config::HostEnvironment cudaq::LinkedLibraryHolder::hostEnv() const {
   return cudaq::detail::currentHostEnvironment();
 }
 
-void LinkedLibraryHolder::addPluginScope(const std::filesystem::path &scope) {
+void cudaq::LinkedLibraryHolder::addPluginScope(
+    const std::filesystem::path &scope) {
   addPluginScopeToRegistry(targetCatalog, scope);
 }
 
-RuntimeTarget LinkedLibraryHolder::makeRuntimeTarget(
+RuntimeTarget cudaq::LinkedLibraryHolder::makeRuntimeTarget(
     const config::ResolvedTarget &resolved) const {
   RuntimeTarget target;
   target.name = resolved.entry->name;
@@ -109,7 +115,7 @@ RuntimeTarget LinkedLibraryHolder::makeRuntimeTarget(
   return target;
 }
 
-void LinkedLibraryHolder::reloadTargets() {
+void cudaq::LinkedLibraryHolder::reloadTargets() {
   targets.clear();
   simulationTargets.clear();
   for (const auto &resolved : targetCatalog.resolveAll(hostEnv())) {
@@ -124,7 +130,8 @@ void LinkedLibraryHolder::reloadTargets() {
   }
 }
 
-LinkedLibraryHolder::LinkedLibraryHolder() : availablePlatforms{"default"} {
+cudaq::LinkedLibraryHolder::LinkedLibraryHolder()
+    : availablePlatforms{"default"} {
   ScopedTraceWithContext("LinkedLibraryHolder::constructor");
   CUDAQ_INFO("Init infrastructure for pythonic builder.");
 
@@ -251,7 +258,7 @@ LinkedLibraryHolder::LinkedLibraryHolder() : availablePlatforms{"default"} {
   setQuantumPlatformInitCallback(lazyInitSimulator);
 }
 
-LinkedLibraryHolder::~LinkedLibraryHolder() {
+cudaq::LinkedLibraryHolder::~LinkedLibraryHolder() {
   activeHolder = nullptr;
   __nvqir__setSimulatorInitCallback(nullptr);
   setQuantumPlatformInitCallback(nullptr);
@@ -262,7 +269,8 @@ LinkedLibraryHolder::~LinkedLibraryHolder() {
 }
 
 /// @brief Ensure a library is loaded, dlopen'ing it on demand if needed.
-void *LinkedLibraryHolder::ensureLibLoaded(const std::filesystem::path &path) {
+void *
+cudaq::LinkedLibraryHolder::ensureLibLoaded(const std::filesystem::path &path) {
   auto pathStr = path.string();
   if (auto it = libHandles.find(pathStr); it != libHandles.end())
     return it->second;
@@ -292,7 +300,7 @@ void *LinkedLibraryHolder::ensureLibLoaded(const std::filesystem::path &path) {
 }
 
 LinkedLibraryHolder::SimulatorFactory
-LinkedLibraryHolder::getSimulatorFactory(const std::string &simName) {
+cudaq::LinkedLibraryHolder::getSimulatorFactory(const std::string &simName) {
   auto end = availableSimulators.end();
   auto iter = std::find(availableSimulators.begin(), end, simName);
   if (iter == end)
@@ -308,12 +316,12 @@ LinkedLibraryHolder::getSimulatorFactory(const std::string &simName) {
 }
 
 nvqir::CircuitSimulator *
-LinkedLibraryHolder::getSimulator(const std::string &simName) {
+cudaq::LinkedLibraryHolder::getSimulator(const std::string &simName) {
   return getSimulatorFactory(simName)();
 }
 
 quantum_platform *
-LinkedLibraryHolder::getPlatform(const std::string &platformName) {
+cudaq::LinkedLibraryHolder::getPlatform(const std::string &platformName) {
   auto end = availablePlatforms.end();
   auto iter = std::find(availablePlatforms.begin(), end, platformName);
   if (iter == end)
@@ -338,7 +346,7 @@ LinkedLibraryHolder::getPlatform(const std::string &platformName) {
 /// @brief Determine the best default target based on GPU availability and
 /// installed simulators. No simulator dlopen, but the first call triggers
 /// CUDA driver init via `num_available_gpus()` for GPU detection.
-std::string LinkedLibraryHolder::resolveDefaultTarget() {
+std::string cudaq::LinkedLibraryHolder::resolveDefaultTarget() {
   ScopedTraceWithContext("resolveDefaultTarget");
   std::string resolved = "qpp-cpu";
 
@@ -371,7 +379,7 @@ std::string LinkedLibraryHolder::resolveDefaultTarget() {
   return resolved;
 }
 
-void LinkedLibraryHolder::registerBackendPath(
+void cudaq::LinkedLibraryHolder::registerBackendPath(
     const std::filesystem::path &pkgRoot) {
   if (!std::filesystem::exists(pkgRoot))
     throw std::runtime_error(
@@ -390,7 +398,7 @@ void LinkedLibraryHolder::registerBackendPath(
   reloadTargets();
 }
 
-bool LinkedLibraryHolder::registerTargetConfig(
+bool cudaq::LinkedLibraryHolder::registerTargetConfig(
     const std::filesystem::path &configPath) {
   if (!std::filesystem::is_regular_file(configPath))
     throw std::runtime_error(
@@ -404,7 +412,7 @@ bool LinkedLibraryHolder::registerTargetConfig(
   return true;
 }
 
-void LinkedLibraryHolder::resetTarget() {
+void cudaq::LinkedLibraryHolder::resetTarget() {
   defaultTarget = resolveDefaultTarget();
   currentTarget = defaultTarget;
   try {
@@ -423,7 +431,7 @@ void LinkedLibraryHolder::resetTarget() {
   }
 }
 
-RuntimeTarget LinkedLibraryHolder::getTarget(const std::string &name) {
+RuntimeTarget cudaq::LinkedLibraryHolder::getTarget(const std::string &name) {
   if (!targetInitialized)
     resetTarget();
   auto iter = targets.find(name);
@@ -435,7 +443,7 @@ RuntimeTarget LinkedLibraryHolder::getTarget(const std::string &name) {
   return iter->second;
 }
 
-RuntimeTarget LinkedLibraryHolder::getTarget() {
+RuntimeTarget cudaq::LinkedLibraryHolder::getTarget() {
   if (!targetInitialized)
     resetTarget();
   auto iter = targets.find(currentTarget);
@@ -444,8 +452,8 @@ RuntimeTarget LinkedLibraryHolder::getTarget() {
   return iter->second;
 }
 
-bool LinkedLibraryHolder::hasTarget(const std::string &name,
-                                    bool includeUnavailable) {
+bool cudaq::LinkedLibraryHolder::hasTarget(const std::string &name,
+                                           bool includeUnavailable) {
   auto iter = targets.find(name);
   if (iter == targets.end())
     return false;
@@ -454,7 +462,7 @@ bool LinkedLibraryHolder::hasTarget(const std::string &name,
   return iter->second.isAvailable();
 }
 
-void LinkedLibraryHolder::setTarget(
+void cudaq::LinkedLibraryHolder::setTarget(
     const std::string &targetName,
     std::map<std::string, std::string> extraConfig,
     std::optional<CompileTarget> compileTarget) {
@@ -582,8 +590,9 @@ void LinkedLibraryHolder::setTarget(
   setQuantumPlatformInitCallback(nullptr);
 }
 
-void LinkedLibraryHolder::setTarget(const CompileTarget &compileTarget,
-                                    const RuntimeEndpoint &runtimeEndpoint) {
+void cudaq::LinkedLibraryHolder::setTarget(
+    const CompileTarget &compileTarget,
+    const RuntimeEndpoint &runtimeEndpoint) {
   if (!cudaq::detail::canModifyTarget())
     return;
 
@@ -595,7 +604,7 @@ void LinkedLibraryHolder::setTarget(const CompileTarget &compileTarget,
   setQPUs(*platform, compileTarget, {runtimeEndpoint});
 }
 
-void LinkedLibraryHolder::setQPUs(
+void cudaq::LinkedLibraryHolder::setQPUs(
     quantum_platform &platform, const CompileTarget &compileTarget,
     const std::vector<RuntimeEndpoint> &endpoints) {
   platform.clearQPUs(endpoints);
@@ -604,7 +613,7 @@ void LinkedLibraryHolder::setQPUs(
 }
 
 std::vector<RuntimeTarget>
-LinkedLibraryHolder::getTargets(bool includeUnavailable) {
+cudaq::LinkedLibraryHolder::getTargets(bool includeUnavailable) {
   std::vector<RuntimeTarget> ret;
   for (auto &[name, target] : targets) {
     if (!includeUnavailable && !target.isAvailable())
@@ -614,7 +623,7 @@ LinkedLibraryHolder::getTargets(bool includeUnavailable) {
   return ret;
 }
 
-std::string python::getTransportLayer(LinkedLibraryHolder *holder) {
+std::string cudaq::python::getTransportLayer(LinkedLibraryHolder *holder) {
   if (holder && cudaq::detail::canModifyTarget()) {
     auto runtimeTarget = holder->getTarget();
     const std::string codegenEmission =
@@ -625,4 +634,3 @@ std::string python::getTransportLayer(LinkedLibraryHolder *holder) {
   // Default is full QIR.
   return "qir:0.1";
 }
-} // namespace cudaq

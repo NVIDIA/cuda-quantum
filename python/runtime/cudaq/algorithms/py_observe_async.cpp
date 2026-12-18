@@ -49,7 +49,7 @@ isValidObserveKernel_impl(const std::string &kernelName, MlirModule kernelMod) {
 
   // Are measurements specified?
   if (kernelFunc
-          .walk([&](cudaq::quake::MeasurementInterface measure) {
+          .walk([&](quake::MeasurementInterface measure) {
             // FIXME!! This is incorrect. If the kernel has calls, they are
             // completely ignored.
             return mlir::WalkResult::interrupt();
@@ -85,7 +85,7 @@ pyObserveAsync(const std::string &shortName, mlir::ModuleOp mod,
   return detail::runObservationAsync(
       detail::make_copyable_function([opaques = std::move(opaques), shortName,
                                       clonedMod, cache]() mutable {
-        if (cudaq::getEnvBool("CUDAQ_DUMP_JIT_IR", false))
+        if (getEnvBool("CUDAQ_DUMP_JIT_IR", false))
           clonedMod->dump();
         [[maybe_unused]] auto result =
             clean_launch_module(shortName, *clonedMod, opaques, cache);

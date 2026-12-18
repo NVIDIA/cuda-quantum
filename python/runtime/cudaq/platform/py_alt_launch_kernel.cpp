@@ -195,21 +195,21 @@ nanobind::args cudaq::simplifiedValidateInputArguments(nanobind::args &args) {
 
 template <cudaq::PackingStyle style>
 void cudaq::handleStructMemberVariable(void *data, std::size_t offset,
-                                       mlir::Type memberType,
+                                       Type memberType,
                                        nanobind::object value) {
   auto appendValue = [](void *data, auto &&value, std::size_t offset) {
     std::memcpy(((char *)data) + offset, &value,
                 sizeof(std::remove_cvref_t<decltype(value)>));
   };
-  llvm::TypeSwitch<mlir::Type, void>(memberType)
-      .Case([&](mlir::IntegerType ty) {
+  llvm::TypeSwitch<Type, void>(memberType)
+      .Case([&](IntegerType ty) {
         if (ty.isInteger(1)) {
           appendValue(data, nanobind::cast<bool>(value), offset);
           return;
         }
         appendValue(data, nanobind::cast<std::int64_t>(value), offset);
       })
-      .Case([&](mlir::Float64Type ty) {
+      .Case([&](Float64Type ty) {
         appendValue(data, nanobind::cast<double>(value), offset);
       })
       .Case([&](cudaq::cc::SequenceType ty) {
@@ -234,7 +234,7 @@ void cudaq::handleStructMemberVariable(void *data, std::size_t offset,
             copySize = sizeof(std::vector<bool>);
         std::memcpy(((char *)data) + offset, values, copySize);
       })
-      .Default([&](mlir::Type ty) {
+      .Default([&](Type ty) {
         ty.dump();
         throw std::runtime_error(
             "Type not supported for custom struct in kernel.");
@@ -242,7 +242,7 @@ void cudaq::handleStructMemberVariable(void *data, std::size_t offset,
 }
 
 template <cudaq::PackingStyle style>
-void *cudaq::handleVectorElements(mlir::Type eleTy, nanobind::list list) {
+void *cudaq::handleVectorElements(Type eleTy, nanobind::list list) {
   auto appendValue = []<typename T>(nanobind::list list,
                                     auto &&converter) -> void * {
     std::vector<T> *values = new std::vector<T>(list.size());
@@ -253,8 +253,8 @@ void *cudaq::handleVectorElements(mlir::Type eleTy, nanobind::list list) {
     return values;
   };
 
-  return llvm::TypeSwitch<mlir::Type, void *>(eleTy)
-      .Case([&](mlir::IntegerType ty) {
+  return llvm::TypeSwitch<Type, void *>(eleTy)
+      .Case([&](IntegerType ty) {
         if (ty.getIntOrFloatBitWidth() == 1) {
           return appendValue.template operator()<BoolVecElem<style>>(
               list, [](nanobind::handle v, std::size_t i) {
@@ -286,14 +286,14 @@ void *cudaq::handleVectorElements(mlir::Type eleTy, nanobind::list list) {
               return nanobind::cast<std::int64_t>(v);
             });
       })
-      .Case([&](mlir::Float32Type ty) {
+      .Case([&](Float32Type ty) {
         return appendValue.template operator()<float>(
             list, [](nanobind::handle v, std::size_t i) {
               checkListElementType<py_ext::Float>(v, i);
               return nanobind::cast<float>(v);
             });
       })
-      .Case([&](mlir::Float64Type ty) {
+      .Case([&](Float64Type ty) {
         return appendValue.template operator()<double>(
             list, [](nanobind::handle v, std::size_t i) {
               checkListElementType<py_ext::Float>(v, i);
@@ -306,8 +306,8 @@ void *cudaq::handleVectorElements(mlir::Type eleTy, nanobind::list list) {
               return nanobind::cast<cudaq::pauli_word>(v).str();
             });
       })
-      .Case([&](mlir::ComplexType type) {
-        if (mlir::isa<mlir::Float64Type>(type.getElementType()))
+      .Case([&](ComplexType type) {
+        if (isa<Float64Type>(type.getElementType()))
           return appendValue.template operator()<std::complex<double>>(
               list, [](nanobind::handle v, std::size_t i) {
                 checkListElementType<py_ext::Complex>(v, i);
@@ -320,7 +320,7 @@ void *cudaq::handleVectorElements(mlir::Type eleTy, nanobind::list list) {
             });
       })
       .Case([&](cudaq::cc::SequenceType ty) {
-        auto appendVectorValue = []<typename T>(mlir::Type eleTy,
+        auto appendVectorValue = []<typename T>(Type eleTy,
                                                 nanobind::list list) -> void * {
           auto *values = new std::vector<std::vector<T>>();
           for (std::size_t i = 0; i < list.size(); i++) {
@@ -341,7 +341,7 @@ void *cudaq::handleVectorElements(mlir::Type eleTy, nanobind::list list) {
         // All other `std::Vector<T>` types, including nested vectors.
         return appendVectorValue.template operator()<std::size_t>(eleTy, list);
       })
-      .Default([&](mlir::Type ty) {
+      .Default([&](Type ty) {
         throw std::runtime_error("invalid list element type (" +
                                  mlirTypeToString(ty) + ").");
         return nullptr;
@@ -350,12 +350,12 @@ void *cudaq::handleVectorElements(mlir::Type eleTy, nanobind::list list) {
 
 /// Delete a `std::vector<T>*` previously produced by `handleVectorElements`.
 template <cudaq::PackingStyle style>
-static void deleteVectorElements(mlir::Type eleTy, void *ptr) {
+static void deleteVectorElements(Type eleTy, void *ptr) {
   auto deleteAs = [ptr]<typename T>() {
     delete static_cast<std::vector<T> *>(ptr);
   };
-  llvm::TypeSwitch<mlir::Type, void>(eleTy)
-      .Case([&](mlir::IntegerType ty) {
+  llvm::TypeSwitch<Type, void>(eleTy)
+      .Case([&](IntegerType ty) {
         switch (ty.getIntOrFloatBitWidth()) {
         case 1:
           return deleteAs.template operator()<cudaq::BoolVecElem<style>>();
@@ -369,15 +369,13 @@ static void deleteVectorElements(mlir::Type eleTy, void *ptr) {
           return deleteAs.template operator()<std::int64_t>();
         }
       })
-      .Case(
-          [&](mlir::Float32Type ty) { deleteAs.template operator()<float>(); })
-      .Case(
-          [&](mlir::Float64Type ty) { deleteAs.template operator()<double>(); })
+      .Case([&](Float32Type ty) { deleteAs.template operator()<float>(); })
+      .Case([&](Float64Type ty) { deleteAs.template operator()<double>(); })
       .Case([&](cudaq::cc::CharspanType ty) {
         deleteAs.template operator()<std::string>();
       })
-      .Case([&](mlir::ComplexType ty) {
-        if (mlir::isa<mlir::Float64Type>(ty.getElementType()))
+      .Case([&](ComplexType ty) {
+        if (isa<Float64Type>(ty.getElementType()))
           deleteAs.template operator()<std::complex<double>>();
         else
           deleteAs.template operator()<std::complex<float>>();
@@ -394,7 +392,7 @@ static void deleteVectorElements(mlir::Type eleTy, void *ptr) {
       });
 }
 
-std::string cudaq::mlirTypeToString(mlir::Type ty) {
+std::string cudaq::mlirTypeToString(Type ty) {
   std::string msg;
   {
     llvm::raw_string_ostream os(msg);
@@ -405,11 +403,10 @@ std::string cudaq::mlirTypeToString(mlir::Type ty) {
 
 template <cudaq::PackingStyle style>
 void cudaq::packArgs(
-    OpaqueArguments &argData, nanobind::list args,
-    mlir::ArrayRef<mlir::Type> mlirTys,
+    OpaqueArguments &argData, nanobind::list args, ArrayRef<Type> mlirTys,
     const std::function<bool(OpaqueArguments &, nanobind::object &, unsigned)>
         &backupHandler,
-    mlir::func::FuncOp kernelFuncOp) {
+    func::FuncOp kernelFuncOp) {
   if (args.size() == 0)
     return;
 
@@ -494,7 +491,7 @@ void cudaq::packArgs(
           }
         })
         .Case([&](cc::StructType ty) {
-          auto mod = kernelFuncOp->getParentOfType<mlir::ModuleOp>();
+          auto mod = kernelFuncOp->getParentOfType<ModuleOp>();
           // Lay the members out as the reader expects. The `argsCreator`
           // thunk reads the C++ struct. Argument synthesis reads the same,
           // except that a vector of bools is like any other vector.
@@ -613,8 +610,7 @@ void cudaq::packArgs(
 
 template <cudaq::PackingStyle style>
 void cudaq::packArgs(
-    OpaqueArguments &argData, nanobind::args args,
-    mlir::func::FuncOp kernelFuncOp,
+    OpaqueArguments &argData, nanobind::args args, func::FuncOp kernelFuncOp,
     const std::function<bool(OpaqueArguments &, nanobind::object &, unsigned)>
         &backupHandler,
     std::size_t startingArgIdx) {
@@ -819,7 +815,7 @@ pyLaunchModule(const std::string &name, ModuleOp mod,
   // comparison. When no honest fingerprint can be computed (unowned
   // dependencies), fall back to compiling every call.
   std::array<std::uint8_t, 32> programDigest = {};
-  mlir::OwningOpRef<ModuleOp> resolvedModule;
+  OwningOpRef<ModuleOp> resolvedModule;
   const bool fingerprinted = cacheable && hasCompileTimeDependencies;
   if (fingerprinted) {
     if (auto digest = cudaq::detail::createProgramFingerprint(
@@ -1194,7 +1190,7 @@ static cudaq::CompiledModule compileWithoutLaunch(
       mod, runtimeArgs, kernelFunc, specializeArguments);
   // Append space for a result, as needed, to the vector of arguments.
   auto rawArgs = appendResultToArgsVector(args, retTy, mod, name);
-  mlir::OwningOpRef<ModuleOp> clone = mod.clone();
+  OwningOpRef<ModuleOp> clone = mod.clone();
   return compileModuleImpl(name, clone.get(), rawArgs, isEntryPoint,
                            std::move(target), std::move(endpoint), level,
                            inhibitCodegen);
@@ -1319,14 +1315,14 @@ static MlirModule synthesizeKernel(nanobind::object kernel,
   pm.addPass(createSymbolDCEPass());
 
   std::string error_msg;
-  mlir::DiagnosticEngine &engine = context->getDiagEngine();
-  auto handlerId = engine.registerHandler(
-      [&error_msg](mlir::Diagnostic &diag) -> mlir::LogicalResult {
-        if (diag.getSeverity() == mlir::DiagnosticSeverity::Error) {
+  DiagnosticEngine &engine = context->getDiagEngine();
+  auto handlerId =
+      engine.registerHandler([&error_msg](Diagnostic &diag) -> LogicalResult {
+        if (diag.getSeverity() == DiagnosticSeverity::Error) {
           error_msg += diag.str();
-          return mlir::failure(false);
+          return failure(false);
         }
-        return mlir::failure();
+        return failure();
       });
   DefaultTimingManager tm;
   tm.setEnabled(cudaq::isTimingTagEnabled(cudaq::TIMING_JIT_PASSES));
@@ -1355,14 +1351,14 @@ static void executeMLIRPassManager(ModuleOp mod, PassManager &pm) {
   }
 
   std::string error_msg;
-  mlir::DiagnosticEngine &engine = context->getDiagEngine();
-  auto handlerId = engine.registerHandler(
-      [&error_msg](mlir::Diagnostic &diag) -> mlir::LogicalResult {
-        if (diag.getSeverity() == mlir::DiagnosticSeverity::Error) {
+  DiagnosticEngine &engine = context->getDiagEngine();
+  auto handlerId =
+      engine.registerHandler([&error_msg](Diagnostic &diag) -> LogicalResult {
+        if (diag.getSeverity() == DiagnosticSeverity::Error) {
           error_msg += diag.str();
-          return mlir::failure(false);
+          return failure(false);
         }
-        return mlir::failure();
+        return failure();
       });
   DefaultTimingManager tm;
   tm.setEnabled(cudaq::isTimingTagEnabled(cudaq::TIMING_JIT_PASSES));
@@ -1428,14 +1424,14 @@ static std::size_t get_launch_args_required(MlirModule module,
 }
 
 /// Copy \p mod into a fresh, Python-owned MLIR context.
-static MlirModule clonePythonOwnedModule(mlir::ModuleOp mod) {
+static MlirModule clonePythonOwnedModule(ModuleOp mod) {
   std::string ir;
   llvm::raw_string_ostream os(ir);
   mod.print(os);
   auto *sourceContext = mod.getContext();
   auto loadedDialects = sourceContext->getLoadedDialects();
   auto context = cudaq_internal::compiler::getOwningMLIRContext(loadedDialects);
-  auto copy = mlir::parseSourceString<mlir::ModuleOp>(ir, context.get());
+  auto copy = parseSourceString<ModuleOp>(ir, context.get());
   if (!copy)
     throw std::runtime_error("failed to clone the compiled MLIR module");
   MlirModule wrapped = wrap(copy.release());
@@ -1453,12 +1449,12 @@ getMlirBytecode(const cudaq::CompiledModule &cm,
     return std::nullopt;
   auto module = cudaq_internal::compiler::CompiledModuleHelper::getMlirModuleOp(
       *artifact);
-  mlir::BytecodeWriterConfig config;
+  BytecodeWriterConfig config;
   if (desiredVersion)
     config.setDesiredBytecodeVersion(*desiredVersion);
   std::string bytecode;
   llvm::raw_string_ostream output(bytecode);
-  if (mlir::failed(mlir::writeBytecodeToFile(module, output, config)))
+  if (failed(writeBytecodeToFile(module, output, config)))
     throw std::invalid_argument(
         fmt::format("Could not write MLIR bytecode version {}.",
                     config.getDesiredBytecodeVersion()));
@@ -1612,7 +1608,7 @@ void cudaq::bindAltLaunchKernel(nanobind::module_ &mod,
       [](MlirModule modA, const std::string &text) {
         auto moduleA = unwrap(modA).clone();
         auto *ctx = moduleA.getContext();
-        auto moduleB = mlir::parseSourceString<mlir::ModuleOp>(text, ctx);
+        auto moduleB = parseSourceString<ModuleOp>(text, ctx);
         auto modB = moduleB.get();
         if (!modB)
           throw std::runtime_error("could not translate text");

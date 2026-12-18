@@ -40,8 +40,8 @@ static std::string translate_impl(const std::string &shortName,
   if (!mod->hasAttr(cudaq::runtime::pythonUniqueAttrName))
     throw std::runtime_error("Module is malformed for python. Requires unique "
                              "entry point attribute.");
-  auto shortNameAttr = cast<mlir::StringAttr>(
-      mod->getAttr(cudaq::runtime::pythonUniqueAttrName));
+  auto shortNameAttr =
+      cast<StringAttr>(mod->getAttr(cudaq::runtime::pythonUniqueAttrName));
   std::string shortName_ = shortNameAttr.getValue().str();
   assert(shortName == shortName_ && "kernel names must match");
   std::string longName = cudaq::runtime::cudaqGenPrefixName + shortName;

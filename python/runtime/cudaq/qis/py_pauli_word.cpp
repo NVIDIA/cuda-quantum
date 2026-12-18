@@ -11,9 +11,7 @@
 #include <nanobind/nanobind.h>
 #include <nanobind/stl/string.h>
 
-namespace cudaq {
-
-void bindPauliWord(nanobind::module_ &mod) {
+void cudaq::bindPauliWord(nanobind::module_ &mod) {
 
   nanobind::class_<pauli_word>(
       mod, "pauli_word",
@@ -34,4 +32,3 @@ void bindPauliWord(nanobind::module_ &mod) {
         return std::hash<std::string>{}(w.str());
       });
 }
-} // namespace cudaq

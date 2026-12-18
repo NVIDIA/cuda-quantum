@@ -23,9 +23,9 @@
 #include "cudaq/operators.h"
 #include "cudaq/operators/serialization.h"
 
-namespace cudaq {
+using namespace cudaq;
 
-void bindBosonModule(nanobind::module_ &mod) {
+static void bindBosonModule(nanobind::module_ &mod) {
   // Binding the functions in `cudaq::boson` as `_pycudaq` submodule
   // so it's accessible directly in the cudaq namespace.
   auto boson_submodule = mod.def_submodule("boson");
@@ -97,7 +97,7 @@ void bindBosonModule(nanobind::module_ &mod) {
       "degrees of freedom.");
 }
 
-void bindBosonOperator(nanobind::module_ &mod) {
+static void bindBosonOperator(nanobind::module_ &mod) {
 
   auto boson_op_class = nanobind::class_<boson_op>(mod, "BosonOperator");
   auto boson_op_term_class =
@@ -684,7 +684,7 @@ void bindBosonOperator(nanobind::module_ &mod) {
           "of freedom that are not included in the given set.");
 }
 
-void bindBosonWrapper(nanobind::module_ &mod) {
+void cudaq::bindBosonWrapper(nanobind::module_ &mod) {
   bindBosonOperator(mod);
   nanobind::implicitly_convertible<double, boson_op_term>();
   nanobind::implicitly_convertible<std::complex<double>, boson_op_term>();
@@ -692,5 +692,3 @@ void bindBosonWrapper(nanobind::module_ &mod) {
   nanobind::implicitly_convertible<boson_op_term, boson_op>();
   bindBosonModule(mod);
 }
-
-} // namespace cudaq

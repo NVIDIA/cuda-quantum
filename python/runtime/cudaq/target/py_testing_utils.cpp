@@ -21,12 +21,11 @@
 #include <nanobind/stl/vector.h>
 
 namespace nvqir {
+
 void toggleDynamicQubitManagement();
 } // namespace nvqir
 
-namespace cudaq {
-
-void bindTestUtils(nanobind::module_ &mod, LinkedLibraryHolder &holder) {
+void cudaq::bindTestUtils(nanobind::module_ &mod, LinkedLibraryHolder &holder) {
   auto testingSubmodule = mod.def_submodule("testing");
 
   testingSubmodule.def(
@@ -108,5 +107,3 @@ void bindTestUtils(nanobind::module_ &mod, LinkedLibraryHolder &holder) {
       },
       nanobind::arg("numQubits"), nanobind::arg("kernel"));
 }
-
-} // namespace cudaq

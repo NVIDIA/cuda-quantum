@@ -23,9 +23,9 @@
 #include "cudaq/operators.h"
 #include "cudaq/operators/serialization.h"
 
-namespace cudaq {
+using namespace cudaq;
 
-void bindFermionModule(nanobind::module_ &mod) {
+static void bindFermionModule(nanobind::module_ &mod) {
   // Binding the functions in `cudaq::fermion` as `_pycudaq` submodule
   // so it's accessible directly in the cudaq namespace.
   auto fermion_submodule = mod.def_submodule("fermion");
@@ -92,7 +92,7 @@ void bindFermionModule(nanobind::module_ &mod) {
       "degrees of freedom.");
 }
 
-void bindFermionOperator(nanobind::module_ &mod) {
+static void bindFermionOperator(nanobind::module_ &mod) {
 
   auto fermion_op_class = nanobind::class_<fermion_op>(mod, "FermionOperator");
   auto fermion_op_term_class =
@@ -684,7 +684,7 @@ void bindFermionOperator(nanobind::module_ &mod) {
           "of freedom that are not included in the given set.");
 }
 
-void bindFermionWrapper(nanobind::module_ &mod) {
+void cudaq::bindFermionWrapper(nanobind::module_ &mod) {
   bindFermionOperator(mod);
   nanobind::implicitly_convertible<double, fermion_op_term>();
   nanobind::implicitly_convertible<std::complex<double>, fermion_op_term>();
@@ -692,5 +692,3 @@ void bindFermionWrapper(nanobind::module_ &mod) {
   nanobind::implicitly_convertible<fermion_op_term, fermion_op>();
   bindFermionModule(mod);
 }
-
-} // namespace cudaq

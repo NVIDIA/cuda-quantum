@@ -13,11 +13,10 @@
 #include <nanobind/stl/string.h>
 #include <nanobind/stl/vector.h>
 
-namespace cudaq {
 /// @brief Bind the `cudaq::evolve_result` and `cudaq::async_evolve_result`
 /// data classes to python as `cudaq.EvolveResult` and
 /// `cudaq.AsyncEvolveResult`.
-void bindEvolveResult(nanobind::module_ &mod) {
+void cudaq::bindEvolveResult(nanobind::module_ &mod) {
   nanobind::class_<evolve_result>(
       mod, "EvolveResult",
       "Stores the execution data from an invocation of :func:`evolve`.\n")
@@ -90,5 +89,3 @@ void bindEvolveResult(nanobind::module_ &mod) {
           "Retrieve the evolution result from the asynchronous evolve "
           "execution\n.");
 }
-
-} // namespace cudaq

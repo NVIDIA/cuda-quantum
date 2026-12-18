@@ -84,11 +84,9 @@ static PyObj makeEndpointHandle(nanobind::object obj) {
                                            objDestructor);
 }
 
-namespace {
-
 /// Find the kernel in the compiled module's MLIR, if available. A target
 /// pipeline may have lowered the kernel from `func.func` to `llvm.func`.
-mlir::FunctionOpInterface lookupKernel(const CompiledModule &compiled) {
+static mlir::FunctionOpInterface lookupKernel(const CompiledModule &compiled) {
   auto artifact = compiled.getMlir();
   if (!artifact) {
     return {};
@@ -101,6 +99,8 @@ mlir::FunctionOpInterface lookupKernel(const CompiledModule &compiled) {
   return module.lookupSymbol<mlir::FunctionOpInterface>(
       runtime::cudaqGenPrefixName + compiled.getName());
 }
+
+namespace {
 
 /// The `cudaq::KernelArgs` view handed to a Python endpoint.
 ///
@@ -386,7 +386,6 @@ struct PyProtocol<estimate_policy> : PyBoundResultProtocol<estimate_policy> {
 /// Subset of launch policies that are supported in Python.
 template <typename Policy>
 concept PyLaunchPolicy = requires { PyProtocol<Policy>::Method; };
-
 } // namespace
 
 /// Dispatch a launch of \p policy to the Python object held in \p impl.

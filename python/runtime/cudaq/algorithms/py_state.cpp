@@ -329,8 +329,8 @@ static BufferInfo getNumpyBufferInfo(nanobind::object numpy_array) {
   return info;
 }
 
-static cudaq::state createStateFromPyBuffer(nanobind::object data,
-                                            LinkedLibraryHolder &holder) {
+static state createStateFromPyBuffer(nanobind::object data,
+                                     LinkedLibraryHolder &holder) {
   const bool isHostData = !nanobind::hasattr(data, "__cuda_array_interface__");
   // Check that the target is GPU-based, i.e., can handle device
   // pointer.
@@ -401,19 +401,19 @@ static cudaq::state createStateFromPyBuffer(nanobind::object data,
   const bool rowMajor =
       info.strides[1] ==
       dataSize; // check row-major: second stride == element size
-  const cudaq::complex_matrix::order matOrder =
-      rowMajor ? cudaq::complex_matrix::order::row_major
-               : cudaq::complex_matrix::order::column_major;
-  const cudaq::complex_matrix::Dimensions dim = {rows, cols};
+  const complex_matrix::order matOrder =
+      rowMajor ? complex_matrix::order::row_major
+               : complex_matrix::order::column_major;
+  const complex_matrix::Dimensions dim = {rows, cols};
   if (isDoublePrecision)
-    return state::from_data(cudaq::complex_matrix(
-        std::vector<cudaq::complex_matrix::value_type>(
+    return state::from_data(complex_matrix(
+        std::vector<complex_matrix::value_type>(
             reinterpret_cast<std::complex<double> *>(info.ptr),
             reinterpret_cast<std::complex<double> *>(info.ptr) + info.size),
         dim, matOrder));
 
-  return state::from_data(cudaq::complex_matrix(
-      std::vector<cudaq::complex_matrix::value_type>(
+  return state::from_data(complex_matrix(
+      std::vector<complex_matrix::value_type>(
           reinterpret_cast<std::complex<float> *>(info.ptr),
           reinterpret_cast<std::complex<float> *>(info.ptr) + info.size),
       dim, matOrder));
