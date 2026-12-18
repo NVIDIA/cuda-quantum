@@ -510,6 +510,29 @@ struct PendingProjection {
 using PendingDecision =
     std::variant<NoPendingDecision, PendingResidual, PendingProjection>;
 
+// Operator chosen for a residual token: index into the tape's selections,
+// the operator, and whether it is an error.
+struct ResolvedResidual {
+  std::size_t selIdx = 0;
+  std::size_t krausOpIdx = 0;
+  bool isError = false;
+};
+
+// The tape's selections with the residual tokens of a branch resolved.
+std::vector<cudaq::KrausSelection>
+resolveSelections(std::span<const cudaq::KrausSelection> tapeSelections,
+                  std::span<const ResolvedResidual> resolved) {
+  std::vector<cudaq::KrausSelection> selections(tapeSelections.begin(),
+                                                tapeSelections.end());
+  for (const auto &r : resolved) {
+    auto &sel = selections[r.selIdx];
+    sel.kraus_operator_index = r.krausOpIdx;
+    sel.is_residual = false;
+    sel.is_error = r.isError;
+  }
+  return selections;
+}
+
 struct WalkNode {
   std::optional<std::size_t> snapshotId;
   std::size_t traceIdx = 0;
@@ -522,7 +545,9 @@ struct WalkNode {
   std::vector<bool> measurementOutcomes;
   std::vector<double> branchProbabilities;
   std::vector<bool> resetOutcomes;
-  std::vector<cudaq::KrausSelection> krausSelections;
+  // Residual tokens resolved so far. The other selections are the tape's, so
+  // a split does not copy them.
+  std::vector<ResolvedResidual> resolvedResiduals;
 };
 
 std::pair<std::size_t, std::size_t>
@@ -635,7 +660,6 @@ public:
     root.draws = draws;
     root.weight = weight;
     root.routeProbability = tape.probability;
-    root.krausSelections = tape.kraus_selections;
 
     std::vector<WalkNode> stack;
     stack.push_back(std::move(root));
@@ -643,7 +667,8 @@ public:
     while (!stack.empty()) {
       WalkNode node = std::move(stack.back());
       stack.pop_back();
-      walkBranch(std::move(node), traceToSelection, stack, out);
+      walkBranch(std::move(node), tape.kraus_selections, traceToSelection,
+                 stack, out);
     }
   }
 
@@ -875,7 +900,7 @@ private:
       child.measurementOutcomes = node.measurementOutcomes;
       child.branchProbabilities = node.branchProbabilities;
       child.resetOutcomes = node.resetOutcomes;
-      child.krausSelections = node.krausSelections;
+      child.resolvedResiduals = node.resolvedResiduals;
       configureChild(child, br);
       stack.push_back(std::move(child));
     }
@@ -931,6 +956,7 @@ private:
   }
 
   void resumeBranch(WalkNode &node,
+                    std::span<const cudaq::KrausSelection> tapeSelections,
                     const std::vector<std::size_t> &traceToSelection) {
     if (std::holds_alternative<NoPendingDecision>(node.pending)) {
       sim_.setToZeroState();
@@ -952,9 +978,10 @@ private:
           node.queuedOperators.push_back(QueuedResetFlipX{proj->qubit});
       }
     } else {
-      replayRange(node.krausSelections, node.measurementOutcomes,
-                  node.resetOutcomes, traceToSelection, node.traceIdx,
-                  node.targetSubIdx, node.queuedOperators);
+      replayRange(resolveSelections(tapeSelections, node.resolvedResiduals),
+                  node.measurementOutcomes, node.resetOutcomes,
+                  traceToSelection, node.traceIdx, node.targetSubIdx,
+                  node.queuedOperators);
     }
 
     std::tie(node.traceIdx, node.targetSubIdx) =
@@ -962,15 +989,18 @@ private:
     node.pending = NoPendingDecision{};
   }
 
-  void finishLeaf(WalkNode &node, WalkOutput &out) {
+  void finishLeaf(WalkNode &node,
+                  std::span<const cudaq::KrausSelection> tapeSelections,
+                  WalkOutput &out) {
     cudaq::ExecutionResult sampled;
     if (out.immediateReadout) {
       flushQueue(node.queuedOperators);
       sampled = sampleAndStitchTerminal(node.measurementOutcomes, node.draws);
     }
 
-    LeafKey key = makeLeafKey(node.krausSelections, node.measurementOutcomes,
-                              node.resetOutcomes);
+    auto selections = resolveSelections(tapeSelections, node.resolvedResiduals);
+    LeafKey key =
+        makeLeafKey(selections, node.measurementOutcomes, node.resetOutcomes);
     if (auto it = out.leafMap.find(key); it != out.leafMap.end()) {
       auto &existing = out.leaves[it->second];
       existing.trajectory.multiplicity += node.draws;
@@ -986,7 +1016,7 @@ private:
 
     ResolvedLeaf leaf;
     leaf.trajectory = cudaq::KrausTrajectory(
-        out.leaves.size(), std::move(node.krausSelections),
+        out.leaves.size(), std::move(selections),
         std::min(1.0, node.routeProbability), out.trackShots ? node.draws : 0);
     leaf.trajectory.multiplicity = node.draws;
     leaf.trajectory.weight = node.weight;
@@ -1001,9 +1031,10 @@ private:
   }
 
   void walkBranch(WalkNode node,
+                  std::span<const cudaq::KrausSelection> tapeSelections,
                   const std::vector<std::size_t> &traceToSelection,
                   std::vector<WalkNode> &stack, WalkOutput &out) {
-    resumeBranch(node, traceToSelection);
+    resumeBranch(node, tapeSelections, traceToSelection);
 
     while (node.traceIdx < trace_.size()) {
       const std::size_t ti = node.traceIdx;
@@ -1025,7 +1056,9 @@ private:
           break;
         }
 
-        auto &sel = node.krausSelections[selIdx];
+        // Each site is visited once on a branch, so the tape's selection is
+        // still the one to read here.
+        const auto &sel = tapeSelections[selIdx];
         if (!sel.is_residual) {
           node.queuedOperators.push_back(
               QueuedNoiseOp{siteIdx, sel.kraus_operator_index});
@@ -1047,20 +1080,18 @@ private:
               return "residual site at trace index " + std::to_string(ti);
             });
 
-        const SplitBranch primary =
-            forkBranches(node, ti, 0, occupied, stack,
-                         [&](WalkNode &child, const SplitBranch &br) {
-                           child.pending = PendingResidual{siteIdx, br.outcome};
-                           auto &childSel = child.krausSelections[selIdx];
-                           childSel.kraus_operator_index = br.outcome;
-                           childSel.is_residual = false;
-                           childSel.is_error =
-                               !site.point->channel.is_identity_op(br.outcome);
-                         });
+        const auto resolvedAs = [&](std::size_t outcome) {
+          return ResolvedResidual{selIdx, outcome,
+                                  !site.point->channel.is_identity_op(outcome)};
+        };
+        const SplitBranch primary = forkBranches(
+            node, ti, 0, occupied, stack,
+            [&](WalkNode &child, const SplitBranch &br) {
+              child.pending = PendingResidual{siteIdx, br.outcome};
+              child.resolvedResiduals.push_back(resolvedAs(br.outcome));
+            });
 
-        sel.kraus_operator_index = primary.outcome;
-        sel.is_residual = false;
-        sel.is_error = !site.point->channel.is_identity_op(primary.outcome);
+        node.resolvedResiduals.push_back(resolvedAs(primary.outcome));
         node.queuedOperators.push_back(QueuedNoiseOp{siteIdx, primary.outcome});
         ++node.traceIdx;
         node.targetSubIdx = 0;
@@ -1096,7 +1127,7 @@ private:
       }
     }
 
-    finishLeaf(node, out);
+    finishLeaf(node, tapeSelections, out);
   }
 
   nvqir::CircuitSimulatorBase<ScalarType> &sim_;
