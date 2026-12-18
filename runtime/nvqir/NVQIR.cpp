@@ -21,6 +21,7 @@
 #include <complex>
 #include <cstdarg>
 #include <cstdint>
+#include <limits>
 #include <memory>
 #include <mutex>
 #include <sstream>
@@ -325,6 +326,8 @@ void quantumRTGenericRecordOutput(const char *type, VAL val,
                                   const char *label) {
   auto *circuitSimulator = nvqir::getCircuitSimulatorInternal();
   std::ostringstream ss;
+  if constexpr (std::is_floating_point_v<VAL>)
+    ss.precision(std::numeric_limits<VAL>::max_digits10);
   ss << "OUTPUT\t" << type << "\t" << val << '\t';
   if (label)
     ss << label;
