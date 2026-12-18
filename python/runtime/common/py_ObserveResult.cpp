@@ -12,15 +12,15 @@
 #include <nanobind/stl/string.h>
 #include <nanobind/stl/vector.h>
 
-namespace {
 // FIXME(OperatorCpp): Remove this when the operator class is implemented in
 // C++
-cudaq::spin_op to_spin_op(nanobind::object &obj) {
+static cudaq::spin_op to_spin_op(nanobind::object &obj) {
   if (nanobind::hasattr(obj, "_to_spinop"))
     return nanobind::cast<cudaq::spin_op>(obj.attr("_to_spinop")());
   return nanobind::cast<cudaq::spin_op>(obj);
 }
-cudaq::spin_op to_spin_op_term(nanobind::object &obj) {
+
+static cudaq::spin_op to_spin_op_term(nanobind::object &obj) {
   auto op = cudaq::spin_op::empty();
   if (nanobind::hasattr(obj, "_to_spinop"))
     op = nanobind::cast<cudaq::spin_op>(obj.attr("_to_spinop")());
@@ -30,7 +30,6 @@ cudaq::spin_op to_spin_op_term(nanobind::object &obj) {
     throw std::invalid_argument("expecting a spin op with a single term");
   return *op.begin();
 }
-} // namespace
 
 // FIXME: add proper deprecation warnings to the bindings
 #ifdef __clang__
@@ -42,11 +41,10 @@ cudaq::spin_op to_spin_op_term(nanobind::object &obj) {
 #pragma GCC diagnostic ignored "-Wdeprecated-declarations"
 #endif
 
-namespace cudaq {
 /// @brief Bind the `cudaq::observe_result` and `cudaq::async_observe_result`
 /// data classes to python as `cudaq.ObserveResult` and
 /// `cudaq.AsyncObserveResult`.
-void bindObserveResult(nanobind::module_ &mod) {
+void cudaq::bindObserveResult(nanobind::module_ &mod) {
   nanobind::class_<observe_result>(
       mod, "ObserveResult",
       "A data-type containing the results of a call to :func:`observe`. "
@@ -185,6 +183,7 @@ for more information on this programming pattern.)#")
         return ss.str();
       });
 }
+namespace cudaq {
 
 #if (defined(__GNUC__) && !defined(__clang__) && !defined(__INTEL_COMPILER))
 #pragma GCC diagnostic pop
@@ -192,5 +191,4 @@ for more information on this programming pattern.)#")
 #ifdef __clang__
 #pragma clang diagnostic pop
 #endif
-
 } // namespace cudaq

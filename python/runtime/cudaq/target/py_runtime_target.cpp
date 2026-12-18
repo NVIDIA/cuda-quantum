@@ -33,8 +33,9 @@ using SetTargetCallbackFnTy = std::function<void(const cudaq::RuntimeTarget &)>;
 // e.g., to unsubscribe/replace the callback.
 static std::unordered_map<std::string, SetTargetCallbackFnTy> g_callbacks;
 static std::shared_mutex g_callbackMutex;
+} // namespace
 
-void registerSetTargetCallback(
+static void registerSetTargetCallback(
     std::function<void(const cudaq::RuntimeTarget &)> callback,
     const std::string &id) {
   CUDAQ_INFO("Register set_target callback with id '{}'.", id);
@@ -42,24 +43,23 @@ void registerSetTargetCallback(
   g_callbacks[id] = callback;
 }
 
-void unregisterSetTargetCallback(const std::string &id) {
+static void unregisterSetTargetCallback(const std::string &id) {
   CUDAQ_INFO("Unregister set_target callback with id '{}'.", id);
   std::unique_lock<std::shared_mutex> lock(g_callbackMutex);
   g_callbacks.erase(id);
 }
 
-void onTargetChange(const cudaq::RuntimeTarget &newTarget) {
+static void onTargetChange(const cudaq::RuntimeTarget &newTarget) {
   std::shared_lock<std::shared_mutex> lock(g_callbackMutex);
   for (auto &[name, callback] : g_callbacks) {
     CUDAQ_INFO("Execute set target callback named '{}'", name);
     callback(newTarget);
   }
 }
-} // namespace
 
-namespace cudaq {
+using namespace cudaq;
 
-std::map<std::string, std::string>
+static std::map<std::string, std::string>
 parseTargetKwArgs(const nanobind::kwargs &extraConfig) {
   if (extraConfig.contains("options"))
     throw std::runtime_error("The keyword `options` argument is not supported "
@@ -85,7 +85,8 @@ parseTargetKwArgs(const nanobind::kwargs &extraConfig) {
   return config;
 }
 
-void bindRuntimeTarget(nanobind::module_ &mod, LinkedLibraryHolder &holder) {
+void cudaq::bindRuntimeTarget(nanobind::module_ &mod,
+                              LinkedLibraryHolder &holder) {
 
   nanobind::enum_<simulation_precision>(
       mod, "SimulationPrecision",
@@ -291,5 +292,3 @@ void bindRuntimeTarget(nanobind::module_ &mod, LinkedLibraryHolder &holder) {
         detail::shutdownExecutionQueues();
       }));
 }
-
-} // namespace cudaq

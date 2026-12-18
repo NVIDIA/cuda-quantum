@@ -357,7 +357,7 @@ void cudaq::bindSamplePTSBE(nanobind::module_ &mod) {
       .def_prop_ro(
           "trajectories",
           [](const ptsbe::PTSBEExecutionData &self)
-              -> const std::vector<cudaq::KrausTrajectory> & {
+              -> const std::vector<KrausTrajectory> & {
             return self.trajectories;
           },
           nanobind::rv_policy::reference_internal)
@@ -376,7 +376,7 @@ void cudaq::bindSamplePTSBE(nanobind::module_ &mod) {
       .def(
           "get_trajectory",
           [](const ptsbe::PTSBEExecutionData &self,
-             std::size_t trajectory_id) -> const cudaq::KrausTrajectory * {
+             std::size_t trajectory_id) -> const KrausTrajectory * {
             auto result = self.get_trajectory(trajectory_id);
             if (!result.has_value())
               return nullptr;

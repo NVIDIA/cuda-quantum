@@ -32,13 +32,12 @@
 
 using namespace mlir;
 
-namespace {
 /// Feed one component into the fingerprint hasher, length-prefixed so that
 /// component boundaries are unambiguous: without the prefix, the component
 /// sequences ("ab", "c") and ("a", "bc") would produce the same byte stream
 /// and therefore the same digest.
-void appendFingerprintComponent(llvm::SHA256 &hasher,
-                                llvm::StringRef component) {
+static void appendFingerprintComponent(llvm::SHA256 &hasher,
+                                       llvm::StringRef component) {
   hasher.update(std::to_string(component.size()));
   hasher.update(llvm::StringRef(":"));
   hasher.update(component);
@@ -49,7 +48,7 @@ void appendFingerprintComponent(llvm::SHA256 &hasher,
 /// compiler *after* fingerprinting, so the module text only ever shows the
 /// declaration — two different registered implementations would fingerprint
 /// identically. Kernels depending on one cannot be validated by fingerprint.
-bool hasRegisteredDefinition(func::FuncOp func) {
+static bool hasRegisteredDefinition(func::FuncOp func) {
   if (!func.isDeclaration())
     return false;
   // Recover the short kernel name the registry is keyed on: strip any
@@ -66,12 +65,11 @@ bool hasRegisteredDefinition(func::FuncOp func) {
 
 /// Alternative fingerprinting method that hashes the structure of the program.
 /// Enabled by `CUDAQ_FINGERPRINT_STRUCTURE`.
-std::optional<std::array<std::uint8_t, 32>>
-fingerprintByStructure(const std::string &name, mlir::ModuleOp mod,
+static std::optional<std::array<std::uint8_t, 32>>
+fingerprintByStructure(const std::string &name, ModuleOp mod,
                        const std::vector<void *> &rawArgs);
-bool useStructuralFingerprint();
 
-} // namespace
+static bool useStructuralFingerprint();
 
 /// Compute a deterministic fingerprint of the exact program that compilation
 /// would see: the module with every callable closure merged in, plus every
@@ -88,10 +86,9 @@ bool useStructuralFingerprint();
 /// On return, \p resolvedModule holds the merged clone. On a cache miss the
 /// caller can compile it directly.
 std::optional<std::array<std::uint8_t, 32>>
-cudaq::detail::createProgramFingerprint(
-    const std::string &name, mlir::ModuleOp mod,
-    const std::vector<void *> &rawArgs,
-    mlir::OwningOpRef<mlir::ModuleOp> &resolvedModule) {
+cudaq::detail::createProgramFingerprint(const std::string &name, ModuleOp mod,
+                                        const std::vector<void *> &rawArgs,
+                                        OwningOpRef<ModuleOp> &resolvedModule) {
   if (useStructuralFingerprint())
     return fingerprintByStructure(name, mod, rawArgs);
 
@@ -155,10 +152,10 @@ cudaq::detail::createProgramFingerprint(
   return hasher.final();
 }
 
-mlir::OwningOpRef<mlir::ModuleOp>
-cudaq::detail::resolveProgram(const std::string &name, mlir::ModuleOp mod,
+OwningOpRef<ModuleOp>
+cudaq::detail::resolveProgram(const std::string &name, ModuleOp mod,
                               const std::vector<void *> &rawArgs) {
-  mlir::OwningOpRef<mlir::ModuleOp> resolvedModule = mod.clone();
+  OwningOpRef<ModuleOp> resolvedModule = mod.clone();
   cudaq_internal::compiler::mergeAllCallableClosures(resolvedModule.get(), name,
                                                      rawArgs);
   return resolvedModule;
@@ -179,8 +176,8 @@ namespace {
 class ProgramStructureHasher {
 public:
   /// Mix in every operation under \p root, in traversal order.
-  void hash(mlir::Operation *root) {
-    root->walk<mlir::WalkOrder::PreOrder>([&](mlir::Operation *op) {
+  void hash(Operation *root) {
+    root->walk<WalkOrder::PreOrder>([&](Operation *op) {
       mix(op->getName().getStringRef());
       mixPointer(op->getRawDictionaryAttrs().getAsOpaquePointer());
       // Inherent attributes live in properties rather than in the attribute
@@ -255,13 +252,16 @@ private:
   llvm::hash_code digest = llvm::hash_value(0);
   llvm::DenseMap<const void *, std::size_t> numbering;
 };
+} // namespace
 
 /// Structural digest of \p mod, as a fingerprint component.
-std::string programStructure(mlir::Operation *mod) {
+static std::string programStructure(Operation *mod) {
   ProgramStructureHasher hasher;
   hasher.hash(mod);
   return hasher.bytes();
 }
+
+namespace {
 
 /// The closure modules that resolving a launch's callable arguments would add
 /// to the program, in the order `mergeAllCallableClosures` would add them.
@@ -325,12 +325,13 @@ private:
   /// counted twice.
   llvm::StringSet<> resolvedNames;
 };
+} // namespace
 
 /// Fingerprint by describing the resolved program rather than building it.
 /// \p mod is left untouched, so a caller that compiles builds the program with
 /// `resolveProgram`.
-std::optional<std::array<std::uint8_t, 32>>
-fingerprintByStructure(const std::string &name, mlir::ModuleOp mod,
+static std::optional<std::array<std::uint8_t, 32>>
+fingerprintByStructure(const std::string &name, ModuleOp mod,
                        const std::vector<void *> &rawArgs) {
   auto entryPoint = cudaq::getKernelFuncOp(mod, name);
   ResolvedProgram program(mod);
@@ -397,9 +398,8 @@ fingerprintByStructure(const std::string &name, mlir::ModuleOp mod,
 
 /// True when `CUDAQ_FINGERPRINT_STRUCTURE` selects the structural digest over
 /// printing the resolved module. Read once: this is on every launch.
-bool useStructuralFingerprint() {
+static bool useStructuralFingerprint() {
   static const bool enabled =
       cudaq::getEnvBool("CUDAQ_FINGERPRINT_STRUCTURE", false);
   return enabled;
 }
-} // namespace

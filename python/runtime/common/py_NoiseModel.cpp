@@ -24,15 +24,16 @@
 #pragma GCC diagnostic ignored "-Wdeprecated-declarations"
 #endif
 
-namespace cudaq {
+using namespace cudaq;
 
 /// @brief Extract the array data from a 2-d ndarray into our
 /// own allocated data pointer.
 /// This supports 2-d array in either row or column major.
-void extractKrausData(nanobind::ndarray<std::complex<double>, nanobind::ndim<2>,
-                                        nanobind::c_contig>
-                          arr,
-                      kraus_op::value_type *data) {
+static void
+extractKrausData(nanobind::ndarray<std::complex<double>, nanobind::ndim<2>,
+                                   nanobind::c_contig>
+                     arr,
+                 kraus_op::value_type *data) {
   auto rows = arr.shape(0);
   auto cols = arr.shape(1);
   auto *srcData = static_cast<const std::complex<double> *>(arr.data());
@@ -51,7 +52,7 @@ void extractKrausData(nanobind::ndarray<std::complex<double>, nanobind::ndim<2>,
 }
 
 /// @brief Bind the cudaq::noise_model, kraus_op, and kraus_channel.
-void bindNoiseModel(nanobind::module_ &mod) {
+static void bindNoiseModel(nanobind::module_ &mod) {
 
   mod.def("set_noise", &set_noise,
           "Deprecated - please use launch arguments or launch options. "
@@ -217,7 +218,7 @@ Args:
           "Return the :class:`KrausChannel`'s that make up this noise model.");
 }
 
-void bindKrausOp(nanobind::module_ &mod) {
+static void bindKrausOp(nanobind::module_ &mod) {
   nanobind::class_<kraus_op>(
       mod, "KrausOperator",
       "The `KrausOperator` is represented by a matrix and serves as an element "
@@ -251,14 +252,16 @@ void bindKrausOp(nanobind::module_ &mod) {
               "The number of columns in the matrix representation of "
               "this :class:`KrausOperator`.");
 }
+namespace cudaq {
 
 // Need a trampoline class to make this sub-class-able from Python
 class PyKrausChannel : public kraus_channel {
 public:
   using kraus_channel::kraus_channel;
 };
+} // namespace cudaq
 
-void bindNoiseChannels(nanobind::module_ &mod) {
+static void bindNoiseChannels(nanobind::module_ &mod) {
   nanobind::enum_<cudaq::noise_model_type>(mod, "NoiseModelType")
       .value("Unknown", cudaq::noise_model_type::unknown)
       .value("DepolarizationChannel",
@@ -500,10 +503,8 @@ void bindNoiseChannels(nanobind::module_ &mod) {
           "The number of parameters this channel requires at construction.");
 }
 
-void bindNoise(nanobind::module_ &mod) {
+void cudaq::bindNoise(nanobind::module_ &mod) {
   bindNoiseModel(mod);
   bindKrausOp(mod);
   bindNoiseChannels(mod);
 }
-
-} // namespace cudaq

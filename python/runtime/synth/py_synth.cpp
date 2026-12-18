@@ -26,11 +26,12 @@
 namespace {
 
 using RealArg = std::variant<double, std::string>;
+} // namespace
 
 /// Converts a Python float or str argument to a Real. `name` is the Python
 /// parameter name, used to build the ValueError message for malformed
 /// strings.
-cudaq::synth::Real toReal(const RealArg &arg, const char *name) {
+static cudaq::synth::Real toReal(const RealArg &arg, const char *name) {
   if (std::holds_alternative<double>(arg))
     return cudaq::synth::Real(std::get<double>(arg));
   const std::string &str = std::get<std::string>(arg);
@@ -44,14 +45,14 @@ cudaq::synth::Real toReal(const RealArg &arg, const char *name) {
 
 /// Shared body of the two gridsynth entry points. Writes the counters into
 /// `stats` so the caller can decide whether to surface them.
-std::string gridsynthImpl(RealArg theta, RealArg epsilon,
-                          std::uint64_t max_factoring_iterations,
-                          std::uint64_t max_candidate_iterations,
-                          std::uint32_t max_factoring_restarts,
-                          std::uint64_t max_odgp_scan_steps,
-                          std::optional<std::uint64_t> seed,
-                          std::optional<std::int64_t> timeout_ms,
-                          cudaq::synth::GridsynthStats &stats) {
+static std::string gridsynthImpl(RealArg theta, RealArg epsilon,
+                                 std::uint64_t max_factoring_iterations,
+                                 std::uint64_t max_candidate_iterations,
+                                 std::uint32_t max_factoring_restarts,
+                                 std::uint64_t max_odgp_scan_steps,
+                                 std::optional<std::uint64_t> seed,
+                                 std::optional<std::int64_t> timeout_ms,
+                                 cudaq::synth::GridsynthStats &stats) {
   // Parse epsilon once at the stock precision, which is ample to read off its
   // magnitude, and validate before deriving anything from it.
   cudaq::synth::Real epsilonProbe = toReal(epsilon, "epsilon");
@@ -101,13 +102,13 @@ std::string gridsynthImpl(RealArg theta, RealArg epsilon,
   return result->to_string();
 }
 
-std::string gridsynthBinding(RealArg theta, RealArg epsilon,
-                             std::uint64_t max_factoring_iterations,
-                             std::uint64_t max_candidate_iterations,
-                             std::uint32_t max_factoring_restarts,
-                             std::uint64_t max_odgp_scan_steps,
-                             std::optional<std::uint64_t> seed,
-                             std::optional<std::int64_t> timeout_ms) {
+static std::string gridsynthBinding(RealArg theta, RealArg epsilon,
+                                    std::uint64_t max_factoring_iterations,
+                                    std::uint64_t max_candidate_iterations,
+                                    std::uint32_t max_factoring_restarts,
+                                    std::uint64_t max_odgp_scan_steps,
+                                    std::optional<std::uint64_t> seed,
+                                    std::optional<std::int64_t> timeout_ms) {
   cudaq::synth::GridsynthStats stats;
   return gridsynthImpl(theta, epsilon, max_factoring_iterations,
                        max_candidate_iterations, max_factoring_restarts,
@@ -115,7 +116,7 @@ std::string gridsynthBinding(RealArg theta, RealArg epsilon,
 }
 
 /// Name of a GridsynthOutcome, for the stats dict below.
-const char *outcomeName(cudaq::synth::GridsynthOutcome outcome) {
+static const char *outcomeName(cudaq::synth::GridsynthOutcome outcome) {
   switch (outcome) {
   case cudaq::synth::GridsynthOutcome::Success:
     return "success";
@@ -140,7 +141,7 @@ const char *outcomeName(cudaq::synth::GridsynthOutcome outcome) {
 /// Private on purpose: the shape of a public statistics API belongs to the
 /// pending synth API restructure. This exists so budget tuning can be
 /// measured rather than guessed at.
-nanobind::tuple gridsynthWithStatsBinding(
+static nanobind::tuple gridsynthWithStatsBinding(
     RealArg theta, RealArg epsilon, std::uint64_t max_factoring_iterations,
     std::uint64_t max_candidate_iterations,
     std::uint32_t max_factoring_restarts, std::uint64_t max_odgp_scan_steps,
@@ -175,7 +176,7 @@ nanobind::tuple gridsynthWithStatsBinding(
   return nanobind::make_tuple(gates, out);
 }
 
-double rzErrorBinding(RealArg theta, const std::string &gates) {
+static double rzErrorBinding(RealArg theta, const std::string &gates) {
   cudaq::synth::Real thetaReal = toReal(theta, "theta");
   if (!thetaReal.is_finite())
     throw nanobind::value_error("theta must be finite");
@@ -196,7 +197,7 @@ double rzErrorBinding(RealArg theta, const std::string &gates) {
   return mpfr_get_d(error.get_mpfr(), MPFR_RNDU);
 }
 
-std::string normalizedBinding(const std::string &gates) {
+static std::string normalizedBinding(const std::string &gates) {
   llvm::FailureOr<cudaq::synth::Circuit> circuit =
       cudaq::synth::Circuit::from_string(gates);
   if (llvm::failed(circuit))
@@ -206,8 +207,6 @@ std::string normalizedBinding(const std::string &gates) {
             .c_str());
   return circuit->normalized().to_string();
 }
-
-} // namespace
 
 NB_MODULE(_cudaq_synth, m) {
   m.doc() = "Internal bindings for the Clifford+T rotation synthesis "

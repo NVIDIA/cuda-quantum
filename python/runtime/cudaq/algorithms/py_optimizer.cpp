@@ -21,6 +21,8 @@
 #include "cudaq/algorithms/optimizers/ensmallen/ensmallen.h"
 #include "cudaq/algorithms/optimizers/nlopt/nlopt.h"
 
+using namespace cudaq;
+
 namespace cudaq {
 
 /// Wrapper exposed as OptimizationResult so cudaq_runtime.OptimizationResult
@@ -36,8 +38,9 @@ struct OptimizationResultPy {
   explicit OptimizationResultPy(const optimization_result &r)
       : opt_value(std::get<0>(r)), optimal_parameters(std::get<1>(r)) {}
 };
+} // namespace cudaq
 
-void bindOptimizationResult(nanobind::module_ &mod) {
+static void bindOptimizationResult(nanobind::module_ &mod) {
   nanobind::class_<OptimizationResultPy>(
       mod, "OptimizationResult",
       "Result of an optimization: (opt_value, optimal_parameters). "
@@ -59,7 +62,7 @@ void bindOptimizationResult(nanobind::module_ &mod) {
       .def("__len__", [](const OptimizationResultPy &) { return 2; });
 }
 
-void bindGradientStrategies(nanobind::module_ &mod) {
+static void bindGradientStrategies(nanobind::module_ &mod) {
   // Binding under the `cudaq.gradients` namespace in python.
   auto gradients_submodule = mod.def_submodule("gradients");
   // Have to bind the parent class, `cudaq::gradient`, to allow
@@ -126,8 +129,8 @@ void bindGradientStrategies(nanobind::module_ &mod) {
 /// Can now define its member functions on
 /// that submodule.
 template <typename OptimizerT>
-nanobind::class_<OptimizerT, optimizer> addPyOptimizer(nanobind::module_ &mod,
-                                                       std::string &&name) {
+static nanobind::class_<OptimizerT, cudaq::optimizer>
+addPyOptimizer(nanobind::module_ &mod, std::string &&name) {
   return nanobind::class_<OptimizerT, optimizer>(mod, name.c_str())
       .def(nanobind::init<>())
       .def_rw("max_iterations", &OptimizerT::max_eval, R"doc(
@@ -320,7 +323,7 @@ Example:
 )doc");
 }
 
-void bindOptimizers(nanobind::module_ &mod) {
+static void bindOptimizers(nanobind::module_ &mod) {
   // Binding the `cudaq::optimizers` class to `_pycudaq` as a submodule
   // so it's accessible directly in the cudaq namespace.
   auto optimizers_submodule = mod.def_submodule("optimizers");
@@ -619,10 +622,8 @@ gradients, convergence may be noisy.
 )doc");
 }
 
-void bindOptimizerWrapper(nanobind::module_ &mod) {
+void cudaq::bindOptimizerWrapper(nanobind::module_ &mod) {
   bindOptimizationResult(mod);
   bindGradientStrategies(mod);
   bindOptimizers(mod);
 }
-
-} // namespace cudaq

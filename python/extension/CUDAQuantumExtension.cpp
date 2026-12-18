@@ -8,6 +8,7 @@
 
 #include "cudaq.h"
 #include "cudaq_internal/compiler/RuntimeMLIR.h"
+#include "extension/PythonMLIRHooks.h"
 #include "runtime/common/py_AnalogHamiltonian.h"
 #include "runtime/common/py_CustomOpRegistry.h"
 #include "runtime/common/py_EvolveResult.h"
@@ -68,10 +69,6 @@
 using namespace cudaq;
 
 static std::unique_ptr<LinkedLibraryHolder> holder;
-
-namespace cudaq_internal::compiler {
-void installPythonMLIRHooks();
-} // namespace cudaq_internal::compiler
 
 // The shared extensions' public attributes are their export contract. Forward
 // the same objects, including submodule import aliases, without duplicating a

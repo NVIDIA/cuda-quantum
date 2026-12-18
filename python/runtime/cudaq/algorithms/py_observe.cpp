@@ -20,7 +20,7 @@ static void construct_observe_policy(observe_policy *self,
   new (self) observe_policy();
   self->kernelName = kernelName;
   self->options.shots = static_cast<int>(ctx.shots);
-  self->spin = cudaq::spin_op::canonicalize(H);
+  self->spin = spin_op::canonicalize(H);
   if (ctx.numberTrajectories > 0)
     self->options.num_trajectories = ctx.numberTrajectories;
   self->noiseModel = get_platform().get_noise(ctx.qpuId);

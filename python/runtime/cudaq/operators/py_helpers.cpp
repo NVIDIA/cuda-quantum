@@ -13,9 +13,8 @@
 #include <nanobind/ndarray.h>
 #include <nanobind/stl/complex.h>
 
-namespace cudaq::detail {
-
-cudaq::parameter_map kwargs_to_param_map(const nanobind::kwargs &kwargs) {
+cudaq::parameter_map
+cudaq::detail::kwargs_to_param_map(const nanobind::kwargs &kwargs) {
   cudaq::parameter_map params;
   for (auto [keyPy, valuePy] : kwargs) {
     std::string key = nanobind::str(keyPy).c_str();
@@ -26,8 +25,9 @@ cudaq::parameter_map kwargs_to_param_map(const nanobind::kwargs &kwargs) {
   return params;
 }
 
-cudaq::parameter_map kwargs_to_param_map(nanobind::kwargs &kwargs,
-                                         bool &invert_order) {
+cudaq::parameter_map
+cudaq::detail::kwargs_to_param_map(nanobind::kwargs &kwargs,
+                                   bool &invert_order) {
   nanobind::str invert_key("invert_order");
   nanobind::object inv = kwargs.attr("pop")(invert_key, nanobind::bool_(false));
   invert_order = nanobind::cast<bool>(inv);
@@ -35,7 +35,7 @@ cudaq::parameter_map kwargs_to_param_map(nanobind::kwargs &kwargs,
 }
 
 std::unordered_map<std::string, std::string>
-kwargs_to_param_description(const nanobind::kwargs &kwargs) {
+cudaq::detail::kwargs_to_param_description(const nanobind::kwargs &kwargs) {
   std::unordered_map<std::string, std::string> param_desc;
   for (auto [keyPy, valuePy] : kwargs) {
     std::string key = nanobind::str(keyPy).c_str();
@@ -46,7 +46,7 @@ kwargs_to_param_description(const nanobind::kwargs &kwargs) {
   return param_desc;
 }
 
-nanobind::object cmat_to_numpy(complex_matrix &cmat) {
+nanobind::object cudaq::detail::cmat_to_numpy(complex_matrix &cmat) {
   auto rows = cmat.rows();
   auto cols = cmat.cols();
   auto *data = cmat.get_data(complex_matrix::order::row_major);
@@ -59,5 +59,3 @@ nanobind::object cmat_to_numpy(complex_matrix &cmat) {
                                                     nanobind::handle())
       .cast();
 };
-
-} // namespace cudaq::detail

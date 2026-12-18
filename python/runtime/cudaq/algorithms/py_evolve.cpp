@@ -23,11 +23,14 @@
 #include <nanobind/stl/string.h>
 #include <nanobind/stl/vector.h>
 
+using namespace cudaq;
+
 namespace cudaq {
 
 template <typename numeric_type>
 using spin_op_creator =
     std::function<spin_op(std::map<std::string, numeric_type>)>;
+} // namespace cudaq
 
 // Helper to determine if an object is a Python kernel builder object (PyKernel)
 static bool isPyKernelObject(nanobind::object &kernel) {
@@ -40,7 +43,7 @@ static bool isPyKernelObject(nanobind::object &kernel) {
 }
 
 template <typename numeric_type>
-evolve_result
+static evolve_result
 pyEvolve(state initial_state, nanobind::object kernel,
          std::map<std::string, numeric_type> params,
          std::vector<spin_op_creator<numeric_type>> observables = {},
@@ -74,7 +77,7 @@ pyEvolve(state initial_state, nanobind::object kernel,
 }
 
 template <typename numeric_type>
-evolve_result
+static evolve_result
 pyEvolve(state initial_state, std::vector<nanobind::object> kernels,
          std::vector<std::map<std::string, numeric_type>> params,
          std::vector<spin_op_creator<numeric_type>> observables = {},
@@ -117,7 +120,7 @@ pyEvolve(state initial_state, std::vector<nanobind::object> kernels,
 }
 
 template <typename numeric_type>
-async_evolve_result
+static async_evolve_result
 pyEvolveAsync(state initial_state, nanobind::object kernel,
               std::map<std::string, numeric_type> params,
               std::vector<spin_op_creator<numeric_type>> observables = {},
@@ -154,7 +157,7 @@ pyEvolveAsync(state initial_state, nanobind::object kernel,
 }
 
 template <typename numeric_type>
-async_evolve_result
+static async_evolve_result
 pyEvolveAsync(state initial_state, std::vector<nanobind::object> kernels,
               std::vector<std::map<std::string, numeric_type>> params,
               std::vector<spin_op_creator<numeric_type>> observables = {},
@@ -201,6 +204,7 @@ pyEvolveAsync(state initial_state, std::vector<nanobind::object> kernels,
                               noise_model, shots_count,
                               save_intermediate_states);
 }
+namespace cudaq {
 
 #define DEFINE_PARAM_TYPE_OVERLOAD_VEC(type, pyMod)                            \
   pyMod.def(                                                                   \
@@ -289,9 +293,10 @@ pyEvolveAsync(state initial_state, std::vector<nanobind::object> kernels,
       },                                                                       \
       "Asynchronously execute a callable that returns an evolution result.",   \
       nanobind::arg("evolve_function"), nanobind::arg("qpu_id") = 0);
+} // namespace cudaq
 
 /// @brief Bind the evolve cudaq function for circuit simulator
-void bindPyEvolve(nanobind::module_ &mod) {
+void cudaq::bindPyEvolve(nanobind::module_ &mod) {
   mod.def("launch_analog_kernel", &detail::launchAnalogKernel,
           nanobind::arg("kernel_name"), nanobind::arg("program"),
           nanobind::arg("shots_count"), nanobind::arg("qpu_id") = 0);
@@ -316,5 +321,3 @@ void bindPyEvolve(nanobind::module_ &mod) {
   DEFINE_ASYNC_PARAM_TYPE_OVERLOAD(std::complex<double>, mod);
   DEFINE_ASYNC_CALLABLE_OVERLOAD(mod);
 }
-
-} // namespace cudaq

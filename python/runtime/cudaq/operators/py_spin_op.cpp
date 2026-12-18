@@ -24,10 +24,10 @@
 #include "cudaq/operators.h"
 #include "cudaq/operators/serialization.h"
 
-namespace cudaq {
+using namespace cudaq;
 
 /// @brief Map an OpenFermion operator to our own spin operator
-spin_op fromOpenFermionQubitOperator(nanobind::object &op) {
+static cudaq::spin_op fromOpenFermionQubitOperator(nanobind::object &op) {
   if (!nanobind::hasattr(op, "terms"))
     throw std::runtime_error(
         "This is not an openfermion operator, must have 'terms' attribute.");
@@ -50,7 +50,7 @@ spin_op fromOpenFermionQubitOperator(nanobind::object &op) {
   return H;
 }
 
-void bindSpinModule(nanobind::module_ &mod) {
+static void bindSpinModule(nanobind::module_ &mod) {
   // Binding the functions in `cudaq::spin` as `_pycudaq` submodule
   // so it's accessible directly in the cudaq namespace.
   auto spin_submodule = mod.def_submodule("spin");
@@ -125,7 +125,7 @@ void bindSpinModule(nanobind::module_ &mod) {
       "degrees of freedom.");
 }
 
-void bindSpinOperator(nanobind::module_ &mod) {
+static void bindSpinOperator(nanobind::module_ &mod) {
 
   auto spin_op_class = nanobind::class_<spin_op>(mod, "SpinOperator");
   auto spin_op_term_class =
@@ -844,7 +844,7 @@ void bindSpinOperator(nanobind::module_ &mod) {
           "of freedom that are not included in the given set.");
 }
 
-void bindSpinWrapper(nanobind::module_ &mod) {
+void cudaq::bindSpinWrapper(nanobind::module_ &mod) {
   bindSpinOperator(mod);
   nanobind::implicitly_convertible<double, spin_op_term>();
   nanobind::implicitly_convertible<std::complex<double>, spin_op_term>();
@@ -852,5 +852,3 @@ void bindSpinWrapper(nanobind::module_ &mod) {
   nanobind::implicitly_convertible<spin_op_term, spin_op>();
   bindSpinModule(mod);
 }
-
-} // namespace cudaq

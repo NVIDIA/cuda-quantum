@@ -23,9 +23,7 @@
 #include <map>
 #include <sstream>
 
-namespace cudaq {
-
-void bindMeasureCounts(nanobind::module_ &mod) {
+void cudaq::bindMeasureCounts(nanobind::module_ &mod) {
   using namespace cudaq;
 
   // TODO Bind the variants of this functions that take the register name
@@ -251,5 +249,3 @@ Returns:
       .def("clear", &sample_result::clear,
            "Clear out all metadata from `self`.\n");
 }
-
-} // namespace cudaq
