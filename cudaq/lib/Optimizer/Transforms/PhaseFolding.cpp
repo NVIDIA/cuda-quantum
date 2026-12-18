@@ -654,7 +654,7 @@ public:
     // The subcircuit already identifies every relevant operation. Order that
     // slice from its quantum def-use edges instead of scanning ancestor blocks.
     for (auto *op : ops) {
-      llvm::SmallPtrSet<Operation *, 2> predecessors;
+      SmallPtrSet<Operation *, 2> predecessors;
       for (Value operand : cudaq::quake::getQuantumOperands(op)) {
         auto *predecessor = resolveScopeResult(operand).getDefiningOp();
         if (predecessor && ops.contains(predecessor))

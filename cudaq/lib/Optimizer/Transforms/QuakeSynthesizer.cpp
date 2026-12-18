@@ -91,16 +91,15 @@ Value makeIntegerElement(OpBuilder &builder, Location argLoc, T val,
 template <typename T>
 Value makeFloatElement(OpBuilder &builder, Location argLoc, T val,
                        FloatType eleTy) {
-  return arith::ConstantFloatOp::create(builder, argLoc, eleTy,
-                                        llvm::APFloat{val});
+  return arith::ConstantFloatOp::create(builder, argLoc, eleTy, APFloat{val});
 }
 
 template <typename T>
 Value makeComplexElement(OpBuilder &builder, Location argLoc,
                          std::complex<T> val, ComplexType complexTy) {
   auto eleTy = complexTy.getElementType();
-  auto realPart = builder.getFloatAttr(eleTy, llvm::APFloat{val.real()});
-  auto imagPart = builder.getFloatAttr(eleTy, llvm::APFloat{val.imag()});
+  auto realPart = builder.getFloatAttr(eleTy, APFloat{val.real()});
+  auto imagPart = builder.getFloatAttr(eleTy, APFloat{val.imag()});
   auto complexVal = builder.getArrayAttr({realPart, imagPart});
   return complex::ConstantOp::create(builder, argLoc, eleTy, complexVal);
 }
@@ -524,7 +523,7 @@ public:
             cudaq::opt::convertBitsToBytes(type.getIntOrFloatBitWidth()),
             std::function<Value(OpBuilder &, float *)>(
                 [=](OpBuilder &builder, float *concrete) -> Value {
-                  llvm::APFloat f(*concrete);
+                  APFloat f(*concrete);
                   return arith::ConstantFloatOp::create(
                       builder, loc, builder.getF32Type(), f);
                 }));
@@ -536,7 +535,7 @@ public:
             cudaq::opt::convertBitsToBytes(type.getIntOrFloatBitWidth()),
             std::function<Value(OpBuilder &, double *)>(
                 [=](OpBuilder &builder, double *concrete) -> Value {
-                  llvm::APFloat f(*concrete);
+                  APFloat f(*concrete);
                   return arith::ConstantFloatOp::create(
                       builder, loc, builder.getF64Type(), f);
                 }));

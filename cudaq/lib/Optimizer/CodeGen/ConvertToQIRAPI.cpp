@@ -2024,7 +2024,7 @@ struct QuantumGatePattern : public OpConversionPattern<OP> {
           std::swap(opParams[0], opParams[1]);
           auto fltTy = cast<FloatType>(opParams[0].getType());
           Value pi = arith::ConstantFloatOp::create(rewriter, loc, fltTy,
-                                                    llvm::APFloat{M_PI});
+                                                    APFloat{M_PI});
           opParams[0] = arith::SubFOp::create(rewriter, loc, opParams[0], pi);
           opParams[1] = arith::AddFOp::create(rewriter, loc, opParams[1], pi);
         } else if constexpr (std::is_same_v<OP, cudaq::quake::U3Op>) {

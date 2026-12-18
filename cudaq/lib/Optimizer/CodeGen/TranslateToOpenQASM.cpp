@@ -356,7 +356,7 @@ static LogicalResult emitOperation(cudaq::Emitter &emitter,
 }
 
 static LogicalResult emitOperation(cudaq::Emitter &emitter, Operation &op) {
-  return llvm::TypeSwitch<Operation *, LogicalResult>(&op)
+  return TypeSwitch<Operation *, LogicalResult>(&op)
       // MLIR
       .Case<ModuleOp>([&](auto op) { return emitOperation(emitter, op); })
       .Case<func::FuncOp>([&](auto op) { return emitOperation(emitter, op); })

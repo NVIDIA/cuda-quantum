@@ -47,7 +47,7 @@ static bool isInDirectNamespace(const clang::Decl *x, StringRef nsName) {
   // regular namespaces.
   while (ctx && ctx->isTransparentContext())
     ctx = ctx->getParent();
-  if (auto *ns = llvm::dyn_cast_or_null<clang::NamespaceDecl>(ctx))
+  if (auto *ns = dyn_cast_or_null<clang::NamespaceDecl>(ctx))
     if (const auto *ident = ns->getIdentifier())
       return ident->getName() == nsName;
   return false;
@@ -105,7 +105,7 @@ static cudaq::cc::AllocaOp getOwningAlloca(Value ptr) {
 // through a `cc.compute_ptr` / `cc.cast` of it (e.g. brace-init writes elem 0
 // via a decay `cc.cast` and elem 1 via a `cc.compute_ptr`).
 static bool anyStoreInto(cudaq::cc::AllocaOp alloca,
-                         llvm::function_ref<bool(cudaq::cc::StoreOp)> pred) {
+                         function_ref<bool(cudaq::cc::StoreOp)> pred) {
   for (Operation *allocaUser : alloca->getUsers()) {
     if (auto store = dyn_cast<cudaq::cc::StoreOp>(allocaUser)) {
       if (pred(store))
@@ -132,7 +132,7 @@ static bool anyStoreInto(cudaq::cc::AllocaOp alloca,
 // may itself be the result of another load through copy/move stores between
 // local allocas. The `visited` set prevents cycles when handles flow through
 // multiple allocas.
-static bool isBoundHandle(Value v, llvm::SmallPtrSetImpl<Value> &visited) {
+static bool isBoundHandle(Value v, SmallPtrSetImpl<Value> &visited) {
   if (!visited.insert(v).second)
     return false;
   if (v.getDefiningOp<cudaq::quake::MeasurementInterface>())
@@ -163,9 +163,8 @@ static bool isBoundHandle(Value v, llvm::SmallPtrSetImpl<Value> &visited) {
 }
 
 /// Convert a name, value pair into a symbol name allocated in `allocator`.
-static llvm::StringRef
-createQubitSymbolTableName(StringRef qregName, Value idxVal,
-                           llvm::BumpPtrAllocator &allocator) {
+static StringRef createQubitSymbolTableName(StringRef qregName, Value idxVal,
+                                            llvm::BumpPtrAllocator &allocator) {
   std::string name;
   if (auto idxIntVal = idxVal.getDefiningOp<arith::ConstantIntOp>())
     name = qregName.str() + "%" + std::to_string(idxIntVal.value());
@@ -181,7 +180,7 @@ createQubitSymbolTableName(StringRef qregName, Value idxVal,
   // move `name` to heap memory allocated by the allocator
   char *namePtr = allocator.Allocate<char>(name.size());
   std::memcpy(namePtr, name.data(), name.size());
-  return llvm::StringRef(namePtr, name.size());
+  return StringRef(namePtr, name.size());
 }
 
 /// Helper to get the declaration of a decl-ref expression.
@@ -276,9 +275,8 @@ negatedControlsAttribute(MLIRContext *ctx, ValueRange ctrls,
 template <typename A, typename P = void>
 bool buildOp(OpBuilder &builder, Location loc, ValueRange operands,
              SmallVector<Value> &negations,
-             llvm::function_ref<void()> reportNegateError,
-             bool isAdjoint = false, bool isControl = false,
-             size_t paramCount = 1) {
+             function_ref<void()> reportNegateError, bool isAdjoint = false,
+             bool isControl = false, size_t paramCount = 1) {
   if constexpr (std::is_same_v<P, Param>) {
     assert(operands.size() >= 2 && "must be at least 2 operands");
     auto params = operands.take_front(paramCount);
@@ -964,7 +962,7 @@ QuakeBridgeVisitor::Result QuakeBridgeVisitor::lowerCast(clang::CastExpr *x,
         intTy && intTy.getWidth() == 1) {
       Value handleVal = loadHandleIfPointer(builder, loc, sub);
       if (isa<quake::MeasureType>(handleVal.getType())) {
-        llvm::SmallPtrSet<Value, 4> visited;
+        SmallPtrSet<Value, 4> visited;
         if (!isBoundHandle(handleVal, visited)) {
           reportClangError(x, mangler,
                            "discriminating an unbound measure_handle");
@@ -4008,8 +4006,8 @@ QuakeBridgeVisitor::Result QuakeBridgeVisitor::visit(clang::StringLiteral *x) {
 // partially-bound vector (some elements measured, some not) reads as bound.
 // Per-element / per-index resolution is deferred (NVIDIA/cuda-quantum#4479),
 // the same coarseness `isBoundHandle` carries on aggregates.
-bool QuakeBridgeVisitor::isBoundHandleVector(
-    Value v, llvm::SmallPtrSetImpl<Value> &visited) {
+bool QuakeBridgeVisitor::isBoundHandleVector(Value v,
+                                             SmallPtrSetImpl<Value> &visited) {
   if (!visited.insert(v).second)
     return false;
   if (v.getDefiningOp<cudaq::quake::MeasurementInterface>())

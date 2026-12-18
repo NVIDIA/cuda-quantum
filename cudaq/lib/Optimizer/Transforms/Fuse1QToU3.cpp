@@ -46,8 +46,8 @@ static FloatAttr getConstantAngle(Value parameter) {
   auto constant = parameter.getDefiningOp<arith::ConstantOp>();
   auto angle = constant ? dyn_cast<FloatAttr>(constant.getValue()) : nullptr;
   if (!angle || !angle.getValue().isFinite() ||
-      !llvm::APFloat::isRepresentableBy(angle.getValue().getSemantics(),
-                                        llvm::APFloat::IEEEdouble()))
+      !APFloat::isRepresentableBy(angle.getValue().getSemantics(),
+                                  APFloat::IEEEdouble()))
     return nullptr;
   return angle;
 }
@@ -70,7 +70,7 @@ static bool isFusable(Operation *operation) {
 
 /// Return the matrix of a gate accepted by `isFusable`.
 static Eigen::Matrix2cd getMatrix(Operation *operation) {
-  llvm::SmallVector<std::complex<double>, 4> columnMajor;
+  SmallVector<std::complex<double>, 4> columnMajor;
   cast<cudaq::quake::OperatorInterface>(operation).getOperatorMatrix(
       columnMajor);
   assert(columnMajor.size() == 4 && "fusable gates have constant parameters");
@@ -216,7 +216,7 @@ private:
     if (angle == 0.0)
       return {};
     const bool approximate = !cudaq::opt::detail::classifyCliffordTAngle(
-        llvm::APFloat(angle), epsilon, kind);
+        APFloat(angle), epsilon, kind);
     return {approximate ? 1u : 0u, 1};
   }
 
@@ -296,11 +296,11 @@ static void recordPreferredForm(cudaq::quake::U3Op u3,
 static Value emitFusion(OpBuilder &builder, Location location, Value input,
                         const Fused1QChain &fusion) {
   std::array<double, 3> angles = fusion.zxz.toU3Angles();
-  llvm::SmallVector<Value, 3> parameters;
+  SmallVector<Value, 3> parameters;
   for (double angle : angles)
     parameters.push_back(
         cudaq::opt::factory::createF64Constant(location, builder, angle));
-  llvm::SmallVector<Value> targets{input};
+  SmallVector<Value> targets{input};
   auto u3 = cudaq::quake::createAndThreadGate<cudaq::quake::U3Op>(
       builder, location, /*isAdj=*/UnitAttr{}, parameters, {}, targets);
   if (fusion.preferred.outer != Pauli::Z)
@@ -398,7 +398,7 @@ private:
   /// Shared as the type must be copyable.
   std::shared_ptr<const CostModel> costModel;
   /// The parsed `basis` option.
-  llvm::SmallVector<cudaq::detail::OperatorInfo> basisInfo;
+  SmallVector<cudaq::detail::OperatorInfo> basisInfo;
 };
 
 } // namespace

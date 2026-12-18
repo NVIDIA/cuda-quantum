@@ -271,7 +271,7 @@ QuakeBridgeVisitor::visit(clang::CXXForRangeStmt *x) {
               // (`for (auto b : mz(reg))`) keeps the handle and is unaffected.
               if (auto iterPtrTy = dyn_cast<cc::PointerType>(iterVar.getType()))
                 if (iterPtrTy.getElementType() == builder.getI1Type()) {
-                  llvm::SmallPtrSet<Value, 4> visited;
+                  SmallPtrSet<Value, 4> visited;
                   if (isBoundHandleVector(buffer, visited)) {
                     atOffset = cudaq::quake::DiscriminateOp::create(
                         builder, loc, builder.getI1Type(), atOffset);

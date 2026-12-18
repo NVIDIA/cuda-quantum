@@ -178,7 +178,7 @@ private:
 
   Value createAngleValue(double angle) {
     return arith::ConstantFloatOp::create(rewriter, loc, rewriter.getF64Type(),
-                                          llvm::APFloat{angle});
+                                          APFloat{angle});
   }
 
   PatternRewriter &rewriter;

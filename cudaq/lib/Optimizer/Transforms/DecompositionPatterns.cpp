@@ -199,10 +199,10 @@ static LogicalResult checkAndExtractControls(cudaq::quake::OperatorInterface op,
     PATTERN##Type()                                                            \
         : cudaq::DecompositionPatternType(                                     \
               std::vector<cudaq::DecompositionPatternVariant>{__VA_ARGS__}) {} \
-    llvm::StringRef getPatternName() const override { return #PATTERN; }       \
+    StringRef getPatternName() const override { return #PATTERN; }             \
     std::unique_ptr<RewritePattern>                                            \
     create(MLIRContext *context, PatternBenefit benefit = 1,                   \
-           llvm::ArrayRef<std::size_t> disabledCtrlCnts = {}) const override { \
+           ArrayRef<std::size_t> disabledCtrlCnts = {}) const override {       \
       std::unique_ptr<RewritePattern> pattern =                                \
           RewritePattern::create<PATTERN>(context, benefit, disabledCtrlCnts); \
       return pattern;                                                          \

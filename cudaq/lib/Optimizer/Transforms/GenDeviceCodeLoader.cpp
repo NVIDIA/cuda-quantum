@@ -46,7 +46,7 @@ using namespace mlir;
 /// fails to parse (`must refer to a valid function`) when reloaded
 /// standalone.
 static void collectDependentFunctions(SymbolTable &symbols, func::FuncOp f,
-                                      llvm::SetVector<func::FuncOp> &deps) {
+                                      SetVector<func::FuncOp> &deps) {
   if (f.isExternal() || !deps.insert(f))
     return;
   f.walk([&](Operation *op) {
@@ -134,7 +134,7 @@ public:
 
     // Func ops with no body. A dummy body is added to them at the end, after
     // all funcs have been processed.
-    llvm::SetVector<func::FuncOp> emptyFuncOps;
+    SetVector<func::FuncOp> emptyFuncOps;
 
     for (auto &op : *module.getBody()) {
       auto funcOp = dyn_cast<func::FuncOp>(op);
@@ -162,7 +162,7 @@ public:
       // called by our cudaq kernel
       // Set of dependent kernels that we've included.
       // Note: `deps` does include 'this' function.
-      llvm::SetVector<func::FuncOp> deps;
+      SetVector<func::FuncOp> deps;
       collectDependentFunctions(dependencySymbols, funcOp, deps);
 
       strOut << "module attributes " << module->getAttrDictionary() << " { ";

@@ -1839,7 +1839,7 @@ bool cudaq::quake::hasUnresolvedControlVeq(ValueRange controls) {
 }
 
 SmallVector<bool> cudaq::quake::getControlPolarities(
-    ValueRange controls, std::optional<llvm::ArrayRef<bool>> negatedControls) {
+    ValueRange controls, std::optional<ArrayRef<bool>> negatedControls) {
   SmallVector<bool> polarities(controls.size(), false);
   if (negatedControls)
     for (auto [index, value] : llvm::enumerate(*negatedControls))
@@ -1856,7 +1856,7 @@ cudaq::quake::getControlPolarities(cudaq::quake::OperatorInterface op) {
 cudaq::quake::ExpandedControlVeqs
 cudaq::quake::expandKnownSizedControlVeqs(OpBuilder &builder, Location location,
                                           ValueRange controls,
-                                          llvm::ArrayRef<bool> polarities) {
+                                          ArrayRef<bool> polarities) {
   assert(controls.size() == polarities.size() &&
          "every control must have a corresponding polarity");
 
@@ -1914,8 +1914,8 @@ SmallVector<Value> cudaq::quake::getWireValues(ValueRange controls,
 }
 
 void cudaq::quake::threadWireResults(cudaq::quake::OperatorInterface op,
-                                     llvm::MutableArrayRef<Value> controls,
-                                     llvm::MutableArrayRef<Value> targets) {
+                                     MutableArrayRef<Value> controls,
+                                     MutableArrayRef<Value> targets) {
   ValueRange wires = op.getWires();
   unsigned result = 0;
   for (Value &control : controls)

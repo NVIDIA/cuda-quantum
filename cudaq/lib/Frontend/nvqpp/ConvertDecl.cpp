@@ -76,7 +76,7 @@ bool QuakeBridgeVisitor::needToLowerFunction(const clang::FunctionDecl *decl) {
   return false;
 }
 
-llvm::StringRef QuakeBridgeVisitor::getSymbolName(const clang::NamedDecl *x) {
+StringRef QuakeBridgeVisitor::getSymbolName(const clang::NamedDecl *x) {
   if (auto *parm = dyn_cast<clang::ParmVarDecl>(x))
     if (auto *func = dyn_cast<clang::FunctionDecl>(parm->getDeclContext()))
       if (auto *pattern = func->getTemplateInstantiationPattern())
@@ -84,17 +84,17 @@ llvm::StringRef QuakeBridgeVisitor::getSymbolName(const clang::NamedDecl *x) {
           if (patternParm->isParameterPack() &&
               patternParm->getName() == parm->getName()) {
             // Every element of the pack is named for the pack.
-            std::string name = (parm->getName() + "." +
-                                llvm::Twine(parm->getFunctionScopeIndex()))
-                                   .str();
+            std::string name =
+                (parm->getName() + "." + Twine(parm->getFunctionScopeIndex()))
+                    .str();
             return astContext->Idents.get(name).getName();
           }
   return x->getName();
 }
 
-llvm::SmallVector<const clang::FieldDecl *>
+SmallVector<const clang::FieldDecl *>
 QuakeBridgeVisitor::getKernelClassMembers(const clang::FunctionDecl *x) {
-  llvm::SmallVector<const clang::FieldDecl *> members;
+  SmallVector<const clang::FieldDecl *> members;
   auto *method = dyn_cast<clang::CXXMethodDecl>(x);
   if (!method || method->isStatic() || method->getParent()->isLambda() ||
       method->getOverloadedOperator() != clang::OO_Call ||

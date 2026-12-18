@@ -54,8 +54,8 @@ public:
     // Use PostOrderTraversal to get the ordered list of FuncOps and a map of
     // callers for each function.
     llvm::ReversePostOrderTraversal<const CallGraph *> rpot(&callGraph);
-    llvm::SmallVector<func::FuncOp> funcOps;
-    llvm::DenseMap<func::FuncOp, llvm::SmallVector<func::FuncOp>> callerOps;
+    SmallVector<func::FuncOp> funcOps;
+    DenseMap<func::FuncOp, SmallVector<func::FuncOp>> callerOps;
     for (auto &node : rpot) {
       if (node->isExternal())
         continue;

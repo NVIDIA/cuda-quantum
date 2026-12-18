@@ -2117,7 +2117,7 @@ struct EraseDeadCarriedValues : public OpRewritePattern<cudaq::cc::LoopOp> {
           terminators.push_back(block.getTerminator());
 
     const unsigned numArgs = loop.getInitialArgs().size();
-    llvm::BitVector dead(numArgs, true);
+    BitVector dead(numArgs, true);
     for (auto *reg : loop.getRegions()) {
       if (reg->empty())
         continue;
@@ -2452,8 +2452,7 @@ LogicalResult cudaq::cc::IfOp::verify() {
 }
 
 /// The type of a linear region argument that is written without one.
-static constexpr llvm::StringLiteral defaultLinearArgumentTypeText =
-    "!quake.wire";
+static constexpr StringLiteral defaultLinearArgumentTypeText = "!quake.wire";
 
 void cudaq::cc::IfOp::print(OpAsmPrinter &p) {
   p << '(' << getCondition() << ')';

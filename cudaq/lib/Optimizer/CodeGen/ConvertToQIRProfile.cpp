@@ -215,7 +215,7 @@ private:
 
 struct AddFuncAttribute : public OpRewritePattern<LLVM::LLVMFuncOp> {
   explicit AddFuncAttribute(MLIRContext *ctx, const FunctionAnalysisInfo &info,
-                            llvm::StringRef convertTo_)
+                            StringRef convertTo_)
       : OpRewritePattern(ctx), infoMap(info), convertTo(convertTo_) {}
 
   LogicalResult matchAndRewrite(LLVM::LLVMFuncOp op,
@@ -352,7 +352,7 @@ struct QIRToQIRProfileFuncPass
           QIRToQIRProfileFuncPass> {
   using QIRToQIRProfileFuncBase::QIRToQIRProfileFuncBase;
 
-  explicit QIRToQIRProfileFuncPass(llvm::StringRef convertTo_)
+  explicit QIRToQIRProfileFuncPass(StringRef convertTo_)
       : QIRToQIRProfileFuncBase() {
     convertTo.setValue(convertTo_.str());
   }
@@ -392,7 +392,7 @@ struct QIRToQIRProfileFuncPass
 } // namespace
 
 std::unique_ptr<Pass>
-cudaq::opt::createConvertToQIRFuncPass(llvm::StringRef convertTo) {
+cudaq::opt::createConvertToQIRFuncPass(StringRef convertTo) {
   return std::make_unique<QIRToQIRProfileFuncPass>(convertTo);
 }
 
@@ -487,7 +487,7 @@ struct QIRToQIRProfileQIRPass
 
   /// @brief Construct pass
   /// @param convertTo_ expected "qir-base" or "qir-adaptive"
-  QIRToQIRProfileQIRPass(llvm::StringRef convertTo_) : QIRToQIRProfileBase() {
+  QIRToQIRProfileQIRPass(StringRef convertTo_) : QIRToQIRProfileBase() {
     convertTo.setValue(convertTo_.str());
   }
 
@@ -516,7 +516,7 @@ private:
 } // namespace
 
 std::unique_ptr<Pass>
-cudaq::opt::createQIRToQIRProfilePass(llvm::StringRef convertTo) {
+cudaq::opt::createQIRToQIRProfilePass(StringRef convertTo) {
   return std::make_unique<QIRToQIRProfileQIRPass>(convertTo);
 }
 
@@ -585,7 +585,7 @@ struct QIRProfilePreparationPass
     // Apply irreversible attribute to measurement functions
     for (auto *funcName : measurementFunctionNames) {
       Operation *op = SymbolTable::lookupSymbolIn(module, funcName);
-      auto funcOp = llvm::dyn_cast_if_present<LLVM::LLVMFuncOp>(op);
+      auto funcOp = dyn_cast_if_present<LLVM::LLVMFuncOp>(op);
       if (funcOp) {
         auto builder = OpBuilder(op);
         auto arrAttr = builder.getArrayAttr(ArrayRef<Attribute>{
@@ -604,8 +604,7 @@ std::unique_ptr<Pass> cudaq::opt::createQIRProfilePreparationPass() {
 //===----------------------------------------------------------------------===//
 // The various passes defined here should be added as a pass pipeline.
 
-void cudaq::opt::addQIRProfilePipeline(OpPassManager &pm,
-                                       llvm::StringRef convertTo) {
+void cudaq::opt::addQIRProfilePipeline(OpPassManager &pm, StringRef convertTo) {
   assert(convertTo == "qir-adaptive" || convertTo == "qir-base");
   pm.addPass(createQIRProfilePreparationPass());
   pm.addNestedPass<LLVM::LLVMFuncOp>(createConvertToQIRFuncPass(convertTo));

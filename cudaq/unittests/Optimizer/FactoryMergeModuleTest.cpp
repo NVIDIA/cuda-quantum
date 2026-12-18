@@ -18,7 +18,7 @@
 using namespace mlir;
 using cudaq::opt::factory::mergeModules;
 
-static OwningOpRef<ModuleOp> parse(MLIRContext &ctx, llvm::StringRef ir) {
+static OwningOpRef<ModuleOp> parse(MLIRContext &ctx, StringRef ir) {
   return parseSourceString<ModuleOp>(ir, &ctx);
 }
 

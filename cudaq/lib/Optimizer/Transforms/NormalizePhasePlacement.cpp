@@ -443,9 +443,9 @@ struct PhasePredicateInfo {
 };
 
 /// Maps phase-produced wire results to their canonical inputs in one section.
-using WireAliases = llvm::DenseMap<Value, Value>;
+using WireAliases = DenseMap<Value, Value>;
 /// Maps original operations to their stable rank within one block.
-using OperationRanks = llvm::DenseMap<Operation *, unsigned>;
+using OperationRanks = DenseMap<Operation *, unsigned>;
 
 /// A merge candidate and its original block rank.
 struct ActivePhase {
@@ -454,8 +454,8 @@ struct ActivePhase {
 };
 
 /// Groups active merge candidates by their canonical phase predicate.
-using ActivePhaseMap = llvm::DenseMap<PhasePredicate, SmallVector<ActivePhase>,
-                                      PhasePredicateInfo>;
+using ActivePhaseMap =
+    DenseMap<PhasePredicate, SmallVector<ActivePhase>, PhasePredicateInfo>;
 } // namespace
 
 /// Return a wire's canonical representative and compress its alias path.

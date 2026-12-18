@@ -36,7 +36,7 @@ static void appendMeasurement(MeasureBasis &basis, OpBuilder &builder,
       qubit.replaceAllUsesExcept(newOp.getResult(0), newOp);
       qubit = newOp.getResult(0);
     } else if (basis == MeasureBasis::Y) {
-      llvm::APFloat d(M_PI_2);
+      APFloat d(M_PI_2);
       Value rotation =
           arith::ConstantFloatOp::create(builder, loc, builder.getF64Type(), d);
       auto newOp = cudaq::quake::RxOp::create(
@@ -51,7 +51,7 @@ static void appendMeasurement(MeasureBasis &basis, OpBuilder &builder,
     if (basis == MeasureBasis::X) {
       cudaq::quake::HOp::create(builder, loc, ValueRange{}, targets);
     } else if (basis == MeasureBasis::Y) {
-      llvm::APFloat d(M_PI_2);
+      APFloat d(M_PI_2);
       Value rotation =
           arith::ConstantFloatOp::create(builder, loc, builder.getF64Type(), d);
       SmallVector<Value> params{rotation};

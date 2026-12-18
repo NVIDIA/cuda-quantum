@@ -27,11 +27,11 @@ class ReplaceCallIndirect : public OpConversionPattern<func::CallIndirectOp> {
 public:
   const SmallVector<StringRef> &names;
   // const llvm::DenseMap<std::size_t, std::size_t>& blockArgToNameMap;
-  llvm::DenseMap<std::size_t, std::size_t> &blockArgToNameMap;
+  DenseMap<std::size_t, std::size_t> &blockArgToNameMap;
 
   ReplaceCallIndirect(MLIRContext *ctx,
                       const SmallVector<StringRef> &functionNames,
-                      llvm::DenseMap<std::size_t, std::size_t> &map)
+                      DenseMap<std::size_t, std::size_t> &map)
       : OpConversionPattern<func::CallIndirectOp>(ctx), names(functionNames),
         blockArgToNameMap(map) {}
 
@@ -65,11 +65,11 @@ class ReplaceCallCallable
     : public OpConversionPattern<cudaq::cc::CallCallableOp> {
 public:
   const SmallVector<StringRef> &names;
-  llvm::DenseMap<std::size_t, std::size_t> &blockArgToNameMap;
+  DenseMap<std::size_t, std::size_t> &blockArgToNameMap;
 
   ReplaceCallCallable(MLIRContext *ctx,
                       const SmallVector<StringRef> &functionNames,
-                      llvm::DenseMap<std::size_t, std::size_t> &map)
+                      DenseMap<std::size_t, std::size_t> &map)
       : OpConversionPattern<cudaq::cc::CallCallableOp>(ctx),
         names(functionNames), blockArgToNameMap(map) {}
 
@@ -97,10 +97,10 @@ public:
 class UpdateQuakeApplyOp : public OpConversionPattern<cudaq::quake::ApplyOp> {
 public:
   const SmallVector<StringRef> &names;
-  llvm::DenseMap<std::size_t, std::size_t> &blockArgToNameMap;
+  DenseMap<std::size_t, std::size_t> &blockArgToNameMap;
   UpdateQuakeApplyOp(MLIRContext *ctx,
                      const SmallVector<StringRef> &functionNames,
-                     llvm::DenseMap<std::size_t, std::size_t> &map)
+                     DenseMap<std::size_t, std::size_t> &map)
       : OpConversionPattern<cudaq::quake::ApplyOp>(ctx), names(functionNames),
         blockArgToNameMap(map) {}
 
@@ -146,7 +146,7 @@ public:
 
     std::size_t numCallableBlockArgs = 0;
     // need to map blockArgIdx -> counter(0,1,2,...)
-    llvm::DenseMap<std::size_t, std::size_t> blockArgToNamesMap;
+    DenseMap<std::size_t, std::size_t> blockArgToNamesMap;
     for (std::size_t i = 0, k = 0; auto ty : op.getFunctionType().getInputs()) {
       if (isa<cudaq::cc::CallableType>(ty)) {
         numCallableBlockArgs++;

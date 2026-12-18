@@ -78,8 +78,8 @@ public:
       return {};
 
     // Filter cached users against current users to handle erased operations.
-    llvm::DenseSet<Operation *> currentUsers(qreg.getUsers().begin(),
-                                             qreg.getUsers().end());
+    DenseSet<Operation *> currentUsers(qreg.getUsers().begin(),
+                                       qreg.getUsers().end());
     SmallVector<Operation *, 8> validUsers;
     for (auto *op : iter->second) {
       if (currentUsers.contains(op))

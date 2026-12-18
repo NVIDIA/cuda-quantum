@@ -366,13 +366,13 @@ void UnitaryOpGroupingAnalysis::performAnalysis(Operation *op) {
 /// consecutive measurement/reset delimiters. Leading delimiters form a
 /// delimiter-only group.
 void UnitaryOpGroupingAnalysis::formUnitaryGroups(
-    Block *containingBlock, llvm::ArrayRef<Operation *> opsInCanonicalOrder,
+    Block *containingBlock, ArrayRef<Operation *> opsInCanonicalOrder,
     Operation *hardBoundaryOp) {
 
   SmallVector<Operation *> currentUnitaryOps;
   SmallVector<Operation *> currentDelimiterOps;
 
-  auto recordGroupMembership = [&](llvm::ArrayRef<Operation *> ops,
+  auto recordGroupMembership = [&](ArrayRef<Operation *> ops,
                                    unsigned groupIndex) {
     for (Operation *op : ops) {
       bool inserted = opToGroupIndex.try_emplace(op, groupIndex).second;

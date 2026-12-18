@@ -55,10 +55,9 @@ public:
         mainFileVirtualName(std::move(mainFileVirtualName)),
         mainFileRealPath(std::move(mainFileRealPath)) {}
 
-  void maybeAddDependency(llvm::StringRef filename, bool fromModule,
-                          bool isSystem, bool isModuleFile,
-                          bool isMissing) override {
-    llvm::SmallString<256> resolved;
+  void maybeAddDependency(StringRef filename, bool fromModule, bool isSystem,
+                          bool isModuleFile, bool isMissing) override {
+    SmallString<256> resolved;
     if (!mainFileRealPath.empty() && filename == mainFileVirtualName) {
       resolved.assign(mainFileRealPath);
     } else if (llvm::sys::fs::real_path(filename, resolved)) {
@@ -107,9 +106,9 @@ void cudaq::ASTBridgeAction::attachDependencyFileGenerator(
 
 // Generate a list (as a vector) of all the reachable functions recorded in the
 // call graph, \p cgn.
-static llvm::SmallVector<clang::Decl *>
+static SmallVector<clang::Decl *>
 listReachableFunctions(clang::CallGraphNode *cgn) {
-  llvm::SmallVector<clang::Decl *> result;
+  SmallVector<clang::Decl *> result;
   for (auto call : *cgn) {
     auto *decl = call.Callee->getDecl();
     if (auto *nd = dyn_cast<clang::NamedDecl>(decl)) {
@@ -214,10 +213,9 @@ trimmedMangledTypeName(clang::QualType ty,
 /// Arguments that are not types (`template <bool B>`, `template <int N>`,
 /// template template arguments, ...) are skipped; the mangled name of the
 /// specialization that the callers append after this identifies them.
-static void
-appendTypeArgumentNames(std::string &name,
-                        llvm::ArrayRef<clang::TemplateArgument> args,
-                        clang::ItaniumMangleContext *mangler) {
+static void appendTypeArgumentNames(std::string &name,
+                                    ArrayRef<clang::TemplateArgument> args,
+                                    clang::ItaniumMangleContext *mangler) {
   for (const auto &arg : args) {
     if (arg.getKind() == clang::TemplateArgument::Type)
       name += trimmedMangledTypeName(arg.getAsType(), mangler);
@@ -704,7 +702,7 @@ private:
   // A class that is being visited. Need to run semantics checks on it if and
   // only if it has a quantum kernel.
   const clang::CXXRecordDecl *checkedClass = nullptr;
-  llvm::SmallPtrSet<const clang::CXXRecordDecl *, 8> membersChecked;
+  SmallPtrSet<const clang::CXXRecordDecl *, 8> membersChecked;
   bool ignoreTemplate = false;
   // The traversal is in a non-kernel function, where a quantum type cannot be
   // used by a variable.
@@ -923,7 +921,7 @@ void ASTBridgeAction::ASTBridgeConsumer::HandleTranslationUnit(
   }
 
   // If no errors, then proceed to lowering the kernels.
-  llvm::SmallVector<clang::Decl *> reachableFuncs =
+  SmallVector<clang::Decl *> reachableFuncs =
       listReachableFunctions(callGraphBuilder.getRoot());
   auto *ctx = module->getContext();
   detail::QuakeBridgeVisitor visitor(

@@ -52,9 +52,8 @@ enum class PlacementStrategy { Auto, Identity, Greedy };
 } // namespace
 
 /// Parse the `placement` option string, or nullopt for an unknown value.
-static std::optional<PlacementStrategy>
-parsePlacementStrategy(llvm::StringRef name) {
-  return llvm::StringSwitch<std::optional<PlacementStrategy>>(name)
+static std::optional<PlacementStrategy> parsePlacementStrategy(StringRef name) {
+  return StringSwitch<std::optional<PlacementStrategy>>(name)
       .Case("auto", PlacementStrategy::Auto)
       .Case("identity", PlacementStrategy::Identity)
       .Case("greedy", PlacementStrategy::Greedy)
@@ -1586,8 +1585,8 @@ enum class SearchStrategy { Sabre, None };
 } // namespace
 
 /// Parse the `search` option string, or nullopt for an unknown value.
-static std::optional<SearchStrategy> parseSearchStrategy(llvm::StringRef name) {
-  return llvm::StringSwitch<std::optional<SearchStrategy>>(name)
+static std::optional<SearchStrategy> parseSearchStrategy(StringRef name) {
+  return StringSwitch<std::optional<SearchStrategy>>(name)
       .Case("sabre", SearchStrategy::Sabre)
       .Case("none", SearchStrategy::None)
       .Default(std::nullopt);
@@ -2238,7 +2237,7 @@ private:
 } // namespace
 
 static llvm::Error
-deviceFromString(llvm::StringRef deviceString, bool &deviceBypass,
+deviceFromString(StringRef deviceString, bool &deviceBypass,
                  std::optional<cudaq::Device> &deviceInstance) {
   deviceBypass = false;
   deviceInstance.reset();
@@ -2337,7 +2336,7 @@ deviceFromString(llvm::StringRef deviceString, bool &deviceBypass,
 }
 
 static LogicalResult
-initializeDevice(llvm::StringRef deviceString, bool nonComposable,
+initializeDevice(StringRef deviceString, bool nonComposable,
                  MLIRContext *context, bool &deviceBypass,
                  std::optional<cudaq::Device> &deviceInstance) {
   if (llvm::Error error =
@@ -3350,7 +3349,7 @@ struct MappingFunc : public cudaq::opt::impl::MappingFuncBase<MappingFunc> {
     // this pass), run something like this:
     //   for (int v = 0; v < numQubits; v++)
     //     dataForOriginalQubit[v] = dataFromBackendQubit[mapping_v2p[v]];
-    llvm::SmallVector<Attribute> attrs(*highestIdentity + 1);
+    SmallVector<Attribute> attrs(*highestIdentity + 1);
     for (unsigned int v = 0; v < *highestIdentity + 1; v++)
       attrs[v] = IntegerAttr::get(
           builder.getIntegerType(64),
@@ -3367,7 +3366,7 @@ struct MappingFunc : public cudaq::opt::impl::MappingFuncBase<MappingFunc> {
 
     // pair is <first=virtual, second=physical>
     using VirtPhyPairType = std::pair<std::size_t, std::size_t>;
-    llvm::SmallVector<VirtPhyPairType> measuredQubits;
+    SmallVector<VirtPhyPairType> measuredQubits;
     measuredQubits.reserve(userQubitsMeasured.size());
     for (auto mq : userQubitsMeasured) {
       measuredQubits.emplace_back(
@@ -3380,7 +3379,7 @@ struct MappingFunc : public cudaq::opt::impl::MappingFuncBase<MappingFunc> {
                });
     // Now find out how to reorder `measuredQubits` such that the elements are
     // ordered based on the *virtual* qubits (i.e. measuredQubits[].first).
-    llvm::SmallVector<std::size_t> reorder_idx(measuredQubits.size());
+    SmallVector<std::size_t> reorder_idx(measuredQubits.size());
     for (std::size_t ix = 0; auto &element : reorder_idx)
       element = ix++;
     llvm::sort(reorder_idx, [&](const std::size_t &i1, const std::size_t &i2) {
@@ -3389,7 +3388,7 @@ struct MappingFunc : public cudaq::opt::impl::MappingFuncBase<MappingFunc> {
     // After kernel execution is complete, you can pass reorder_idx[] into
     // sample_result::reorder() in order to undo the ordering change to the
     // global register that the mapping pass induced.
-    llvm::SmallVector<Attribute> mapping_reorder_idx(reorder_idx.size());
+    SmallVector<Attribute> mapping_reorder_idx(reorder_idx.size());
     for (std::size_t ix = 0; auto &element : mapping_reorder_idx)
       element = IntegerAttr::get(builder.getIntegerType(64), reorder_idx[ix++]);
 

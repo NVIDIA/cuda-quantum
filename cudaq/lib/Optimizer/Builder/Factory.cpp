@@ -206,7 +206,7 @@ void factory::createGlobalCtorCall(ModuleOp mod, FlatSymbolRefAttr ctor) {
   auto i32Ty = builder.getI32Type();
   constexpr int prio = 17;
   auto prioAttr = ArrayAttr::get(ctx, {IntegerAttr::get(i32Ty, prio)});
-  llvm::SmallVector<Attribute> data;
+  SmallVector<Attribute> data;
   data.push_back(LLVM::ZeroAttr::get(mod.getContext()));
   LLVM::GlobalCtorsOp::create(builder, loc, ctorAttr, prioAttr,
                               ArrayAttr::get(ctx, data));
@@ -214,8 +214,7 @@ void factory::createGlobalCtorCall(ModuleOp mod, FlatSymbolRefAttr ctor) {
 
 cc::LoopOp factory::createInvariantLoop(
     OpBuilder &builder, Location loc, Value totalIterations,
-    llvm::function_ref<void(OpBuilder &, Location, Region &, Block &)>
-        bodyBuilder) {
+    function_ref<void(OpBuilder &, Location, Region &, Block &)> bodyBuilder) {
   Value zero = arith::ConstantIntOp::create(builder, loc, 0, 64);
   Value one = arith::ConstantIntOp::create(builder, loc, 1, 64);
   Type i64Ty = builder.getI64Type();
@@ -287,8 +286,7 @@ Value factory::createTemporary(Location loc, OpBuilder &builder, Type type,
 // normalization, which would perform a similar transformation.
 cc::LoopOp factory::createMonotonicLoop(
     OpBuilder &builder, Location loc, Value start, Value stop, Value step,
-    llvm::function_ref<void(OpBuilder &, Location, Region &, Block &)>
-        bodyBuilder) {
+    function_ref<void(OpBuilder &, Location, Region &, Block &)> bodyBuilder) {
   IRBuilder irBuilder(builder.getContext());
   auto mod = builder.getBlock()->getParentOp()->getParentOfType<ModuleOp>();
   [[maybe_unused]] auto loadedIntrinsic =
@@ -461,11 +459,10 @@ static unsigned alignmentInBits(Type ty) {
 // second 8 bytes (\p set2), flattening nested structs. \p used1 and \p used2
 // are the bits used in each half. Returns false if the struct cannot be passed
 // in registers.
-static bool
-splitStructMembers(cc::StructType structTy, unsigned &bits,
-                   SmallVectorImpl<Type> &set1, unsigned &used1,
-                   SmallVectorImpl<Type> &set2, unsigned &used2,
-                   llvm::function_ref<unsigned(unsigned)> scaleBits) {
+static bool splitStructMembers(cc::StructType structTy, unsigned &bits,
+                               SmallVectorImpl<Type> &set1, unsigned &used1,
+                               SmallVectorImpl<Type> &set2, unsigned &used2,
+                               function_ref<unsigned(unsigned)> scaleBits) {
   for (auto ty : structTy.getMembers()) {
     if (auto strTy = dyn_cast<cc::StructType>(ty)) {
       if (strTy.isEmpty() || strTy.getPacked())

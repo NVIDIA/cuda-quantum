@@ -31,8 +31,7 @@ using namespace mlir;
 // Collect the initializer slice in producer-before-consumer order so each
 // stored value can be folded. Use an explicit stack because generated
 // initializer chains can be very deep.
-static void collectDefiningOps(Value value,
-                               llvm::SmallPtrSetImpl<Operation *> &seen,
+static void collectDefiningOps(Value value, SmallPtrSetImpl<Operation *> &seen,
                                SmallVectorImpl<Operation *> &candidates) {
   Operation *definingOp = value.getDefiningOp();
   if (!definingOp || seen.contains(definingOp))
@@ -59,7 +58,7 @@ static void collectDefiningOps(Value value,
 template <bool includeMemoryOps>
 static SmallVector<Operation *> collectAllocationCandidates(func::FuncOp func) {
   SmallVector<Operation *> candidates;
-  llvm::SmallPtrSet<Operation *, 16> seen;
+  SmallPtrSet<Operation *, 16> seen;
   auto addCandidate = [&](Operation *op) {
     if (seen.insert(op).second)
       candidates.push_back(op);

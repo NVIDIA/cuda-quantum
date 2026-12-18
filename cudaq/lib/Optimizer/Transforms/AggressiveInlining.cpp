@@ -314,8 +314,8 @@ private:
   /// Host function symbol to the kernel it stands for.
   llvm::StringMap<StringRef> kernelOfHostSymbol;
   bool passFailed = false;
-  llvm::DenseSet<Operation *> reportedOperations;
-  llvm::DenseSet<Operation *> verifiedCallees;
+  DenseSet<Operation *> reportedOperations;
+  DenseSet<Operation *> verifiedCallees;
   llvm::SmallDenseSet<Location> reportedAllocationLocations;
   llvm::SmallDenseSet<Location> reportedUnknownCallees;
   llvm::SmallDenseSet<Location> reportedMeasurementLocations;

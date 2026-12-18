@@ -233,8 +233,8 @@ applySinglePattern(ModuleOp module, StringRef patternName,
 
 // Helper to collect physical gate types in a module. PhaseOp is bookkeeping
 // carried through basis conversion, not a target-basis gate.
-static llvm::StringSet<> collectGateTypesInModule(ModuleOp module) {
-  llvm::StringSet<> gates;
+static StringSet<> collectGateTypesInModule(ModuleOp module) {
+  StringSet<> gates;
 
   module.walk([&](Operation *op) {
     if (isa<cudaq::quake::PhaseOp>(op))
@@ -263,14 +263,14 @@ static std::size_t countOps(ModuleOp module) {
 }
 
 static inline std::pair<std::string, size_t>
-splitGateAndControls(llvm::StringRef gate) {
+splitGateAndControls(StringRef gate) {
   auto parenOpen = gate.find('(');
   std::string gatePrefix;
   size_t gateNum = 0;
-  if (parenOpen != llvm::StringRef::npos) {
+  if (parenOpen != StringRef::npos) {
     gatePrefix = gate.substr(0, parenOpen).str();
     auto parenClose = gate.find(')', parenOpen);
-    assert(parenClose != llvm::StringRef::npos);
+    assert(parenClose != StringRef::npos);
     std::string numStr =
         gate.substr(parenOpen + 1, parenClose - parenOpen - 1).str();
     if (numStr == "n")
@@ -285,7 +285,7 @@ splitGateAndControls(llvm::StringRef gate) {
 
 static void stripNamespace(std::string &debugName) {
   auto lastColon = debugName.find_last_of(':');
-  if (lastColon != llvm::StringRef::npos) {
+  if (lastColon != StringRef::npos) {
     debugName = debugName.substr(lastColon + 1);
   }
 }
@@ -350,7 +350,7 @@ TEST_F(DecompositionPatternsTest, MetadataConsistency) {
 }
 
 TEST_F(DecompositionPatternsTest, SAndTToR1AdvertiseVariants) {
-  auto findPatternType = [](llvm::StringRef patternName) {
+  auto findPatternType = [](StringRef patternName) {
     for (auto &entry : cudaq::DecompositionPatternTypeRegistry::entries()) {
       if (entry.getName() == patternName)
         return entry.instantiate();
@@ -496,7 +496,7 @@ TEST_F(DecompositionPatternsTest,
       // Apply the decomposition pass with only this pattern enabled
       PassManager pm(context.get());
       cudaq::opt::DecompositionOptions options;
-      options.enabledPatterns = llvm::SmallVector<std::string>{patternName};
+      options.enabledPatterns = SmallVector<std::string>{patternName};
       pm.addPass(cudaq::opt::createDecomposition(options));
 
       // Run the pass
@@ -508,7 +508,7 @@ TEST_F(DecompositionPatternsTest,
       auto outputGates = collectGateTypesInModule(module);
 
       // Map from gate prefix to allowed number of controls
-      llvm::StringMap<llvm::SmallVector<size_t>> allowedGates;
+      llvm::StringMap<SmallVector<size_t>> allowedGates;
       for (auto targetGate : targetGates) {
         auto [tPrefix, tNum] = splitGateAndControls(targetGate);
         allowedGates[tPrefix].push_back(tNum);

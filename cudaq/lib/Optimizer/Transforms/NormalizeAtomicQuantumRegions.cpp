@@ -45,7 +45,7 @@ static bool hasValueSemantics(Region &region) {
 /// Check that is it safe to sink a measurement.
 static bool isMeasurementSafeToSink(Operation *measureOp, Block &block) {
   auto measure = cast<cudaq::quake::MeasurementInterface>(measureOp);
-  llvm::SmallPtrSet<Value, 4> targets;
+  SmallPtrSet<Value, 4> targets;
   for (Value target : measure.getTargets())
     targets.insert(target);
 
@@ -92,7 +92,7 @@ static bool processAtomicScope(cudaq::cc::ScopeOp scope) {
   if (allocas.empty())
     return false;
 
-  llvm::DenseSet<Operation *> allocaSet;
+  DenseSet<Operation *> allocaSet;
   for (auto alloc : allocas)
     allocaSet.insert(alloc);
 
@@ -106,7 +106,7 @@ static bool processAtomicScope(cudaq::cc::ScopeOp scope) {
           return false;
 
   // Deallocations of the hoisted allocations get sunk alongside them.
-  llvm::DenseSet<Operation *> sinkSet;
+  DenseSet<Operation *> sinkSet;
   for (Operation &op : block)
     if (auto dealloc = dyn_cast<cudaq::quake::DeallocOp>(op))
       if (Operation *def = dealloc.getReference().getDefiningOp())
