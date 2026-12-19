@@ -424,7 +424,10 @@ example to measure and reuse an ancilla qubit over several rounds:
 - A mid-circuit measurement collapses the state. Its outcome is drawn at
   random from the state at that point. A trajectory whose outcomes differ is
   divided into one trajectory per outcome.
-- A ``reset`` puts the qubit back in the 0 state.
+- A ``reset`` puts the qubit back in the 0 state. When the qubit could be
+  found in 0 or in 1 at that point, the trajectory can be divided as for a
+  measurement. The execution data does not list this outcome, so two of its
+  trajectories can look the same.
 
 A kernel with a mid-circuit measurement needs ``explicit_measurements``. The
 result then has one bit per measurement, in the order they happen. A kernel
