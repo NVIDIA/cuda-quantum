@@ -320,6 +320,51 @@ counts no longer follow the circuit's statistics. Each trajectory in the
 execution data has an ``estimated_probability``, its weight over the total
 weight of the sampled trajectories, which can be used to weight its counts.
 
+General Noise Channels
+~~~~~~~~~~~~~~~~~~~~~~
+
+A noise channel such as depolarization is a mixture of unitary operators. Each
+operator happens with a fixed probability, whatever the state of the qubits,
+so PTSBE can choose the operator at every noise site before the simulation.
+
+For a general noise channel, such as amplitude damping, the probability of
+each operator depends on the state. PTSBE handles such a channel in two steps:
+
+- Before the simulation, each operator gets the part of its probability that
+  holds for every state. The rest is the residual probability of the channel.
+  A trajectory either selects one of the operators or leaves the choice open.
+- During the simulation, an open choice is made at random from the state at
+  that point, with the rest of the probability of each operator in that
+  state. A trajectory whose choices differ is divided into one trajectory per
+  operator.
+
+The call is the same as for any other noise model. By default, the counts
+follow the statistics of the noisy circuit, as for a mixture of unitary
+operators. In the example below, about 20% of the shots give ``00``.
+
+.. tab:: Python
+
+   .. literalinclude:: ../../snippets/python/using/examples/ptsbe/general_noise.py
+        :language: python
+        :start-after: [Begin PTSBE_General_Noise]
+        :end-before: [End PTSBE_General_Noise]
+
+.. tab:: C++
+
+   .. literalinclude:: ../../snippets/cpp/using/examples/ptsbe/general_noise.cpp
+        :language: cpp
+        :start-after: [Begin PTSBE_General_Noise]
+        :end-before: [End PTSBE_General_Noise]
+
+General noise channels need the ``nvidia`` or ``qpp-cpu`` target, ``sample``
+and the default ``ProbabilisticSamplingStrategy``. See
+:ref:`ptsbe-unsupported-kernels`.
+
+In C++, set ``opts.ptsbe.kraus_remixing = cudaq::ptsbe::KrausRemixingOptions{}``
+to search for an equivalent set of operators with a smaller residual
+probability. It is off by default: the channel stays the same, but the
+trajectory probabilities and the shot allocation can change.
+
 Explicit Measurements
 ~~~~~~~~~~~~~~~~~~~~~~
 
