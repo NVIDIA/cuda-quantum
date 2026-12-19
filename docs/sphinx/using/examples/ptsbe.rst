@@ -375,8 +375,8 @@ General noise channels need the ``nvidia`` or ``qpp-cpu`` target and
 
 In C++, set ``opts.ptsbe.kraus_remixing = cudaq::ptsbe::KrausRemixingOptions{}``
 to search for an equivalent set of operators with a smaller residual
-probability. It is off by default: the channel stays the same, but the
-trajectory probabilities and the shot allocation can change.
+probability. It is off by default because, although it keeps the channel, it
+can change the trajectory probabilities and the shot allocation.
 
 Explicit Measurements
 ~~~~~~~~~~~~~~~~~~~~~~
