@@ -79,7 +79,8 @@ def test_amplitude_and_phase_damping_match_density_matrix(target):
 def test_asymmetric_two_qubit_general_kraus_matches_density_matrix(target):
     # Amplitude damping on MSB (first qubit) x Identity on LSB (second qubit).
     gamma = 0.45
-    k0 = np.array([[1.0, 0.0], [0.0, np.sqrt(1.0 - gamma)]], dtype=np.complex128)
+    k0 = np.array([[1.0, 0.0], [0.0, np.sqrt(1.0 - gamma)]],
+                  dtype=np.complex128)
     k1 = np.array([[0.0, np.sqrt(gamma)], [0.0, 0.0]], dtype=np.complex128)
     eye = np.eye(2, dtype=np.complex128)
     op0 = np.kron(k0, eye)
@@ -90,7 +91,9 @@ def test_asymmetric_two_qubit_general_kraus_matches_density_matrix(target):
         num_targets = 2
 
         def __init__(self, params=None):
-            super().__init__([cudaq.KrausOperator(op0), cudaq.KrausOperator(op1)])
+            super().__init__(
+                [cudaq.KrausOperator(op0),
+                 cudaq.KrausOperator(op1)])
 
     # 1. Inline apply_noise on non-adjacent descending wires (q[2], q[0]).
     @cudaq.kernel
@@ -117,7 +120,8 @@ def test_asymmetric_two_qubit_general_kraus_matches_density_matrix(target):
     noise_ctrl = cudaq.NoiseModel()
     noise_ctrl.add_all_qubit_channel(
         "x",
-        cudaq.KrausChannel([cudaq.KrausOperator(op0), cudaq.KrausOperator(op1)]),
+        cudaq.KrausChannel([cudaq.KrausOperator(op0),
+                            cudaq.KrausOperator(op1)]),
         num_controls=1)
 
     for kernel, nm in [(apply_noise_kernel, noise_apply),
@@ -315,7 +319,8 @@ def test_asymmetric_two_qubit_controlled_unitary_cross_path_matches_dm():
     I = np.eye(2, dtype=np.complex128)
     X = np.array([[0, 1], [1, 0]], dtype=np.complex128)
     asym_unitary = cudaq.KrausChannel(
-        [np.sqrt(0.5) * np.kron(I, I), np.sqrt(0.5) * np.kron(X, I)])
+        [np.sqrt(0.5) * np.kron(I, I),
+         np.sqrt(0.5) * np.kron(X, I)])
 
     @cudaq.kernel
     def fast_kernel():
