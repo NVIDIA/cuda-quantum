@@ -399,6 +399,49 @@ without a measurement is rejected with this option.
    A kernel that measures its qubits out of index order now gives its bits by
    qubit index unless ``explicit_measurements`` is set.
 
+Mid-Circuit Measurement and Reset
+~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+
+A measurement is mid-circuit when a later gate, ``reset`` or measurement acts
+on its qubit. PTSBE supports mid-circuit measurements and ``reset``, for
+example to measure and reuse an ancilla qubit over several rounds:
+
+- A mid-circuit measurement collapses the state. Its outcome is drawn at
+  random from the state at that point. A trajectory whose outcomes differ is
+  divided into one trajectory per outcome.
+- A ``reset`` puts the qubit back in the 0 state.
+
+A kernel with a mid-circuit measurement needs ``explicit_measurements``. The
+result then has one bit per measurement, in the order they happen. A kernel
+with ``reset`` and no mid-circuit measurement does not need it.
+
+In the example below, an ancilla qubit measures the parity of two data qubits
+twice. The four bits are the two ancilla measurements, then the two data
+qubits. About 20% of the shots give ``0000``, the others ``1110``.
+
+.. tab:: Python
+
+   .. literalinclude:: ../../snippets/python/using/examples/ptsbe/mid_circuit_measurement.py
+        :language: python
+        :start-after: [Begin PTSBE_Mid_Circuit]
+        :end-before: [End PTSBE_Mid_Circuit]
+
+.. tab:: C++
+
+   .. literalinclude:: ../../snippets/cpp/using/examples/ptsbe/mid_circuit_measurement.cpp
+        :language: cpp
+        :start-after: [Begin PTSBE_Mid_Circuit]
+        :end-before: [End PTSBE_Mid_Circuit]
+
+A noise channel on ``mz`` is applied before a mid-circuit measurement. With
+``return_execution_data``, each trajectory lists the outcomes of its
+mid-circuit measurements in ``measurement_outcomes`` and their probabilities
+in ``branch_probabilities``.
+
+Mid-circuit measurements and ``reset`` need the ``nvidia`` or ``qpp-cpu``
+target and ``sample``. An operation that depends on a measurement result is
+not supported. See :ref:`ptsbe-unsupported-kernels`.
+
 Inspecting Execution Data
 ~~~~~~~~~~~~~~~~~~~~~~~~~~
 
