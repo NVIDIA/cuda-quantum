@@ -90,9 +90,12 @@ quantum error correction (QEC) decoders [Patti2025]_.
 
 PTSBE requires:
 
-- A static circuit — no mid-circuit measurements, no ``reset``, and no
-  measurement-dependent conditional logic.
+- A kernel with no operation that depends on a measurement result.
 - A local simulator backend.
+
+Mid-circuit measurements, ``reset`` and general noise channels are supported
+on the ``nvidia`` and ``qpp-cpu`` targets. See :ref:`ptsbe-unsupported-kernels`
+for what is rejected.
 
 Quick Start
 -----------
@@ -393,6 +396,8 @@ the simulation cost approaches that of a conventional density-matrix run.
 Useful to perform a warm-up run sweeping the number of trajectories to understand
 the convergence behavior.
 
+.. _ptsbe-unsupported-kernels:
+
 Unsupported Kernels
 ^^^^^^^^^^^^^^^^^^^^
 
@@ -416,10 +421,17 @@ PTSBE rejects the following with an error that names the cause:
    * - A mid-circuit measurement without ``explicit_measurements=True``
      - Set ``explicit_measurements=True`` so every measurement is recorded in
        order.
-   * - ``reset``, a mid-circuit measurement, or a non-unitary-mixture channel
-       with ``sample_async``
-     - Supported in ``sample`` only (on ``nvidia`` and ``qpp-cpu``). With
-       ``sample_async``, the error is raised when the result is retrieved.
+   * - ``reset``, a mid-circuit measurement, or a general noise channel on a
+       target other than ``nvidia`` and ``qpp-cpu``
+     - A general noise channel is one that is not a mixture of unitary
+       operators, such as amplitude damping. Use ``nvidia`` or ``qpp-cpu``.
+   * - ``reset``, a mid-circuit measurement, or a general noise channel with
+       ``sample_async``
+     - Supported in ``sample`` only. With ``sample_async``, the error is
+       raised when the result is retrieved.
+   * - A general noise channel with a sampling strategy other than
+       ``ProbabilisticSamplingStrategy``
+     - Use the default strategy.
 
 There is no PTSBE version of ``observe``.
 
@@ -429,7 +441,8 @@ Backend Requirements
 PTSBE requires a backend that supports trajectory-based noisy simulation.
 The supported targets are those marked with ``*`` in the
 `simulator table <https://nvidia.github.io/cuda-quantum/latest/using/backends/simulators.html>`_,
-plus ``density-matrix-cpu`` and ``qpp-cpu``:
+plus ``density-matrix-cpu`` and ``qpp-cpu``. Mid-circuit measurements,
+``reset`` and general noise channels need ``nvidia`` or ``qpp-cpu``:
 
 .. list-table::
    :widths: 35 65
