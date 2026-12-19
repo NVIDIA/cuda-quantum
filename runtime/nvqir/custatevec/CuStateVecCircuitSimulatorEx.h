@@ -126,6 +126,21 @@ public:
         result.push_back(matrix[0].real());
       return result;
     }
+    // One-qubit diagonal matrices need only the two outcome weights.
+    if (numTargets == 1 &&
+        std::ranges::all_of(matrices, [](const auto &matrix) {
+          return matrix[1] == 0. && matrix[2] == 0.;
+        })) {
+      const auto weights = outcomeWeights(targets[0]);
+      const double norm = weights[0] + weights[1];
+      std::vector<double> result;
+      result.reserve(matrices.size());
+      for (const auto &matrix : matrices)
+        result.push_back(
+            (matrix[0].real() * weights[0] + matrix[3].real() * weights[1]) /
+            norm);
+      return result;
+    }
 
     std::vector<std::complex<double>> concatenated;
     concatenated.reserve(matrices.size() * expectedSize);
