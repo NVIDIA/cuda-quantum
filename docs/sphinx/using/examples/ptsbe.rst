@@ -605,7 +605,7 @@ qubit count limits.
 Environment Variables (Generalized Trajectory Walker)
 ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
 
-When a kernel uses non-unitary noise channels, ``reset``, or mid-circuit
+When a kernel uses general noise channels, ``reset``, or mid-circuit
 measurements, ``ptsbe.sample`` executes through the trajectory walker engine,
 which honors two optional runtime environment variables:
 
