@@ -407,6 +407,21 @@ runSamplingAsyncPTSBE(KernelFunctor &&wrappedKernel, quantum_platform &platform,
   return future;
 }
 
+/// @brief Set the platform noise model for the current scope.
+class ScopedPlatformNoise {
+public:
+  ScopedPlatformNoise(quantum_platform &platform, const noise_model &noise)
+      : platform(platform) {
+    platform.set_noise(&noise);
+  }
+  ~ScopedPlatformNoise() { platform.reset_noise(); }
+  ScopedPlatformNoise(const ScopedPlatformNoise &) = delete;
+  ScopedPlatformNoise &operator=(const ScopedPlatformNoise &) = delete;
+
+private:
+  quantum_platform &platform;
+};
+
 } // namespace cudaq::ptsbe::detail
 
 namespace cudaq::ptsbe {
@@ -442,14 +457,11 @@ sample_result sample(const cudaq::noise_model &noise, std::size_t shots,
                      QuantumKernel &&kernel, Args &&...args) {
   auto &platform = cudaq::get_platform();
   auto kernelName = cudaq::getKernelName(kernel);
-  platform.set_noise(&noise);
+  detail::ScopedPlatformNoise scopedNoise(platform, noise);
 
-  sample_result result = detail::runSamplingPTSBE(
+  return detail::runSamplingPTSBE(
       [&]() mutable { kernel(std::forward<Args>(args)...); }, platform,
       kernelName, shots);
-
-  platform.reset_noise();
-  return result;
 }
 
 /// @brief Sample the given quantum kernel with PTSBE using sample_options
@@ -469,14 +481,11 @@ sample_result sample(const sample_options &options, QuantumKernel &&kernel,
                      Args &&...args) {
   auto &platform = cudaq::get_platform();
   auto kernelName = cudaq::getKernelName(kernel);
-  platform.set_noise(&options.noise);
+  detail::ScopedPlatformNoise scopedNoise(platform, options.noise);
 
-  sample_result result = detail::runSamplingPTSBE(
+  return detail::runSamplingPTSBE(
       [&]() mutable { kernel(std::forward<Args>(args)...); }, platform,
       kernelName, options.shots, options.ptsbe);
-
-  platform.reset_noise();
-  return result;
 }
 
 /// @brief Asynchronously sample with PTSBE using a noise model
