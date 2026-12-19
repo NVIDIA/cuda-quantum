@@ -90,7 +90,7 @@ inline run_result launchRun(std::function<void()> kernel,
     result =
         detail::launch(asyncPolicy, qpu_id, ctx, platform, std::move(kernel))
             .get();
-  } else if (platform.supports_batched_shots(qpu_id)) {
+  } else if (platform.supports_batched_run(qpu_id)) {
     cudaq::ExecutionContext ctx("run", shots, qpu_id);
     ctx.kernelName = kernel_name;
     ctx.noiseModel = policy.noiseModel;

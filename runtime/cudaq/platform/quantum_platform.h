@@ -131,7 +131,7 @@ public:
 
   /// @brief Return true if multiple shots can be computed in one endpoint
   /// call.
-  bool supports_batched_shots(std::size_t qpu_id = 0) const;
+  bool supports_batched_run(std::size_t qpu_id = 0) const;
 
   /// @brief Return true if the QPU consumes JIT-compiled artifacts.
   bool supports_jit(std::size_t qpu_id = 0) const;

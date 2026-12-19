@@ -484,8 +484,7 @@ RuntimeEndpoint cudaq::makeRuntimeEndpoint(nanobind::object obj) {
   endpoint.isRemote = getAttrOrDefault(obj, "is_remote", false);
   endpoint.isEmulated = getAttrOrDefault(obj, "is_emulated", false);
   endpoint.supportsJit = getAttrOrDefault(obj, "supports_jit", true);
-  endpoint.supportsBatchedShots =
-      getOptionalAttr(obj, "supports_batched_shots");
+  endpoint.supportsBatchedRun = getOptionalAttr(obj, "supports_batched_run");
   endpoint.impl = makeEndpointHandle(std::move(obj));
   return endpoint;
 }
