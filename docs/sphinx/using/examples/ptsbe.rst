@@ -151,6 +151,12 @@ and gain the batching benefit:
 
       auto result = cudaq::ptsbe::sample(opts, bell);
 
+``max_trajectories`` limits the trajectories chosen before the simulation. An
+open choice of a general noise channel, a mid-circuit measurement or a
+``reset`` can divide a trajectory during the simulation, so the result can
+have more trajectories. See :ref:`ptsbe-general-noise` and
+:ref:`ptsbe-mid-circuit`.
+
 Sampling the Qubits in Batches
 ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
 
@@ -405,6 +411,8 @@ without a measurement is rejected with this option.
    Earlier versions ordered the bits by the first measurement of each qubit.
    A kernel that measures its qubits out of index order now gives its bits by
    qubit index unless ``explicit_measurements`` is set.
+
+.. _ptsbe-mid-circuit:
 
 Mid-Circuit Measurement and Reset
 ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
