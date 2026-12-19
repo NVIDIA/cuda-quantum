@@ -320,6 +320,8 @@ counts no longer follow the circuit's statistics. Each trajectory in the
 execution data has an ``estimated_probability``, its weight over the total
 weight of the sampled trajectories, which can be used to weight its counts.
 
+.. _ptsbe-general-noise:
+
 General Noise Channels
 ~~~~~~~~~~~~~~~~~~~~~~
 
@@ -328,7 +330,11 @@ operator happens with a fixed probability, whatever the state of the qubits,
 so PTSBE can choose the operator at every noise site before the simulation.
 
 For a general noise channel, such as amplitude damping, the probability of
-each operator depends on the state. PTSBE handles such a channel in two steps:
+each operator depends on the state. PTSBE treats a channel as general when one
+of its Kraus operators is not a unitary operator times a constant. The
+operators are taken as given: a mixture of unitary operators that is written
+with other Kraus operators is treated as general too. PTSBE handles a general
+channel in two steps:
 
 - Before the simulation, each operator gets the part of its probability that
   holds for every state. The rest is the residual probability of the channel.
@@ -512,8 +518,9 @@ PTSBE rejects the following with an error that names the cause:
        order.
    * - ``reset``, a mid-circuit measurement, or a general noise channel on a
        target other than ``nvidia`` and ``qpp-cpu``
-     - A general noise channel is one that is not a mixture of unitary
-       operators, such as amplitude damping. Use ``nvidia`` or ``qpp-cpu``.
+     - A general noise channel has a Kraus operator that is not a unitary
+       operator times a constant, as in amplitude damping. See
+       :ref:`ptsbe-general-noise`. Use ``nvidia`` or ``qpp-cpu``.
    * - ``reset``, a mid-circuit measurement, or a general noise channel with
        ``sample_async``
      - Supported in ``sample`` only. With ``sample_async``, the error is
