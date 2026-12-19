@@ -94,7 +94,10 @@ public:
   void applyOperator(const std::vector<std::complex<double>> &matrix,
                      const std::vector<std::size_t> &targets) override {
     rejectNoisyWalker();
-    flushGateQueue();
+    // Only queued gates need a flush to stay ahead of the operator. Without
+    // one, the engine fuses the operator with the gates around it.
+    if (!this->gateQueue.empty())
+      flushGateQueue();
     // The caller's targets[0] is the most significant bit of the matrix index;
     // cuStateVec takes it as the least significant.
     applyGate(GateApplicationTask(
