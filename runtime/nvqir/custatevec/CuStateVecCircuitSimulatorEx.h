@@ -198,8 +198,8 @@ public:
   std::unique_ptr<cudaq::ptsbe::WalkerSnapshots::Snapshot>
   saveState() override {
     syncWalkerState();
-    auto snapshot =
-        std::make_unique<Snapshot>(nQubitsAllocated, state().cloneEmpty());
+    auto snapshot = std::make_unique<Snapshot>(
+        nQubitsAllocated, takeSnapshotState(), m_spareSnapshotStates);
     snapshot->state.copyFrom(state());
     snapshot->state.synchronize();
     return snapshot;
@@ -417,6 +417,8 @@ protected:
   }
 
   void deallocateStateImpl() override {
+    // Free the spare snapshot states.
+    m_spareSnapshotStates = std::make_shared<SpareStates>();
     m_materializedQubits = 0;
     if (m_config.forceAllocateState)
       m_state.reset();
@@ -525,12 +527,36 @@ protected:
           "[custatevec] the PTSBE walker cannot run with a noise model.");
   }
 
+  using SpareStates = std::vector<CuStateVecState<Scalar>>;
+
   struct Snapshot : cudaq::ptsbe::WalkerSnapshots::Snapshot {
-    Snapshot(std::size_t numQubits, CuStateVecState<Scalar> state)
-        : numQubits(numQubits), state(std::move(state)) {}
+    Snapshot(std::size_t numQubits, CuStateVecState<Scalar> state,
+             std::weak_ptr<SpareStates> spares)
+        : numQubits(numQubits), state(std::move(state)),
+          spares(std::move(spares)) {}
+    // Keep the state for the next snapshot.
+    ~Snapshot() override {
+      if (const auto pool = spares.lock())
+        pool->push_back(std::move(state));
+    }
     std::size_t numQubits;
     CuStateVecState<Scalar> state;
+    std::weak_ptr<SpareStates> spares;
   };
+
+  /// Reuse a spare state, or create one.
+  CuStateVecState<Scalar> takeSnapshotState() {
+    auto &spares = *m_spareSnapshotStates;
+    while (!spares.empty()) {
+      auto spare = std::move(spares.back());
+      spares.pop_back();
+      if (spare.numWires() == state().numWires() &&
+          spare.numLocalWires() == state().numLocalWires() &&
+          spare.numMigrationWires() == state().numMigrationWires())
+        return spare;
+    }
+    return state().cloneEmpty();
+  }
 
   /// Applies the queued gates, so the walker sees the current state.
   void syncWalkerState() {
@@ -1612,6 +1638,9 @@ protected:
   bool m_hasCustomInitialState = false;
   // Set by DeferredHostWait; read by synchronize().
   bool m_deferHostWait = false;
+  // States of destroyed walker snapshots, for reuse.
+  std::shared_ptr<SpareStates> m_spareSnapshotStates =
+      std::make_shared<SpareStates>();
 };
 
 } // namespace cudaq::cusv
