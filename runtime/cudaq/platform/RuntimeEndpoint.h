@@ -15,6 +15,7 @@
 #include <concepts>
 #include <cstddef>
 #include <memory>
+#include <optional>
 #include <stdexcept>
 #include <string>
 #include <tuple>
@@ -90,6 +91,9 @@ struct RuntimeEndpoint {
   bool isEmulated = false;
   /// Whether the RuntimeEndpoint consumes JIT-compiled artifacts.
   bool supportsJit = true;
+  /// Whether multiple shots can be computed in one endpoint call. Defaults to
+  /// `true` if `isEmulated` or `isRemote` is true, and to `false` otherwise.
+  std::optional<bool> supportsBatchedRun;
 
   /// Store any RuntimeEndpoint state here. Passed by mutable reference to each
   /// launch invocation.
