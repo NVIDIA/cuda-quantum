@@ -510,6 +510,7 @@ struct PendingProjection {
   std::size_t qubit = 0;
   bool outcome = false;
   bool isReset = false;
+  double probability = 1.0;
 };
 using PendingDecision =
     std::variant<NoPendingDecision, PendingResidual, PendingProjection>;
@@ -722,6 +723,15 @@ private:
     sim_.flushGateQueue();
   }
 
+  // Project `qubit` onto `outcome` of known `probability`. The norm stays as
+  // it was, and the projector is fused with the gates that follow.
+  void projectKnownOutcome(std::size_t qubit, bool outcome,
+                           double probability) {
+    std::vector<std::complex<double>> projector(4, 0.0);
+    projector[outcome ? 3 : 0] = 1.0 / std::sqrt(probability);
+    walker_.applyOperator(projector, {qubit});
+  }
+
   void ensureUnitNorm() {
     if (stateNeedsNorm_) {
       walker_.normalize();
@@ -909,8 +919,8 @@ private:
         forkBranches(node, ti, qi, occupied, stack,
                      [&](WalkNode &child, const SplitBranch &br) {
                        const bool outcome = br.outcome != 0;
-                       child.pending =
-                           PendingProjection{qubit, outcome, isReset};
+                       child.pending = PendingProjection{
+                           qubit, outcome, isReset, br.probability};
                        if (isReset) {
                          child.resetOutcomes.push_back(outcome);
                        } else {
@@ -920,9 +930,7 @@ private:
                      });
 
     const bool outcome = primary.outcome != 0;
-    (void)walker_.project(qubit, outcome);
-    logNormGain_ = 0.0;
-    stateNeedsNorm_ = false;
+    projectKnownOutcome(qubit, outcome, primary.probability);
     if (isReset) {
       if (outcome)
         node.queuedOperators.push_back(QueuedResetFlipX{qubit});
@@ -952,7 +960,7 @@ private:
             QueuedNoiseOp{res->siteIdx, res->krausOpIdx});
       } else if (const auto *proj =
                      std::get_if<PendingProjection>(&node.pending)) {
-        (void)walker_.project(proj->qubit, proj->outcome);
+        projectKnownOutcome(proj->qubit, proj->outcome, proj->probability);
         if (proj->isReset && proj->outcome)
           node.queuedOperators.push_back(QueuedResetFlipX{proj->qubit});
       }
