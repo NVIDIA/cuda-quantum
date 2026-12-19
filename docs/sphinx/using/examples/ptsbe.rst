@@ -450,8 +450,9 @@ qubits. About 20% of the shots give ``0000``, the others ``1110``.
 
 A noise channel on ``mz`` is applied before a mid-circuit measurement. With
 ``return_execution_data``, each trajectory lists the outcomes of its
-mid-circuit measurements in ``measurement_outcomes`` and their probabilities
-in ``branch_probabilities``.
+mid-circuit measurements in ``measurement_outcomes``. ``branch_probabilities``
+has the probability of each of these outcomes, given the noise of the
+trajectory and the outcomes before it.
 
 Mid-circuit measurements and ``reset`` need the ``nvidia`` or ``qpp-cpu``
 target and ``sample``. An operation that depends on a measurement result is
