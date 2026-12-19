@@ -14,6 +14,7 @@ namespace cudaq::ptsbe {
 
 /// @brief Exhaustive trajectory sampling strategy
 /// Systematically enumerates all possible trajectories in lexicographic order.
+/// Supports unitary mixture channels only.
 class ExhaustiveSamplingStrategy : public PTSSamplingStrategy {
 public:
   /// @brief Default constructor

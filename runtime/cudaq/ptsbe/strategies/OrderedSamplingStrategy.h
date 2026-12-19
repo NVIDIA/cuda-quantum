@@ -16,6 +16,7 @@ namespace cudaq::ptsbe {
 
 /// @brief Ordered trajectory sampling strategy
 /// Samples trajectories sorted by probability in descending order.
+/// Supports unitary mixture channels only.
 class OrderedSamplingStrategy : public PTSSamplingStrategy {
 public:
   /// @brief Default constructor
