@@ -93,9 +93,10 @@ PTSBE requires:
 - A kernel with no operation that depends on a measurement result.
 - A local simulator backend.
 
-Mid-circuit measurements, ``reset`` and general noise channels are supported
-on the ``nvidia`` and ``qpp-cpu`` targets. See :ref:`ptsbe-unsupported-kernels`
-for what is rejected.
+Mid-circuit measurements, ``reset`` and general noise channels, such as
+amplitude damping, are supported on the ``nvidia`` and ``qpp-cpu`` targets.
+See :ref:`ptsbe-mid-circuit` and :ref:`ptsbe-general-noise`, and
+:ref:`ptsbe-unsupported-kernels` for what is rejected.
 
 Quick Start
 -----------
