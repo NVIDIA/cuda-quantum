@@ -356,8 +356,9 @@ operators. In the example below, about 20% of the shots give ``00``.
         :start-after: [Begin PTSBE_General_Noise]
         :end-before: [End PTSBE_General_Noise]
 
-General noise channels need the ``nvidia`` or ``qpp-cpu`` target, ``sample``
-and the default ``ProbabilisticSamplingStrategy``. See
+General noise channels need the ``nvidia`` or ``qpp-cpu`` target and
+``sample``. Of the built-in sampling strategies, only the default
+``ProbabilisticSamplingStrategy`` supports them. See
 :ref:`ptsbe-unsupported-kernels`.
 
 In C++, set ``opts.ptsbe.kraus_remixing = cudaq::ptsbe::KrausRemixingOptions{}``
@@ -517,9 +518,9 @@ PTSBE rejects the following with an error that names the cause:
        ``sample_async``
      - Supported in ``sample`` only. With ``sample_async``, the error is
        raised when the result is retrieved.
-   * - A general noise channel with a sampling strategy other than
-       ``ProbabilisticSamplingStrategy``
-     - Use the default strategy.
+   * - A general noise channel with ``OrderedSamplingStrategy``,
+       ``ExhaustiveSamplingStrategy`` or ``ConditionalSamplingStrategy``
+     - Use the default ``ProbabilisticSamplingStrategy``.
 
 There is no PTSBE version of ``observe``.
 
