@@ -85,7 +85,7 @@ void validatePTSBEExplicitMeasurements(const Trace &kernelTrace);
 void validatePTSBEAsyncTrace(const std::string &kernelName,
                              std::span<const TraceInstruction> trace);
 
-/// @brief Reject residual noise under `sample_async`
+/// @brief Reject noise that is not a unitary mixture under `sample_async`
 ///
 /// @param kernelName Name of the kernel, for the error message
 /// @param trace PTSBE trace of the batch, after channel preprocessing
@@ -286,7 +286,8 @@ sample_result runSamplingPTSBE(KernelFunctor &&wrappedKernel,
               batch.totalShots(), batch.trajectories.size());
 
   // Stages 4+5: execute the batch. Keep the existing fast path unchanged when
-  // there are no non-unitary channels, resets, or mid-circuit measurements.
+  // every channel is a unitary mixture and there is no reset or mid-circuit
+  // measurement.
   std::vector<std::unordered_map<std::string, double>> probabilities;
   if (executionData && !options.proportional)
     batch.outcomeProbabilities = &probabilities;
@@ -364,7 +365,7 @@ using async_sample_result = std::future<sample_result>;
 ///        ensure proper lifetime. When absent, executes without noise.
 /// @return future resolving to ptsbe::sample_result. Getting it throws
 ///         std::runtime_error if the kernel has a reset, a mid-circuit
-///         measurement or residual noise.
+///         measurement or a noise channel that is not a unitary mixture.
 /// @throws std::runtime_error if platform is remote (PTSBE is local-only)
 template <typename KernelFunctor>
 async_sample_result
