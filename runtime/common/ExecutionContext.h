@@ -15,6 +15,7 @@
 #include "Trace.h"
 #include "cudaq/algorithms/optimizer.h"
 #include "cudaq/operators.h"
+#include "cudaq/qis/execution_manager.h"
 #include <exception>
 #include <optional>
 #include <string_view>
@@ -75,10 +76,6 @@ public:
 
   /// @brief For batch execution, the total number of batch iterations.
   std::size_t totalIterations = 0;
-
-  /// @brief For mid-circuit measurements in library mode keep track of the
-  /// register names.
-  std::vector<std::string> registerNames;
 
   /// @brief The ID of the QPU that this execution context is running on.
   std::size_t qpuId = 0;

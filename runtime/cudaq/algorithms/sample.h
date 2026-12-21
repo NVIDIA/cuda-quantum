@@ -20,25 +20,6 @@
 
 namespace cudaq {
 bool kernelHasConditionalFeedback(const std::string &);
-namespace detail {
-
-/// @brief Check whether a kernel uses conditional feedback (measurement-
-/// dependent branching). Checks MLIR metadata first, then optionally checks
-/// the ExecutionContext's registerNames (populated during library-mode
-/// tracing).
-///
-/// @param kernelName Name of the kernel (for MLIR registry lookup)
-/// @param ctx Optional pointer to an ExecutionContext populated after tracing
-/// @return true if conditional feedback is detected
-inline bool hasConditionalFeedback(const std::string &kernelName,
-                                   const ExecutionContext *ctx = nullptr) {
-  if (cudaq::kernelHasConditionalFeedback(kernelName))
-    return true;
-  if (ctx && !ctx->registerNames.empty())
-    return true;
-  return false;
-}
-} // namespace detail
 
 /// @brief Define a combined sample function validation concept.
 /// These concepts provide much better error messages than old-school SFINAE
@@ -61,18 +42,16 @@ void samplePreamble(sample_policy &policy, quantum_platform &platform,
 #ifdef CUDAQ_LIBRARY_MODE
   bool hasConditionalFeedback = false;
   if (detail::isKernelGenerated(kernelName)) {
-    hasConditionalFeedback = detail::hasConditionalFeedback(kernelName);
+    hasConditionalFeedback = cudaq::kernelHasConditionalFeedback(kernelName);
   } else {
     // Fall back to checking for conditional feedback using the tracer
-    ExecutionContext context("tracer");
-    context.qpuId = qpu_id;
-    auto &platform = get_platform();
-    platform.with_execution_context(context,
-                                    std::forward<KernelFunctor>(wrappedKernel));
-    hasConditionalFeedback = !context.registerNames.empty();
+    tracer_policy tracer{.kernelName = kernelName};
+    hasConditionalFeedback =
+        detail::launch(tracer, qpu_id, platform, wrappedKernel)
+            .hasConditionalsOnMeasureResults;
   }
 #else
-  bool hasConditionalFeedback = detail::hasConditionalFeedback(kernelName);
+  bool hasConditionalFeedback = cudaq::kernelHasConditionalFeedback(kernelName);
 #endif
   if (hasConditionalFeedback)
     throw std::runtime_error(

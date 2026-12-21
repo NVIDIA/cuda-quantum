@@ -237,6 +237,19 @@ public:
     return nvqir::launch(policy, module, args, qpu_id);
   }
 
+  tracer_result launchKernel(const tracer_policy &policy,
+                             const CompiledModule &module,
+                             KernelArgs args) override {
+    // Use NVQIR to trace the kernel locally.
+    CUDAQ_INFO("BaseRemoteRESTQPU::launchKernel {} locally", policy.name);
+    if (!module.getJit())
+      throw std::runtime_error(
+          "Remote QPU could not produce the local JIT artifact required for "
+          "tracing the kernel.");
+
+    return nvqir::launch(policy, module, args, qpu_id);
+  }
+
   /// Generate the DEM locally while preserving the selected remote target.
   dem_result launchKernel(const dem_policy &policy,
                           const CompiledModule &module,
@@ -258,21 +271,6 @@ public:
       throw std::runtime_error(
           "Remote rest execution can only be performed via cudaq::sample(), "
           "cudaq::observe(), cudaq::run(), or cudaq::contrib::draw().");
-
-    // Check to see if we are simply drawing the circuit. If so, perform the
-    // trace here and then return.
-    if (executionContext->name == "tracer" && codes.size() == 1) {
-      assert(codes[0].jit);
-      cudaq::ExecutionContext context("tracer");
-      context.executionManager = cudaq::getDefaultExecutionManager();
-      context.hasConditionalsOnMeasureResults =
-          codes[0].hasConditionalsOnMeasureResults;
-      cudaq::platform::with_execution_context(
-          context, [&]() { codes[0].jit->run(kernelName); });
-      executionContext->kernelTrace = std::move(context.kernelTrace);
-      return;
-    }
-
     return;
   }
 

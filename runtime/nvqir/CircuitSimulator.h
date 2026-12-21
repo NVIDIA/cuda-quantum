@@ -349,6 +349,10 @@ public:
                              std::string(policy.name));
   }
 
+  /// @brief Finish a traced execution. The trace itself is recorded in the
+  /// execution context and collected by the execution manager.
+  virtual void finalizeExecutionContext(const cudaq::tracer_policy &policy) {}
+
   /// @brief Clean up after execution ends.
   virtual void endExecution() {}
 
@@ -383,6 +387,12 @@ public:
   virtual void configureExecutionContext(const cudaq::dem_policy &policy) {
     throw std::runtime_error("This target does not support policy " +
                              std::string(policy.name));
+  }
+
+  /// @brief Set the execution context
+  virtual void configureExecutionContext(const cudaq::tracer_policy &policy) {
+    configureExecutionContextImpl(policy);
+    executionContextType = cudaq::detail::ExecutionContextType::other;
   }
 
   /// @brief Set the execution context
@@ -1402,6 +1412,12 @@ protected:
     auto result = std::move(internalResult);
     internalResult = {};
     return result;
+  }
+
+  void finalizeExecutionContext(const cudaq::tracer_policy &policy) override {
+    if (nQubitsAllocated == 0)
+      return;
+    finalizeExecutionContextImpl();
   }
 
   void finalizeExecutionContext(const cudaq::other_policies &policy,

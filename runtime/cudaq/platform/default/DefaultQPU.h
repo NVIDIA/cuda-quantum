@@ -67,6 +67,10 @@ public:
                                const CompiledModule &module,
                                KernelArgs args) override;
 
+  tracer_result launchKernel(const tracer_policy &policy,
+                             const CompiledModule &module,
+                             KernelArgs args) override;
+
   ptsbe::sample_policy::result_type
   launchKernel(const ptsbe::sample_policy &policy, const CompiledModule &module,
                KernelArgs args) override;
