@@ -18,6 +18,7 @@
 #include "cudaq/Support/Version.h"
 #include "cudaq/Target/TargetCatalog.h"
 #include "llvm/ADT/ArrayRef.h"
+#include "llvm/ADT/STLExtras.h"
 #include "llvm/ADT/StringRef.h"
 #include "llvm/ADT/StringSet.h"
 #include "llvm/Option/Option.h"
@@ -33,6 +34,7 @@
 #include "mlir/Pass/PassRegistry.h"
 #include "mlir/Support/FileUtilities.h"
 #include "mlir/Tools/mlir-opt/MlirOptMain.h"
+#include <cctype>
 
 using namespace llvm;
 
@@ -64,6 +66,54 @@ static cl::list<std::string> ExtraTargetPipelines(
              "plugin library)"),
     cl::value_desc("path"));
 
+static cl::opt<bool> DisableInlining(
+    "disable-inlining",
+    cl::desc("Do not inline calls between kernels in the target pipelines "
+             "that this tool registers. Calls are still converted to direct "
+             "calls."),
+    cl::init(false));
+
+/// Add the `disable-inlining` option to every reference, in \p text, to a
+/// pipeline that has the option. A reference may be bare or already have
+/// options.
+static std::string addDisableInliningOption(StringRef text) {
+  static constexpr StringLiteral pipelines[] = {"aggressive-inlining",
+                                                "codegen-for-qir"};
+  auto isNameChar = [](char c) {
+    return isalnum(static_cast<unsigned char>(c)) || c == '-' || c == '_' ||
+           c == '.';
+  };
+  std::string result;
+  std::size_t i = 0;
+  while (i < text.size()) {
+    if (!isNameChar(text[i])) {
+      result += text[i++];
+      continue;
+    }
+    std::size_t end = i;
+    while (end < text.size() && isNameChar(text[end]))
+      ++end;
+    StringRef name = text.slice(i, end);
+    result += name;
+    i = end;
+    if (!is_contained(pipelines, name))
+      continue;
+    // Skip spaces to see whether options follow the name.
+    std::size_t next = i;
+    while (next < text.size() &&
+           isspace(static_cast<unsigned char>(text[next])))
+      ++next;
+    if (next < text.size() && text[next] == '{') {
+      result += text.slice(i, next + 1);
+      result += "disable-inlining=true ";
+      i = next + 1;
+    } else {
+      result += "{disable-inlining=true}";
+    }
+  }
+  return result;
+}
+
 /// Registers `pipelineText` as a named pipeline, `pipelineName`. Once
 /// registered, nvq++ can select it by referencing `pipelineName` inside an
 /// ordinary
@@ -75,7 +125,11 @@ static void registerTargetPassPipeline(const std::string &pipelineName,
       pipelineName,
       "Precompiled pass pipeline for target '" + targetName + "'.",
       [pipelineName, pipelineText](mlir::OpPassManager &pm) {
-        if (failed(mlir::parsePassPipeline(pipelineText, pm))) {
+        // The option has been parsed by the time that a pipeline is built.
+        std::string text = DisableInlining
+                               ? addDisableInliningOption(pipelineText)
+                               : pipelineText;
+        if (failed(mlir::parsePassPipeline(text, pm))) {
           const std::string message = "failed to parse the pass pipeline "
                                       "configured for target '" +
                                       pipelineName + "'";

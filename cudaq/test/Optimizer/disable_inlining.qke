@@ -1,0 +1,58 @@
+// ========================================================================== //
+// Copyright (c) 2026 NVIDIA Corporation & Affiliates.                        //
+// All rights reserved.                                                       //
+//                                                                            //
+// This source code and the accompanying materials are made available under   //
+// the terms of the Apache License 2.0 which accompanies this distribution.   //
+// ========================================================================== //
+
+// The `aggressive-inlining` pipeline inlines calls between kernels, unless it
+// is told not to. cudaq-opt's `--disable-inlining` tells the target pipelines
+// that it registers.
+
+// RUN: split-file %s %t
+
+// The pipeline itself.
+// RUN: cudaq-opt --pass-pipeline='builtin.module(aggressive-inlining)' %t/input.qke | FileCheck %s --check-prefix=INLINED
+// RUN: cudaq-opt --pass-pipeline='builtin.module(aggressive-inlining{disable-inlining=true})' %t/input.qke | FileCheck %s --check-prefix=KEPT
+
+// A target's pipeline, with and without the tool option.
+// RUN: cudaq-opt --register-target-pipelines=%t/bare.yml --pass-pipeline='builtin.module(target-pass-pipeline-bare)' %t/input.qke | FileCheck %s --check-prefix=INLINED
+// RUN: cudaq-opt --disable-inlining --register-target-pipelines=%t/bare.yml --pass-pipeline='builtin.module(target-pass-pipeline-bare)' %t/input.qke | FileCheck %s --check-prefix=KEPT
+
+// The same, when the target already gives the pipeline some options.
+// RUN: cudaq-opt --register-target-pipelines=%t/options.yml --pass-pipeline='builtin.module(target-pass-pipeline-options)' %t/input.qke | FileCheck %s --check-prefix=INLINED
+// RUN: cudaq-opt --disable-inlining --register-target-pipelines=%t/options.yml --pass-pipeline='builtin.module(target-pass-pipeline-options)' %t/input.qke | FileCheck %s --check-prefix=KEPT
+
+//--- bare.yml
+version: 1
+name: bare
+description: "Test target: pipeline with no options."
+config:
+  target-pass-pipeline: "aggressive-inlining"
+
+//--- options.yml
+version: 1
+name: options
+description: "Test target: pipeline with an option."
+config:
+  target-pass-pipeline: "aggressive-inlining{fatal-check=false}"
+
+//--- input.qke
+func.func @callee(%arg0: !quake.ref) {
+  quake.x %arg0 : (!quake.ref) -> ()
+  return
+}
+
+func.func @caller() {
+  %0 = quake.alloca !quake.ref
+  call @callee(%0) : (!quake.ref) -> ()
+  return
+}
+
+// INLINED-LABEL: func.func @caller()
+// INLINED-NOT:     call @callee
+// INLINED:         quake.x
+
+// KEPT-LABEL: func.func @caller()
+// KEPT:         call @callee

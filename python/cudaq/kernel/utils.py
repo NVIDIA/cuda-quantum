@@ -27,6 +27,17 @@ from cudaq.mlir._mlir_libs._quakeDialects import register_all_dialects
 from cudaq.kernel_types import measure_handle, qubit, qvector, qview
 
 State = cudaq_runtime.State
+
+
+def aotPrepPipeline() -> str:
+    """The text of the pipeline that every kernel runs after the bridge. It
+    reads the inlining choice (`cudaq.set_inlining`) when called, so a kernel
+    that is compiled later sees a later choice."""
+    if cudaq_runtime.is_inlining_enabled():
+        return "builtin.module(aot-prep-pipeline)"
+    return "builtin.module(aot-prep-pipeline{disable-inlining=true})"
+
+
 pauli_word = cudaq_runtime.pauli_word
 qreg = qvector
 

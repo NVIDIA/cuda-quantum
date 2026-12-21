@@ -8,6 +8,7 @@
 
 #include "cudaq_internal/compiler/JIT.h"
 #include "common/CodeGenConfig.h"
+#include "common/CommandLineOptions.h"
 #include "common/CompiledModule.h"
 #include "common/Environment.h"
 #include "common/Timing.h"
@@ -31,6 +32,7 @@
 #include "llvm/ExecutionEngine/SectionMemoryManager.h"
 #include "llvm/IR/Module.h"
 #include "llvm/IRReader/IRReader.h"
+#include "llvm/Support/CodeGen.h"
 #include "llvm/Support/CommandLine.h"
 #include "llvm/Support/Error.h"
 #include "llvm/Support/MemoryBuffer.h"
@@ -280,6 +282,11 @@ cudaq::JitEngine cudaq_internal::compiler::createJITEngine(
   auto transformerTemp = [](llvm::Module *m) { return llvm::ErrorSuccess(); };
   opts.transformer = std::move(transformerTemp);
   opts.jitCodeGenOptLevel = llvm::CodeGenOptLevel::None;
+  // `-O` sets the level of the machine code generation, the same as it does
+  // for `llc`. Without it, the level stays `None`.
+  if (auto level = cudaq::getCodeGenOptLevel())
+    if (auto codeGenLevel = llvm::CodeGenOpt::getLevel(*level))
+      opts.jitCodeGenOptLevel = *codeGenLevel;
   // Filled in when the LLVM module is built. See `lookupOrThrow`.
   auto declaredExternals = std::make_shared<std::vector<std::string>>();
   auto llvmModuleBuilderTemp =
@@ -312,7 +319,8 @@ cudaq::JitEngine cudaq_internal::compiler::createJITEngine(
       profileName = convertTo;
       cudaq::opt::addWiresetToProfileQIRPipeline(pm, profileName);
     } else {
-      cudaq::opt::addAOTPipelineConvertToQIR(pm, {}, codegenMode);
+      cudaq::opt::addAOTPipelineConvertToQIR(pm, {}, codegenMode,
+                                             cudaq::isInliningDisabled());
     }
 
     std::string error_msg;

@@ -116,12 +116,14 @@ struct LoopUnrollOptions;
 /// known. With \p eraseImplicitOutput, erase the implicit output, so that
 /// qubits the kernel never measures can be dropped. With
 /// \p uniqueRegisterNames, give each measurement that shares a register
-/// name a unique name.
+/// name a unique name. With \p disableInlining, leave calls between kernels in
+/// place.
 void addPrepareForWiresetPipeline(mlir::OpPassManager &pm,
                                   const LoopUnrollOptions &loopUnrollOptions,
                                   bool addWireset, bool decomposeExpPauli,
                                   bool eraseImplicitOutput,
-                                  bool uniqueRegisterNames);
+                                  bool uniqueRegisterNames,
+                                  bool disableInlining = false);
 
 void registerWireSetToProfileQIRPipeline();
 void populateCCTypeConversions(mlir::LLVMTypeConverter *converter);
@@ -135,17 +137,21 @@ void addLowerToCCPipeline(mlir::OpPassManager &pm);
 ///
 /// The driver always uses full QIR, but it can support other profiles if
 /// necessary. An empty \p convertTo means full QIR. \p mode says which of
-/// normalization and optimization the pipeline runs before it emits.
+/// normalization and optimization the pipeline runs before it emits. If
+/// \p disableInlining is set, the pipeline does not inline calls between
+/// kernels.
 void addAOTPipelineConvertToQIR(mlir::PassManager &pm,
                                 mlir::StringRef convertTo,
-                                cudaq::opt::CodegenMode mode);
+                                cudaq::opt::CodegenMode mode,
+                                bool disableInlining = false);
 
 /// Stage 1 of the C++ `kernel_builder` JIT path. Unlike the AOT driver, the
 /// builder JITs in-process and so must generate its own device code loader and
 /// kernel execution (thunk / `argsCreator`) stubs. Must run to completion
 /// before stage 2: loop unrolling needs `cc.loop`, which kernel execution
 /// generation can reintroduce.
-void addKernelBuilderJITPrepPipeline(mlir::OpPassManager &pm);
+void addKernelBuilderJITPrepPipeline(mlir::OpPassManager &pm,
+                                     bool disableInlining = false);
 
 /// Stage 2: lower to CFG, then to the QIR API and the LLVM-IR dialect. Pass
 /// false for combineQuantumAllocations to leave quantum allocations in

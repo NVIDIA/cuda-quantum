@@ -7,6 +7,7 @@
  ******************************************************************************/
 
 #include "cudaq_internal/compiler/LoweringHandler.h"
+#include "common/CommandLineOptions.h"
 #include "cudaq/Optimizer/CodeGen/Passes.h"
 #include "cudaq/Optimizer/Transforms/Passes.h"
 #include "mlir/Pass/PassManager.h"
@@ -45,5 +46,6 @@ void cudaq_internal::compiler::addConvertToWires(
   cudaq::opt::addPrepareForWiresetPipeline(
       pm, unrollOptions, addWireSet, decomposeExpPauli,
       /*eraseImplicitOutput=*/!forSimulator,
-      /*uniqueRegisterNames=*/!forSimulator);
+      /*uniqueRegisterNames=*/!forSimulator,
+      /*disableInlining=*/cudaq::isInliningDisabled());
 }

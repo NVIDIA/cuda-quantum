@@ -9,6 +9,7 @@
 #include "QPU.h"
 #include "common/ArgumentWrapper.h"
 #include "common/CodeGenConfig.h"
+#include "common/CommandLineOptions.h"
 #include "common/CompileOptions.h"
 #include "common/CompiledModule.h"
 #include "common/Environment.h"
@@ -79,12 +80,13 @@ std::string cudaq::detail::lower_to_qir_llvm(const std::string &name,
   } else {
     const auto &t = compiler.getTarget();
     if (!t.hasPassPipeline()) {
-      cudaq::opt::addAggressiveInlining(pm);
+      cudaq::opt::addKernelCallLowering(pm, !cudaq::isInliningDisabled());
       cudaq::opt::createTargetFinalizePipeline(pm);
     }
     cudaq::opt::addAOTPipelineConvertToQIR(
         pm, format,
-        cudaq_internal::compiler::codegenMode(compiled.getMetadata()));
+        cudaq_internal::compiler::codegenMode(compiled.getMetadata()),
+        cudaq::isInliningDisabled());
   }
   if (failed(cudaq_internal::compiler::runPassManager(pm, compiled_module)))
     throw std::runtime_error("Pass pipeline failed.");
@@ -133,7 +135,7 @@ std::string cudaq::detail::lower_to_openqasm(const std::string &name,
   pm.addNestedPass<mlir::func::FuncOp>(cudaq::opt::createRegToMem());
   const auto &t = compiler.getTarget();
   if (!t.hasPassPipeline()) {
-    cudaq::opt::addAggressiveInlining(pm);
+    cudaq::opt::addKernelCallLowering(pm, !cudaq::isInliningDisabled());
     cudaq::opt::createTargetFinalizePipeline(pm);
   }
   cudaq::opt::createPipelineTransformsForPythonToOpenQASM(pm);

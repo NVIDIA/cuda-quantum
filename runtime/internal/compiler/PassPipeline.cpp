@@ -7,6 +7,7 @@
  ******************************************************************************/
 
 #include "cudaq_internal/compiler/PassPipeline.h"
+#include "common/CommandLineOptions.h"
 #include "cudaq_internal/compiler/Compiler.h"
 #include "cudaq_internal/compiler/LoweringHandler.h"
 #include "cudaq/Optimizer/Transforms/Passes.h"
@@ -295,6 +296,9 @@ std::optional<PassPipelinePlan> cudaq_internal::compiler::getPassPipelinePlan(
   plan.prep.normalize =
       !(plan.everyStageNormalizesKernel && !plan.anyStageNeedsGateLowering);
   plan.finalize.normalize = plan.prep.normalize;
+  // The program may have been compiled without inlining calls between kernels.
+  plan.prep.disableInlining = cudaq::isInliningDisabled();
+  plan.finalize.disableInlining = cudaq::isInliningDisabled();
   return plan;
 }
 

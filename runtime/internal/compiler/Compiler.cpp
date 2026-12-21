@@ -7,6 +7,7 @@
  ******************************************************************************/
 
 #include "cudaq_internal/compiler/Compiler.h"
+#include "common/CommandLineOptions.h"
 #include "common/DeviceCodeRegistry.h"
 #include "common/Environment.h"
 #include "common/ExecutionContext.h"
@@ -417,10 +418,10 @@ cudaq_internal::compiler::Compiler::prepareModule(const std::string &kernelName,
       // We must inline these lambda calls before apply specialization as it
       // does not perform control/adjoint specialization across function call
       // boundary.
-      cudaq::opt::addAggressiveInlining(pm);
+      cudaq::opt::addKernelCallLowering(pm, !cudaq::isInliningDisabled());
       pm.addPass(
           cudaq::opt::createApplySpecialization({.constantPropagation = true}));
-      cudaq::opt::addAggressiveInlining(pm);
+      cudaq::opt::addKernelCallLowering(pm, !cudaq::isInliningDisabled());
 
       // Lower cc.device_calls
       if (target.supportDeviceCalls) {
@@ -431,7 +432,7 @@ cudaq_internal::compiler::Compiler::prepareModule(const std::string &kernelName,
       if (target.replaceStateWithKernel) {
         pm.addNestedPass<func::FuncOp>(
             cudaq::opt::createReplaceStateWithKernel());
-        cudaq::opt::addAggressiveInlining(pm);
+        cudaq::opt::addKernelCallLowering(pm, !cudaq::isInliningDisabled());
       }
     } else if (packed) {
       CUDAQ_INFO("Run Quake Synth.\n");

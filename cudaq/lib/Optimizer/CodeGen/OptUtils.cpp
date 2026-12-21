@@ -55,18 +55,22 @@ static std::optional<OptimizationLevel> mapToLevel(unsigned optLevel,
 
 // Create and return a lambda that uses LLVM pass manager builder to set up
 // optimizations based on the given level.
-std::function<Error(Module *)>
-cudaq::makeOptimizingTransformer(unsigned optLevel, unsigned sizeLevel,
-                                 TargetMachine *targetMachine,
-                                 bool allowVectorization) {
-  return [optLevel, sizeLevel, targetMachine,
-          allowVectorization](Module *m) -> Error {
+std::function<Error(Module *)> cudaq::makeOptimizingTransformer(
+    unsigned optLevel, unsigned sizeLevel, TargetMachine *targetMachine,
+    bool allowVectorization, bool disableInlining) {
+  return [optLevel, sizeLevel, targetMachine, allowVectorization,
+          disableInlining](Module *m) -> Error {
     std::optional<OptimizationLevel> ol = mapToLevel(optLevel, sizeLevel);
     if (!ol) {
       return make_error<StringError>(
           std::string("invalid optimization/size level"),
           inconvertibleErrorCode());
     }
+    if (disableInlining)
+      for (auto &func : *m)
+        if (!func.isDeclaration() &&
+            !func.hasFnAttribute(Attribute::AlwaysInline))
+          func.addFnAttr(Attribute::NoInline);
     LoopAnalysisManager lam;
     FunctionAnalysisManager fam;
     CGSCCAnalysisManager cgam;

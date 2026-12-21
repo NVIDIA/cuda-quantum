@@ -26,6 +26,10 @@ struct TargetCodegenPipelineOptions
   PassOptions::Option<std::string> target{
       *this, "convert-to", llvm::cl::desc("Conversion target specifier."),
       llvm::cl::init("")};
+  PassOptions::Option<bool> disableInlining{
+      *this, "disable-inlining",
+      llvm::cl::desc("Do not inline calls between kernels."),
+      llvm::cl::init(false)};
 };
 
 struct PrepareForWiresetPipelineOptions
@@ -73,13 +77,17 @@ struct PrepareForWiresetPipelineOptions
       llvm::cl::desc("Give each measurement that shares a register name a "
                      "unique name. (default: true)"),
       llvm::cl::init(true)};
+  PassOptions::Option<bool> disableInlining{
+      *this, "disable-inlining",
+      llvm::cl::desc("Do not inline calls between kernels."),
+      llvm::cl::init(false)};
 };
 } // namespace
 
 void cudaq::opt::addPrepareForWiresetPipeline(
     OpPassManager &pm, const cudaq::opt::LoopUnrollOptions &loopUnrollOptions,
     bool addWireset, bool decomposeExpPauli, bool eraseImplicitOutput,
-    bool uniqueRegisterNames) {
+    bool uniqueRegisterNames, bool disableInlining) {
   auto &funcPM = pm.nest<func::FuncOp>();
   funcPM.addPass(cudaq::opt::createExpandMeasurementsPass());
   funcPM.addPass(cudaq::opt::createAddDeallocs());
@@ -125,7 +133,7 @@ void cudaq::opt::addPrepareForWiresetPipeline(
   // that the loops are unrolled, inline the adjoint and controlled calls this
   // creates, and clean up the inlined code.
   pm.addPass(cudaq::opt::createApplySpecialization());
-  cudaq::opt::addAggressiveInlining(pm);
+  cudaq::opt::addKernelCallLowering(pm, !disableInlining);
   pm.addNestedPass<func::FuncOp>(createCanonicalizerPass());
   if (decomposeExpPauli)
     cudaq::opt::addDecomposition(pm, {"ExpPauliDecomposition"});
@@ -158,7 +166,8 @@ void cudaq::opt::registerPrepareForWiresetPipeline() {
               opt.unrollOnlyIndexUseLoops);
         addPrepareForWiresetPipeline(
             pm, loopUnrollOptions, opt.addWireset, opt.decomposeExpPauli,
-            opt.eraseImplicitOutput, opt.uniqueRegisterNames);
+            opt.eraseImplicitOutput, opt.uniqueRegisterNames,
+            opt.disableInlining);
       });
 }
 
@@ -183,7 +192,7 @@ static void addQIRConversionPipeline(OpPassManager &pm, StringRef convertTo) {
 static void
 createCommonTargetCodegenPipeline(OpPassManager &pm,
                                   const TargetCodegenPipelineOptions &options) {
-  cudaq::opt::addAggressiveInlining(pm);
+  cudaq::opt::addKernelCallLowering(pm, !options.disableInlining);
   pm.addNestedPass<func::FuncOp>(createCanonicalizerPass());
   pm.addNestedPass<func::FuncOp>(cudaq::opt::createUnwindLowering());
   pm.addNestedPass<func::FuncOp>(createCanonicalizerPass());
@@ -206,7 +215,7 @@ createCommonTargetCodegenPipeline(OpPassManager &pm,
   pm.addPass(cudaq::opt::createApplySpecialization());
   // If there was any specialization, we want another round in inlining to
   // inline the apply calls properly.
-  cudaq::opt::addAggressiveInlining(pm);
+  cudaq::opt::addKernelCallLowering(pm, !options.disableInlining);
   pm.addNestedPass<func::FuncOp>(cudaq::opt::createStackFramePrealloc());
   pm.addNestedPass<func::FuncOp>(cudaq::opt::createCombineQuantumAllocations());
   pm.addNestedPass<func::FuncOp>(createCanonicalizerPass());
@@ -276,20 +285,23 @@ createTargetCodegenPipeline(OpPassManager &pm,
 
 static void createTargetCodegenPipeline(OpPassManager &pm,
                                         cudaq::opt::CodegenMode mode,
-                                        StringRef convertTo) {
+                                        StringRef convertTo,
+                                        bool disableInlining) {
   auto convertFields = convertTo.split(':');
   TargetCodegenPipelineOptions opts;
   opts.allowBreaksInLoops = convertFields.first == "qir-adaptive";
   opts.target = convertTo.str();
+  opts.disableInlining = disableInlining;
   createTargetCodegenPipeline(pm, opts, mode);
 }
 
 void cudaq::opt::addAOTPipelineConvertToQIR(PassManager &pm,
                                             StringRef convertTo,
-                                            cudaq::opt::CodegenMode mode) {
+                                            cudaq::opt::CodegenMode mode,
+                                            bool disableInlining) {
   if (convertTo.empty())
     convertTo = "qir";
-  ::createTargetCodegenPipeline(pm, mode, convertTo);
+  ::createTargetCodegenPipeline(pm, mode, convertTo, disableInlining);
 }
 
 namespace {
@@ -299,6 +311,10 @@ struct CodegenForQIRPipelineOptions
       *this, "convert-to",
       llvm::cl::desc("option to specify what QIR profile to convert to."),
       llvm::cl::init("qir")};
+  PassOptions::Option<bool> disableInlining{
+      *this, "disable-inlining",
+      llvm::cl::desc("Do not inline calls between kernels."),
+      llvm::cl::init(false)};
   PassOptions::Option<cudaq::opt::CodegenMode> mode{
       *this, "mode",
       llvm::cl::desc("Which of normalization and optimization the pipeline "
@@ -319,14 +335,16 @@ void cudaq::opt::registerCodegenForQIRPipeline() {
   PassPipelineRegistration<CodegenForQIRPipelineOptions>(
       "codegen-for-qir", "Convert quake to one of the QIR APIs.",
       [](OpPassManager &pm, const CodegenForQIRPipelineOptions &opt) {
-        ::createTargetCodegenPipeline(pm, opt.mode, opt.convertTo);
+        ::createTargetCodegenPipeline(pm, opt.mode, opt.convertTo,
+                                      opt.disableInlining);
       });
 }
 
-void cudaq::opt::addKernelBuilderJITPrepPipeline(OpPassManager &pm) {
+void cudaq::opt::addKernelBuilderJITPrepPipeline(OpPassManager &pm,
+                                                 bool disableInlining) {
   pm.addNestedPass<func::FuncOp>(createUnwindLowering());
   pm.addPass(createVerifyAtomicQuantumRegions());
-  addAggressiveInlining(pm);
+  addKernelCallLowering(pm, !disableInlining);
   pm.addPass(createCanonicalizerPass());
   pm.addNestedPass<func::FuncOp>(cudaq::opt::createLoopNormalize());
   pm.addNestedPass<func::FuncOp>(cudaq::opt::createLoopInductionFusion());
