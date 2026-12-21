@@ -501,6 +501,12 @@ TensorNetState<ScalarType>::contractStateVectorInternal(
               sizeof(std::complex<ScalarType>))
     throw std::runtime_error(
         "Too many qubits are requested for full state vector contraction.");
+  if (!in_projectedModeValues.empty() &&
+      in_projectedModeValues.size() != projectedModes.size())
+    throw std::invalid_argument(cudaq_fmt::format(
+        "The number of projected modes ({}) must equal the number of "
+        "projected values ({}).",
+        projectedModes.size(), in_projectedModeValues.size()));
   LOG_API_TIME();
   void *d_sv{nullptr};
   const std::uint64_t svDim = 1ull << (m_numQubits - projectedModes.size());
@@ -546,17 +552,14 @@ TensorNetState<ScalarType>::contractStateVectorInternal(
         m_cutnHandle, workDesc, CUTENSORNET_MEMSPACE_DEVICE,
         CUTENSORNET_WORKSPACE_SCRATCH, scratchPad.d_scratch, worksize));
   } else {
+    HANDLE_CUTN_ERROR(cutensornetDestroyWorkspaceDescriptor(workDesc));
+    HANDLE_CUTN_ERROR(cutensornetDestroyAccessor(accessor));
+    HANDLE_CUDA_ERROR(cudaFree(d_sv));
     throw std::runtime_error("ERROR: Insufficient workspace size on Device!");
   }
 
   // Compute the quantum state amplitudes
   std::complex<ScalarType> stateNorm{0.0, 0.0};
-  if (!in_projectedModeValues.empty() &&
-      in_projectedModeValues.size() != projectedModes.size())
-    throw std::invalid_argument(cudaq_fmt::format(
-        "The number of projected modes ({}) must equal the number of "
-        "projected values ({}).",
-        projectedModes.size(), in_projectedModeValues.size()));
   // All projected modes are assumed to be projected to 0 if none provided.
   std::vector<std::int64_t> projectedModeValues =
       in_projectedModeValues.empty()
@@ -689,6 +692,7 @@ void TensorNetState<ScalarType>::computeMPSFactorize(
         m_cutnHandle, workDesc, CUTENSORNET_MEMSPACE_DEVICE,
         CUTENSORNET_WORKSPACE_SCRATCH, scratchPad.d_scratch, worksize));
   } else {
+    HANDLE_CUTN_ERROR(cutensornetDestroyWorkspaceDescriptor(workDesc));
     throw std::runtime_error("ERROR: Insufficient workspace size on Device!");
   }
   std::int64_t hostWorkspaceSize;
@@ -701,6 +705,7 @@ void TensorNetState<ScalarType>::computeMPSFactorize(
   if (hostWorkspaceSize > 0) {
     hostWork = malloc(hostWorkspaceSize);
     if (!hostWork) {
+      HANDLE_CUTN_ERROR(cutensornetDestroyWorkspaceDescriptor(workDesc));
       throw std::runtime_error("Unable to allocate " +
                                std::to_string(hostWorkspaceSize) +
                                " bytes for cuTensorNet host workspace.");
@@ -721,6 +726,7 @@ void TensorNetState<ScalarType>::computeMPSFactorize(
 
   if (hostWork)
     free(hostWork);
+  HANDLE_CUTN_ERROR(cutensornetDestroyWorkspaceDescriptor(workDesc));
 }
 
 template <typename ScalarType>
@@ -792,6 +798,9 @@ TensorNetState<ScalarType>::computeRDM(const std::vector<std::int32_t> &qubits) 
         m_cutnHandle, workDesc, CUTENSORNET_MEMSPACE_DEVICE,
         CUTENSORNET_WORKSPACE_SCRATCH, scratchPad.d_scratch, worksize));
   } else {
+    HANDLE_CUTN_ERROR(cutensornetDestroyWorkspaceDescriptor(workDesc));
+    HANDLE_CUTN_ERROR(cutensornetDestroyMarginal(marginal));
+    HANDLE_CUDA_ERROR(cudaFree(d_rdm));
     throw std::runtime_error("ERROR: Insufficient workspace size on Device!");
   }
   {
