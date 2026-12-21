@@ -148,3 +148,46 @@ TEST(MeasureResetTester, checkMixedBasisOrderingAndPreservation) {
   }
   EXPECT_EQ(totalCounts, shots);
 }
+
+TEST(MeasureResetTester, checkRangeBasisMeasurements) {
+  auto xBasis = [](int n) __qpu__ {
+    cudaq::qvector q(n);
+    x(q[0]);
+    h(q);
+    return cudaq::to_bools(mx(q));
+  };
+  auto yBasis = [](int n) __qpu__ {
+    cudaq::qvector q(n);
+    x(q[0]);
+    h(q);
+    s(q);
+    return cudaq::to_bools(my(q));
+  };
+
+  const std::vector<bool> expected{true, false, false};
+  EXPECT_EQ(xBasis(3), expected);
+  EXPECT_EQ(yBasis(3), expected);
+}
+
+TEST(MeasureResetTester, checkMixedRangeMeasurementOrder) {
+  // Measure in order 3, 0, 1, 2 so allocation order gives a different result.
+  auto xBasis = []() __qpu__ {
+    cudaq::qarray<4> q;
+    x(q[0]);
+    x(q[3]);
+    h(q);
+    return cudaq::to_bools(mx(q[3], q.front(2), q[2]));
+  };
+  auto yBasis = []() __qpu__ {
+    cudaq::qarray<4> q;
+    x(q[0]);
+    x(q[3]);
+    h(q);
+    s(q);
+    return cudaq::to_bools(my(q[3], q.front(2), q[2]));
+  };
+
+  const std::vector<bool> expected{true, true, false, false};
+  EXPECT_EQ(xBasis(), expected);
+  EXPECT_EQ(yBasis(), expected);
+}

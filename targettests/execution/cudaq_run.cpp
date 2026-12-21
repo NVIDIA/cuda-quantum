@@ -56,6 +56,28 @@ struct vector_mz_test {
   }
 };
 
+// Regression for #3334. Use the handles from dynamically sized registers
+// in classical control flow inside the kernel.
+__qpu__ int range_mx_my_test(int n) {
+  cudaq::qvector a(n);
+  cudaq::qvector b(n);
+  x(a[0]);
+  h(a);
+  x(b[1]);
+  h(b);
+  s(b);
+  auto xBits = mx(a);
+  auto yBits = my(b);
+  int weight = 0;
+  for (int i = 0; i < n; ++i) {
+    if (xBits[i])
+      ++weight;
+    if (yBits[i])
+      ++weight;
+  }
+  return weight;
+}
+
 __qpu__ std::vector<int> vector_int_test() {
   std::vector<int> result(2);
   result[0] = 42;
@@ -209,6 +231,13 @@ int main() {
   }
 
   {
+    const auto results = cudaq::run(shots, range_mx_my_test, 3);
+    if (results != std::vector<int>(shots, 2))
+      return 1;
+    printf("success - range_mx_my_test\n");
+  }
+
+  {
     const std::vector<std::vector<int>> results =
         cudaq::run(shots, vector_int_test);
     c = 0;
@@ -260,6 +289,7 @@ int main() {
 // CHECK: success - vector_bool_test
 // CHECK: success - mz_test
 // CHECK: success - vector_mz_test
+// CHECK: success - range_mx_my_test
 // CHECK: success - vector_int_test
 // CHECK: success - vector_float_test
 // CHECK: success - struct_test
