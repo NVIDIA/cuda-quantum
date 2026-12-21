@@ -18,9 +18,7 @@
 #include "cudaq/operators/matrix.h"
 #include <complex>
 
-namespace cudaq {
-
-void bindComplexMatrix(nanobind::module_ &mod) {
+void cudaq::bindComplexMatrix(nanobind::module_ &mod) {
   nanobind::class_<complex_matrix>(
       mod, "ComplexMatrix",
       "The :class:`ComplexMatrix` is a thin wrapper around a "
@@ -92,5 +90,3 @@ void bindComplexMatrix(nanobind::module_ &mod) {
           [](complex_matrix &m) { return detail::cmat_to_numpy(m); },
           "Convert :class:`ComplexMatrix` to numpy.ndarray.");
 }
-
-} // namespace cudaq

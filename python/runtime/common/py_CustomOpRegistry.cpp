@@ -13,6 +13,7 @@
 #include <nanobind/stl/vector.h>
 
 namespace cudaq {
+
 struct py_unitary_operation : public unitary_operation {
   std::vector<std::complex<double>>
   unitary(const std::vector<double> &parameters =
@@ -22,8 +23,9 @@ struct py_unitary_operation : public unitary_operation {
     return {};
   }
 };
+} // namespace cudaq
 
-void bindCustomOpRegistry(nanobind::module_ &mod) {
+void cudaq::bindCustomOpRegistry(nanobind::module_ &mod) {
   mod.def(
       "register_custom_operation",
       [&](const std::string &opName) {
@@ -32,4 +34,3 @@ void bindCustomOpRegistry(nanobind::module_ &mod) {
       },
       "Register a custom operation");
 }
-} // namespace cudaq

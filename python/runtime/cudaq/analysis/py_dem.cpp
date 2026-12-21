@@ -33,8 +33,8 @@ using namespace cudaq;
 ///   - ignore_decomposition_failures (bool)
 ///   - block_decomposition_from_introducing_remnant_edges (bool)
 ///   - return_measurement_matrices (bool)
-static cudaq::dem_options parseDemOptions(const nanobind::dict &d) {
-  cudaq::dem_options opts;
+static dem_options parseDemOptions(const nanobind::dict &d) {
+  dem_options opts;
   for (auto [k, v] : d) {
     std::string key = nanobind::cast<std::string>(k);
     if (key == "decompose_errors")
@@ -70,8 +70,7 @@ static void construct_dem_policy(dem_policy *self,
 
 static dem_result launch_dem(const dem_policy &policy,
                              nanobind::callable callable) {
-  return cudaq::detail::launchDem(policy, cudaq::get_platform(),
-                                  [&]() { callable(); });
+  return detail::launchDem(policy, get_platform(), [&]() { callable(); });
 }
 
 void cudaq::bindDemFromKernel(nanobind::module_ &mod) {
@@ -93,9 +92,9 @@ void cudaq::bindDemFromKernel(nanobind::module_ &mod) {
              const std::vector<std::vector<std::size_t>> &m2o,
              std::size_t num_detectors, std::size_t num_observables,
              std::size_t num_measurements, const nlohmann::json &annotations) {
-            cudaq::M2DSparseMatrix m2d_mat;
+            M2DSparseMatrix m2d_mat;
             m2d_mat.rows = m2d;
-            cudaq::M2OSparseMatrix m2o_mat;
+            M2OSparseMatrix m2o_mat;
             m2o_mat.rows = m2o;
             bool matrices_computed = !m2d.empty() || !m2o.empty();
             new (self)
@@ -239,9 +238,9 @@ void cudaq::bindDemFromKernel(nanobind::module_ &mod) {
                 nanobind::cast<std::vector<std::vector<std::size_t>>>(
                     csr_to_rows(m2o_csr));
 
-            cudaq::M2DSparseMatrix m2d_mat;
+            M2DSparseMatrix m2d_mat;
             m2d_mat.rows = std::move(m2d_rows);
-            cudaq::M2OSparseMatrix m2o_mat;
+            M2OSparseMatrix m2o_mat;
             m2o_mat.rows = std::move(m2o_rows);
             bool matrices_computed =
                 !m2d_mat.rows.empty() || !m2o_mat.rows.empty();

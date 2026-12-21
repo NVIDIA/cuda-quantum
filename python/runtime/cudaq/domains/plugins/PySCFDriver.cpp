@@ -15,11 +15,9 @@
 
 using namespace cudaq;
 
-namespace {
-
 /// @brief Map an OpenFermion QubitOperator represented as a nanobind::object
 /// to a CUDA-Q spin_op
-spin_op fromOpenFermionQubitOperator(const nanobind::object &op) {
+static spin_op fromOpenFermionQubitOperator(const nanobind::object &op) {
   if (!nanobind::hasattr(op, "terms"))
     throw std::runtime_error(
         "This is not an openfermion operator, must have 'terms' attribute.");
@@ -41,6 +39,8 @@ spin_op fromOpenFermionQubitOperator(const nanobind::object &op) {
   }
   return H;
 }
+
+namespace {
 
 /// @brief Implement the CUDA-Q MoleculePackageDriver interface
 /// with support for generating molecular Hamiltonians via PySCF. We
@@ -76,13 +76,13 @@ public:
     }
 
     // We don't want to modify the platform, indicate so
-    cudaq::detail::disableTargetModification();
+    detail::disableTargetModification();
 
     // Import the cudaq python chemistry module
     auto cudaqModule = nanobind::module_::import_(ChemistryModuleName);
 
     // Reset it
-    cudaq::detail::enableTargetModification();
+    detail::enableTargetModification();
 
     // Setup the active space if requested.
     nanobind::object nElectrons = nanobind::none();
@@ -140,6 +140,5 @@ public:
         nanobind::cast<double>(openFermionMolecule.attr("fci_energy"))};
   }
 };
-
 } // namespace
 CUDAQ_REGISTER_TYPE(MoleculePackageDriver, PySCFPackageDriver, pyscf)

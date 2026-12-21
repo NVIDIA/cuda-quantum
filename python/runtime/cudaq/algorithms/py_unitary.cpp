@@ -21,7 +21,7 @@ get_unitary_impl(const std::string &shortName, MlirModule module,
                  std::shared_ptr<detail::CompiledModuleCache> cache,
                  nanobind::args args) {
   auto f = [=]() {
-    return cudaq::marshal_and_launch_module(shortName, module, args, cache);
+    return marshal_and_launch_module(shortName, module, args, cache);
   };
 
   // Return as numpy array (dim, dim), complex128

@@ -16,10 +16,8 @@
 
 using json = nlohmann::json;
 
-namespace cudaq {
-
 /// @brief Binds the `cudaq::ahs` classes.
-void bindAnalogHamiltonian(nanobind::module_ &mod) {
+void cudaq::bindAnalogHamiltonian(nanobind::module_ &mod) {
 
   nanobind::class_<cudaq::ahs::AtomArrangement>(mod, "AtomArrangement")
       .def(nanobind::init<>())
@@ -87,5 +85,3 @@ void bindAnalogHamiltonian(nanobind::module_ &mod) {
 
   /// TODO: Add other classes if needed
 }
-
-} // namespace cudaq

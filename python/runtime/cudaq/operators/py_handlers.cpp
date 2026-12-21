@@ -22,9 +22,9 @@
 #include "py_helpers.h"
 #include "cudaq/operators.h"
 
-namespace cudaq {
+using namespace cudaq;
 
-void bindPauli(nanobind::module_ mod) {
+static void bindPauli(nanobind::module_ mod) {
   nanobind::enum_<pauli>(
       mod, "Pauli", "An enumeration representing the types of Pauli matrices.")
       .value("X", pauli::X)
@@ -33,7 +33,7 @@ void bindPauli(nanobind::module_ mod) {
       .value("I", pauli::I);
 }
 
-void bindOperatorHandlers(nanobind::module_ &mod) {
+static void bindOperatorHandlers(nanobind::module_ &mod) {
   using matrix_callback = std::function<complex_matrix(
       const std::vector<std::int64_t> &, const parameter_map &)>;
 
@@ -246,9 +246,7 @@ void bindOperatorHandlers(nanobind::module_ &mod) {
           "Returns the matrix representation of the operator.");
 }
 
-void bindHandlersWrapper(nanobind::module_ &mod) {
+void cudaq::bindHandlersWrapper(nanobind::module_ &mod) {
   bindPauli(mod);
   bindOperatorHandlers(mod);
 }
-
-} // namespace cudaq

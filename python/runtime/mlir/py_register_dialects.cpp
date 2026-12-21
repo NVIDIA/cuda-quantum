@@ -27,7 +27,7 @@
 using namespace mlir;
 
 static void registerQuakeDialectAndTypes(nanobind::module_ &m) {
-  using namespace mlir::python::nanobind_adaptors;
+  using namespace python::nanobind_adaptors;
   auto quakeMod = m.def_submodule("quake");
 
   quakeMod.def(
@@ -41,10 +41,9 @@ static void registerQuakeDialectAndTypes(nanobind::module_ &m) {
       nanobind::arg("load") = true,
       nanobind::arg("context") = nanobind::none());
 
-  mlir_type_subclass(quakeMod, "RefType",
-                     [](MlirType type) {
-                       return mlir::isa<cudaq::quake::RefType>(unwrap(type));
-                     })
+  mlir_type_subclass(
+      quakeMod, "RefType",
+      [](MlirType type) { return isa<cudaq::quake::RefType>(unwrap(type)); })
       .def_classmethod(
           "get",
           [](nanobind::object cls, MlirContext context) {
@@ -54,8 +53,7 @@ static void registerQuakeDialectAndTypes(nanobind::module_ &m) {
 
   mlir_type_subclass(quakeMod, "MeasureType",
                      [](MlirType type) {
-                       return mlir::isa<cudaq::quake::MeasureType>(
-                           unwrap(type));
+                       return isa<cudaq::quake::MeasureType>(unwrap(type));
                      })
       .def_classmethod(
           "get",
@@ -66,9 +64,7 @@ static void registerQuakeDialectAndTypes(nanobind::module_ &m) {
 
   mlir::python::nanobind_adaptors::mlir_type_subclass(
       quakeMod, "VeqType",
-      [](MlirType type) {
-        return mlir::isa<cudaq::quake::VeqType>(unwrap(type));
-      })
+      [](MlirType type) { return isa<cudaq::quake::VeqType>(unwrap(type)); })
       .def_classmethod(
           "get",
           [](nanobind::object cls, std::size_t size, MlirContext context) {
@@ -114,10 +110,9 @@ static void registerQuakeDialectAndTypes(nanobind::module_ &m) {
       },
       nanobind::arg("type"));
 
-  mlir_type_subclass(quakeMod, "StruqType",
-                     [](MlirType type) {
-                       return mlir::isa<cudaq::quake::StruqType>(unwrap(type));
-                     })
+  mlir_type_subclass(
+      quakeMod, "StruqType",
+      [](MlirType type) { return isa<cudaq::quake::StruqType>(unwrap(type)); })
       .def_classmethod(
           "get",
           [](nanobind::object cls, nanobind::list aggregateTypes,
@@ -168,7 +163,7 @@ static void registerQuakeDialectAndTypes(nanobind::module_ &m) {
 }
 
 static void registerCCDialectAndTypes(nanobind::module_ &m) {
-  using namespace mlir::python::nanobind_adaptors;
+  using namespace python::nanobind_adaptors;
   auto ccMod = m.def_submodule("cc");
 
   ccMod.def(
@@ -183,10 +178,9 @@ static void registerCCDialectAndTypes(nanobind::module_ &m) {
       nanobind::arg("load") = true,
       nanobind::arg("context") = nanobind::none());
 
-  mlir_type_subclass(ccMod, "CharspanType",
-                     [](MlirType type) {
-                       return mlir::isa<cudaq::cc::CharspanType>(unwrap(type));
-                     })
+  mlir_type_subclass(
+      ccMod, "CharspanType",
+      [](MlirType type) { return isa<cudaq::cc::CharspanType>(unwrap(type)); })
       .def_classmethod(
           "get",
           [](nanobind::object cls, MlirContext context) {
@@ -194,10 +188,9 @@ static void registerCCDialectAndTypes(nanobind::module_ &m) {
           },
           nanobind::arg("cls"), nanobind::arg("context") = nanobind::none());
 
-  mlir_type_subclass(ccMod, "StateType",
-                     [](MlirType type) {
-                       return mlir::isa<cudaq::quake::StateType>(unwrap(type));
-                     })
+  mlir_type_subclass(
+      ccMod, "StateType",
+      [](MlirType type) { return isa<cudaq::quake::StateType>(unwrap(type)); })
       .def_classmethod(
           "get",
           [](nanobind::object cls, MlirContext context) {
@@ -205,10 +198,9 @@ static void registerCCDialectAndTypes(nanobind::module_ &m) {
           },
           nanobind::arg("cls"), nanobind::arg("context") = nanobind::none());
 
-  mlir_type_subclass(ccMod, "PointerType",
-                     [](MlirType type) {
-                       return mlir::isa<cudaq::cc::PointerType>(unwrap(type));
-                     })
+  mlir_type_subclass(
+      ccMod, "PointerType",
+      [](MlirType type) { return isa<cudaq::cc::PointerType>(unwrap(type)); })
       .def_classmethod(
           "getElementType",
           [](nanobind::object cls, MlirType type) {
@@ -229,10 +221,9 @@ static void registerCCDialectAndTypes(nanobind::module_ &m) {
           nanobind::arg("cls"), nanobind::arg("elementType"),
           nanobind::arg("context") = nanobind::none());
 
-  mlir_type_subclass(ccMod, "ArrayType",
-                     [](MlirType type) {
-                       return mlir::isa<cudaq::cc::ArrayType>(unwrap(type));
-                     })
+  mlir_type_subclass(
+      ccMod, "ArrayType",
+      [](MlirType type) { return isa<cudaq::cc::ArrayType>(unwrap(type)); })
       .def_classmethod(
           "getElementType",
           [](nanobind::object cls, MlirType type) {
@@ -255,10 +246,9 @@ static void registerCCDialectAndTypes(nanobind::module_ &m) {
           nanobind::arg("size") = std::numeric_limits<std::int64_t>::min(),
           nanobind::arg("context") = nanobind::none());
 
-  mlir_type_subclass(ccMod, "StructType",
-                     [](MlirType type) {
-                       return mlir::isa<cudaq::cc::StructType>(unwrap(type));
-                     })
+  mlir_type_subclass(
+      ccMod, "StructType",
+      [](MlirType type) { return isa<cudaq::cc::StructType>(unwrap(type)); })
       .def_classmethod(
           "get",
           [](nanobind::object cls, nanobind::list aggregateTypes,
@@ -307,10 +297,9 @@ static void registerCCDialectAndTypes(nanobind::module_ &m) {
         return ty.getName().getValue().str();
       });
 
-  mlir_type_subclass(ccMod, "CallableType",
-                     [](MlirType type) {
-                       return mlir::isa<cudaq::cc::CallableType>(unwrap(type));
-                     })
+  mlir_type_subclass(
+      ccMod, "CallableType",
+      [](MlirType type) { return isa<cudaq::cc::CallableType>(unwrap(type)); })
       .def_classmethod("get",
                        [](nanobind::object cls, MlirContext context,
                           nanobind::list inTypes, nanobind::list resTypes) {
@@ -336,10 +325,9 @@ static void registerCCDialectAndTypes(nanobind::module_ &m) {
             return wrap(callTy.getSignature());
           });
 
-  mlir_type_subclass(ccMod, "SequenceType",
-                     [](MlirType type) {
-                       return mlir::isa<cudaq::cc::SequenceType>(unwrap(type));
-                     })
+  mlir_type_subclass(
+      ccMod, "SequenceType",
+      [](MlirType type) { return isa<cudaq::cc::SequenceType>(unwrap(type)); })
       .def_classmethod(
           "getElementType",
           [](nanobind::object cls, MlirType type) {

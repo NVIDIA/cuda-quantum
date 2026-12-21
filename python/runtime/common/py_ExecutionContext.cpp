@@ -6,6 +6,7 @@
  * the terms of the Apache License 2.0 which accompanies this distribution.    *
  ******************************************************************************/
 
+#include "runtime/common/py_ExecutionContext.h"
 #include "common/ExecutionContext.h"
 #include "cudaq/platform.h"
 #include "cudaq/utils/cudaq_utils.h"
@@ -14,9 +15,7 @@
 #include <nanobind/stl/string.h>
 #include <nanobind/stl/vector.h>
 
-namespace cudaq {
-
-void bindExecutionContext(nanobind::module_ &mod) {
+void cudaq::bindExecutionContext(nanobind::module_ &mod) {
   nanobind::class_<cudaq::ExecutionContext>(mod, "ExecutionContext")
       .def(nanobind::init<std::string>())
       .def(nanobind::init<std::string, std::size_t, std::size_t>(),
@@ -98,4 +97,3 @@ void bindExecutionContext(nanobind::module_ &mod) {
       },
       nanobind::arg("qpuId") = 0);
 }
-} // namespace cudaq

@@ -6,15 +6,14 @@
  * the terms of the Apache License 2.0 which accompanies this distribution.    *
  ******************************************************************************/
 
+#include "runtime/cudaq/qis/py_execution_manager.h"
 #include "cudaq/qis/execution_manager.h"
 #include <fmt/core.h>
 #include <nanobind/stl/complex.h>
 #include <nanobind/stl/string.h>
 #include <nanobind/stl/vector.h>
 
-namespace cudaq {
-
-void bindExecutionManager(nanobind::module_ &mod) {
+void cudaq::bindExecutionManager(nanobind::module_ &mod) {
 
   mod.def(
       "applyQuantumOperation",
@@ -51,4 +50,3 @@ void bindExecutionManager(nanobind::module_ &mod) {
       },
       nanobind::arg("qubit"), nanobind::arg("register_name") = "");
 }
-} // namespace cudaq

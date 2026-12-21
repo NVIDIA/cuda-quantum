@@ -16,9 +16,10 @@ namespace cudaq {
 
 std::unordered_map<std::string, std::tuple<nanobind::object, nanobind::dict>>
     DataClassRegistry::classes{};
+} // namespace cudaq
 
 /// @brief Bind the dataclass registry
-void bindPyDataClassRegistry(nanobind::module_ &mod) {
+void cudaq::bindPyDataClassRegistry(nanobind::module_ &mod) {
   nanobind::class_<DataClassRegistry>(
       mod, "DataClassRegistry", R"#(Registry for dataclasses used in kernels)#")
       .def_static("registerClass", &DataClassRegistry::registerClass,
@@ -41,4 +42,3 @@ void bindPyDataClassRegistry(nanobind::module_ &mod) {
           },
           nanobind::rv_policy::reference, "Get all registered classes.");
 }
-} // namespace cudaq

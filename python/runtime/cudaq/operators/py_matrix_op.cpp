@@ -22,9 +22,9 @@
 #include "cudaq/operators.h"
 #include "cudaq/operators/serialization.h"
 
-namespace cudaq {
+using namespace cudaq;
 
-void bindOperatorsModule(nanobind::module_ &mod) {
+static void bindOperatorsModule(nanobind::module_ &mod) {
   // Binding the functions in `cudaq::operators` as `_pycudaq` submodule
   // so it's accessible directly in the cudaq namespace.
   auto operators_submodule = mod.def_submodule("operators");
@@ -99,7 +99,7 @@ void bindOperatorsModule(nanobind::module_ &mod) {
       "degrees of freedom.");
 }
 
-void bindMatrixOperator(nanobind::module_ &mod) {
+static void bindMatrixOperator(nanobind::module_ &mod) {
 
   auto matrix_op_class = nanobind::class_<matrix_op>(mod, "MatrixOperator");
   auto matrix_op_term_class =
@@ -600,7 +600,7 @@ void bindMatrixOperator(nanobind::module_ &mod) {
           "of freedom that are not included in the given set.");
 }
 
-void bindOperatorsWrapper(nanobind::module_ &mod) {
+void cudaq::bindOperatorsWrapper(nanobind::module_ &mod) {
   bindMatrixOperator(mod);
   nanobind::implicitly_convertible<double, matrix_op_term>();
   nanobind::implicitly_convertible<std::complex<double>, matrix_op_term>();
@@ -614,5 +614,3 @@ void bindOperatorsWrapper(nanobind::module_ &mod) {
   nanobind::implicitly_convertible<matrix_op_term, matrix_op>();
   bindOperatorsModule(mod);
 }
-
-} // namespace cudaq

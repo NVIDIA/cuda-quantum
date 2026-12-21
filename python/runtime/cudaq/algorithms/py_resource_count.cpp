@@ -24,7 +24,7 @@ static estimate_result
 estimate_impl(const std::string &kernelName, MlirModule kernelMod,
               std::optional<std::function<bool()>> choice,
               nanobind::args args) {
-  auto &platform = cudaq::get_platform();
+  auto &platform = get_platform();
   args = simplifiedValidateInputArguments(args);
 
   ExecutionContext ctx("resource-count", 1);
@@ -34,7 +34,7 @@ estimate_impl(const std::string &kernelName, MlirModule kernelMod,
 
   // Set the choice function for the simulator
   if (!choice) {
-    auto seed = cudaq::get_random_seed();
+    auto seed = get_random_seed();
     std::mt19937 gen(seed);
     std::uniform_int_distribution<> rand(0, 1);
     choice = [gen = std::move(gen), rand = std::move(rand)]() mutable {
@@ -52,7 +52,7 @@ estimate_impl(const std::string &kernelName, MlirModule kernelMod,
     // fire while the kernel is freshly JIT-compiled. A cached binary would
     // bypass them.
     [[maybe_unused]] auto result =
-        cudaq::marshal_and_launch_module(kernelName, kernelMod, args);
+        marshal_and_launch_module(kernelName, kernelMod, args);
   });
 }
 

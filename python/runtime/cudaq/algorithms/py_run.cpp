@@ -81,20 +81,20 @@ static std::unique_ptr<RecordLogParser> pyRunTheKernel(
   auto returnTy = recoverReturnType(mod, name);
   // Disallow returning nested vectors/vectors of structs from entry-point
   // kernels.
-  if (auto vecTy = dyn_cast<cudaq::cc::SequenceType>(returnTy)) {
+  if (auto vecTy = dyn_cast<cc::SequenceType>(returnTy)) {
     auto elemTy = vecTy.getElementType();
-    if (mlir::isa<cudaq::cc::SequenceType>(elemTy))
+    if (mlir::isa<cc::SequenceType>(elemTy))
       throw std::runtime_error(
           "`cudaq.run` does not yet support returning nested `list` from "
           "entry-point kernels.");
-    if (mlir::isa<cudaq::cc::StructType>(elemTy))
+    if (mlir::isa<cc::StructType>(elemTy))
       throw std::runtime_error("`cudaq.run` does not yet support returning "
                                "`list` of `dataclass`/`tuple` from "
                                "entry-point kernels.");
   }
   auto layoutInfo =
       cudaq_internal::compiler::getLayoutInfo(name, mod.getOperation());
-  cudaq::run_result runResult = detail::launchRun(
+  run_result runResult = detail::launchRun(
       [&]() mutable {
         [[maybe_unused]] auto result =
             clean_launch_module(name, mod, opaques, cache);

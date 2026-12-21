@@ -6,6 +6,7 @@
  * the terms of the Apache License 2.0 which accompanies this distribution.    *
  ******************************************************************************/
 
+#include "extension/PythonMLIRHooks.h"
 #include "cudaq_internal/compiler/RuntimeMLIR.h"
 #include "cudaq_internal/compiler/TracePassInstrumentation.h"
 #include "runtime/cudaq/platform/PythonSignalCheck.h"
@@ -16,9 +17,10 @@
 // python/runtime/cudaq/platform/PythonSignalCheck.cpp, which is linked into
 // the same Python extension.
 namespace cudaq {
+
 mlir::LogicalResult runPassManagerReleasingGIL(mlir::PassManager &pm,
                                                mlir::Operation *op);
-}
+} // namespace cudaq
 
 static mlir::LogicalResult pythonRunPassManager(mlir::PassManager &pm,
                                                 mlir::Operation *op) {
@@ -28,6 +30,6 @@ static mlir::LogicalResult pythonRunPassManager(mlir::PassManager &pm,
   return cudaq::runPassManagerReleasingGIL(pm, op);
 }
 
-namespace cudaq_internal::compiler {
-void installPythonMLIRHooks() { setRunPassManagerHook(&pythonRunPassManager); }
-} // namespace cudaq_internal::compiler
+void cudaq_internal::compiler::installPythonMLIRHooks() {
+  setRunPassManagerHook(&pythonRunPassManager);
+}
