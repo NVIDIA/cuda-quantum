@@ -137,9 +137,7 @@ inline run_result launchRun(std::function<void()> kernel,
     asyncPolicy.inner = policy;
     result =
         detail::launch(asyncPolicy, qpu_id, platform, std::move(kernel)).get();
-  } else if (platform.is_emulated()) {
-    // In a remote simulator execution or hardware emulation environment, all
-    // shots are run by a single launch.
+  } else if (platform.supports_batched_run(qpu_id)) {
     policy.shots = shots;
     // Launch the kernel a single time to post the 'run' request to the remote
     // server or emulation executor.
