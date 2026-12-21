@@ -1,0 +1,29 @@
+// ========================================================================== //
+// Copyright (c) 2026 NVIDIA Corporation & Affiliates.                        //
+// All rights reserved.                                                       //
+//                                                                            //
+// This source code and the accompanying materials are made available under   //
+// the terms of the Apache License 2.0 which accompanies this distribution.   //
+// ========================================================================== //
+
+// RUN: cudaq-opt --kernel-execution %s | FileCheck %s
+
+// A string member of a struct argument gets the alignment recorded by clang.
+
+module attributes {cc.alignof_string = 8 : i64, cc.sizeof_string = 32 : i64, quake.mangled_name_map = {__nvqpp__mlirgen__kernel = "_ZN6kernelclE1P"}} {
+
+func.func @__nvqpp__mlirgen__kernel(%arg0: !cc.struct<"P" {i32, !cc.charspan, i32} [384,8]>) attributes {"cudaq-entrypoint", "cudaq-kernel"} {
+  return
+}
+
+func.func @_ZN6kernelclE1P(%arg0: !cc.ptr<i8>, %arg1: !cc.ptr<!cc.struct<"P" {i32, !cc.array<i64 x 4>, i32} [384,8]>>) {
+  return
+}
+
+}
+
+// CHECK-LABEL: func.func @_ZN6kernelclE1P(
+// CHECK-SAME:      %{{.*}}: !cc.ptr<i8>, %[[ARG:.*]]: !cc.ptr<!cc.struct<"P" {i32, !cc.array<i64 x 4>, i32} [384,8]>>)
+// CHECK:         %[[STR:.*]] = cc.compute_ptr %[[ARG]][1] : (!cc.ptr<!cc.struct<"P" {i32, !cc.array<i64 x 4>, i32} [384,8]>>) -> !cc.ptr<!cc.array<i64 x 4>>
+// CHECK:         %[[CAST:.*]] = cc.cast %[[STR]] : (!cc.ptr<!cc.array<i64 x 4>>) -> !cc.ptr<i8>
+// CHECK:         call @_ZNK5cudaq10pauli_word11_nvqpp_sizeEv(%[[CAST]])

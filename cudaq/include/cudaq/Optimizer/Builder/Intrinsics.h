@@ -109,20 +109,33 @@ public:
   /// Create a global for a C-style string. (A pointer to a NUL terminated
   /// sequence of bytes.) `cstring` must have the NUL character appended \b
   /// prior to calling this builder function.
-  mlir::LLVM::GlobalOp genCStringLiteral(mlir::Location loc,
-                                         mlir::ModuleOp module,
-                                         llvm::StringRef cstring);
+  cc::GlobalOp genCStringLiteral(mlir::Location loc, mlir::ModuleOp module,
+                                 llvm::StringRef cstring);
+
+  /// Create a constant global named \p name, at the current insertion point,
+  /// that holds the bytes of \p contents as a `!cc.array<i8 x N>`. A public
+  /// global has external linkage once lowered to LLVM; otherwise it is private.
+  cc::GlobalOp genStringGlobal(mlir::Location loc, llvm::StringRef name,
+                               llvm::StringRef contents, bool isPublic);
 
   /// Helper function to create a C-style string from a string that is not
   /// already NUL terminated. No checks are made, so if the string already is
   /// NUL terminated, a second NUL is appended.
-  mlir::LLVM::GlobalOp genCStringLiteralAppendNul(mlir::Location loc,
-                                                  mlir::ModuleOp module,
-                                                  llvm::StringRef cstring) {
+  cc::GlobalOp genCStringLiteralAppendNul(mlir::Location loc,
+                                          mlir::ModuleOp module,
+                                          llvm::StringRef cstring) {
     auto buffer = cstring.str();
     buffer += '\0';
     return genCStringLiteral(loc, module, buffer);
   }
+
+  /// Like `genCStringLiteralAppendNul`, but for code that is itself being
+  /// converted to the LLVM dialect, where a `cc.global` created now would not
+  /// be converted. Creates an `llvm.mlir.global` (unless a global of that name
+  /// exists already) and returns its symbol name.
+  mlir::StringAttr genLLVMCStringLiteralAppendNul(mlir::Location loc,
+                                                  mlir::ModuleOp module,
+                                                  llvm::StringRef cstring);
 
   cc::GlobalOp genVectorOfConstants(mlir::Location loc, mlir::ModuleOp module,
                                     llvm::StringRef name,

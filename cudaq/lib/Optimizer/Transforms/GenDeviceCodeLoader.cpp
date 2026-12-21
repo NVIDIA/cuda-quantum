@@ -30,7 +30,6 @@ namespace cudaq::opt {
 
 using namespace mlir;
 
-namespace {
 /// Collect all functions in \p symbols that `root` transitively
 /// depends on (including `root` itself), in depth-first pre-order over call
 /// sites as they appear in each function's body (matching the traversal
@@ -46,9 +45,8 @@ namespace {
 /// closure wrapper synthesized by ApplyOpSpecialization, producing IR that
 /// fails to parse (`must refer to a valid function`) when reloaded
 /// standalone.
-static void
-collectDependentFunctions(mlir::SymbolTable &symbols, mlir::func::FuncOp f,
-                          llvm::SetVector<mlir::func::FuncOp> &deps) {
+static void collectDependentFunctions(SymbolTable &symbols, func::FuncOp f,
+                                      SetVector<func::FuncOp> &deps) {
   if (f.isExternal() || !deps.insert(f))
     return;
   f.walk([&](Operation *op) {
@@ -61,11 +59,12 @@ collectDependentFunctions(mlir::SymbolTable &symbols, mlir::func::FuncOp f,
       calleeAttr = dyn_cast<FlatSymbolRefAttr>(inst.getCallee());
     }
     if (calleeAttr)
-      if (auto callee =
-              symbols.lookup<mlir::func::FuncOp>(calleeAttr.getValue()))
+      if (auto callee = symbols.lookup<func::FuncOp>(calleeAttr.getValue()))
         collectDependentFunctions(symbols, callee, deps);
   });
 }
+
+namespace {
 
 class GenerateDeviceCodeLoaderPass
     : public cudaq::opt::impl::GenerateDeviceCodeLoaderBase<
@@ -135,7 +134,7 @@ public:
 
     // Func ops with no body. A dummy body is added to them at the end, after
     // all funcs have been processed.
-    llvm::SetVector<func::FuncOp> emptyFuncOps;
+    SetVector<func::FuncOp> emptyFuncOps;
 
     for (auto &op : *module.getBody()) {
       auto funcOp = dyn_cast<func::FuncOp>(op);
@@ -163,12 +162,12 @@ public:
       // called by our cudaq kernel
       // Set of dependent kernels that we've included.
       // Note: `deps` does include 'this' function.
-      llvm::SetVector<mlir::func::FuncOp> deps;
+      SetVector<func::FuncOp> deps;
       collectDependentFunctions(dependencySymbols, funcOp, deps);
 
       strOut << "module attributes " << module->getAttrDictionary() << " { ";
 
-      for (mlir::func::FuncOp parentFuncOp : deps) {
+      for (func::FuncOp parentFuncOp : deps) {
         LLVM_DEBUG(llvm::dbgs() << "  Adding dependent function "
                                 << parentFuncOp->getName() << '\n');
         parentFuncOp.print(strOut, opf);
@@ -197,31 +196,30 @@ public:
         strOut << *op << '\n';
       strOut << "\n}\n" << '\0';
 
-      auto devCode = LLVM::GlobalOp::create(
-          builder, loc,
-          cudaq::opt::factory::getStringType(ctx, funcCode.size()),
-          /*isConstant=*/true, LLVM::Linkage::Private,
-          className.str() + "CodeHolder.extract_device_code",
-          builder.getStringAttr(funcCode), /*alignment=*/0);
-      auto devName = LLVM::GlobalOp::create(
-          builder, loc,
-          cudaq::opt::factory::getStringType(ctx, className.size() + 1),
-          /*isConstant=*/true, LLVM::Linkage::Private,
-          className.str() + "CodeHolder.extract_device_name",
-          builder.getStringAttr(className.str() + '\0'), /*alignment=*/0);
+      cudaq::IRBuilder irBuilder(builder);
+      auto devCode = irBuilder.genStringGlobal(
+          loc, className.str() + "CodeHolder.extract_device_code", funcCode,
+          /*isPublic=*/false);
+      auto devName = irBuilder.genStringGlobal(
+          loc, className.str() + "CodeHolder.extract_device_name",
+          className.str() + '\0', /*isPublic=*/false);
       auto initFun = LLVM::LLVMFuncOp::create(
           builder, loc, className.str() + ".init_func",
           LLVM::LLVMFunctionType::get(cudaq::opt::factory::getVoidType(ctx),
                                       {}));
+      // The `cudaq::run` adaptor is shared by every translation unit that
+      // runs a kernel of the same signature, so its constructor must be
+      // discardable. (A `.run` kernel is unique, so it keeps strong linkage.)
+      if (funcOp->hasAttr(cudaq::runtime::enableCudaqRun) &&
+          !funcOp.getName().ends_with(".run"))
+        initFun.setLinkage(LLVM::Linkage::LinkonceODR);
       auto insPt = builder.saveInsertionPoint();
       auto *initFunEntry = initFun.addEntryBlock(builder);
       builder.setInsertionPointToStart(initFunEntry);
       auto devRef = cudaq::cc::AddressOfOp::create(
-          builder, loc, cudaq::cc::PointerType::get(devName.getType()),
-          devName.getSymName());
+          builder, loc, devName.getType(), devName.getSymName());
       auto codeRef = cudaq::cc::AddressOfOp::create(
-          builder, loc, cudaq::cc::PointerType::get(devCode.getType()),
-          devCode.getSymName());
+          builder, loc, devCode.getType(), devCode.getSymName());
       // The callee is an `llvm.func`, so its operands are `!llvm.ptr`.
       auto castDevRef = cudaq::cc::CastOp::create(
           builder, loc, cudaq::opt::factory::getPointerType(ctx), devRef);
@@ -267,11 +265,11 @@ public:
         if (kernName.ends_with(".run")) {
           kernName = className.str();
           kernName.resize(kernName.size() - 4);
-          auto nameTy =
-              cudaq::opt::factory::getStringType(ctx, kernName.size() + 1);
           // The original kernel's name was already created.
           auto devRef = cudaq::cc::AddressOfOp::create(
-              builder, loc, cudaq::cc::PointerType::get(nameTy),
+              builder, loc,
+              cudaq::cc::PointerType::get(cudaq::cc::ArrayType::get(
+                  ctx, builder.getI8Type(), kernName.size() + 1)),
               kernName + "CodeHolder.extract_device_name");
           auto ccPtr = cudaq::cc::CastOp::create(builder, loc, ptrTy, devRef);
           func::CallOp::create(builder, loc, TypeRange{},
@@ -293,7 +291,7 @@ public:
       LLVM::ReturnOp::create(builder, loc, ValueRange{});
       builder.restoreInsertionPoint(insPt);
       cudaq::opt::factory::createGlobalCtorCall(
-          module, mlir::FlatSymbolRefAttr::get(ctx, initFun.getName()));
+          module, FlatSymbolRefAttr::get(ctx, initFun.getName()));
     }
 
     // Give forward declared `func`s a body that shadows the host definition

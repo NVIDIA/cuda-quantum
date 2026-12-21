@@ -187,14 +187,15 @@ nanobind::class_<OptimizerT, optimizer> addPyOptimizer(nanobind::module_ &mod,
           R"doc(
           list[float]: Lower bounds for optimization parameters (optional).
 
-          Constrains the search space by specifying minimum allowed values for 
-          each parameter. When specified, the length must match the 
-          problem dimension.
+          Only ``COBYLA`` and ``NelderMead`` support lower bounds. Specify one
+          minimum value per parameter. For other optimizers, setting this
+          property causes ``optimize()`` to raise ``ValueError``.
 
           Example:
               .. code-block:: python
 
-                  optimizer.lower_bounds = [-2.0, -2.0]  # For 2D problem
+                  optimizer = cudaq.optimizers.COBYLA()
+                  optimizer.lower_bounds = [-2.0, -2.0]
           )doc")
       .def_prop_rw(
           "upper_bounds",
@@ -216,14 +217,15 @@ nanobind::class_<OptimizerT, optimizer> addPyOptimizer(nanobind::module_ &mod,
           R"doc(
           list[float]: Upper bounds for optimization parameters (optional).
 
-          Constrains the search space by specifying maximum allowed values for 
-          each parameter. When specified, the length must match the 
-          problem dimension.
+          Only ``COBYLA`` and ``NelderMead`` support upper bounds. Specify one
+          maximum value per parameter. For other optimizers, setting this
+          property causes ``optimize()`` to raise ``ValueError``.
 
           Example:
               .. code-block:: python
 
-                  optimizer.upper_bounds = [2.0, 2.0]  # For 2D problem
+                  optimizer = cudaq.optimizers.COBYLA()
+                  optimizer.upper_bounds = [2.0, 2.0]
           )doc")
       .def("requires_gradients", &OptimizerT::requiresGradients, R"doc(
           Check whether this optimizer requires gradient information.
@@ -289,6 +291,11 @@ Args:
 
 Returns:
     tuple[float, list[float]]: A tuple containing (optimal_value, optimal_parameters)
+
+Raises:
+    ValueError: If either ``lower_bounds`` or ``upper_bounds`` is set on
+        ``LBFGS``, ``GradientDescent``, ``Adam``, ``SGD``, or ``SPSA``. The optimizer
+        checks bounds before evaluating the objective.
 
 Example:
     .. code-block:: python

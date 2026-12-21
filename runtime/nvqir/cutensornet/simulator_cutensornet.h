@@ -10,7 +10,9 @@
 
 #include "CircuitSimulator.h"
 #include "cutensornet.h"
+#include "tensornet_spin_op.h"
 #include "tensornet_state.h"
+#include <list>
 
 namespace nvqir {
 /// @brief Base class of `cutensornet` simulator backends
@@ -110,6 +112,14 @@ protected:
   /// intermediate tensors)
   virtual bool requireCacheWorkspace() const = 0;
 
+  /// @brief Return true if gates that cannot affect the observable are
+  /// simplified away when computing expectation values.
+  virtual bool canSimplifyWithLightCone() const { return false; }
+
+  /// @brief Return true if this simulator can reuse contraction plans across
+  /// `observe` calls.
+  virtual bool supportsObservePlanCache() const { return false; }
+
   /// @brief Return true if this simulator handle general noise channel
   /// (non-unitary).
   virtual bool canHandleGeneralNoiseChannel() const = 0;
@@ -138,10 +148,35 @@ protected:
   // Flag to enable contraction path reuse when computing the expectation value
   // (observe).
   //   Default is off (no contraction path reuse).
-  //   Reusing the path, while saving the path finding time, prevents lightcone
-  //   simplification, e.g., when the spin op is sparse (only acting on a few
-  //   qubits).
+  //   The path is reused among the terms whose lightcones span the same
+  //   qubits.
   bool m_reuseContractionPathObserve = false;
+
+  /// Contraction plan kept across `observe` calls. It is reused when the same
+  /// observable is evaluated on a circuit of the same structure.
+  struct ObservePlan {
+    cudaq::spin_op ham;
+    // `spinOp` must be destroyed before `state`.
+    std::unique_ptr<TensorNetState<ScalarType>> state;
+    std::unique_ptr<TensorNetworkSpinOp<ScalarType>> spinOp;
+    typename TensorNetState<ScalarType>::ExpectationPlan plan;
+    // True once the path was searched without a time limit.
+    bool refined = false;
+    ObservePlan(const cudaq::spin_op &op) : ham(op) {}
+    ObservePlan(const ObservePlan &) = delete;
+    ObservePlan &operator=(const ObservePlan &) = delete;
+    ~ObservePlan() {
+      if (state)
+        state->destroyExpVal(plan);
+    }
+  };
+  // Most-recently-used plan first.
+  std::list<ObservePlan> m_observePlans;
+  // Max number of plans to keep (0 to disable).
+  std::size_t m_observePlanCacheSize = 4;
+
+  /// @brief Compute the expectation value with a cached plan.
+  std::complex<ScalarType> observeWithPlanCache(const cudaq::spin_op &ham);
 };
 
 } // end namespace nvqir

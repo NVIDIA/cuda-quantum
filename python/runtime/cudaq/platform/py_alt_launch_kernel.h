@@ -10,6 +10,7 @@
 
 #include "CompiledModuleCache.h"
 #include "common/CompiledModule.h"
+#include "common/InvocationContext.h"
 #include "utils/OpaqueArguments.h"
 #include "utils/PyTypes.h"
 #include "cudaq/Optimizer/Builder/Factory.h"
@@ -57,7 +58,8 @@ nanobind::object marshal_and_launch_module(
     std::shared_ptr<detail::CompiledModuleCache> cache = nullptr);
 
 /// Pure C++ code that launches a kernel. Argument marshaling and result
-/// unmarshalling is \e not performed.
+/// unmarshalling is \e not performed. Claims the launch context that the
+/// algorithm handed over, if any.
 KernelThunkResultType clean_launch_module(
     const std::string &kernelName, mlir::ModuleOp mod, OpaqueArguments &args,
     std::shared_ptr<detail::CompiledModuleCache> cache = nullptr);
@@ -76,5 +78,14 @@ bool launchSpecializesArguments(std::size_t qpuId);
 OpaqueArguments marshal_arguments_for_module_launch(
     mlir::ModuleOp mod, nanobind::args runtimeArgs,
     mlir::func::FuncOp kernelFunc, bool specializeArguments);
+
+/// Append the result buffer to \p args when \p kernelFunc returns a value, and
+/// do nothing when it returns nothing. A launch passes the arguments followed
+/// by a pointer to the storage for the result, and the compiler checks the
+/// argument count against that. Anything that hands arguments to the compiler
+/// without launching, such as translation, must add the buffer too.
+void append_result_to_arguments(mlir::ModuleOp mod,
+                                mlir::func::FuncOp kernelFunc,
+                                OpaqueArguments &args);
 
 } // namespace cudaq

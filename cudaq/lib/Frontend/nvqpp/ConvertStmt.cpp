@@ -93,50 +93,50 @@ QuakeBridgeVisitor::visit(clang::CompoundAssignOperator *x) {
     rhs = floatingPointCoercion(loc, lhs.getType(), rhs);
 
   LLVM_DEBUG(llvm::dbgs() << "%% "; x->dump());
-  auto result = [&]() -> mlir::Value {
+  auto result = [&]() -> Value {
     switch (x->getOpcode()) {
     case clang::BinaryOperatorKind::BO_AddAssign: {
       if (x->getType()->isIntegerType())
-        return mlir::arith::AddIOp::create(builder, loc, lhs, rhs);
+        return arith::AddIOp::create(builder, loc, lhs, rhs);
       if (x->getType()->isFloatingType())
-        return mlir::arith::AddFOp::create(builder, loc, lhs, rhs);
+        return arith::AddFOp::create(builder, loc, lhs, rhs);
       TODO_loc(loc, "Unknown type in assignment operator");
     }
     case clang::BinaryOperatorKind::BO_SubAssign: {
       if (x->getType()->isIntegerType())
-        return mlir::arith::SubIOp::create(builder, loc, lhs, rhs);
+        return arith::SubIOp::create(builder, loc, lhs, rhs);
       if (x->getType()->isFloatingType())
-        return mlir::arith::SubFOp::create(builder, loc, lhs, rhs);
+        return arith::SubFOp::create(builder, loc, lhs, rhs);
       TODO_loc(loc, "Unknown type in assignment operator");
     }
     case clang::BinaryOperatorKind::BO_MulAssign: {
       if (x->getType()->isIntegerType())
-        return mlir::arith::MulIOp::create(builder, loc, lhs, rhs);
+        return arith::MulIOp::create(builder, loc, lhs, rhs);
       if (x->getType()->isFloatingType())
-        return mlir::arith::MulFOp::create(builder, loc, lhs, rhs);
+        return arith::MulFOp::create(builder, loc, lhs, rhs);
       TODO_loc(loc, "Unknown type in assignment operator");
     }
     case clang::BinaryOperatorKind::BO_DivAssign: {
       if (x->getType()->isIntegerType())
         if (x->getType()->isUnsignedIntegerOrEnumerationType())
-          return mlir::arith::DivUIOp::create(builder, loc, lhs, rhs);
-      return mlir::arith::DivSIOp::create(builder, loc, lhs, rhs);
+          return arith::DivUIOp::create(builder, loc, lhs, rhs);
+      return arith::DivSIOp::create(builder, loc, lhs, rhs);
       if (x->getType()->isFloatingType())
-        return mlir::arith::DivFOp::create(builder, loc, lhs, rhs);
+        return arith::DivFOp::create(builder, loc, lhs, rhs);
       TODO_loc(loc, "Unknown type in assignment operator");
     }
     case clang::BinaryOperatorKind::BO_ShlAssign:
-      return mlir::arith::ShLIOp::create(builder, loc, lhs, rhs);
+      return arith::ShLIOp::create(builder, loc, lhs, rhs);
     case clang::BinaryOperatorKind::BO_ShrAssign:
       if (x->getType()->isUnsignedIntegerOrEnumerationType())
-        return mlir::arith::ShRUIOp::create(builder, loc, lhs, rhs);
-      return mlir::arith::ShRSIOp::create(builder, loc, lhs, rhs);
+        return arith::ShRUIOp::create(builder, loc, lhs, rhs);
+      return arith::ShRSIOp::create(builder, loc, lhs, rhs);
     case clang::BinaryOperatorKind::BO_OrAssign:
-      return mlir::arith::OrIOp::create(builder, loc, lhs, rhs);
+      return arith::OrIOp::create(builder, loc, lhs, rhs);
     case clang::BinaryOperatorKind::BO_XorAssign:
-      return mlir::arith::XOrIOp::create(builder, loc, lhs, rhs);
+      return arith::XOrIOp::create(builder, loc, lhs, rhs);
     case clang::BinaryOperatorKind::BO_AndAssign:
-      return mlir::arith::AndIOp::create(builder, loc, lhs, rhs);
+      return arith::AndIOp::create(builder, loc, lhs, rhs);
     default:
       break;
     }
@@ -271,7 +271,7 @@ QuakeBridgeVisitor::visit(clang::CXXForRangeStmt *x) {
               // (`for (auto b : mz(reg))`) keeps the handle and is unaffected.
               if (auto iterPtrTy = dyn_cast<cc::PointerType>(iterVar.getType()))
                 if (iterPtrTy.getElementType() == builder.getI1Type()) {
-                  llvm::SmallPtrSet<Value, 4> visited;
+                  SmallPtrSet<Value, 4> visited;
                   if (isBoundHandleVector(buffer, visited)) {
                     atOffset = cudaq::quake::DiscriminateOp::create(
                         builder, loc, builder.getI1Type(), atOffset);

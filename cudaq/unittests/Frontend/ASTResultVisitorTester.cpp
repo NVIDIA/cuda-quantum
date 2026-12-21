@@ -51,6 +51,7 @@ struct Node {
     return isParm ? (loc == o.loc && ident == o.ident) : ptr == o.ptr;
   }
 };
+} // namespace
 
 static Node makeNode(const clang::Decl *d) {
   Node n{Node::Decl, d};
@@ -61,7 +62,10 @@ static Node makeNode(const clang::Decl *d) {
   }
   return n;
 }
+
+namespace {
 using NodeList = std::vector<Node>;
+} // namespace
 
 // An InitListExpr has a syntactic and a semantic form. A traversal may reach
 // one or the other (the RecursiveASTVisitor visits the syntactic form, the
@@ -122,6 +126,8 @@ static std::string describe(const clang::ASTContext &ctx,
                             const clang::CXXCtorInitializer *i) {
   return describe(ctx.getSourceManager(), i->getSourceLocation(), "CtorInit");
 }
+
+namespace {
 
 //===----------------------------------------------------------------------===//
 // The oracle: RecursiveASTVisitor
@@ -293,6 +299,7 @@ private:
   clang::ASTContext &ctx;
   Config cfg;
 };
+} // namespace
 
 //===----------------------------------------------------------------------===//
 // Comparison
@@ -397,6 +404,8 @@ static void checkSource(llvm::StringRef code) {
   ASSERT_FALSE(unit->getDiagnostics().hasErrorOccurred());
   checkAllConfigs(*unit);
 }
+
+namespace {
 
 //===----------------------------------------------------------------------===//
 // The corpus
@@ -794,5 +803,4 @@ TEST(ASTResultVisitorTraversal, FilesFromEnvironment) {
     checkAllConfigs(*unit);
   }
 }
-
 } // namespace

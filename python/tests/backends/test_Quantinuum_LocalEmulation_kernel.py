@@ -517,3 +517,17 @@ def test_sample_with_conditional():
 if __name__ == "__main__":
     loc = os.path.abspath(__file__)
     pytest.main([loc, "-s"])
+
+
+def test_list_literal_loop():
+    """A loop over a list literal uses the elements of the list as qubit
+    indices, which the target needs to be constants once the loop is unrolled."""
+
+    @cudaq.kernel
+    def kernel():
+        q = cudaq.qvector(6)
+        for i in [0, 2, 4]:
+            x(q[i])
+
+    counts = cudaq.sample(kernel, shots_count=10)
+    assert counts["101010"] == 10

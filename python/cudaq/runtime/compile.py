@@ -23,7 +23,8 @@ def compile(kernel, *args, target=None, optimization_level=None):
     of ``target``, exactly as a launch (e.g. :func:`cudaq.sample`) would
     compile it. In particular, a JIT-compiled entry point is built if, and
     only if, such a launch would build one. The MLIR the target's pipeline
-    produced is available as ``CompiledModule.mlir_module``.
+    produced is available as ``CompiledModule.mlir_module``. To serialize it
+    directly as bytes, call ``CompiledModule.get_mlir_bytecode()``.
     When ``target`` is a bare ``CompileTarget``, runtime endpoint capabilities
     come from the currently installed target.
 

@@ -16,8 +16,8 @@ src="https://github.com/NVIDIA/cuda-quantum/actions/workflows/validation.yml/bad
 src="https://github.com/NVIDIA/cuda-quantum/actions/workflows/documentation.yml/badge.svg?branch=main"
 /> <br/>
 
-<a href="https://zenodo.org/badge/latestdoi/614026597"><img align="left"
-src="https://zenodo.org/badge/614026597.svg" alt="DOI"></a><br/>
+<a href="https://doi.org/10.5281/zenodo.8092233"><img align="left"
+src="https://zenodo.org/badge/DOI/10.5281/zenodo.8092233.svg" alt="DOI"></a><br/>
 
 The CUDA-Q Platform for hybrid quantum-classical computers enables integration
 and programming of quantum processing units (QPUs), GPUs, and CPUs in one
@@ -42,6 +42,44 @@ instructions](./Building.md).
 [official_install]: https://nvidia.github.io/cuda-quantum/latest/using/quick_start.html#install-cuda-q
 [github_packages]:
     https://github.com/orgs/NVIDIA/packages?repo_name=cuda-quantum
+
+## Agent Skills
+
+CUDA-Q publishes NVIDIA-verified (scanned, evaluated, and signed)
+[Agent Skills][agent_skills_spec] for Claude Code, Codex, Cursor, and other
+compatible coding agents in the
+[NVIDIA Agent Skills catalog][nvidia_skills_repo]:
+
+- [`cudaq-guide`][cudaq_guide_skill]: CUDA-Q setup, CPU/GPU simulation targets,
+  QPU access, multi-GPU execution, and `@cudaq.kernel` authoring.
+- [`cudaq-importing`][cudaq_importing_skill]: Porting quantum circuits from
+  Qiskit and other frameworks into CUDA-Q Python kernels.
+- [`cudaq-algorithms`][cudaq_algorithms_skill]: Using the CUDA-Q Algorithms
+  library for state preparation, chemistry, dynamics, and fault-tolerant
+  primitives.
+
+Install skills without cloning this repository:
+
+```bash
+npx skills add nvidia/skills --skill cudaq-guide
+npx skills add nvidia/skills --skill cudaq-importing
+npx skills add nvidia/skills --skill cudaq-algorithms
+```
+
+Requires Node.js and the `skills` CLI 1.5.16 or newer. See the
+[NVIDIA Agent Skills docs][nvidia_skills_docs] for `--agent` and verification
+options.
+
+For machine-readable API documentation and links to each skill's entry point,
+see [`llms.txt`][cudaq_llms_txt].
+
+[agent_skills_spec]: https://agentskills.io
+[nvidia_skills_repo]: https://github.com/NVIDIA/skills
+[nvidia_skills_docs]: https://docs.nvidia.com/skills
+[cudaq_guide_skill]: https://github.com/NVIDIA/skills/blob/main/skills/cudaq-guide/SKILL.md
+[cudaq_importing_skill]: https://github.com/NVIDIA/skills/blob/main/skills/cudaq-importing/SKILL.md
+[cudaq_algorithms_skill]: https://github.com/NVIDIA/skills/blob/main/skills/cudaq-algorithms/SKILL.md
+[cudaq_llms_txt]: https://nvidia.github.io/cuda-quantum/latest/llms.txt
 
 ## Research Preview: Pulse-Level Programming
 

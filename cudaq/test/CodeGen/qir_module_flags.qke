@@ -1,0 +1,60 @@
+// ========================================================================== //
+// Copyright (c) 2026 NVIDIA Corporation & Affiliates.                        //
+// All rights reserved.                                                       //
+//                                                                            //
+// This source code and the accompanying materials are made available under   //
+// the terms of the Apache License 2.0 which accompanies this distribution.   //
+// ========================================================================== //
+
+// The compiler adds the profile's module flags. The user does not have to name
+// them in the transport string.
+
+// RUN: cudaq-translate --convert-to=qir-base %s | FileCheck --check-prefix=BASE %s
+// RUN: cudaq-translate --convert-to=qir-base:0.1 %s | FileCheck --check-prefix=BASE %s
+// RUN: cudaq-translate --convert-to=qir-base:1.0 %s | FileCheck --check-prefix=BASE10 %s
+// RUN: cudaq-translate --convert-to=qir-adaptive %s | FileCheck --check-prefix=V01 %s
+// RUN: cudaq-translate --convert-to=qir-adaptive:0.1:int_computations %s | FileCheck --check-prefix=V01INT %s
+// RUN: cudaq-translate --convert-to=qir-adaptive:0.1:int_computations,float_computations %s | FileCheck --check-prefix=V01BOTH %s
+// RUN: cudaq-translate --convert-to=qir-adaptive:1.0 %s | FileCheck --check-prefix=V10 %s
+// RUN: cudaq-translate --convert-to=qir-adaptive:1.0:int_computations,float_computations %s | FileCheck --check-prefix=COMP %s
+// RUN: cudaq-translate --convert-to=qir %s | FileCheck --check-prefix=FULL %s
+
+func.func @__nvqpp__mlirgen__kernel() attributes {"cudaq-entrypoint", "cudaq-kernel"} {
+  %q = quake.alloca !quake.ref
+  quake.x %q : (!quake.ref) -> ()
+  %m = quake.mz %q : (!quake.ref) -> !quake.measure
+  return
+}
+
+// BASE-DAG: !{i32 1, !"qir_major_version", i32 0}
+// BASE-DAG: !{i32 7, !"qir_minor_version", i32 1}
+// BASE-DAG: !{i32 1, !"dynamic_qubit_management", i1 false}
+// BASE-DAG: !{i32 1, !"dynamic_result_management", i1 false}
+
+// The base profile only reports 1.0 when it is asked to.
+// BASE10-DAG: !{i32 1, !"qir_major_version", i32 1}
+// BASE10-DAG: !{i32 7, !"qir_minor_version", i32 0}
+
+// V01-DAG: !{i32 1, !"qir_major_version", i32 0}
+// V01-DAG: !{i32 7, !"qir_minor_version", i32 1}
+// V01-DAG: !{i32 1, !"qubit_resetting", i1 true}
+// V01-DAG: !{i32 1, !"user_functions", i1 false}
+// V01-DAG: !{i32 1, !"backwards_branching", i1 false}
+
+// V01-DAG: !{i32 1, !"classical_ints", i1 false}
+// V01-DAG: !{i32 1, !"classical_floats", i1 false}
+
+// The target declares the classical computations it supports.
+// V01INT-DAG: !{i32 1, !"classical_ints", i1 true}
+// V01INT-DAG: !{i32 1, !"classical_floats", i1 false}
+// V01BOTH-DAG: !{i32 1, !"classical_ints", i1 true}
+// V01BOTH-DAG: !{i32 1, !"classical_floats", i1 true}
+
+// V10-DAG: !{i32 1, !"qir_major_version", i32 1}
+// V10-DAG: !{i32 1, !"backwards_branching", i2 0}
+// V10-NOT: ir_functions
+
+// COMP-DAG: !{i32 1, !"int_computations", [3 x i8] c"i64"}
+// COMP-DAG: !{i32 1, !"float_computations", [3 x i8] c"f64"}
+
+// FULL-NOT: qir_major_version

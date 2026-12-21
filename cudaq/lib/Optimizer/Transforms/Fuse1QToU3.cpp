@@ -46,8 +46,8 @@ static FloatAttr getConstantAngle(Value parameter) {
   auto constant = parameter.getDefiningOp<arith::ConstantOp>();
   auto angle = constant ? dyn_cast<FloatAttr>(constant.getValue()) : nullptr;
   if (!angle || !angle.getValue().isFinite() ||
-      !llvm::APFloat::isRepresentableBy(angle.getValue().getSemantics(),
-                                        llvm::APFloat::IEEEdouble()))
+      !APFloat::isRepresentableBy(angle.getValue().getSemantics(),
+                                  APFloat::IEEEdouble()))
     return nullptr;
   return angle;
 }
@@ -70,7 +70,7 @@ static bool isFusable(Operation *operation) {
 
 /// Return the matrix of a gate accepted by `isFusable`.
 static Eigen::Matrix2cd getMatrix(Operation *operation) {
-  llvm::SmallVector<std::complex<double>, 4> columnMajor;
+  SmallVector<std::complex<double>, 4> columnMajor;
   cast<cudaq::quake::OperatorInterface>(operation).getOperatorMatrix(
       columnMajor);
   assert(columnMajor.size() == 4 && "fusable gates have constant parameters");
@@ -216,7 +216,7 @@ private:
     if (angle == 0.0)
       return {};
     const bool approximate = !cudaq::opt::detail::classifyCliffordTAngle(
-        llvm::APFloat(angle), epsilon, kind);
+        APFloat(angle), epsilon, kind);
     return {approximate ? 1u : 0u, 1};
   }
 
@@ -296,11 +296,11 @@ static void recordPreferredForm(cudaq::quake::U3Op u3,
 static Value emitFusion(OpBuilder &builder, Location location, Value input,
                         const Fused1QChain &fusion) {
   std::array<double, 3> angles = fusion.zxz.toU3Angles();
-  llvm::SmallVector<Value, 3> parameters;
+  SmallVector<Value, 3> parameters;
   for (double angle : angles)
     parameters.push_back(
         cudaq::opt::factory::createF64Constant(location, builder, angle));
-  llvm::SmallVector<Value> targets{input};
+  SmallVector<Value> targets{input};
   auto u3 = cudaq::quake::createAndThreadGate<cudaq::quake::U3Op>(
       builder, location, /*isAdj=*/UnitAttr{}, parameters, {}, targets);
   if (fusion.preferred.outer != Pauli::Z)
@@ -327,31 +327,32 @@ static Value emitFusion(OpBuilder &builder, Location location, Value input,
 /// the chain is always fused.
 static void fuseBlock(Block &block, const CostModel &costModel,
                       ArrayRef<cudaq::detail::OperatorInfo> basis) {
-  auto chains = cudaq::opt::collectSingleQubitChains(block, isFusable);
-  for (cudaq::opt::SingleQubitChain &chain : llvm::reverse(chains)) {
-    auto gates = llvm::make_filter_range(chain.operations, [](Operation *op) {
-      return !isa<cudaq::quake::PhaseOp>(op);
-    });
-    // A lone `u3` is already fused. Only choose its form.
-    if (llvm::hasSingleElement(gates))
-      if (auto u3 = dyn_cast<cudaq::quake::U3Op>(*gates.begin())) {
-        recordPreferredForm(u3, costModel);
-        continue;
-      }
-    const bool force =
-        !basis.empty() && llvm::any_of(gates, [&](Operation *gate) {
-          return !isInBasis(gate, basis);
-        });
-    std::optional<Fused1QChain> fusion =
-        findFusion(chain.operations, costModel, force);
-    if (!fusion)
-      continue;
-    Operation *first = chain.operations.front();
-    OpBuilder builder(first);
-    Value output =
-        emitFusion(builder, first->getLoc(), chain.inputs.front(), *fusion);
-    cudaq::opt::replaceSingleQubitChain(std::move(chain), {output});
-  }
+  cudaq::opt::forEachSingleQubitChain(
+      block, isFusable, [&](cudaq::opt::SingleQubitChain &chain) {
+        auto gates =
+            llvm::make_filter_range(chain.operations, [](Operation *op) {
+              return !isa<cudaq::quake::PhaseOp>(op);
+            });
+        // A lone `u3` is already fused. Only choose its form.
+        if (llvm::hasSingleElement(gates))
+          if (auto u3 = dyn_cast<cudaq::quake::U3Op>(*gates.begin())) {
+            recordPreferredForm(u3, costModel);
+            return;
+          }
+        const bool force =
+            !basis.empty() && llvm::any_of(gates, [&](Operation *gate) {
+              return !isInBasis(gate, basis);
+            });
+        std::optional<Fused1QChain> fusion =
+            findFusion(chain.operations, costModel, force);
+        if (!fusion)
+          return;
+        Operation *first = chain.operations.front();
+        OpBuilder builder(first);
+        Value output =
+            emitFusion(builder, first->getLoc(), chain.inputs.front(), *fusion);
+        cudaq::opt::replaceSingleQubitChain(std::move(chain), {output});
+      });
 }
 
 namespace {
@@ -397,7 +398,7 @@ private:
   /// Shared as the type must be copyable.
   std::shared_ptr<const CostModel> costModel;
   /// The parsed `basis` option.
-  llvm::SmallVector<cudaq::detail::OperatorInfo> basisInfo;
+  SmallVector<cudaq::detail::OperatorInfo> basisInfo;
 };
 
 } // namespace

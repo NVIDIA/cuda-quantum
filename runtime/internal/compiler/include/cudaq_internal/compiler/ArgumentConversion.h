@@ -59,12 +59,6 @@ public:
     }
   }
 
-  /// Read each `std::vector<bool>` argument, also when nested in other
-  /// vectors, as the C++ host object, which stores bits. By default it is read
-  /// like any other vector, with one byte per bool, which is how Python passes
-  /// it.
-  void readHostBoolVectors() { hostBoolVectors = true; }
-
   /// Generate a substitution ModuleOp for the vector of arguments presented.
   /// The arguments are those presented to the kernel, kernelName.
   void gen(std::span<void *const> arguments);
@@ -116,8 +110,6 @@ private:
 
   /// Kernel we are substituting the arguments for.
   mlir::StringRef kernelName;
-
-  bool hostBoolVectors = false;
 };
 
 /// Merge modules from any CallableClosureArgument arguments into \p intoModule.

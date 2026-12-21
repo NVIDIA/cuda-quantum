@@ -25,7 +25,7 @@ using namespace mlir;
 
 constexpr std::size_t UNBOUNDED = std::numeric_limits<std::size_t>::max();
 
-cudaq::detail::OperatorInfo::OperatorInfo(llvm::StringRef infoStr)
+cudaq::detail::OperatorInfo::OperatorInfo(StringRef infoStr)
     : name(), numControls(0), isAdj(false) {
   auto nameEnd = infoStr.find_first_of("(<");
   name = infoStr.take_front(nameEnd).str();
@@ -216,9 +216,8 @@ public:
 
   /// Return all patterns that have the given gate (or its unbounded version) as
   /// one of their targets.
-  llvm::SmallVector<std::string>
-  incomingPatterns(const OperatorInfo &gate) const {
-    llvm::SmallVector<std::string> result;
+  SmallVector<std::string> incomingPatterns(const OperatorInfo &gate) const {
+    SmallVector<std::string> result;
     auto it = targetToPatterns.find(gate);
     if (it != targetToPatterns.end())
       result.append(it->second.begin(), it->second.end());
@@ -279,14 +278,14 @@ public:
 
 private:
   const std::unique_ptr<cudaq::DecompositionPatternType> &
-  getPatternType(llvm::StringRef patternName) const {
+  getPatternType(StringRef patternName) const {
     auto patternType = patternTypes.find(patternName);
     assert(patternType != patternTypes.end() && "pattern not found");
     return patternType->getValue();
   }
 
-  std::unique_ptr<mlir::RewritePattern>
-  constructPattern(llvm::StringRef patternName, mlir::MLIRContext *context,
+  std::unique_ptr<RewritePattern>
+  constructPattern(StringRef patternName, MLIRContext *context,
                    const std::unordered_set<OperatorInfo> &basisGates) const {
     const auto &pattern = getPatternType(patternName);
     // Patterns with unbounded (n) control counts get lower benefit so
@@ -517,10 +516,10 @@ cudaq::DecompositionPatternType::DecompositionPatternType(
   }
 }
 
-llvm::SmallVector<cudaq::DecompositionPatternVariant>
+SmallVector<cudaq::DecompositionPatternVariant>
 cudaq::DecompositionPatternType::findCoveringVariants(
     const cudaq::detail::OperatorInfo &targetGate) const {
-  llvm::SmallVector<DecompositionPatternVariant> result;
+  SmallVector<DecompositionPatternVariant> result;
   for (const auto &variant : variants) {
     for (const auto &targetOp : variant.targetOps) {
       if (targetOp.covers(targetGate)) {

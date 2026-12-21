@@ -37,7 +37,7 @@ static bool fileExistsIn(const std::vector<std::filesystem::path> &dirs,
   return false;
 }
 
-static bool isFp64(const cudaq::config::BackendEndConfigEntry &backend) {
+static bool isFp64(const BackendEndConfigEntry &backend) {
   for (const auto &def : backend.PreprocessorDefines)
     if (def.find("CUDAQ_SIMULATION_SCALAR_FP64") != std::string::npos)
       return true;
@@ -232,7 +232,7 @@ cudaq::config::TargetCatalog::list() const {
   return result;
 }
 
-cudaq::config::ResolvedTarget cudaq::config::TargetCatalog::resolveEntry(
+ResolvedTarget cudaq::config::TargetCatalog::resolveEntry(
     const TargetEntry &entry, const HostEnvironment &env,
     const std::map<std::string, std::string> &args) const {
   ResolvedTarget result;

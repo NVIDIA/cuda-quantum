@@ -16,11 +16,22 @@
 #include "cudaq/algorithms/run/policy.h"
 #include "cudaq/concepts.h"
 #include "cudaq/host_config.h"
+#include "cudaq/log_output.h"
 #include "cudaq/platform.h"
 #include "cudaq/platform/QuantumExecutionQueue.h"
 #include "cudaq/qis/kernel_utils.h"
 #include "cudaq/utils/cudaq_utils.h"
 #include <cstdint>
+#include <stdexcept>
+
+// `cudaq::run` has two implementations. A target that emits a QIR profile has
+// no way to return a value, so `run` launches an adaptor that logs the result
+// and parses the output log (`CUDAQ_RUN_VIA_OUTPUT_LOG`, defined by nvq++ for
+// such targets). Otherwise, `run` is a loop that calls the kernel `shots` times
+// and collects the returned values.
+#if defined(CUDAQ_LIBRARY_MODE) || !defined(CUDAQ_RUN_VIA_OUTPUT_LOG)
+#define CUDAQ_RUN_SIMPLE_LOOP 1
+#endif
 
 namespace cudaq_internal::compiler {
 
@@ -32,6 +43,46 @@ LayoutInfoType getLayoutInfo(const std::string &name, void *opt_module);
 namespace cudaq {
 
 namespace detail {
+/// Adaptor that gives a value-returning kernel the shape `run` needs on the
+/// QPU side. QIR has no notion of a returned value, so the adaptor calls the
+/// original kernel for a single shot and hands the result to `log_output`,
+/// which the compiler lowers to `quake.evince`. The runtime then decodes the
+/// resulting output log (see `convertToRunResultSpan`). The adaptor has no
+/// shot loop: `launchRun` repeats the launch, or posts it once with the shot
+/// count when the target runs shots natively.
+#if defined(__clang__)
+// `__qpu__` is not visible in the runtime's translation units, so spell out the
+// attribute. Only the clang inside `cudaq-quake` reads it; GCC rejects an
+// `annotate` attribute on a function template (`-Wattributes`, an error under
+// `-Werror`), and a GCC-built runtime never lowers the adaptor anyway.
+#define CUDAQ_RUN_ADAPTOR_ATTR __attribute__((annotate("quantum")))
+#else
+#define CUDAQ_RUN_ADAPTOR_ATTR
+#endif
+template <typename Kernel, typename... Args>
+CUDAQ_RUN_ADAPTOR_ATTR void run_adaptor(Kernel kernel, Args... args) {
+  auto result = kernel(args...);
+  cudaq::detail::log_output(result);
+}
+
+/// A kernel class with data members can't be run: the adaptor is launched
+/// without the object, so the members would have no values.
+///
+/// A lambda with captures also has data members, but its captures are passed as
+/// arguments instead, so it must be told apart from a class. The standard has
+/// no trait for lambdas. A closure type with captures can be neither default
+/// constructed nor assigned, whereas a class with data members is, in general,
+/// at least one of the two. (A class with no default constructor that also
+/// has `const` or reference members looks like a lambda, and is not caught.)
+template <typename Kernel>
+void checkKernelCanBeRun(const Kernel &) {
+  if constexpr (std::is_class_v<Kernel> && !std::is_empty_v<Kernel> &&
+                (std::is_default_constructible_v<Kernel> ||
+                 std::is_copy_assignable_v<Kernel>))
+    throw std::runtime_error("kernel class with data members cannot be "
+                             "called by cudaq::run");
+}
+
 // The span-like structure for the results of a `cudaq::run` kernel run. The
 // span is a variable number of typed result values. These values will be stored
 // in a contiguous buffer, the start of which is `data`. The size of the buffer
@@ -90,9 +141,7 @@ inline run_result launchRun(std::function<void()> kernel,
     result =
         detail::launch(asyncPolicy, qpu_id, ctx, platform, std::move(kernel))
             .get();
-  } else if (platform.is_emulated()) {
-    // In a remote simulator execution or hardware emulation environment, set
-    // the `run` context name and number of iterations (shots)
+  } else if (platform.supports_batched_run(qpu_id)) {
     cudaq::ExecutionContext ctx("run", shots, qpu_id);
     ctx.kernelName = kernel_name;
     ctx.noiseModel = policy.noiseModel;
@@ -163,16 +212,6 @@ void resultSpanToVectorViaOwnership(std::vector<T> &result,
   spanIn.lengthInBytes = 0;
 }
 
-/// Get the `runnable` kernel from a name and cast it to the intended type. The
-/// intended type is the kernel's invocation signature sans return type.
-#ifndef CUDAQ_LIBRARY_MODE
-template <typename R, typename... As>
-void (*get_run_entry_point(qkernel<R(As...)>, const std::string &name))(As...) {
-  void *runEntry = cudaq::registry::__cudaq_getRunnableKernel(name.c_str());
-  return reinterpret_cast<void (*)(As...)>(runEntry);
-}
-#endif
-
 } // namespace detail
 
 /// @brief Run a kernel \p shots number of times and return a `std::vector` of
@@ -195,32 +234,29 @@ run(std::size_t shots, QuantumKernel &&kernel, ARGS &&...args) {
       std::invoke_result_t<std::decay_t<QuantumKernel>, std::decay_t<ARGS>...>;
   std::vector<ResultTy> results;
   auto &platform = get_platform();
-#ifdef CUDAQ_LIBRARY_MODE
+#ifdef CUDAQ_RUN_SIMPLE_LOOP
   cudaq::ExecutionContext ctx("run", 1);
   run_policy policy;
   policy.kernelName = detail::getKernelName(kernel);
   policy.noiseModel = platform.get_noise();
-  // Direct kernel invocation loop for library mode
+  // Direct kernel invocation loop for library mode. Every shot uses the same
+  // arguments, so they must not be moved from or forwarded as rvalues here.
+  // Each call copies them into the kernel's by-value parameters.
   results.reserve(shots);
   for (std::size_t i = 0; i < shots; ++i) {
     std::optional<ResultTy> result;
-    detail::launch(policy, 0, ctx, platform, [&] {
-      result.emplace(std::invoke(std::forward<QuantumKernel>(kernel),
-                                 std::forward<ARGS>(args)...));
-    });
+    detail::launch(policy, 0, ctx, platform,
+                   [&] { result.emplace(std::invoke(kernel, args...)); });
     results.emplace_back(std::move(*result));
   }
 #else
+  detail::checkKernelCanBeRun(kernel);
   // Launch the kernel in the appropriate context.
   std::string kernelName{detail::getKernelName(kernel)};
   cudaq_internal::compiler::LayoutInfoType layoutInfo =
       cudaq_internal::compiler::getLayoutInfo(kernelName, nullptr);
   cudaq::run_result runResult = detail::launchRun(
-      [&]() mutable {
-        auto *runKernel =
-            detail::get_run_entry_point(qkernel{kernel}, kernelName);
-        (*runKernel)(std::forward<ARGS>(args)...);
-      },
+      [&]() mutable { detail::run_adaptor(qkernel{kernel}, args...); },
       platform, kernelName, shots, /*qpu_id=*/0);
   detail::RunResultSpan span = detail::convertToRunResultSpan(
       runResult.outputLog, layoutInfo, sizeof(ResultTy));
@@ -254,7 +290,7 @@ run(std::size_t shots, cudaq::noise_model &noise_model, QuantumKernel &&kernel,
   using ResultTy =
       std::invoke_result_t<std::decay_t<QuantumKernel>, std::decay_t<ARGS>...>;
   std::vector<ResultTy> results;
-#ifdef CUDAQ_LIBRARY_MODE
+#ifdef CUDAQ_RUN_SIMPLE_LOOP
   // Direct kernel invocation loop for library mode
   platform.set_noise(&noise_model);
   cudaq::ExecutionContext ctx("run", 1);
@@ -262,16 +298,19 @@ run(std::size_t shots, cudaq::noise_model &noise_model, QuantumKernel &&kernel,
   policy.kernelName = detail::getKernelName(kernel);
   policy.noiseModel = &noise_model;
   results.reserve(shots);
-  for (std::size_t i = 0; i < shots; ++i) {
-    std::optional<ResultTy> result;
-    detail::launch(policy, 0, ctx, platform, [&] {
-      result.emplace(std::invoke(std::forward<QuantumKernel>(kernel),
-                                 std::forward<ARGS>(args)...));
-    });
-    results.emplace_back(std::move(*result));
-  }
-  platform.reset_noise();
+  // The noise model must not stay installed if a launch throws.
+  detail::try_finally(
+      [&] {
+        for (std::size_t i = 0; i < shots; ++i) {
+          std::optional<ResultTy> result;
+          detail::launch(policy, 0, ctx, platform,
+                         [&] { result.emplace(std::invoke(kernel, args...)); });
+          results.emplace_back(std::move(*result));
+        }
+      },
+      [&] { platform.reset_noise(); });
 #else
+  detail::checkKernelCanBeRun(kernel);
   std::string kernelName{detail::getKernelName(kernel)};
   cudaq_internal::compiler::LayoutInfoType layoutInfo =
       cudaq_internal::compiler::getLayoutInfo(kernelName, nullptr);
@@ -280,11 +319,7 @@ run(std::size_t shots, cudaq::noise_model &noise_model, QuantumKernel &&kernel,
   cudaq::run_result runResult = detail::try_finally(
       [&] {
         return detail::launchRun(
-            [&]() mutable {
-              auto *runKernel =
-                  detail::get_run_entry_point(qkernel{kernel}, kernelName);
-              (*runKernel)(std::forward<ARGS>(args)...);
-            },
+            [&]() mutable { detail::run_adaptor(qkernel{kernel}, args...); },
             platform, kernelName, shots, /*qpu_id=*/0);
       },
       [&] { platform.reset_noise(); });
@@ -329,7 +364,7 @@ run_async(std::size_t qpu_id, std::size_t shots, QuantumKernel &&kernel,
           p.set_value({});
           return;
         }
-#ifdef CUDAQ_LIBRARY_MODE
+#ifdef CUDAQ_RUN_SIMPLE_LOOP
         // Direct kernel invocation loop for library mode
         std::vector<ResultTy> res;
         cudaq::ExecutionContext ctx("run", 1, qpu_id);
@@ -339,23 +374,18 @@ run_async(std::size_t qpu_id, std::size_t shots, QuantumKernel &&kernel,
         res.reserve(shots);
         for (std::size_t i = 0; i < shots; ++i) {
           std::optional<ResultTy> result;
-          detail::launch(policy, qpu_id, ctx, platform, [&] {
-            result.emplace(std::invoke(std::forward<QuantumKernel>(kernel),
-                                       std::forward<ARGS>(args)...));
-          });
+          detail::launch(policy, qpu_id, ctx, platform,
+                         [&] { result.emplace(std::invoke(kernel, args...)); });
           res.emplace_back(std::move(*result));
         }
         p.set_value(std::move(res));
 #else
+        detail::checkKernelCanBeRun(kernel);
         const std::string kernelName{detail::getKernelName(kernel)};
         cudaq_internal::compiler::LayoutInfoType layoutInfo =
             cudaq_internal::compiler::getLayoutInfo(kernelName, nullptr);
         cudaq::run_result runResult = detail::launchRun(
-            [&]() mutable {
-              auto *runKernel =
-                  detail::get_run_entry_point(qkernel{kernel}, kernelName);
-              (*runKernel)(std::forward<ARGS>(args)...);
-            },
+            [&]() mutable { detail::run_adaptor(qkernel{kernel}, args...); },
             platform, kernelName, shots, qpu_id);
         detail::RunResultSpan span = detail::convertToRunResultSpan(
             runResult.outputLog, layoutInfo, sizeof(ResultTy));
@@ -406,7 +436,7 @@ run_async(std::size_t qpu_id, std::size_t shots,
           p.set_value({});
           return;
         }
-#ifdef CUDAQ_LIBRARY_MODE
+#ifdef CUDAQ_RUN_SIMPLE_LOOP
         // Direct kernel invocation loop for library mode
         platform.set_noise(&noise_model, qpu_id);
         cudaq::ExecutionContext ctx("run", 1, qpu_id);
@@ -417,25 +447,20 @@ run_async(std::size_t qpu_id, std::size_t shots,
         res.reserve(shots);
         for (std::size_t i = 0; i < shots; ++i) {
           std::optional<ResultTy> result;
-          detail::launch(policy, qpu_id, ctx, platform, [&] {
-            result.emplace(std::invoke(std::forward<QuantumKernel>(kernel),
-                                       std::forward<ARGS>(args)...));
-          });
+          detail::launch(policy, qpu_id, ctx, platform,
+                         [&] { result.emplace(std::invoke(kernel, args...)); });
           res.emplace_back(std::move(*result));
         }
         platform.reset_noise(qpu_id);
         p.set_value(std::move(res));
 #else
+        detail::checkKernelCanBeRun(kernel);
         platform.set_noise(&noise_model, qpu_id);
         const std::string kernelName{detail::getKernelName(kernel)};
         cudaq_internal::compiler::LayoutInfoType layoutInfo =
             cudaq_internal::compiler::getLayoutInfo(kernelName, nullptr);
         cudaq::run_result runResult = detail::launchRun(
-            [&]() mutable {
-              auto *runKernel =
-                  detail::get_run_entry_point(qkernel{kernel}, kernelName);
-              (*runKernel)(std::forward<ARGS>(args)...);
-            },
+            [&]() mutable { detail::run_adaptor(qkernel{kernel}, args...); },
             platform, kernelName, shots, qpu_id);
         platform.reset_noise(qpu_id);
         detail::RunResultSpan span = detail::convertToRunResultSpan(

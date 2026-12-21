@@ -125,9 +125,10 @@ bool cudaq::CompileTarget::hasPassPipeline() const {
   return !std::all_of(stages.begin(), stages.end(), skipLoweringPipeline);
 }
 
-std::size_t std::hash<cudaq::CompileTarget>::operator()(
-    const cudaq::CompileTarget &t) const noexcept {
-  return cudaq::detail::hashVal(
+std::optional<std::size_t>
+cudaq::fallible_hash<cudaq::CompileTarget>::operator()(
+    const cudaq::CompileTarget &t) const {
+  return cudaq::detail::hashVal<true>(
       t.overrideAOTCompilation, t.stages, t.codegen,
       t.supportConditionalsOnMeasureResults, t.supportDeviceCalls,
       t.supportResourceCounts, t.supportExplicitMeasurements,
@@ -177,16 +178,16 @@ std::hash<cudaq::config::QuakeReferenceSemanticsProfile>::operator()(
   return seed;
 }
 
-std::size_t std::hash<cudaq::config::QuakeUnmappedProfile>::operator()(
-    const cudaq::config::QuakeUnmappedProfile &profile) const noexcept {
-  std::size_t seed = 0;
-  for (const auto &gate : profile.basisGates)
-    cudaq::detail::hashCombine(seed, gate);
-  cudaq::detail::hashCombine(seed, profile.approximationTolerance);
-  cudaq::detail::hashCombine(seed, profile.costModel);
-  cudaq::detail::hashCombine(seed, profile.unrollLoops);
-  cudaq::detail::hashCombine(seed, profile.maxUnrollIterations);
-  return seed;
+std::optional<std::size_t>
+cudaq::fallible_hash<cudaq::config::QuakeUnmappedProfile>::operator()(
+    const cudaq::config::QuakeUnmappedProfile &profile) const {
+  if (profile.u3Synthesis) {
+    // Disable caching when a custom callable is provided
+    return std::nullopt;
+  }
+  return cudaq::detail::hashVal<true>(
+      profile.basisGates, profile.approximationTolerance, profile.costModel,
+      profile.unrollLoops, profile.maxUnrollIterations);
 }
 
 std::size_t std::hash<cudaq::config::QuakeMappedProfile>::operator()(
@@ -198,20 +199,8 @@ std::size_t std::hash<cudaq::config::QuakeMappedProfile>::operator()(
   return seed;
 }
 
-std::size_t std::hash<cudaq::config::CompilationStage>::operator()(
-    const cudaq::config::CompilationStage &stage) const noexcept {
-  std::size_t seed = 0;
-  std::visit([&](const auto &p) { cudaq::detail::hashCombine(seed, p); },
-             stage.irOutputProfile);
-  std::visit([&](const auto &l) { cudaq::detail::hashCombine(seed, l); },
-             stage.lowering);
-  return seed;
-}
-
-std::size_t std::hash<std::vector<cudaq::config::CompilationStage>>::operator()(
-    const std::vector<cudaq::config::CompilationStage> &stages) const noexcept {
-  std::size_t seed = 0;
-  for (const auto &stage : stages)
-    cudaq::detail::hashCombine(seed, stage);
-  return seed;
+std::optional<std::size_t>
+cudaq::fallible_hash<cudaq::config::CompilationStage>::operator()(
+    const cudaq::config::CompilationStage &stage) const {
+  return cudaq::detail::hashVal<true>(stage.irOutputProfile, stage.lowering);
 }

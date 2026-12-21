@@ -16,7 +16,7 @@ on:
       python_version:
         type: string
         description: Python version
-        default: "3.11"
+        default: "3.12"
     outputs:
       wheel_name:
         description: "Artifact name of the built cudaq-logical wheel."

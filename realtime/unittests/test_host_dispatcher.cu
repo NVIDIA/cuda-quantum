@@ -591,9 +591,7 @@ constexpr std::uint32_t DEVICE_CALL_FN_ID =
 __device__ int device_double_handler(const void* rx_slot, void* tx_slot,
                                      std::size_t slot_size) {
   // The dispatcher calls this on every thread of its block: each thread
-  // doubles its own bytes.  That is safe on the in-place ring of
-  // SharedRingDispatcherTest (tx_slot aliases rx_slot) because no byte is
-  // touched by more than one thread.
+  // doubles its own bytes.
   const auto* h = static_cast<const RPCHeader*>(rx_slot);
   const auto* in =
       static_cast<const std::uint8_t*>(rx_slot) + sizeof(RPCHeader);
@@ -605,8 +603,6 @@ __device__ int device_double_handler(const void* rx_slot, void* tx_slot,
     n = max_result_len;
   for (std::uint32_t i = threadIdx.x; i < n; i += blockDim.x)
     out[i] = static_cast<std::uint8_t>(in[i] * 2);
-  // result_len aliases arg_len on the in-place ring: every thread must have
-  // read the header before thread 0 overwrites it.
   __syncthreads();
   if (threadIdx.x == 0)
     resp->result_len = n;
@@ -889,7 +885,7 @@ TEST_F(SharedRingDispatcherTest, InterleavedHostAndDeviceRequests) {
 
 class FakeRing {
 public:
-  FakeRing(std::size_t num_slots, std::size_t slot_size, bool in_place)
+  FakeRing(std::size_t num_slots, std::size_t slot_size)
       : num_slots_(num_slots), slot_size_(slot_size) {
     ok_ = allocate_host_ring_buffer(num_slots, slot_size, &rx_flags_host_,
                                     &rx_data_host_) &&
@@ -906,7 +902,7 @@ public:
     rb_.rx_flags_host = rx_flags_host_;
     rb_.tx_flags_host = tx_flags_host_;
     rb_.rx_data_host = rx_data_host_;
-    rb_.tx_data_host = in_place ? rx_data_host_ : tx_data_host_;
+    rb_.tx_data_host = tx_data_host_;
   }
   ~FakeRing() {
     free_host_ring_buffer(rx_flags_host_, rx_data_host_);
@@ -975,7 +971,7 @@ private:
 TEST(UnifiedLoopTest, HostCallOverRingDataplane) {
   constexpr std::size_t num_slots = 4;
   constexpr std::size_t slot_size = 256;
-  FakeRing fake(num_slots, slot_size, /*in_place=*/false);
+  FakeRing fake(num_slots, slot_size);
   ASSERT_TRUE(fake.ok());
 
   cudaq_function_entry_t entry{};
@@ -1024,7 +1020,7 @@ TEST(UnifiedLoopTest, HostCallOverRingDataplane) {
 TEST(UnifiedLoopTest, DropsBadMagicOverRingDataplane) {
   constexpr std::size_t num_slots = 4;
   constexpr std::size_t slot_size = 256;
-  FakeRing fake(num_slots, slot_size, /*in_place=*/false);
+  FakeRing fake(num_slots, slot_size);
   ASSERT_TRUE(fake.ok());
 
   cudaq_function_entry_t entry{};

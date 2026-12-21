@@ -15,9 +15,9 @@ on:
       python_version:
         type: choice
         description: Python version
-        default: '3.11'
+        default: '3.12'
         options:
-          - '3.11'
+          - '3.12'
           - '3.13'
           - '3.14'
       cuda_version:
@@ -60,7 +60,7 @@ on:
       python_version:
         type: string
         description: Python version
-        default: '3.11'
+        default: '3.12'
       cuda_version:
         type: string
         description: CUDA version

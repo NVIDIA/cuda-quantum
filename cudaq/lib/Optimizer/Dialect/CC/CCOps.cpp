@@ -144,7 +144,7 @@ cudaq::cc::AddressOfOp::verifySymbolUses(SymbolTableCollection &symbolTable) {
   Operation *op = symbolTable.lookupSymbolIn(
       getParentOfType<ModuleOp>(getOperation()), getGlobalNameAttr());
 
-  if (!isa_and_nonnull<func::FuncOp, GlobalOp, LLVM::GlobalOp>(op))
+  if (!isa_and_nonnull<func::FuncOp, GlobalOp>(op))
     return emitOpError("must reference a global");
   return success();
 }
@@ -1250,12 +1250,12 @@ ParseResult cudaq::cc::GlobalOp::parse(OpAsmParser &parser,
                         parser.getBuilder().getUnitAttr());
 
   // Check for the visibility optional keyword third.
+  // A public global prints without a keyword, so the visibility is optional.
   StringRef visibility;
-  if (parser.parseOptionalKeyword(&visibility, {"public", "private", "nested"}))
-    return failure();
-
-  StringAttr visibilityAttr = parser.getBuilder().getStringAttr(visibility);
-  result.addAttribute(SymbolTable::getVisibilityAttrName(), visibilityAttr);
+  if (succeeded(parser.parseOptionalKeyword(&visibility,
+                                            {"public", "private", "nested"})))
+    result.addAttribute(SymbolTable::getVisibilityAttrName(),
+                        parser.getBuilder().getStringAttr(visibility));
 
   // Parse the rest of the global.
   //   @<symbol> ( <initializer-attr> ) : <result-type>
@@ -1431,7 +1431,7 @@ LogicalResult cudaq::cc::InstantiateCallableOp::verify() {
 // unchanged. Treating the op as unconditionally pure lets CSE merge such
 // instantiations, silently dropping the intervening mutation, which is bug.
 static bool capturesQuantumReference(cudaq::cc::InstantiateCallableOp op) {
-  return llvm::any_of(op.getClosureData(), [](mlir::Value v) {
+  return llvm::any_of(op.getClosureData(), [](Value v) {
     return cudaq::quake::isQuantumType(v.getType());
   });
 }
@@ -1449,7 +1449,7 @@ void cudaq::cc::InstantiateCallableOp::getEffects(
   }
 }
 
-mlir::Speculation::Speculatability
+Speculation::Speculatability
 cudaq::cc::InstantiateCallableOp::getSpeculatability() {
   return capturesQuantumReference(*this) ? Speculation::NotSpeculatable
                                          : Speculation::Speculatable;
@@ -2117,7 +2117,7 @@ struct EraseDeadCarriedValues : public OpRewritePattern<cudaq::cc::LoopOp> {
           terminators.push_back(block.getTerminator());
 
     const unsigned numArgs = loop.getInitialArgs().size();
-    llvm::BitVector dead(numArgs, true);
+    BitVector dead(numArgs, true);
     for (auto *reg : loop.getRegions()) {
       if (reg->empty())
         continue;
@@ -2452,8 +2452,7 @@ LogicalResult cudaq::cc::IfOp::verify() {
 }
 
 /// The type of a linear region argument that is written without one.
-static constexpr llvm::StringLiteral defaultLinearArgumentTypeText =
-    "!quake.wire";
+static constexpr StringLiteral defaultLinearArgumentTypeText = "!quake.wire";
 
 void cudaq::cc::IfOp::print(OpAsmPrinter &p) {
   p << '(' << getCondition() << ')';
@@ -2543,8 +2542,7 @@ ParseResult cudaq::cc::IfOp::parse(OpAsmParser &parser,
         if (parser.parseType(type))
           return failure();
       } else {
-        type =
-            mlir::parseType(defaultLinearArgumentTypeText, parser.getContext());
+        type = parseType(defaultLinearArgumentTypeText, parser.getContext());
         if (!type)
           return parser.emitError(
               parser.getNameLoc(),
@@ -2691,7 +2689,6 @@ void cudaq::cc::spliceRegionAsCFG(PatternRewriter &rewriter, Region &region,
   rewriter.inlineRegionBefore(region, continueBlock);
 }
 
-namespace {
 // Can \p region hold more than one block? Some regions are restricted to a
 // single block, either by trait or by an ODS size constraint on the parent op.
 static bool takesMultipleBlocks(Region &region) {
@@ -2703,6 +2700,8 @@ static bool takesMultipleBlocks(Region &region) {
   return isa<func::FuncOp, cudaq::cc::IfOp, cudaq::cc::ScopeOp,
              cudaq::cc::CreateLambdaOp>(parent);
 }
+
+namespace {
 
 struct KillRegionIfConstant : public OpRewritePattern<cudaq::cc::IfOp> {
   using Base = OpRewritePattern<cudaq::cc::IfOp>;

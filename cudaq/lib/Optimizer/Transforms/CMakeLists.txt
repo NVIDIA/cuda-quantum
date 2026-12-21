@@ -72,6 +72,7 @@ add_cudaq_library(OptTransforms
   NormalizeSingleQubitCliffordT.cpp
   ObserveAnsatz.cpp
   OutlinePartitions.cpp
+  OutlineUnitaries.cpp
   PhaseFolding.cpp
   Pipelines.cpp
   PruneCtrlRelations.cpp
@@ -95,6 +96,7 @@ add_cudaq_library(OptTransforms
   StackFramePrealloc.cpp
   StatePreparation.cpp
   StaticQubitTarget.cpp
+  U3Synthesis.cpp
   UnitarySynthesis.cpp
   UnwindByDataFlow.cpp
   UpdateRegisterNames.cpp

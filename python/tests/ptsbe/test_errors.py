@@ -48,6 +48,18 @@ def test_ptsbe_sample_rejects_negative_shots(depol_noise, bell_kernel):
         cudaq.ptsbe.sample(bell_kernel, noise_model=depol_noise, shots_count=-1)
 
 
+def test_ptsbe_sample_rejects_too_large_integers(depol_noise, bell_kernel):
+    # Does not fit the C++ integer type.
+    with pytest.raises(RuntimeError, match="shots_count"):
+        cudaq.ptsbe.sample(bell_kernel,
+                           noise_model=depol_noise,
+                           shots_count=2**64)
+    with pytest.raises(RuntimeError, match="max_trajectories"):
+        cudaq.ptsbe.sample(bell_kernel,
+                           noise_model=depol_noise,
+                           max_trajectories=2**64)
+
+
 def test_ptsbe_sample_rejects_zero_max_trajectories(depol_noise, bell_kernel):
     with pytest.raises(RuntimeError, match="max_trajectories"):
         cudaq.ptsbe.sample(
@@ -65,6 +77,127 @@ def test_ptsbe_sample_rejects_negative_max_trajectories(depol_noise,
             noise_model=depol_noise,
             max_trajectories=-5,
         )
+
+
+@pytest.mark.parametrize(
+    "sizes",
+    [-1, 2.5, "4", True, False, [], [4, 0], [0, 0], 31, [4, 31], 2**64])
+def test_ptsbe_sample_rejects_invalid_qubit_batch_sizes(depol_noise,
+                                                        bell_kernel, sizes):
+    with pytest.raises(RuntimeError, match="qubit_batch_sizes"):
+        cudaq.ptsbe.sample(bell_kernel,
+                           noise_model=depol_noise,
+                           qubit_batch_sizes=sizes)
+    with pytest.raises(RuntimeError, match="qubit_batch_sizes"):
+        cudaq.ptsbe.sample_async(bell_kernel,
+                                 noise_model=depol_noise,
+                                 qubit_batch_sizes=sizes)
+
+
+@pytest.mark.parametrize("last", [0, -1, 2.5, 31, 2**64])
+def test_ptsbe_sample_rejects_invalid_last_qubit_batch_size(
+        depol_noise, bell_kernel, last):
+    with pytest.raises(RuntimeError, match="last_qubit_batch_size"):
+        cudaq.ptsbe.sample(bell_kernel,
+                           noise_model=depol_noise,
+                           qubit_batch_sizes=4,
+                           last_qubit_batch_size=last)
+
+
+def test_ptsbe_sample_last_qubit_batch_size_without_batches(
+        depol_noise, bell_kernel):
+    with pytest.raises(RuntimeError, match="cannot be set"):
+        cudaq.ptsbe.sample(bell_kernel,
+                           noise_model=depol_noise,
+                           qubit_batch_sizes=0,
+                           last_qubit_batch_size=4)
+
+
+def test_ptsbe_sample_last_qubit_batch_size_needs_sizes(depol_noise,
+                                                        bell_kernel):
+    with pytest.raises(RuntimeError, match="needs `qubit_batch_sizes`"):
+        cudaq.ptsbe.sample(bell_kernel,
+                           noise_model=depol_noise,
+                           last_qubit_batch_size=4)
+
+
+@pytest.mark.parametrize("proportional", [None, 0, 1, "no"])
+def test_ptsbe_sample_rejects_invalid_proportional(depol_noise, bell_kernel,
+                                                   proportional):
+    with pytest.raises(RuntimeError, match="proportional"):
+        cudaq.ptsbe.sample(bell_kernel,
+                           noise_model=depol_noise,
+                           proportional=proportional)
+    with pytest.raises(RuntimeError, match="proportional"):
+        cudaq.ptsbe.sample_async(bell_kernel,
+                                 noise_model=depol_noise,
+                                 proportional=proportional)
+
+
+@pytest.mark.parametrize("shots", [0, -1, 2.5, True, [2], 2**64])
+def test_ptsbe_sample_rejects_invalid_shots_per_qubit_batch(
+        depol_noise, bell_kernel, shots):
+    with pytest.raises(RuntimeError, match="shots_per_qubit_batch"):
+        cudaq.ptsbe.sample(bell_kernel,
+                           noise_model=depol_noise,
+                           proportional=False,
+                           shots_per_qubit_batch=shots)
+
+
+def test_ptsbe_sample_shots_per_qubit_batch_needs_non_proportional(
+        depol_noise, bell_kernel):
+    with pytest.raises(RuntimeError, match="needs `proportional=False`"):
+        cudaq.ptsbe.sample(bell_kernel,
+                           noise_model=depol_noise,
+                           shots_per_qubit_batch=2)
+
+
+@pytest.mark.parametrize("threshold", [-0.1, 1, 1.5, "0.1", True, [0.1]])
+def test_ptsbe_sample_rejects_invalid_last_qubit_batch_threshold(
+        depol_noise, bell_kernel, threshold):
+    with pytest.raises(RuntimeError, match="last_qubit_batch_threshold"):
+        cudaq.ptsbe.sample(bell_kernel,
+                           noise_model=depol_noise,
+                           proportional=False,
+                           last_qubit_batch_threshold=threshold)
+
+
+def test_ptsbe_sample_last_qubit_batch_threshold_needs_non_proportional(
+        depol_noise, bell_kernel):
+    with pytest.raises(RuntimeError, match="needs `proportional=False`"):
+        cudaq.ptsbe.sample(bell_kernel,
+                           noise_model=depol_noise,
+                           last_qubit_batch_threshold=0.1)
+
+
+def test_ptsbe_sample_non_proportional_needs_batches(depol_noise, bell_kernel):
+    with pytest.raises(RuntimeError, match="needs batches"):
+        cudaq.ptsbe.sample(bell_kernel,
+                           noise_model=depol_noise,
+                           proportional=False,
+                           qubit_batch_sizes=0)
+
+
+def test_ptsbe_sample_non_proportional_not_supported(depol_noise, bell_kernel):
+    # Only the `tensornet` target has the non-proportional mode.
+    with pytest.raises(RuntimeError, match="not supported on this target"):
+        cudaq.ptsbe.sample(bell_kernel,
+                           noise_model=depol_noise,
+                           proportional=False)
+    with pytest.raises(RuntimeError, match="not supported on this target"):
+        cudaq.ptsbe.sample_async(bell_kernel,
+                                 noise_model=depol_noise,
+                                 proportional=False).get()
+
+
+def test_ptsbe_sample_qubit_batches_ignored_by_other_targets(
+        depol_noise, bell_kernel):
+    result = cudaq.ptsbe.sample(bell_kernel,
+                                noise_model=depol_noise,
+                                shots_count=100,
+                                qubit_batch_sizes=[1, 2],
+                                last_qubit_batch_size=1)
+    assert sum(result.count(bits) for bits in result) == 100
 
 
 def test_ptsbe_sample_wrong_arity_single_argument_raises(

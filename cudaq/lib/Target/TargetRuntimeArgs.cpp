@@ -269,6 +269,15 @@ std::string cudaq::config::processRuntimeArgs(
     std::abort();
   }
 
+  // A target that emits a QIR profile (or `nop`) reports kernel results through
+  // an output log, as the profiles have no way to return a value. Tell the
+  // headers, so `cudaq::run` launches the log-producing adaptor and parses the
+  // log. Every other target runs the kernel and collects the returned value.
+  const std::string codegen = config.getCodeGenSpec(args);
+  if (codegen.starts_with("qir-") || codegen.starts_with("nop"))
+    output << "PREPROCESSOR_DEFINES=\"${PREPROCESSOR_DEFINES} -D "
+              "CUDAQ_RUN_VIA_OUTPUT_LOG\"\n";
+
   if (!parsed.platformExtraArgs.empty())
     output << "PLATFORM_EXTRA_ARGS=\"${PLATFORM_EXTRA_ARGS}"
            << parsed.platformExtraArgs << "\"\n";

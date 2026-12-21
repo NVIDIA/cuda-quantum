@@ -1707,6 +1707,33 @@ def ObserveAnsatz : Pass<"observe-ansatz", "mlir::func::FuncOp"> {
   ];
 }
 
+def OutlineUnitaries : Pass<"outline-unitaries", "mlir::func::FuncOp"> {
+  let summary = "Outline groups of unitary operations into lambdas.";
+  let description = [{
+    Outline block-local groups of unitary operations into `cc.create_lambda`
+    operations, replacing each group with a `cc.call_callable`.
+
+    Groups are selected using UnitaryOpGroupingAnalysis. Outlining preserves
+    the operation order supplied by the analysis, captures external inputs,
+    and returns results used outside each group. Groups do not cross block
+    boundaries or hard boundaries identified by the analysis.
+
+    Groups that already occupy an entire single-block `cc.create_lambda`
+    body, apart from its `cc.return`, are left unchanged. Every other
+    nonempty unitary group must be outlined. Selected operations must
+    be memory-effect-free and have supported wire semantics; reference-semantics
+    groups are rejected. External consumers of group results must be in the
+    same block, wire inputs and outputs must form supported linear dataflow,
+    and captured inputs must be available at the required placement point.
+    Groups containing only measurements or resets are left unchanged.
+
+    Failure to outline any selected group emits a diagnostic and fails the
+    pass. Successful rewrites of other groups may remain when the pass fails.
+  }];
+  let dependentDialects = ["cudaq::cc::CCDialect",
+                           "cudaq::quake::QuakeDialect"];
+}
+
 def PhaseFolding: Pass<"phase-folding", "mlir::func::FuncOp"> {
   let summary = "Perform phase based rotation merging.";
 
@@ -2425,20 +2452,32 @@ def VerifyAtomicQuantumRegions :
   let description = [{
     This pass rejects measurement operations and qubit allocations inside a
     marked `cc.scope` and inside a function carrying the
-    `atomic_quantum_region` attribute. It follows a call whose callee it can
-    resolve. It does not follow a `quake.apply`.
+    `atomic_quantum_region` attribute.
 
-    When it runs before inlining, the pass covers a violation written in a
-    marked kernel and a violation in a helper that the kernel calls. Every
-    operation still carries the location of the user source that produced it,
-    so the diagnostic names that line.
+    The pass follows a call-like operation when it knows what is called and
+    has the definition of that function in the module. That covers
+    `func.call` and `quake.apply` that name a function with a body. The pass
+    does not depend on inlining: it gives the same answer whether or not a
+    callee has been inlined. `cc.device_call` is not followed.
 
-    When it runs after inlining and `apply-op-specialization`, the pass also
-    checks the kernels it could not reach earlier.
+    Any other call-like operation has a callee that cannot be examined. That
+    is a call through a value, or a call to a function with no body, which may
+    be defined in another translation unit. The pass is silent about these
+    by default. With `warn-unknown-callees`, it warns at each one, since such a
+    callee may measure or allocate qubits and the region cannot be verified.
+
+    Every operation still carries the location of the user source that
+    produced it, so a diagnostic names that line.
 
     Run the pass before the conversion to value semantics, where a qubit
     allocation stops being a `quake.alloca`.
   }];
+  let options = [
+    Option<"warnUnknownCallees", "warn-unknown-callees", "bool",
+           /*default=*/"false",
+           "Warn at a call inside an atomic quantum region whose callee cannot "
+           "be examined">
+  ];
 }
 
 def VerifyNoNoise : Pass<"verify-no-noise"> {

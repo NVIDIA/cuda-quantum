@@ -1,0 +1,125 @@
+// ========================================================================== //
+// Copyright (c) 2026 NVIDIA Corporation & Affiliates.                        //
+// All rights reserved.                                                       //
+//                                                                            //
+// This source code and the accompanying materials are made available under   //
+// the terms of the Apache License 2.0 which accompanies this distribution.   //
+// ========================================================================== //
+
+// RUN: cudaq-opt --split-input-file --classical-optimization %s | FileCheck %s
+
+// A load of an element of a constant global array at a constant index is the
+// value of that element, whether the pointer is a cast of the address of the
+// array or a `cc.compute_ptr` with a constant index.
+
+cc.global constant private @table (dense<[0, 2, 4]> : tensor<3xi64>) : !cc.array<i64 x 3>
+
+func.func @folds(%v: !quake.veq<6>) {
+  %g = cc.address_of @table : !cc.ptr<!cc.array<i64 x 3>>
+  %p0 = cc.cast %g : (!cc.ptr<!cc.array<i64 x 3>>) -> !cc.ptr<i64>
+  %i0 = cc.load %p0 : !cc.ptr<i64>
+  %p2 = cc.compute_ptr %g[2] : (!cc.ptr<!cc.array<i64 x 3>>) -> !cc.ptr<i64>
+  %i2 = cc.load %p2 : !cc.ptr<i64>
+  %q0 = quake.extract_ref %v[%i0] : (!quake.veq<6>, i64) -> !quake.ref
+  %q2 = quake.extract_ref %v[%i2] : (!quake.veq<6>, i64) -> !quake.ref
+  quake.x %q0 : (!quake.ref) -> ()
+  quake.x %q2 : (!quake.ref) -> ()
+  return
+}
+
+// CHECK-LABEL: func.func @folds(
+// CHECK-NOT:     cc.load
+// CHECK:         quake.extract_ref %{{.*}}[0]
+// CHECK:         quake.extract_ref %{{.*}}[4]
+
+// -----
+
+// The elements may be floating point.
+
+cc.global constant private @angles (dense<[5.000000e-01, 1.500000e+00]> : tensor<2xf64>) : !cc.array<f64 x 2>
+
+func.func @floats(%q: !quake.ref) {
+  %g = cc.address_of @angles : !cc.ptr<!cc.array<f64 x 2>>
+  %p = cc.compute_ptr %g[1] : (!cc.ptr<!cc.array<f64 x 2>>) -> !cc.ptr<f64>
+  %a = cc.load %p : !cc.ptr<f64>
+  quake.rz (%a) %q : (f64, !quake.ref) -> ()
+  return
+}
+
+// CHECK-LABEL: func.func @floats(
+// CHECK-NOT:     cc.load
+// CHECK:         %[[A:.*]] = arith.constant 1.500000e+00 : f64
+// CHECK:         quake.rz (%[[A]])
+
+// -----
+
+// A read at an index that is not known is a read of the global.
+
+cc.global constant private @table (dense<[0, 2, 4]> : tensor<3xi64>) : !cc.array<i64 x 3>
+
+func.func @dynamic(%v: !quake.veq<6>, %k: i64) {
+  %g = cc.address_of @table : !cc.ptr<!cc.array<i64 x 3>>
+  %p = cc.compute_ptr %g[%k] : (!cc.ptr<!cc.array<i64 x 3>>, i64) -> !cc.ptr<i64>
+  %i = cc.load %p : !cc.ptr<i64>
+  %q = quake.extract_ref %v[%i] : (!quake.veq<6>, i64) -> !quake.ref
+  quake.x %q : (!quake.ref) -> ()
+  return
+}
+
+// CHECK-LABEL: func.func @dynamic(
+// CHECK:         cc.load
+
+// -----
+
+// A global that is not a constant may change, so a load of it stays.
+
+cc.global private @variable (dense<[0, 2, 4]> : tensor<3xi64>) : !cc.array<i64 x 3>
+
+func.func @not_constant(%v: !quake.veq<6>) {
+  %g = cc.address_of @variable : !cc.ptr<!cc.array<i64 x 3>>
+  %p = cc.compute_ptr %g[1] : (!cc.ptr<!cc.array<i64 x 3>>) -> !cc.ptr<i64>
+  %i = cc.load %p : !cc.ptr<i64>
+  %q = quake.extract_ref %v[%i] : (!quake.veq<6>, i64) -> !quake.ref
+  quake.x %q : (!quake.ref) -> ()
+  return
+}
+
+// CHECK-LABEL: func.func @not_constant(
+// CHECK:         cc.load
+
+// -----
+
+// An index that is out of range is not an element, so the load stays.
+
+cc.global constant private @table (dense<[0, 2, 4]> : tensor<3xi64>) : !cc.array<i64 x 3>
+
+func.func @out_of_range(%v: !quake.veq<6>) {
+  %g = cc.address_of @table : !cc.ptr<!cc.array<i64 x 3>>
+  %p = cc.compute_ptr %g[3] : (!cc.ptr<!cc.array<i64 x 3>>) -> !cc.ptr<i64>
+  %i = cc.load %p : !cc.ptr<i64>
+  %q = quake.extract_ref %v[%i] : (!quake.veq<6>, i64) -> !quake.ref
+  quake.x %q : (!quake.ref) -> ()
+  return
+}
+
+// CHECK-LABEL: func.func @out_of_range(
+// CHECK:         cc.load
+
+// -----
+
+// A load through a cast to another element type does not read an element.
+
+cc.global constant private @table (dense<[0, 2, 4]> : tensor<3xi64>) : !cc.array<i64 x 3>
+
+func.func @other_type(%v: !quake.veq<6>) {
+  %g = cc.address_of @table : !cc.ptr<!cc.array<i64 x 3>>
+  %p = cc.cast %g : (!cc.ptr<!cc.array<i64 x 3>>) -> !cc.ptr<i32>
+  %i = cc.load %p : !cc.ptr<i32>
+  %j = arith.extsi %i : i32 to i64
+  %q = quake.extract_ref %v[%j] : (!quake.veq<6>, i64) -> !quake.ref
+  quake.x %q : (!quake.ref) -> ()
+  return
+}
+
+// CHECK-LABEL: func.func @other_type(
+// CHECK:         cc.load

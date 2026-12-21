@@ -241,9 +241,8 @@ private:
             // naming different clones.
             Operation *applyOp = apply.getOperation();
             instan.getResult().replaceUsesWithIf(
-                newInstan.getResult(), [&](mlir::OpOperand &use) {
-                  return use.getOwner() == applyOp;
-                });
+                newInstan.getResult(),
+                [&](OpOperand &use) { return use.getOwner() == applyOp; });
             preservedArgs[i] = newInstan.getResult();
             inputTys[i] = newInstan.getResult().getType();
             if (instan.getResult().use_empty())

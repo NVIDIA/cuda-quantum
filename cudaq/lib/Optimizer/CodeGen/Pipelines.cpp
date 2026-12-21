@@ -265,10 +265,10 @@ createTargetCodegenPipeline(OpPassManager &pm,
   ::addQIRConversionPipeline(pm, options.target);
   // QIR conversion may introduce cc.loop, lower to cf.
   cudaq::opt::addLowerToCFG(pm);
-  cudaq::opt::ReturnToOutputLogOptions opts;
+  cudaq::opt::EvinceToOutputLogOptions opts;
   // Only allow dynamic results with full QIR (local simulator targets).
   opts.allowDynamicResult = fullQIR;
-  pm.addPass(cudaq::opt::createReturnToOutputLog(opts));
+  pm.addPass(cudaq::opt::createEvinceToOutputLog(opts));
   pm.addPass(createConvertMathToFuncs());
   pm.addPass(createSymbolDCEPass());
   pm.addPass(cudaq::opt::createCCToLLVM());
@@ -325,6 +325,7 @@ void cudaq::opt::registerCodegenForQIRPipeline() {
 
 void cudaq::opt::addKernelBuilderJITPrepPipeline(OpPassManager &pm) {
   pm.addNestedPass<func::FuncOp>(createUnwindLowering());
+  pm.addPass(createVerifyAtomicQuantumRegions());
   addAggressiveInlining(pm);
   pm.addPass(createCanonicalizerPass());
   pm.addNestedPass<func::FuncOp>(cudaq::opt::createLoopNormalize());

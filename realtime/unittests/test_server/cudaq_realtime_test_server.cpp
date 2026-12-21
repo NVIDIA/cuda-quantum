@@ -8,13 +8,23 @@
 
 /// @file cudaq_realtime_test_server.cpp
 /// @brief Service half of the realtime two-process tests: a dispatcher serving
-///        the `rpc_increment` handler over any bridge provider, on the host
-///        (HOST_CALL) or on the GPU (DEVICE_CALL).
+///        the handlers built into this binary over any bridge provider, on
+///        the host (HOST_CALL) or on the GPU (DEVICE_CALL).
 ///
 /// Also meant to be read.  This is the shortest complete path from "I have a
 /// bridge provider" to "I am serving RPCs", so the numbered steps in `main` are
 /// the reference: they are the whole API sequence, in order, with nothing
 /// hidden behind a helper.  Copy them.
+///
+/// ONE SOURCE, ONE BINARY PER APPLICATION
+///
+/// Wiring a bridge to a dispatcher is an application's job, and each test
+/// stands for an application with handlers of its own.  So this file is
+/// built once per test, together with the host or device handler files that
+/// test chose (cudaq_realtime_add_test_server in CMakeLists.txt), and the
+/// wiring stays here, in one place.  A handler file registers its
+/// function-table entry in handler_registry.h from a static initializer;
+/// step [5] serves every entry registered, and the READY line names them.
 ///
 /// Transport-agnostic by construction.  Every transport is reached through the
 /// same bridge vtable (bridge_interface.h), and each provider owns its own
@@ -24,7 +34,7 @@
 ///
 /// TWO COMMAND LINES, ONE ARGV
 ///
-///     cudaq-realtime-test-server [server options] [-- bridge options]
+///     <test server> [server options] [-- bridge options]
 ///
 /// `--` is the boundary: before it are this server's options, after it are the
 /// bridge's, forwarded verbatim and never read here.  That is how `--port=`,
@@ -60,12 +70,13 @@
 /// gpu_roce tooling (CUDAQ_REALTIME_ENABLE_HSB_TOOLS); otherwise
 /// `--path=device` is refused.  It differs from the host path in two
 /// places, each a branch of a numbered step below: the dispatcher config [3]
-/// and the function table [5].  All device function-table construction is in
-/// build_device_table().  The 3-kernel dispatch kernel comes from
+/// and the function table [5].  The 3-kernel dispatch kernel comes from
 /// libcudaq-realtime-dispatch.a, device-linked into this binary with the
-/// handler, and the dispatcher finds its launcher there by itself.  The
+/// handlers, and the dispatcher finds its launcher there by itself.  The
 /// unified kernel is linked at run time from libcudaq-realtime's own image,
-/// the bridge's hooks and this binary's device code.
+/// the bridge's hooks and this binary's device code.  A device handler's
+/// address differs between the two, so its registration resolves it once the
+/// dispatcher exists.
 ///
 /// AN APPLICATION'S OWN DISPATCH KERNEL
 ///
@@ -89,15 +100,18 @@
 ///
 /// Handshake, both parsed by cudaq::realtime::testing::ServerProcess:
 ///   CUDAQ_REALTIME_SERVER_READY <provider key=value...> path=<path>
-///       dispatch=<shape> [dispatcher=<name>] slots=<N> slot_size=<M>
+///       dispatch=<shape> [dispatcher=<name>] handlers=<name,...>
+///       slots=<N> slot_size=<M>
 ///       (one line; wrapped here; dispatcher= only with --dispatcher=)
 ///   CUDAQ_REALTIME_SERVER_PROCESSED count=<K>   (printed after shutdown)
 ///
 /// The processed count is only final once the dispatch loop has exited, so it
 /// is printed on the way out rather than served on request.
 
+#include "handlers/handler_registry.h"
 #include "cudaq/realtime/daemon/bridge/bridge_interface.h"
 #include "cudaq/realtime/daemon/dispatcher/cudaq_realtime.h"
+#include "cudaq/realtime/testing/test_server.h"
 #include <algorithm>
 #include <atomic>
 #include <chrono>
@@ -108,29 +122,18 @@
 #include <iostream>
 #include <string>
 #include <thread>
+#include <vector>
 
 #ifdef CUDAQ_REALTIME_TEST_SERVER_DEVICE_PATH
 #include "driver_launch.h"
 #include <cuda_runtime.h>
 #endif
 
-// Provided by init_rpc_increment_function_table_host.cpp.
-extern "C" void
-setup_rpc_increment_function_table_host(cudaq_function_entry_t *h_entries);
-
-#ifdef CUDAQ_REALTIME_TEST_SERVER_DEVICE_PATH
-// Provided by init_rpc_increment_function_table.cu (rpc_increment_ft): an init
-// kernel writes the address of the __device__ increment handler into the
-// entry, which must be taken on the device.
-extern "C" void
-setup_rpc_increment_function_table(cudaq_function_entry_t *d_entries);
-// The same entry, holding a handler address from a run-time linked module.
-extern "C" cudaq_status_t
-setup_rpc_increment_function_table_linked(cudaq_function_entry_t *d_entries,
-                                          cudaq_dispatcher_t *dispatcher);
-#endif
-
 namespace {
+
+using cudaq::realtime::testing::handler_registry;
+using cudaq::realtime::testing::HandlerRegistry;
+using cudaq::realtime::testing::handlers_field;
 
 struct ServerConfig {
   std::string transport = "udp";
@@ -158,7 +161,8 @@ bool starts_with(const std::string &s, const char *prefix) {
 void print_usage(const char *program) {
   std::cout
       << "Usage: " << program << " [server options] [-- bridge options]\n\n"
-      << "Serves the rpc_increment handler over any bridge provider.\n\n"
+      << "Serves the handlers built into this binary over any bridge "
+         "provider.\n\n"
       << "Server options (before --):\n"
       << "  --transport=NAME    provider to load: a bare name resolved to\n"
       << "                      libcudaq-realtime-bridge-<name>.so (udp,\n"
@@ -300,33 +304,6 @@ struct ServerResources {
 };
 
 #ifdef CUDAQ_REALTIME_TEST_SERVER_DEVICE_PATH
-// Fill the device function table `d_entries` (one entry) for `dispatcher`.
-// Every DEVICE_CALL entry holds a device-function address, which is only valid
-// inside the CUDA module the dispatch kernel runs in, so how the table is
-// built depends on where that kernel comes from.  The 3-kernel shape
-// device-links it into this binary, together with the handler, so it takes
-// the address from an init kernel in that same module.  The unified kernel is
-// linked at run time with the bridge's hooks and this binary's device code
-// (rpc_increment_handler.cu exports the handler), so the address comes
-// from that module.
-bool build_device_table(cudaq_dispatcher_t *dispatcher, bool unified,
-                        cudaq_function_entry_t *d_entries) {
-  if (unified) {
-    if (setup_rpc_increment_function_table_linked(d_entries, dispatcher) !=
-        CUDAQ_OK)
-      return false;
-  } else {
-    setup_rpc_increment_function_table(d_entries);
-  }
-  const cudaError_t err = cudaGetLastError();
-  if (err != cudaSuccess) {
-    std::cerr << "ERROR: building the device function table: "
-              << cudaGetErrorString(err) << std::endl;
-    return false;
-  }
-  return true;
-}
-
 // The --dispatcher= kernel, looked up in the dispatcher's linked module in
 // [5k].  cudaq_unified_launch_fn_t carries no user data, hence file scope.
 cudaKernel_t g_own_dispatcher = nullptr;
@@ -449,27 +426,63 @@ int main(int argc, char **argv) {
     return 1;
   }
 
-  // [5] Function table: the single increment handler.  The table's entries
-  //     are read by the dispatch loop, so on the device path they live in
+  // [5] Function table: every handler this binary registered
+  //     (handler_registry.h), one entry each.  The build chose host or device
+  //     implementations, so an entry for the other dispatch mode means the
+  //     server was started on the wrong path.  A device entry holds a
+  //     device-function address, valid only in the module the dispatch kernel
+  //     runs in, so its registration resolves it against the dispatcher.  The
+  //     dispatch loop reads the entries, so on the device path they live in
   //     device memory.
-  cudaq_function_entry_t entries[1];
+  const HandlerRegistry &registry = handler_registry();
+  for (const std::string &problem : registry.errors)
+    std::cerr << "ERROR: " << problem << std::endl;
+  if (!registry.errors.empty())
+    return 1;
+  const cudaq_dispatch_mode_t mode = dcfg.dispatch_mode;
+  std::vector<cudaq_function_entry_t> entries;
+  std::vector<std::string> handlers;
+  for (const auto &[key, registration] : registry.handlers) {
+    if (key.second != mode) {
+      std::cerr << "ERROR: handler '" << registration.name << "' is built for "
+                << (key.second == CUDAQ_DISPATCH_HOST_CALL ? "HOST_CALL"
+                                                           : "DEVICE_CALL")
+                << "; this server runs --path=" << path << std::endl;
+      return 1;
+    }
+    cudaq_function_entry_t entry = registration.entry;
+    if (registration.resolve &&
+        registration.resolve(entry, res.dispatcher, dcfg.kernel_type) !=
+            CUDAQ_OK) {
+      std::cerr << "ERROR: cannot resolve handler '" << registration.name
+                << "' for the " << shape << " shape" << std::endl;
+      return 1;
+    }
+    entries.push_back(entry);
+    handlers.push_back(registration.name);
+  }
+  if (entries.empty()) {
+    std::cerr << "ERROR: no handler registered; build the server with the "
+                 "handlers the test uses"
+              << std::endl;
+    return 1;
+  }
   cudaq_function_table_t table{};
-  table.entries = entries;
-  table.count = 1;
-  if (!cfg.device) {
-    setup_rpc_increment_function_table_host(entries);
-  } else {
+  table.entries = entries.data();
+  table.count = static_cast<std::uint32_t>(entries.size());
 #ifdef CUDAQ_REALTIME_TEST_SERVER_DEVICE_PATH
-    // [5d] The DEVICE_CALL handler, in a device table.
-    if (cudaMalloc(&res.d_entries, sizeof(cudaq_function_entry_t)) !=
-            cudaSuccess ||
-        !build_device_table(res.dispatcher, cfg.unified, res.d_entries)) {
+  if (cfg.device) {
+    // [5d] The same entries, copied to a device table.
+    const std::size_t bytes = entries.size() * sizeof(cudaq_function_entry_t);
+    if (cudaMalloc(&res.d_entries, bytes) != cudaSuccess ||
+        cudaMemcpy(res.d_entries, entries.data(), bytes,
+                   cudaMemcpyHostToDevice) != cudaSuccess) {
       std::cerr << "ERROR: cannot build the device function table" << std::endl;
       return 1;
     }
     table.entries = res.d_entries;
-#endif
   }
+#endif
   if (cudaq_dispatcher_set_function_table(res.dispatcher, &table) != CUDAQ_OK) {
     std::cerr << "ERROR: cudaq_dispatcher_set_function_table failed"
               << std::endl;
@@ -478,7 +491,7 @@ int main(int argc, char **argv) {
 
 #ifdef CUDAQ_REALTIME_TEST_SERVER_DEVICE_PATH
   // [5k] --dispatcher= only: this binary's own dispatch kernel in place of
-  //      the dispatcher's.  The handler lookup in [5d] linked the module from
+  //      the dispatcher's.  The handler lookups in [5] linked the module from
   //      this binary's device code, which holds the kernel too (embedded by
   //      the build), so the kernel is looked up the same way.  The launcher
   //      takes the bridge's transport context, hence the NULL here.
@@ -510,7 +523,8 @@ int main(int argc, char **argv) {
             << " dispatch=" << shape;
   if (!cfg.dispatcher.empty())
     std::cout << " dispatcher=" << cfg.dispatcher;
-  std::cout << " slots=" << num_slots << " slot_size=" << slot_size
+  std::cout << " handlers=" << handlers_field(handlers)
+            << " slots=" << num_slots << " slot_size=" << slot_size
             << std::endl;
 
   // [8] Connect: a no-op for connectionless transports, a blocking wait for
