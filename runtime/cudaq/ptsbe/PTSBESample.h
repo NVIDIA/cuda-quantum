@@ -18,9 +18,11 @@
 /// `cudaq::sample_result`) which may optionally carry execution data.
 ///
 /// Limitations:
-/// - Dynamic circuits with conditional logic are rejected
+/// - Operations that depend on a measurement result are rejected
 /// - Mid-circuit measurements require `explicit_measurements = true`
-/// - `sample_async` supports unitary-mixture noise without `reset` or MCM
+/// - `reset`, mid-circuit measurements and noise channels that are not
+///   unitary mixtures need the `nvidia` or `qpp-cpu` target, and are not
+///   supported by `sample_async`
 ///
 
 #pragma once
@@ -83,7 +85,7 @@ void validatePTSBEExplicitMeasurements(const Trace &kernelTrace);
 void validatePTSBEAsyncTrace(const std::string &kernelName,
                              std::span<const TraceInstruction> trace);
 
-/// @brief Reject residual noise under `sample_async`
+/// @brief Reject noise that is not a unitary mixture under `sample_async`
 ///
 /// @param kernelName Name of the kernel, for the error message
 /// @param trace PTSBE trace of the batch, after channel preprocessing
@@ -215,14 +217,14 @@ PTSBatch buildPTSBatchFromTrace(
 /// @tparam KernelFunctor Wrapped kernel functor type
 /// @param wrappedKernel Functor that invokes the quantum kernel
 /// @param platform Reference to the quantum platform
-/// @param kernelName Name of the kernel (for diagnostics and MCM detection)
+/// @param kernelName Name of the kernel (for diagnostics and feedback checks)
 /// @param shots Number of shots for trajectory allocation
 /// @param options PTSBE configuration options
 /// @param isAsync True when called from `sample_async`, which has its own
 ///        limits
 /// @return ptsbe::sample_result with optional execution data
-/// @throws std::runtime_error if platform is not a simulator, noise model is
-///         missing, the kernel has classical feedback or a named measurement
+/// @throws std::runtime_error if platform is not a simulator, the kernel has
+///         an operation that depends on a measurement or a named measurement
 ///         register, a mid-circuit measurement lacks `explicit_measurements`,
 ///         or `isAsync` is true with unsupported dynamic/general-noise ops
 template <typename KernelFunctor>
@@ -254,7 +256,7 @@ sample_result runSamplingPTSBE(KernelFunctor &&wrappedKernel,
               traceCtx.kernelTrace.getNumQudits(),
               traceCtx.kernelTrace.getNumInstructions());
 
-  // Stage 1: validate kernel eligibility (no dynamic circuits)
+  // Stage 1: validate kernel eligibility (no measurement feedback)
   validatePTSBEKernel(kernelName, traceCtx);
   if (options.explicit_measurements)
     validatePTSBEExplicitMeasurements(traceCtx.kernelTrace);
@@ -284,7 +286,8 @@ sample_result runSamplingPTSBE(KernelFunctor &&wrappedKernel,
               batch.totalShots(), batch.trajectories.size());
 
   // Stages 4+5: execute the batch. Keep the existing fast path unchanged when
-  // there are no non-unitary channels, resets, or mid-circuit measurements.
+  // every channel is a unitary mixture and there is no reset or mid-circuit
+  // measurement.
   std::vector<std::unordered_map<std::string, double>> probabilities;
   if (executionData && !options.proportional)
     batch.outcomeProbabilities = &probabilities;
@@ -322,7 +325,7 @@ sample_result runSamplingPTSBE(KernelFunctor &&wrappedKernel,
 /// @param kernel Quantum kernel to trace
 /// @param args Kernel arguments
 /// @return PTSBatch with trace, empty trajectories, and measureQubits
-/// @throws std::runtime_error if MCM detected
+/// @throws std::runtime_error if an operation depends on a measurement result
 template <typename QuantumKernel, typename... Args>
 PTSBatch tracePTSBatch(QuantumKernel &&kernel, Args &&...args) {
   ExecutionContext traceCtx("tracer");
@@ -354,7 +357,7 @@ using async_sample_result = std::future<sample_result>;
 /// @tparam KernelFunctor Wrapped kernel functor type
 /// @param wrappedKernel Functor that invokes the quantum kernel
 /// @param platform Reference to the quantum platform
-/// @param kernelName Name of the kernel (for diagnostics and MCM detection)
+/// @param kernelName Name of the kernel (for diagnostics and feedback checks)
 /// @param shots Number of shots for trajectory allocation
 /// @param options PTSBE configuration options
 /// @param qpu_id The QPU ID to execute on
@@ -362,7 +365,7 @@ using async_sample_result = std::future<sample_result>;
 ///        ensure proper lifetime. When absent, executes without noise.
 /// @return future resolving to ptsbe::sample_result. Getting it throws
 ///         std::runtime_error if the kernel has a reset, a mid-circuit
-///         measurement or residual noise.
+///         measurement or a noise channel that is not a unitary mixture.
 /// @throws std::runtime_error if platform is remote (PTSBE is local-only)
 template <typename KernelFunctor>
 async_sample_result
@@ -414,7 +417,7 @@ using async_sample_result = std::future<sample_result>;
 /// @brief Sample options for PTSBE execution
 ///
 /// @param shots Number of shots to run for the given kernel
-/// @param noise Noise model (required for PTSBE)
+/// @param noise Noise model. May be empty.
 /// @param ptsbe PTSBE-specific configuration (execution data, strategy, etc.)
 struct sample_options {
   std::size_t shots = 1000;
@@ -424,9 +427,13 @@ struct sample_options {
 
 /// @brief Sample the given quantum kernel with PTSBE using a noise model
 ///
-/// @param noise The noise model (required for PTSBE)
+/// `reset` and noise channels that are not unitary mixtures are supported on
+/// the `nvidia` and `qpp-cpu` targets. A mid-circuit measurement needs the
+/// `sample_options` overload.
+///
+/// @param noise The noise model. May be empty.
 /// @param shots The number of shots to collect
-/// @param kernel The kernel expression, must contain final measurements
+/// @param kernel The kernel to sample
 /// @param args The variadic concrete arguments for evaluation of the kernel
 /// @return ptsbe::sample_result with optional execution data
 template <typename QuantumKernel, typename... Args>
@@ -447,8 +454,12 @@ sample_result sample(const cudaq::noise_model &noise, std::size_t shots,
 
 /// @brief Sample the given quantum kernel with PTSBE using sample_options
 ///
+/// `reset`, mid-circuit measurements (with `explicit_measurements`) and noise
+/// channels that are not unitary mixtures are supported on the `nvidia` and
+/// `qpp-cpu` targets.
+///
 /// @param options PTSBE sample options (shots, noise, PTSBE configuration)
-/// @param kernel The kernel expression, must contain final measurements
+/// @param kernel The kernel to sample
 /// @param args The variadic concrete arguments for evaluation of the kernel
 /// @return ptsbe::sample_result with measurement counts and optional execution
 ///         data
@@ -470,11 +481,13 @@ sample_result sample(const sample_options &options, QuantumKernel &&kernel,
 
 /// @brief Asynchronously sample with PTSBE using a noise model
 ///
-/// @param noise The noise model (required for PTSBE)
+/// @param noise The noise model. May be empty.
 /// @param shots The number of shots to collect
-/// @param kernel The kernel expression, must contain final measurements
+/// @param kernel The kernel to sample
 /// @param args The variadic concrete arguments for evaluation of the kernel
-/// @return future resolving to ptsbe::sample_result
+/// @return future resolving to ptsbe::sample_result. Getting it throws
+///         std::runtime_error if the kernel has a `reset`, a mid-circuit
+///         measurement or a noise channel that is not a unitary mixture.
 template <typename QuantumKernel, typename... Args>
   requires SampleCallValid<QuantumKernel, Args...>
 async_sample_result sample_async(const cudaq::noise_model &noise,
@@ -491,9 +504,11 @@ async_sample_result sample_async(const cudaq::noise_model &noise,
 /// @brief Asynchronously sample with PTSBE using sample_options
 ///
 /// @param options PTSBE sample options (shots, noise, PTSBE configuration)
-/// @param kernel The kernel expression, must contain final measurements
+/// @param kernel The kernel to sample
 /// @param args The variadic concrete arguments for evaluation of the kernel
-/// @return future resolving to ptsbe::sample_result
+/// @return future resolving to ptsbe::sample_result. Getting it throws
+///         std::runtime_error if the kernel has a `reset`, a mid-circuit
+///         measurement or a noise channel that is not a unitary mixture.
 template <typename QuantumKernel, typename... Args>
   requires SampleCallValid<QuantumKernel, Args...>
 async_sample_result sample_async(const sample_options &options,
@@ -512,7 +527,7 @@ async_sample_result sample_async(const sample_options &options,
 /// the results. PTSBE is simulator-only so no multi-QPU distribution is used.
 ///
 /// @param options PTSBE sample options (shots, noise, PTSBE configuration)
-/// @param kernel The kernel expression, must contain final measurements
+/// @param kernel The kernel to sample
 /// @param params ArgumentSet with one vector per kernel parameter
 /// @return Vector of ptsbe::sample_result, one per argument set element
 template <typename QuantumKernel, typename... Args>
