@@ -407,6 +407,19 @@ runSamplingAsyncPTSBE(KernelFunctor &&wrappedKernel, quantum_platform &platform,
   return future;
 }
 
+/// Sets the platform noise model and resets it on scope exit.
+struct ScopedPlatformNoise {
+  cudaq::quantum_platform &platform;
+  ScopedPlatformNoise(cudaq::quantum_platform &p,
+                      const cudaq::noise_model &noise)
+      : platform(p) {
+    platform.set_noise(&noise);
+  }
+  ~ScopedPlatformNoise() { platform.reset_noise(); }
+  ScopedPlatformNoise(const ScopedPlatformNoise &) = delete;
+  ScopedPlatformNoise &operator=(const ScopedPlatformNoise &) = delete;
+};
+
 } // namespace cudaq::ptsbe::detail
 
 namespace cudaq::ptsbe {
@@ -442,13 +455,12 @@ sample_result sample(const cudaq::noise_model &noise, std::size_t shots,
                      QuantumKernel &&kernel, Args &&...args) {
   auto &platform = cudaq::get_platform();
   auto kernelName = cudaq::getKernelName(kernel);
-  platform.set_noise(&noise);
+  detail::ScopedPlatformNoise scopedNoise(platform, noise);
 
   sample_result result = detail::runSamplingPTSBE(
       [&]() mutable { kernel(std::forward<Args>(args)...); }, platform,
       kernelName, shots);
 
-  platform.reset_noise();
   return result;
 }
 
@@ -469,13 +481,12 @@ sample_result sample(const sample_options &options, QuantumKernel &&kernel,
                      Args &&...args) {
   auto &platform = cudaq::get_platform();
   auto kernelName = cudaq::getKernelName(kernel);
-  platform.set_noise(&options.noise);
+  detail::ScopedPlatformNoise scopedNoise(platform, options.noise);
 
   sample_result result = detail::runSamplingPTSBE(
       [&]() mutable { kernel(std::forward<Args>(args)...); }, platform,
       kernelName, options.shots, options.ptsbe);
 
-  platform.reset_noise();
   return result;
 }
 
