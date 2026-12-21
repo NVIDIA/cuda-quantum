@@ -11,6 +11,7 @@
 #include "common/CustomOp.h"
 #include "common/NoiseModel.h"
 #include "common/QuditIdTracker.h"
+#include "common/QuditInfo.h"
 #include "common/SampleResult.h"
 #include "cudaq/algorithms/policies.h"
 #include "cudaq/host_config.h"
@@ -27,16 +28,11 @@ class ExecutionContext;
 class SimulationState;
 using SpinMeasureResult = std::pair<double, sample_result>;
 
-/// A QuditInfo is a type encoding the number of \a levels and the \a id of the
-/// qudit to the ExecutionManager.
-struct QuditInfo {
-  std::size_t levels = 0;
-  std::size_t id = 0;
-  QuditInfo(std::size_t _levels, std::size_t _id) : levels(_levels), id(_id) {}
-  bool operator==(const QuditInfo &other) const {
-    return levels == other.levels && id == other.id;
-  }
-};
+namespace detail {
+/// Move the trace recorded by the kernel launch running on this thread out of
+/// its execution context.
+tracer_result takeTracerResult();
+} // namespace detail
 
 extern "C" {
 bool __nvqpp__MeasureResultBoolConversion(int);
@@ -127,6 +123,7 @@ public:
   void configureExecutionContext(const dem_policy &policy);
   void configureExecutionContext(const ptsbe::sample_policy &policy);
   void configureExecutionContext(const estimate_policy &policy);
+  void configureExecutionContext(const tracer_policy &policy);
   void configureExecutionContext(const orca::sample_policy &policy);
   void configureExecutionContext(ExecutionContext &ctx);
 
@@ -170,6 +167,13 @@ public:
   }
 
   estimate_result finalizeExecutionContext(const estimate_policy &);
+
+  /// Return the trace recorded during the execution. Execution managers that
+  /// hold back instructions should flush them before calling
+  /// `detail::takeTracerResult`.
+  virtual tracer_result finalizeExecutionContext(const tracer_policy &policy) {
+    return detail::takeTracerResult();
+  }
 
   /// Set up the execution manager for a new execution.
   virtual void beginExecution() {}

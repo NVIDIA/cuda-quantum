@@ -17,8 +17,15 @@ namespace cudaq {
 
 CompileOptions get_compile_options_impl(const other_policies &) {
   CompileOptions opts;
-  // No codegen required: Tracing, state extraction and direct invocation do not
+  // No codegen required: state extraction and direct invocation do not
   // submit programs to remote backends.
+  opts.emitTargetCode = false;
+  return opts;
+}
+
+CompileOptions get_compile_options_impl(const tracer_policy &) {
+  CompileOptions opts;
+  // No codegen required: Tracing does not submit programs to remote backends.
   opts.emitTargetCode = false;
   return opts;
 }

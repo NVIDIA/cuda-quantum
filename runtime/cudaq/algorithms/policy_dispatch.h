@@ -87,6 +87,8 @@ decltype(auto) withPolicy(std::string_view name, Func &&func) {
        [](FuncRef f) -> Ret { return f(estimate_policy{}); }},
       {"msm_size", [](FuncRef f) -> Ret { return f(msm_size_policy{}); }},
       {"msm", [](FuncRef f) -> Ret { return f(msm_policy{}); }},
+      {tracer_policy::name,
+       [](FuncRef f) -> Ret { return f(tracer_policy{}); }},
       {"ptsbe-sample",
        [](FuncRef f) -> Ret { return f(ptsbe::sample_policy{}); }},
       {"orca-sample",

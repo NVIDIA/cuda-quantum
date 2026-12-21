@@ -9,6 +9,9 @@
 #pragma once
 
 #include "common/ExecutionContext.h"
+#include "common/Trace.h"
+#include "cudaq/algorithms/launch.h"
+#include "cudaq/algorithms/tracer/policy.h"
 #include "cudaq/platform.h"
 #include <concepts>
 #include <iostream>
@@ -38,15 +41,10 @@ cudaq::Trace traceFromKernel(KernelFunctor &&kernel, quantum_platform &platform,
     return Trace();
   }
 
-  // Create an execution context, indicate this is for tracing the execution
-  // path
-  ExecutionContext context("tracer");
-
-  // set the context, execute and then reset
-  platform.with_execution_context(context, std::forward<KernelFunctor>(kernel),
-                                  std::forward<Args>(args)...);
-
-  return context.kernelTrace;
+  return detail::launch(tracer_policy{}, /*qpu_id=*/0, platform,
+                        std::forward<KernelFunctor>(kernel),
+                        std::forward<Args>(args)...)
+      .trace;
 }
 
 /// @brief Execute the given kernel functor and extract the
