@@ -92,7 +92,13 @@ notice, and it is not a product-supported CUDA-Q feature.
 See the [CUDA-Q pulse README][pulse_readme] for a quick example, build
 instructions, and the current scope and limitations.
 
+CUDA-Q pulse is also released on PyPI as `cudaq-pulse`
+(`pip install cudaq-pulse`).
+See its [documentation][pulse_docs] and [repository][pulse_repo].
+
 [pulse_readme]: https://github.com/NVIDIA/cuda-quantum/blob/feature/pulse/pulse/README.md
+[pulse_docs]: https://nvidia.github.io/cudaq-pulse/
+[pulse_repo]: https://github.com/NVIDIA/cudaq-pulse
 
 ## Contributing
 

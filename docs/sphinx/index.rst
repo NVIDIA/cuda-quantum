@@ -31,6 +31,9 @@ not a product-supported CUDA-Q feature.
 See the `CUDA-Q pulse README <https://github.com/NVIDIA/cuda-quantum/blob/feature/pulse/pulse/README.md>`__ for a
 quick example, build instructions, and the current scope and limitations.
 
+CUDA-Q pulse is also released on PyPI as ``cudaq-pulse`` (``pip install cudaq-pulse``).
+See its `documentation <https://nvidia.github.io/cudaq-pulse/>`__ and `repository <https://github.com/NVIDIA/cudaq-pulse>`__.
+
 .. toctree::
    :caption: Contents
    :maxdepth: 2
@@ -57,6 +60,7 @@ quick example, build instructions, and the current scope and limitations.
 
    cudaq-logical <./preview/logical/index.html#http://>
    cudaq-edem <using/edem.md>
+   cudaq-pulse <https://nvidia.github.io/cudaq-pulse/>
 
 .. |---|   unicode:: U+2014 .. EM DASH
    :trim:
