@@ -479,6 +479,8 @@ struct LeafKeyHash {
 struct ResolvedLeaf {
   cudaq::KrausTrajectory trajectory;
   std::vector<bool> resetOutcomes;
+  // Probability of each reset outcome, in the order of `resetOutcomes`.
+  std::vector<double> resetProbabilities;
   cudaq::ExecutionResult result;
 };
 
@@ -527,6 +529,7 @@ struct WalkNode {
   std::vector<bool> measurementOutcomes;
   std::vector<double> branchProbabilities;
   std::vector<bool> resetOutcomes;
+  std::vector<double> resetProbabilities;
   std::vector<cudaq::KrausSelection> krausSelections;
 };
 
@@ -890,6 +893,7 @@ private:
       child.measurementOutcomes = node.measurementOutcomes;
       child.branchProbabilities = node.branchProbabilities;
       child.resetOutcomes = node.resetOutcomes;
+      child.resetProbabilities = node.resetProbabilities;
       child.krausSelections = node.krausSelections;
       configureChild(child, br);
       stack.push_back(std::move(child));
@@ -923,6 +927,7 @@ private:
                            qubit, outcome, isReset, br.probability};
                        if (isReset) {
                          child.resetOutcomes.push_back(outcome);
+                         child.resetProbabilities.push_back(br.probability);
                        } else {
                          child.measurementOutcomes.push_back(outcome);
                          child.branchProbabilities.push_back(br.probability);
@@ -935,6 +940,7 @@ private:
       if (outcome)
         node.queuedOperators.push_back(QueuedResetFlipX{qubit});
       node.resetOutcomes.push_back(outcome);
+      node.resetProbabilities.push_back(primary.probability);
     } else {
       node.measurementOutcomes.push_back(outcome);
       node.branchProbabilities.push_back(primary.probability);
@@ -1006,6 +1012,7 @@ private:
     leaf.trajectory.measurement_outcomes = std::move(node.measurementOutcomes);
     leaf.trajectory.branch_probabilities = std::move(node.branchProbabilities);
     leaf.resetOutcomes = std::move(node.resetOutcomes);
+    leaf.resetProbabilities = std::move(node.resetProbabilities);
     if (out.immediateReadout)
       leaf.result = std::move(sampled);
 
