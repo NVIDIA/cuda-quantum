@@ -207,6 +207,12 @@ protected:
     return detail::takeTracerResult();
   }
 
+  extract_state_policy::result_type
+  finalizeExecutionContext(const extract_state_policy &policy) override {
+    finalizeExecutionContextImpl();
+    return simulator()->finalizeExecutionContext(policy);
+  }
+
   void finalizeExecutionContext(const other_policies &policy,
                                 ExecutionContext &ctx) override {
     finalizeExecutionContextImpl();

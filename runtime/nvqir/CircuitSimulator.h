@@ -353,6 +353,13 @@ public:
   /// execution context and collected by the execution manager.
   virtual void finalizeExecutionContext(const cudaq::tracer_policy &policy) {}
 
+  /// @brief Hand over the simulation state at the end of the execution.
+  virtual std::unique_ptr<cudaq::SimulationState>
+  finalizeExecutionContext(const cudaq::extract_state_policy &policy) {
+    throw std::runtime_error("This target does not support policy " +
+                             std::string(policy.name));
+  }
+
   /// @brief Clean up after execution ends.
   virtual void endExecution() {}
 
@@ -391,6 +398,13 @@ public:
 
   /// @brief Set the execution context
   virtual void configureExecutionContext(const cudaq::tracer_policy &policy) {
+    configureExecutionContextImpl(policy);
+    executionContextType = cudaq::detail::ExecutionContextType::other;
+  }
+
+  /// @brief Set the execution context
+  virtual void
+  configureExecutionContext(const cudaq::extract_state_policy &policy) {
     configureExecutionContextImpl(policy);
     executionContextType = cudaq::detail::ExecutionContextType::other;
   }
@@ -1420,18 +1434,22 @@ protected:
     finalizeExecutionContextImpl();
   }
 
+  std::unique_ptr<cudaq::SimulationState>
+  finalizeExecutionContext(const cudaq::extract_state_policy &policy) override {
+    if (nQubitsAllocated == 0)
+      return nullptr;
+    finalizeExecutionContextImpl();
+    auto state = getSimulationState();
+    // State is no longer valid, so clean up
+    deallocateState();
+    return state;
+  }
+
   void finalizeExecutionContext(const cudaq::other_policies &policy,
                                 cudaq::ExecutionContext &context) override {
     if (nQubitsAllocated == 0)
       return;
     finalizeExecutionContextImpl();
-
-    // Set the state data if requested.
-    if (context.name == "extract-state") {
-      context.simulationState = getSimulationState();
-      // State is no longer valid, so clean up
-      deallocateState();
-    }
   }
 
 public:

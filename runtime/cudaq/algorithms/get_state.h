@@ -10,6 +10,8 @@
 
 #include "common/DeviceCodeRegistry.h"
 #include "common/ExecutionContext.h"
+#include "cudaq/algorithms/get_state/policy.h"
+#include "cudaq/algorithms/launch.h"
 #include "cudaq/concepts.h"
 #include "cudaq/host_config.h"
 #include "cudaq/platform.h"
@@ -42,18 +44,14 @@ state extractState(KernelFunctor &&kernel) {
   // This can only be done in simulation
   if (!platform.is_simulator())
     throw std::runtime_error("Cannot use get_state on a physical QPU.");
-  // Create an execution context, indicate this is for
-  // extracting the state representation
-  ExecutionContext context("extract-state");
+  extract_state_policy policy;
+  policy.noiseModel = platform.get_noise();
+  auto simulationState = cudaq::detail::launch(
+      policy, /*qpu_id=*/0, platform, std::forward<KernelFunctor>(kernel));
 
-  platform.with_execution_context(context, std::forward<KernelFunctor>(kernel));
-
-  // Return the state data. Since the ExecutionContext
-  // is done being used, we'll move the simulation state
-  // pointer to the state type. The state will retain
-  // value semantics, due to its tracking of this simulation
-  // data as a shared_ptr.
-  return state(context.simulationState.release());
+  // The state takes ownership of the simulation data and retains value
+  // semantics, as it tracks the data through a shared_ptr.
+  return state(simulationState.release());
 }
 
 template <typename KernelFunctor>
@@ -76,13 +74,11 @@ auto runGetStateAsync(KernelFunctor &&wrappedKernel,
       [p = std::move(promise), qpu_id, &platform,
        func = std::forward<KernelFunctor>(wrappedKernel)]() mutable {
         try {
-          ExecutionContext context("extract-state");
-          context.qpuId = qpu_id;
-          // Set the platform and the qpu id.
-          platform.with_execution_context(context,
-                                          std::forward<KernelFunctor>(func));
-          // Extract state data
-          p.set_value(state(context.simulationState.release()));
+          extract_state_policy policy;
+          policy.noiseModel = platform.get_noise(qpu_id);
+          auto simulationState =
+              cudaq::detail::launch(policy, qpu_id, platform, func);
+          p.set_value(state(simulationState.release()));
         } catch (...) {
           p.set_exception(std::current_exception());
         }

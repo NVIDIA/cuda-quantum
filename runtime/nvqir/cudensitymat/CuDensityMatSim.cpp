@@ -170,6 +170,12 @@ protected:
         "[dynamics target] {} policy is not supported.", policy.name));
   }
 
+  std::unique_ptr<cudaq::SimulationState>
+  finalizeExecutionContext(const cudaq::extract_state_policy &policy) override {
+    throw std::runtime_error(fmt::format(
+        "[dynamics target] {} policy is not supported.", policy.name));
+  }
+
   void finalizeExecutionContext(const cudaq::other_policies &policy,
                                 cudaq::ExecutionContext &ctx) override {
     finalizeExecutionContextImpl(ctx);

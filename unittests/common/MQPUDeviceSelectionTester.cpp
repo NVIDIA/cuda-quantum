@@ -229,11 +229,11 @@ TEST_P(MQPUDeviceSelection, InvocationContextCarriesPolicyCompileOptions) {
   EXPECT_EQ(claimed->endpoint, &platform.getRuntimeEndpoint(1));
   EXPECT_TRUE(claimed->compileOptions.addSampleMeasurements);
 
-  // `get_state` pushes no invocation context: the claim falls back to the
-  // platform's default, on the QPU of the execution context and without a
-  // launch policy.
+  // `get_state` launches under the `extract_state_policy`.
   (void)cudaq::get_state_async(3, recordingKernel).get();
-  ASSERT_TRUE(claimed && !claimed->launchOptions.policy);
+  ASSERT_TRUE(claimed && claimed->launchOptions.policy);
+  EXPECT_TRUE(std::holds_alternative<cudaq::extract_state_policy>(
+      *claimed->launchOptions.policy));
   EXPECT_EQ(claimed->launchOptions.qpuId, 3);
   EXPECT_EQ(claimed->endpoint, &platform.getRuntimeEndpoint(3));
   EXPECT_FALSE(claimed->compileOptions.emitTargetCode);
