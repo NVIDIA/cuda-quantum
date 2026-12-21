@@ -11,10 +11,10 @@
 
 #include "nvqpp_capi.h"
 #include "common/DeviceCodeRegistry.h"
-#include "cudaq/algorithms/get_state.h"
-#include "cudaq/platform/quantum_platform.h"
+#include "cudaq/KernelLaunch.h"
 #include <cstdlib>
 #include <cstring>
+#include <span>
 
 // Link-time check that the runtime implements the interface this library
 // was built against. See `nvqpp_capi.h`.
@@ -29,14 +29,21 @@ cudaq::KernelThunkResultType
 __cudaq_altLaunchKernel(const char *kernelName, cudaq::KernelThunkType kernel,
                         void *args, std::uint64_t argsSize,
                         std::uint64_t resultOffset) {
-  return cudaq::altLaunchKernel(kernelName, kernel, args, argsSize,
-                                resultOffset);
+  const cudaq::InvocationContext ctx = cudaq::claimInvocationContext();
+  cudaq::KernelArgs kernelArgs{{args, argsSize, resultOffset}, {}};
+  auto module = cudaq::SourceModule{kernelName, kernel};
+  // TODO: if required JIT compile here before launching
+  return cudaq::launchKernel(module, kernelArgs, ctx);
 }
 
 cudaq::KernelThunkResultType
 __cudaq_streamlinedLaunchKernel(const char *kernelName,
                                 const std::vector<void *> &rawArgs) {
-  return cudaq::streamlinedLaunchKernel(kernelName, rawArgs);
+  const cudaq::InvocationContext ctx = cudaq::claimInvocationContext();
+  std::span<void *const> rawArgsSpan = rawArgs;
+  auto module = cudaq::SourceModule{kernelName};
+  // TODO: if required JIT compile here before launching
+  return cudaq::launchKernel(module, {rawArgsSpan}, ctx);
 }
 
 cudaq::KernelThunkResultType
@@ -44,8 +51,12 @@ __cudaq_hybridLaunchKernel(const char *kernelName,
                            cudaq::KernelThunkType kernel, void *args,
                            std::uint64_t argsSize, std::uint64_t resultOffset,
                            const std::vector<void *> &rawArgs) {
-  return cudaq::hybridLaunchKernel(kernelName, kernel, args, argsSize,
-                                   resultOffset, rawArgs);
+  const cudaq::InvocationContext ctx = cudaq::claimInvocationContext();
+  std::span<void *const> rawArgsSpan = rawArgs;
+  cudaq::KernelArgs kernelArgs{{args, argsSize, resultOffset}, rawArgsSpan};
+  auto module = cudaq::SourceModule{kernelName, kernel};
+  // TODO: if required JIT compile here before launching
+  return cudaq::launchKernel(module, kernelArgs, ctx);
 }
 
 //===----------------------------------------------------------------------===//

@@ -142,6 +142,19 @@ def test_remove_function():
         cudaq.sample(kernel, 1, [1, 2, 3], shots_count=1)
 
 
+def test_direct_kernel_launch_is_not_supported():
+    endpoint = DemoEndpoint()
+    set_custom_target(endpoint)
+
+    with pytest.raises(
+            RuntimeError,
+            match="This runtime endpoint does not support launching a kernel "
+            "without a launch policy"):
+        kernel(1, [1, 2, 3])
+
+    assert endpoint.calls == []
+
+
 def test_sample_launch():
     endpoint = DemoEndpoint()
     set_custom_target(endpoint)

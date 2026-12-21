@@ -1113,7 +1113,9 @@ void invokeCode(ImplicitLocOpBuilder &builder, ExecutionEngine *jit,
       cudaq_internal::compiler::lookupOrThrow(*jit, roName));
 
   [[maybe_unused]] auto uncheckedResult =
-      altLaunchKernel(properName.data(), thunk, rawArgs, size, resultOffset);
+      cudaq::launchKernel(SourceModule{properName, thunk},
+                          KernelArgs::PackedArgs{rawArgs, size, resultOffset},
+                          cudaq::claimInvocationContext());
   std::free(rawArgs);
   // TODO: any return values are dropped on the floor here.
 }
