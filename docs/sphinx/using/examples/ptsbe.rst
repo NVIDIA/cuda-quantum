@@ -90,9 +90,13 @@ quantum error correction (QEC) decoders [Patti2025]_.
 
 PTSBE requires:
 
-- A static circuit — no mid-circuit measurements, no ``reset``, and no
-  measurement-dependent conditional logic.
+- A kernel with no operation that depends on a measurement result.
 - A local simulator backend.
+
+Mid-circuit measurements, ``reset`` and general noise channels, such as
+amplitude damping, are supported on the ``nvidia`` and ``qpp-cpu`` targets.
+See :ref:`ptsbe-mid-circuit` and :ref:`ptsbe-general-noise`, and
+:ref:`ptsbe-unsupported-kernels` for what is rejected.
 
 Quick Start
 -----------
@@ -147,6 +151,12 @@ and gain the batching benefit:
       opts.ptsbe.max_trajectories = 500;
 
       auto result = cudaq::ptsbe::sample(opts, bell);
+
+``max_trajectories`` limits the trajectories chosen before the simulation. An
+open choice of a general noise channel, a mid-circuit measurement or a
+``reset`` can divide a trajectory during the simulation, so the result can
+have more trajectories. See :ref:`ptsbe-general-noise` and
+:ref:`ptsbe-mid-circuit`.
 
 Sampling the Qubits in Batches
 ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
@@ -317,6 +327,58 @@ counts no longer follow the circuit's statistics. Each trajectory in the
 execution data has an ``estimated_probability``, its weight over the total
 weight of the sampled trajectories, which can be used to weight its counts.
 
+.. _ptsbe-general-noise:
+
+General Noise Channels
+~~~~~~~~~~~~~~~~~~~~~~
+
+A noise channel such as depolarization is a mixture of unitary operators. Each
+operator happens with a fixed probability, whatever the state of the qubits,
+so PTSBE can choose the operator at every noise site before the simulation.
+
+For a general noise channel, such as amplitude damping, the probability of
+each operator depends on the state. PTSBE treats a channel as general when one
+of its Kraus operators is not a unitary operator times a constant. The
+operators are taken as given: a mixture of unitary operators that is written
+with other Kraus operators is treated as general too. PTSBE handles a general
+channel in two steps:
+
+- Before the simulation, each operator gets the part of its probability that
+  holds for every state. The rest is the residual probability of the channel.
+  A trajectory either selects one of the operators or leaves the choice open.
+- During the simulation, an open choice is made at random from the state at
+  that point, with the rest of the probability of each operator in that
+  state. A trajectory whose choices differ is divided into one trajectory per
+  operator.
+
+The call is the same as for any other noise model. By default, the counts
+follow the statistics of the noisy circuit, as for a mixture of unitary
+operators. In the example below, about 20% of the shots give ``00``.
+
+.. tab:: Python
+
+   .. literalinclude:: ../../snippets/python/using/examples/ptsbe/general_noise.py
+        :language: python
+        :start-after: [Begin PTSBE_General_Noise]
+        :end-before: [End PTSBE_General_Noise]
+
+.. tab:: C++
+
+   .. literalinclude:: ../../snippets/cpp/using/examples/ptsbe/general_noise.cpp
+        :language: cpp
+        :start-after: [Begin PTSBE_General_Noise]
+        :end-before: [End PTSBE_General_Noise]
+
+General noise channels need the ``nvidia`` or ``qpp-cpu`` target and
+``sample``. Of the built-in sampling strategies, only the default
+``ProbabilisticSamplingStrategy`` supports them. See
+:ref:`ptsbe-unsupported-kernels`.
+
+In C++, set ``opts.ptsbe.kraus_remixing = cudaq::ptsbe::KrausRemixingOptions{}``
+to search for an equivalent set of operators with a smaller residual
+probability. It is off by default because, although it keeps the channel, it
+can change the trajectory probabilities and the shot allocation.
+
 Explicit Measurements
 ~~~~~~~~~~~~~~~~~~~~~~
 
@@ -350,6 +412,55 @@ without a measurement is rejected with this option.
    Earlier versions ordered the bits by the first measurement of each qubit.
    A kernel that measures its qubits out of index order now gives its bits by
    qubit index unless ``explicit_measurements`` is set.
+
+.. _ptsbe-mid-circuit:
+
+Mid-Circuit Measurement and Reset
+~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+
+A measurement is mid-circuit when a later gate, ``reset`` or measurement acts
+on its qubit. PTSBE supports mid-circuit measurements and ``reset``, for
+example to measure and reuse an ancilla qubit over several rounds:
+
+- A mid-circuit measurement collapses the state. Its outcome is drawn at
+  random from the state at that point. A trajectory whose outcomes differ is
+  divided into one trajectory per outcome.
+- A ``reset`` puts the qubit back in the 0 state. When the qubit could be
+  found in 0 or in 1 at that point, the trajectory can be divided as for a
+  measurement. The execution data does not list this outcome, so two of its
+  trajectories can look the same.
+
+A kernel with a mid-circuit measurement needs ``explicit_measurements``. The
+result then has one bit per measurement, in the order they happen. A kernel
+with ``reset`` and no mid-circuit measurement does not need it.
+
+In the example below, an ancilla qubit measures the parity of two data qubits
+twice. The four bits are the two ancilla measurements, then the two data
+qubits. About 20% of the shots give ``0000``, the others ``1110``.
+
+.. tab:: Python
+
+   .. literalinclude:: ../../snippets/python/using/examples/ptsbe/mid_circuit_measurement.py
+        :language: python
+        :start-after: [Begin PTSBE_Mid_Circuit]
+        :end-before: [End PTSBE_Mid_Circuit]
+
+.. tab:: C++
+
+   .. literalinclude:: ../../snippets/cpp/using/examples/ptsbe/mid_circuit_measurement.cpp
+        :language: cpp
+        :start-after: [Begin PTSBE_Mid_Circuit]
+        :end-before: [End PTSBE_Mid_Circuit]
+
+A noise channel on ``mz`` is applied before a mid-circuit measurement. With
+``return_execution_data``, each trajectory lists the outcomes of its
+mid-circuit measurements in ``measurement_outcomes``. ``branch_probabilities``
+has the probability of each of these outcomes, given the noise of the
+trajectory and the outcomes before it.
+
+Mid-circuit measurements and ``reset`` need the ``nvidia`` or ``qpp-cpu``
+target and ``sample``. An operation that depends on a measurement result is
+not supported. See :ref:`ptsbe-unsupported-kernels`.
 
 Inspecting Execution Data
 ~~~~~~~~~~~~~~~~~~~~~~~~~~
@@ -393,6 +504,8 @@ the simulation cost approaches that of a conventional density-matrix run.
 Useful to perform a warm-up run sweeping the number of trajectories to understand
 the convergence behavior.
 
+.. _ptsbe-unsupported-kernels:
+
 Unsupported Kernels
 ^^^^^^^^^^^^^^^^^^^^
 
@@ -416,10 +529,18 @@ PTSBE rejects the following with an error that names the cause:
    * - A mid-circuit measurement without ``explicit_measurements=True``
      - Set ``explicit_measurements=True`` so every measurement is recorded in
        order.
-   * - ``reset``, a mid-circuit measurement, or a non-unitary-mixture channel
-       with ``sample_async``
-     - Supported in ``sample`` only (on ``nvidia`` and ``qpp-cpu``). With
-       ``sample_async``, the error is raised when the result is retrieved.
+   * - ``reset``, a mid-circuit measurement, or a general noise channel on a
+       target other than ``nvidia`` and ``qpp-cpu``
+     - A general noise channel has a Kraus operator that is not a unitary
+       operator times a constant, as in amplitude damping. See
+       :ref:`ptsbe-general-noise`. Use ``nvidia`` or ``qpp-cpu``.
+   * - ``reset``, a mid-circuit measurement, or a general noise channel with
+       ``sample_async``
+     - Supported in ``sample`` only. With ``sample_async``, the error is
+       raised when the result is retrieved.
+   * - A general noise channel with ``OrderedSamplingStrategy``,
+       ``ExhaustiveSamplingStrategy`` or ``ConditionalSamplingStrategy``
+     - Use the default ``ProbabilisticSamplingStrategy``.
 
 There is no PTSBE version of ``observe``.
 
@@ -429,7 +550,8 @@ Backend Requirements
 PTSBE requires a backend that supports trajectory-based noisy simulation.
 The supported targets are those marked with ``*`` in the
 `simulator table <https://nvidia.github.io/cuda-quantum/latest/using/backends/simulators.html>`_,
-plus ``density-matrix-cpu`` and ``qpp-cpu``:
+plus ``density-matrix-cpu`` and ``qpp-cpu``. Mid-circuit measurements,
+``reset`` and general noise channels need ``nvidia`` or ``qpp-cpu``:
 
 .. list-table::
    :widths: 35 65
@@ -483,7 +605,7 @@ qubit count limits.
 Environment Variables (Generalized Trajectory Walker)
 ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
 
-When a kernel uses non-unitary noise channels, ``reset``, or mid-circuit
+When a kernel uses general noise channels, ``reset``, or mid-circuit
 measurements, ``ptsbe.sample`` executes through the trajectory walker engine,
 which honors two optional runtime environment variables:
 

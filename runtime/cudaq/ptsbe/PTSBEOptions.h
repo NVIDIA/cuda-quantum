@@ -109,14 +109,16 @@ struct PTSBEOptions {
 
   /// List every measurement in the order it happened, as in `cudaq::sample`,
   /// instead of one bit per measured qubit by qubit index. Also populates the
-  /// sequential data. Default false.
+  /// sequential data. Required for a mid-circuit measurement. Default false.
   bool explicit_measurements = false;
 
   /// Maximum number of unique trajectories to generate. When `nullopt`,
   /// defaults to the number of shots.
   std::optional<std::size_t> max_trajectories = std::nullopt;
 
-  /// Custom sampling strategy. If `nullptr`, uses default strategy.
+  /// Custom sampling strategy. If `nullptr`, uses default strategy. Of the
+  /// built-in strategies, only `ProbabilisticSamplingStrategy` (the default)
+  /// supports a noise channel that is not a unitary mixture.
   std::shared_ptr<PTSSamplingStrategy> strategy = nullptr;
 
   /// Strategy for allocating shots across trajectories.
