@@ -24,6 +24,7 @@
 #include <numbers>
 #include <optional>
 #include <string>
+#include <utility>
 #include <vector>
 
 namespace {
@@ -390,6 +391,66 @@ CUDAQ_TEST(TrajectoryWalkerTest, ImmediateMatchesReplayReadout) {
     EXPECT_EQ(a.kraus_selections, b.kraus_selections);
     EXPECT_EQ(a.measurement_outcomes, b.measurement_outcomes);
     EXPECT_EQ(a.num_shots, b.num_shots);
+  }
+}
+
+/// A mid-circuit measurement and a reset with unequal outcome probabilities
+/// match the analytic distribution in both readout modes.
+CUDAQ_TEST(TrajectoryWalkerTest, UnequalMeasurementAndResetMatchAnalytic) {
+  auto kernel = []() __qpu__ {
+    cudaq::qvector q(3);
+    y(q[0]);
+    x<cudaq::ctrl>(q[0], q[1]);
+    mz(q[0]);
+    ry(2.0, q[2]);
+    x<cudaq::ctrl>(q[2], q[1]);
+    reset(q[2]);
+    h(q[0]);
+    mz(q[0]);
+    mz(q[1]);
+    mz(q[2]);
+  };
+  const double gamma = 0.3;
+  cudaq::noise_model noise;
+  noise.add_all_qubit_channel("y", cudaq::amplitude_damping_channel(gamma));
+
+  // Bits: mid-circuit q0, final q0 (uniform), q1 (XOR of the mid-circuit
+  // bit and q2 before its reset), q2 (always 0).
+  const double pOne = 1.0 - gamma;
+  const double pFlip = std::sin(1.0) * std::sin(1.0);
+  std::vector<std::pair<std::string, double>> expected;
+  for (const char *finalQ0 : {"0", "1"}) {
+    const auto bits = [&](const char *mid, const char *q1) {
+      return std::string(mid) + finalQ0 + q1 + "0";
+    };
+    expected.emplace_back(bits("1", "1"), 0.5 * pOne * (1.0 - pFlip));
+    expected.emplace_back(bits("1", "0"), 0.5 * pOne * pFlip);
+    expected.emplace_back(bits("0", "1"), 0.5 * (1.0 - pOne) * pFlip);
+    expected.emplace_back(bits("0", "0"), 0.5 * (1.0 - pOne) * (1.0 - pFlip));
+  }
+
+  const std::size_t shots = 4000;
+  for (const char *mode : {"immediate", "replay"}) {
+    for (const char *budget : {static_cast<const char *>(nullptr), "0"}) {
+      ScopedEnvVar readoutEnv("CUDAQ_PTSBE_READOUT", mode);
+      ScopedEnvVar cacheEnv("CUDAQ_PTSBE_CACHE_BYTES", budget);
+      cudaq::set_random_seed(31415);
+      sample_options opts{.shots = shots, .noise = noise};
+      opts.ptsbe.explicit_measurements = true;
+      const auto res = sample(opts, kernel);
+
+      const std::string label = std::string("mode=") + mode +
+                                " budget=" + (budget ? budget : "default");
+      EXPECT_EQ(res.get_total_shots(), shots) << label;
+      std::size_t seen = 0;
+      for (const auto &[bits, probability] : expected) {
+        seen += res.count(bits);
+        EXPECT_NEAR(static_cast<double>(res.count(bits)) / shots, probability,
+                    0.03)
+            << label << " bits=" << bits;
+      }
+      EXPECT_EQ(seen, shots) << label;
+    }
   }
 }
 
