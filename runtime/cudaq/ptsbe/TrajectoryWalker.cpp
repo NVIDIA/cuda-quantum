@@ -501,7 +501,14 @@ struct QueuedNoiseOp {
 struct QueuedResetFlipX {
   std::size_t qubit = 0;
 };
-using QueuedOp = std::variant<QueuedGateOp, QueuedNoiseOp, QueuedResetFlipX>;
+// Projection of `qubit` onto an outcome whose probability is already known.
+struct QueuedProjection {
+  std::size_t qubit = 0;
+  bool outcome = false;
+  double probability = 1.0;
+};
+using QueuedOp = std::variant<QueuedGateOp, QueuedNoiseOp, QueuedResetFlipX,
+                              QueuedProjection>;
 
 struct NoPendingDecision {};
 struct PendingResidual {
@@ -720,6 +727,8 @@ private:
         }
       } else if (const auto *flip = std::get_if<QueuedResetFlipX>(&op)) {
         sim_.applyGate(resetXTasks_[flip->qubit]);
+      } else if (const auto *proj = std::get_if<QueuedProjection>(&op)) {
+        projectKnownOutcome(proj->qubit, proj->outcome, proj->probability);
       }
     }
     queue.clear();
