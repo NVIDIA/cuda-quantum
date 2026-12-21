@@ -238,13 +238,15 @@ void cudaq::bindSamplePTSBE(nanobind::module_ &mod) {
 
   nanobind::class_<ptsbe::OrderedSamplingStrategy, ptsbe::PTSSamplingStrategy>(
       ptsbe, "OrderedSamplingStrategy",
-      "Sample trajectories sorted by probability in descending order.")
+      "Sample trajectories sorted by probability in descending order. "
+      "Supports unitary mixture channels only.")
       .def(nanobind::init<>(), "Create an ordered strategy.");
 
   nanobind::class_<ptsbe::ExhaustiveSamplingStrategy,
                    ptsbe::PTSSamplingStrategy>(
       ptsbe, "ExhaustiveSamplingStrategy",
-      "Enumerate all possible trajectories in lexicographic order.")
+      "Enumerate all possible trajectories in lexicographic order. "
+      "Supports unitary mixture channels only.")
       .def(nanobind::init<>(), "Create an exhaustive strategy.");
 
   // Trace instruction type enum

@@ -152,7 +152,7 @@ CUDAQ_TEST(KrausTrajectoryTest, BuilderMeasurementOutcomes) {
   EXPECT_TRUE(plain.branch_probabilities.empty());
 
   // One probability per outcome.
-  EXPECT_THROW(KrausTrajectory::builder()
+  EXPECT_THROW((void)KrausTrajectory::builder()
                    .setProbability(0.5)
                    .setMeasurementOutcomes({true, false}, {0.25})
                    .build(),

@@ -161,6 +161,10 @@ def sample(kernel,
     executions by unique noise configuration, enabling efficient noisy
     sampling of many shots.
 
+    ``reset``, mid-circuit measurements (with ``explicit_measurements``) and
+    noise channels that are not unitary mixtures are supported on the
+    ``nvidia`` and ``qpp-cpu`` targets.
+
     When called with list arguments (broadcast mode), executes the kernel
     for each set of arguments and returns a list of results.
 
@@ -176,7 +180,8 @@ def sample(kernel,
           of PTS.
       sampling_strategy (``PTSSamplingStrategy`` or ``None``): Strategy for
           trajectory generation. ``None`` uses the default probabilistic
-          sampling strategy.
+          sampling strategy, the only one that supports a noise channel
+          that is not a unitary mixture.
       shot_allocation (``ShotAllocationStrategy`` or ``None``): Strategy for
           allocating shots across trajectories. ``None`` uses the default
           proportional (weight-based) allocation.
@@ -187,8 +192,8 @@ def sample(kernel,
           data on the result. Defaults to ``False``.
       explicit_measurements (bool): List every measurement in the order it
           happened, as in ``cudaq.sample``, instead of one bit per measured
-          qubit by qubit index. Also populates the sequential data. Defaults
-          to ``False``.
+          qubit by qubit index. Also populates the sequential data. Required
+          for a mid-circuit measurement. Defaults to ``False``.
       qubit_batch_sizes (int, list of int or ``None``): Number of qubits
           sampled at a time on the ``tensornet`` target. In a list, the last
           entry repeats. With ``None``, only trajectories with few shots are
@@ -269,6 +274,9 @@ def sample_async(kernel,
     """
     Asynchronously sample using PTSBE. Returns a future whose result
     can be retrieved via ``.get()``.
+
+    ``reset``, mid-circuit measurements and noise channels that are not
+    unitary mixtures are not supported, see ``Raises``.
 
     Args:
       kernel: The quantum kernel to execute.

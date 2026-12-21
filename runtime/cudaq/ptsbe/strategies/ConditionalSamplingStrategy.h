@@ -22,6 +22,7 @@ using TrajectoryPredicate = std::function<bool(const cudaq::KrausTrajectory &)>;
 
 /// @brief Conditional trajectory sampling strategy
 /// Samples trajectories that satisfy a user-defined predicate function.
+/// Supports unitary mixture channels only.
 class ConditionalSamplingStrategy : public PTSSamplingStrategy {
 public:
   /// @brief Construct with a predicate function and optional random seed
