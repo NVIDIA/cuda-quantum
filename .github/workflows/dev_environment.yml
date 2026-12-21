@@ -496,6 +496,7 @@ jobs:
         env:
           IMAGE_REF: ${{ needs.metadata.outputs.image_name }}@${{ steps.docker_build.outputs.digest }}
         run: |
+          retry() { for n in 1 2 3; do "$@" && return 0; [ $n -lt 3 ] && sleep $((15*n*n)); done; return 1; }
           max_bytes=$((5 * 1000 * 1000 * 1000))
           report_layers() {
             local manifest_file=$1 label=$2
@@ -515,7 +516,7 @@ jobs:
 
           rm -f /tmp/layer_size_over_limit
           echo "=== Docker layer sizes for $IMAGE_REF ==="
-          docker buildx imagetools inspect "$IMAGE_REF" --raw > /tmp/index.json
+          retry docker buildx imagetools inspect "$IMAGE_REF" --raw > /tmp/index.json
           media_type=$(jq -r '.mediaType' /tmp/index.json)
           repo="${IMAGE_REF%@*}"
 
@@ -524,7 +525,7 @@ jobs:
             digests=$(jq -r '.manifests[] | select(.platform.architecture != null and .platform.architecture != "unknown") | .digest' /tmp/index.json)
             for digest in $digests; do
               platform=$(jq -r --arg d "$digest" '.manifests[] | select(.digest == $d) | "\(.platform.os)/\(.platform.architecture)"' /tmp/index.json)
-              docker buildx imagetools inspect "$repo@$digest" --raw > /tmp/platform_manifest.json
+              retry docker buildx imagetools inspect "$repo@$digest" --raw > /tmp/platform_manifest.json
               report_layers /tmp/platform_manifest.json "$platform"
             done
           else
