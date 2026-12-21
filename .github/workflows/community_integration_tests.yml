@@ -12,7 +12,7 @@ on:
       cudaq_test_image:
         type: string
         required: false
-        description: 'CUDA-Q image to test. Defaults to the configured nightly image'
+        description: 'CUDA-Q image with anonymous manifest access. Defaults to the configured nightly image'
       commit_sha:
         type: string
         required: false
@@ -25,7 +25,7 @@ permissions:
   packages: read
 
 jobs:
-  # Resolve the source image directly without publishing or updating a shared tag.
+  # Resolve the source image digest for direct pulls in the container jobs.
   setup:
     name: Configure jobs
     runs-on: ubuntu-latest
@@ -35,13 +35,6 @@ jobs:
     outputs:
       cudaq_test_image: ${{ steps.image.outputs.image }}
     steps:
-      - name: Log in to GitHub CR
-        uses: docker/login-action@v4
-        with:
-          registry: ghcr.io
-          username: ${{ github.actor }}
-          password: ${{ github.token }}
-
       - name: Resolve image digest
         id: image
         env:
@@ -54,19 +47,17 @@ jobs:
           fi
           retry curl -fL https://github.com/regclient/regclient/releases/latest/download/regctl-linux-amd64 -o regctl
           chmod 755 regctl
-          digest=$(./regctl image digest "$CUDAQ_TEST_IMAGE")
+          digest=$(retry ./regctl image digest -- "$CUDAQ_TEST_IMAGE")
           echo "image=${CUDAQ_TEST_IMAGE%@*}@$digest" >> "$GITHUB_OUTPUT"
 
   metadata:
     name: Retrieve commit info
     runs-on: ubuntu-latest
     needs: setup
+    # GitHub-hosted runners supply the GitHub token for GHCR images automatically.
     container:
       image: ${{ needs.setup.outputs.cudaq_test_image }}
       options: --user root
-      credentials:
-        username: ${{ github.actor }}
-        password: ${{ github.token }}
     outputs:
       cudaq_commit: ${{ steps.commit-sha.outputs.sha }}
     steps:
@@ -119,9 +110,6 @@ jobs:
     container:
       image: ${{ needs.setup.outputs.cudaq_test_image }}
       options: --user root
-      credentials:
-        username: ${{ github.actor }}
-        password: ${{ github.token }}
 
     steps:
       - name: Get code
