@@ -277,6 +277,13 @@ bool quantum_platform::is_emulated(std::size_t qpu_id) const {
   return runtimeEndpoints[qpu_id].isEmulated;
 }
 
+bool quantum_platform::supports_batched_run(std::size_t qpu_id) const {
+  validateQpuId(qpu_id);
+  const auto &endpoint = runtimeEndpoints[qpu_id];
+  return endpoint.supportsBatchedRun.value_or(endpoint.isRemote ||
+                                              endpoint.isEmulated);
+}
+
 bool quantum_platform::supports_jit(std::size_t qpu_id) const {
   validateQpuId(qpu_id);
   return runtimeEndpoints[qpu_id].supportsJit;
