@@ -249,6 +249,7 @@ std::complex<double> MPSSimulationState<ScalarType>::computeOverlap(
 
   // Clean up
   HANDLE_CUDA_ERROR(cudaFree(m_dOverlap));
+  HANDLE_CUTN_ERROR(cutensornetDestroyWorkspaceDescriptor(workDesc));
   HANDLE_CUTN_ERROR(cutensornetDestroyContractionOptimizerInfo(m_tnPath));
   HANDLE_CUTN_ERROR(cutensornetDestroyContractionOptimizerConfig(m_tnConfig));
   HANDLE_CUTN_ERROR(cutensornetDestroyNetwork(m_tnDescr));

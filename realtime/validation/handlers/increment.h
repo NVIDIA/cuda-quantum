@@ -11,11 +11,13 @@
 /// @file increment.h
 /// @brief The caller's side of the `rpc_increment` handler: its function id, a
 ///        well-formed request, and a check of its result.  Independent of
-///        transport and of `gtest`.
+///        transport and of `gtest`.  The service's side is in
+///        increment_host.cpp and increment_device.cu.
 ///
-/// Every header in this directory has the same shape, a namespace named for
-/// the handler holding `kFunctionId`, `request()` and `check_result()`, so
-/// code that runs several handlers can treat them alike.
+/// Every handler's `<name>.h` in this directory has the same shape, a
+/// namespace named for the handler holding `kName`, `kFunctionId`, `request()`
+/// and `check_result()`, so code that runs several handlers can treat them
+/// alike.
 
 #include "cudaq/realtime/daemon/dispatcher/dispatch_kernel_launch.h"
 #include "cudaq/realtime/testing/rpc_frame.h"
@@ -26,7 +28,9 @@
 
 namespace cudaq::realtime::testing::increment {
 
-inline constexpr std::uint32_t kFunctionId = fnv1a_hash("rpc_increment");
+/// The name the service registers the handler under and reports on `READY`.
+inline constexpr const char *kName = "rpc_increment";
+inline constexpr std::uint32_t kFunctionId = fnv1a_hash(kName);
 
 /// A well-formed request for this handler.
 inline RequestFields request(std::uint32_t request_id) {

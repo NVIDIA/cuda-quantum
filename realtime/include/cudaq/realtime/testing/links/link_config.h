@@ -30,7 +30,8 @@
 namespace cudaq::realtime::testing {
 
 struct LinkConfig {
-  /// Path to `cudaq-realtime-test-server`.
+  /// Path to the test server: a build of the server source with the handler
+  /// files a test chose (`cudaq_realtime_add_test_server`).
   std::string server_binary;
   /// The dispatcher's kernel type: the server's `--dispatch=`, and the
   /// provider's matching mode.
@@ -40,6 +41,10 @@ struct LinkConfig {
   /// The ring geometry, given to both ends and checked against `READY`.
   std::uint32_t num_slots;
   std::size_t slot_size;
+  /// The names of the handlers the server must serve, checked against
+  /// `READY`.  The server's build chooses them; this states what the test
+  /// relies on.
+  std::vector<std::string> handlers;
 };
 
 namespace detail {
@@ -78,6 +83,13 @@ inline bool check_ready(const ServiceLink &link, const LinkConfig &config,
       !check_field(link, "dispatch", dispatch_name(config.kernel_type),
                    error) ||
       !check_field(link, "dispatcher", config.dispatcher, error))
+    return false;
+  // The handlers the server was built with, against the ones the test calls.
+  if (config.handlers.empty()) {
+    error = "LinkConfig names no handlers; list the ones the test calls";
+    return false;
+  }
+  if (!check_field(link, "handlers", handlers_field(config.handlers), error))
     return false;
   // Geometry comes from the handshake: both ends must agree on the slot
   // stride or every datagram is dropped as oversized.

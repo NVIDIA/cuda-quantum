@@ -34,11 +34,10 @@
 
 extern "C" void
 setup_rpc_increment_function_table_host(cudaq_function_entry_t *entries);
-extern "C" void
-setup_rpc_increment_function_table(cudaq_function_entry_t *entries);
 extern "C" cudaq_status_t
-setup_rpc_increment_function_table_linked(cudaq_function_entry_t *entries,
-                                          cudaq_dispatcher_t *dispatcher);
+setup_rpc_increment_function_table(cudaq_function_entry_t *entries,
+                                   cudaq_dispatcher_t *dispatcher,
+                                   cudaq_kernel_type_t kernel_type);
 
 namespace {
 // Receiver and RoCE settings. parse_args() validates the common geometry;
@@ -434,16 +433,12 @@ int main(int argument_count, char **arguments) {
         // The handler table lives on device.
         HANDLE_CUDA_ERROR(cudaMalloc(&resources.device_entries,
                                      sizeof(cudaq_function_entry_t)));
-        // Unified GPU dispatch links its module at runtime, so resolve the
-        // handler address from that module. Separate dispatch uses this
-        // executable's device-linked handler via the setup kernel.
-        if (config.unified)
-          HANDLE_REALTIME_ERROR(setup_rpc_increment_function_table_linked(
-              resources.device_entries, resources.dispatcher));
-        else {
-          setup_rpc_increment_function_table(resources.device_entries);
-          HANDLE_CUDA_ERROR(cudaGetLastError());
-        }
+        // Unified GPU dispatch links its module at runtime, so the handler
+        // address comes from that module. Separate dispatch uses this
+        // executable's device-linked handler.
+        HANDLE_REALTIME_ERROR(setup_rpc_increment_function_table(
+            resources.device_entries, resources.dispatcher,
+            config.unified ? CUDAQ_KERNEL_UNIFIED : CUDAQ_KERNEL_REGULAR));
         table.entries = resources.device_entries;
       }
       // Register the table with dispatch and any bridge that needs it; the

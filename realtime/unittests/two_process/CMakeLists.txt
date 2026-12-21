@@ -19,4 +19,6 @@ target_include_directories(cudaq-realtime-two-process INTERFACE
   ${CUDAToolkit_INCLUDE_DIRS}
 )
 
-target_link_libraries(cudaq-realtime-two-process INTERFACE GTest::gtest)
+# The handler contracts the expectations are built on (validation/handlers/).
+target_link_libraries(cudaq-realtime-two-process INTERFACE
+  GTest::gtest cudaq-realtime-handler-headers)

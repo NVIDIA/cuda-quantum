@@ -14,7 +14,7 @@ harness rather than a separate executable:
   its launcher when given `--dispatcher=grid`.
 - [`hsb_tools.cmake`](../validation/hsb_tools.cmake) embeds the kernel in
   `roce_app` with `cudaq_realtime_add_dispatch_kernel`.
-- [`rpc_increment_handler.cu`](../validation/rpc_increment_handler.cu)
+- [`increment_device.cu`](../validation/handlers/increment_device.cu)
   contains the exported grid-stride RPC handler.
 - [`roce_test.sh`](../validation/roce_test.sh) runs the same emulator or FPGA
   latency flow used by the built-in dispatcher.
