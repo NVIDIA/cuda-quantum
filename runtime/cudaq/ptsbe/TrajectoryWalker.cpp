@@ -674,9 +674,10 @@ public:
           si;
 
     std::vector<QueuedOp> queue;
-    replayRange(leaf.trajectory.kraus_selections,
-                leaf.trajectory.measurement_outcomes, leaf.resetOutcomes,
-                traceToSelection, trace_.size(), 0, queue);
+    replayRange(
+        leaf.trajectory.kraus_selections, leaf.trajectory.measurement_outcomes,
+        leaf.trajectory.branch_probabilities, leaf.resetOutcomes,
+        leaf.resetProbabilities, traceToSelection, trace_.size(), 0, queue);
     flushQueue(queue);
     return sampleAndStitchTerminal(leaf.trajectory.measurement_outcomes, shots);
   }
@@ -753,13 +754,20 @@ private:
   }
 
   // Replay instructions `0 .. (stopTraceIdx, stopTargetSubIdx)` inclusive from
-  // `|0>` (`stopTraceIdx == trace_.size()` replays the entire trace).
+  // `|0>` (`stopTraceIdx == trace_.size()` replays the entire trace). The
+  // operations are left in `queue`. Each projection uses the probability
+  // found during the walk, so it needs no pass over the state and is fused
+  // with the gates around it.
   void replayRange(const std::vector<cudaq::KrausSelection> &selections,
                    const std::vector<bool> &measurementOutcomes,
+                   const std::vector<double> &measurementProbabilities,
                    const std::vector<bool> &resetOutcomes,
+                   const std::vector<double> &resetProbabilities,
                    const std::vector<std::size_t> &traceToSelection,
                    std::size_t stopTraceIdx, std::size_t stopTargetSubIdx,
                    std::vector<QueuedOp> &queue) {
+    assert(measurementProbabilities.size() == measurementOutcomes.size());
+    assert(resetProbabilities.size() == resetOutcomes.size());
     sim_.setToZeroState();
     logNormGain_ = 0.0;
     stateNeedsNorm_ = false;
@@ -794,11 +802,11 @@ private:
         for (std::size_t t = 0; t < lastT; ++t) {
           if (!measLayout_.isMidCircuit[ti][t])
             continue;
-          flushQueue(queue);
           assert(mIdx < measurementOutcomes.size());
-          (void)walker_.project(inst.targets[t], measurementOutcomes[mIdx++]);
-          logNormGain_ = 0.0;
-          stateNeedsNorm_ = false;
+          queue.push_back(QueuedProjection{inst.targets[t],
+                                           measurementOutcomes[mIdx],
+                                           measurementProbabilities[mIdx]});
+          ++mIdx;
         }
         break;
       }
@@ -807,12 +815,11 @@ private:
         const std::size_t lastT =
             (ti == stopTraceIdx) ? stopTargetSubIdx + 1 : inst.targets.size();
         for (std::size_t t = 0; t < lastT; ++t) {
-          flushQueue(queue);
           assert(rIdx < resetOutcomes.size());
-          const bool outcome = resetOutcomes[rIdx++];
-          (void)walker_.project(inst.targets[t], outcome);
-          logNormGain_ = 0.0;
-          stateNeedsNorm_ = false;
+          const bool outcome = resetOutcomes[rIdx];
+          queue.push_back(QueuedProjection{inst.targets[t], outcome,
+                                           resetProbabilities[rIdx]});
+          ++rIdx;
           if (outcome)
             queue.push_back(QueuedResetFlipX{inst.targets[t]});
         }
@@ -981,7 +988,8 @@ private:
       }
     } else {
       replayRange(node.krausSelections, node.measurementOutcomes,
-                  node.resetOutcomes, traceToSelection, node.traceIdx,
+                  node.branchProbabilities, node.resetOutcomes,
+                  node.resetProbabilities, traceToSelection, node.traceIdx,
                   node.targetSubIdx, node.queuedOperators);
     }
 
