@@ -1170,7 +1170,7 @@ launch_unified_dispatch_kernel(void *transport_ctx, size_t tx_stride_sz,
                                cudaq_function_entry_t *function_table,
                                size_t func_count, volatile int *shutdown_flag,
                                std::uint64_t *stats, std::uint32_t threads_per_block,
-                               cudaStream_t stream) {
+                               cudaStream_t stream, cudaKernel_t /*kernel*/) {
   cudaq_unified_dispatch_kernel<<<1, threads_per_block, 0, stream>>>(
       transport_ctx, tx_stride_sz, shutdown_flag, function_table, func_count,
       stats);
@@ -1394,7 +1394,7 @@ protected:
   bool launch(void *transport_ctx) {
     launch_unified_dispatch_kernel(transport_ctx, kSlotSize, d_entries_,
                                    kRpcFuncCount, d_shutdown_flag_, d_stats_,
-                                   kThreadsPerBlock, stream_);
+                                   kThreadsPerBlock, stream_, nullptr);
     const cudaError_t err = cudaGetLastError();
     EXPECT_EQ(err, cudaSuccess) << cudaGetErrorString(err);
     kernel_live_ = (err == cudaSuccess);
@@ -1628,7 +1628,7 @@ TEST_F(UnifiedDispatchKernelTest, DispatcherApi) {
       return nullptr;
     if (cudaq_dispatcher_set_function_table(d, &table) != CUDAQ_OK ||
         cudaq_dispatcher_set_unified_launch(d, launch_unified_dispatch_kernel,
-                                            d_ctx_) != CUDAQ_OK) {
+                                            d_ctx_, nullptr) != CUDAQ_OK) {
       cudaq_dispatcher_destroy(d);
       return nullptr;
     }
@@ -1721,7 +1721,7 @@ TEST_F(UnifiedDispatchKernelTest, LivesBesideAResidentKernel) {
   ASSERT_EQ(cudaq_dispatcher_set_function_table(dispatcher_, &table),
             CUDAQ_OK);
   ASSERT_EQ(cudaq_dispatcher_set_unified_launch(
-                dispatcher_, launch_unified_dispatch_kernel, d_ctx_),
+                dispatcher_, launch_unified_dispatch_kernel, d_ctx_, nullptr),
             CUDAQ_OK);
 
   ResidentPeer peer;

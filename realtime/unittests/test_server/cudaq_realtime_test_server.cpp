@@ -89,8 +89,9 @@
 /// binary's device code (one cudaq_realtime_add_dispatch_kernel call in this
 /// directory's CMakeLists.txt), so the run-time link that the handler lookup
 /// triggers also takes the kernel; and step [5k] looks the kernel up and
-/// hands the dispatcher a launcher, launch_own_dispatcher(), which
-/// cudaq_dispatcher_start calls in place of launching its own kernel.
+/// hands the dispatcher a launcher, launch_own_dispatcher(), and the kernel,
+/// which cudaq_dispatcher_start passes back to the launcher when it calls it
+/// in place of launching its own kernel.
 ///
 /// ORDERING RULE: the READY line is printed BEFORE cudaq_bridge_connect().
 /// A rendezvous transport blocks in connect() until the caller dials in, while
@@ -304,32 +305,29 @@ struct ServerResources {
 };
 
 #ifdef CUDAQ_REALTIME_TEST_SERVER_DEVICE_PATH
-// The --dispatcher= kernel, looked up in the dispatcher's linked module in
-// [5k].  cudaq_unified_launch_fn_t carries no user data, hence file scope.
-cudaKernel_t g_own_dispatcher = nullptr;
-
 // What cudaq_dispatcher_start calls in place of launching its own kernel when
 // --dispatcher= is given: the application picks the grid and launch form, and
-// launches through the driver API, the same on CUDA 12 and 13.
-// single_thread_dispatcher works on one thread, so one block of one thread,
-// where the block-partitioned increment handler does all of its bytes.  The
-// arguments are the kernel's parameters, in order.  Launched on `stream`,
-// which cudaq_dispatcher_stop waits on; a failure fails start().
+// launches through the driver API, the same on CUDA 12 and 13.  `kernel` is
+// the --dispatcher= kernel [5k] looked up in this dispatcher's module and
+// handed over with the launcher.  single_thread_dispatcher works on one
+// thread, so one block of one thread, where the block-partitioned increment
+// handler does all of its bytes.  The arguments are the kernel's parameters,
+// in order.  Launched on `stream`, which cudaq_dispatcher_stop waits on; a
+// failure fails start().
 cudaq_status_t launch_own_dispatcher(void *transport_ctx, size_t tx_stride_sz,
                                      cudaq_function_entry_t *function_table,
                                      size_t func_count,
                                      volatile int *shutdown_flag,
                                      std::uint64_t *stats,
                                      std::uint32_t /*threads_per_block*/,
-                                     cudaStream_t stream) {
+                                     cudaStream_t stream, cudaKernel_t kernel) {
   void *args[] = {&transport_ctx,  &tx_stride_sz, &shutdown_flag,
                   &function_table, &func_count,   &stats};
   CUlaunchConfig launch{};
   launch.gridDimX = launch.gridDimY = launch.gridDimZ = 1;
   launch.blockDimX = launch.blockDimY = launch.blockDimZ = 1;
   launch.hStream = stream;
-  return cudaq::realtime::testing::launch_kernel_ex(&launch, g_own_dispatcher,
-                                                    args);
+  return cudaq::realtime::testing::launch_kernel_ex(&launch, kernel, args);
 }
 #endif
 
@@ -494,13 +492,15 @@ int main(int argc, char **argv) {
   //      the dispatcher's.  The handler lookups in [5] linked the module from
   //      this binary's device code, which holds the kernel too (embedded by
   //      the build), so the kernel is looked up the same way.  The launcher
-  //      takes the bridge's transport context, hence the NULL here.
+  //      takes the bridge's transport context, hence the NULL here, and the
+  //      kernel, which the dispatcher hands back to it.
+  cudaKernel_t own_kernel = nullptr;
   if (!cfg.dispatcher.empty() &&
-      (cudaq_dispatcher_get_device_kernel(res.dispatcher,
-                                          cfg.dispatcher.c_str(),
-                                          &g_own_dispatcher) != CUDAQ_OK ||
-       cudaq_dispatcher_set_unified_launch(
-           res.dispatcher, launch_own_dispatcher, nullptr) != CUDAQ_OK)) {
+      (cudaq_dispatcher_get_device_kernel(
+           res.dispatcher, cfg.dispatcher.c_str(), &own_kernel) != CUDAQ_OK ||
+       cudaq_dispatcher_set_unified_launch(res.dispatcher,
+                                           launch_own_dispatcher, nullptr,
+                                           own_kernel) != CUDAQ_OK)) {
     std::cerr << "ERROR: cannot run dispatch kernel '" << cfg.dispatcher << "'"
               << std::endl;
     return 1;
