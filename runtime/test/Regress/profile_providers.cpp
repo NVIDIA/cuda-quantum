@@ -106,7 +106,7 @@
 // CHECK-NEXT:  decomposition{basis={h,s,t,x,y,z,swap,x(1),y(1),z(1),r1,rx,ry,rz}
 // CHECK:       cc-loop-unroll{{.*}} unroll-only-index-use-loops=false
 // CHECK:       phase-folding
-// CHECK:       func.func(fuse-1q-to-u3{basis={h,s,t,x,y,z,swap,x(1),y(1),z(1),r1,rx,ry,rz} cost=clifford-t-free epsilon=1.000000e-10}
+// CHECK:       func.func(fuse-1q-to-u3{basis={h,s,t,x,y,z,swap,x(1),y(1),z(1),r1,rx,ry,rz} commute=true cost=clifford-t-free epsilon=1.000000e-10}
 // CHECK:       clifford-t-synthesis{epsilon=1.000000e-10
 // CHECK:       basis-conversion{basis={h,s,t,x,y,z,swap,x(1),y(1),z(1)}
 // CHECK-NEXT: post-finalize: default
@@ -127,13 +127,13 @@
 // chain with a rotation into a `u3`, which the basis keeps.
 // CHECK-LABEL: t-count to u3 level 2:
 // CHECK:       phase-folding
-// CHECK:       func.func(fuse-1q-to-u3{basis={u3,h,x(1)} cost=clifford-t-free epsilon=1.000000e-10}
+// CHECK:       func.func(fuse-1q-to-u3{basis={u3,h,x(1)} commute=true cost=clifford-t-free epsilon=1.000000e-10}
 // CHECK-NEXT:  basis-conversion{basis={u3,h,x(1)}
 // CHECK-NEXT: post-finalize: default
 
 // CHECK-LABEL: t-count to u3 level 1:
 // CHECK-NOT:   phase-folding
-// CHECK:       func.func(fuse-1q-to-u3{basis={u3,h,x(1)} cost=clifford-t-free epsilon=1.000000e-10}
+// CHECK:       func.func(fuse-1q-to-u3{basis={u3,h,x(1)} commute=true cost=clifford-t-free epsilon=1.000000e-10}
 // CHECK-NEXT:  basis-conversion{basis={u3,h,x(1)}
 
 // CHECK-LABEL: t-count to u3 level 0:
@@ -199,7 +199,7 @@
 // CHECK-NEXT:  decomposition{basis={h,rx,ry,rz,x,z(1),x(1)}
 // CHECK:       cc-loop-unroll
 // CHECK:       quake-simplify
-// CHECK:       func.func(fuse-1q-to-u3{basis={h,rx,ry,rz,x,z(1)} cost=gate-count
+// CHECK:       func.func(fuse-1q-to-u3{basis={h,rx,ry,rz,x,z(1)} commute=true cost=gate-count
 // CHECK-NEXT:  basis-conversion{basis={h,rx,ry,rz,x,z(1)}
 // CHECK:       cc-loop-unroll
 // CHECK:       add-wireset

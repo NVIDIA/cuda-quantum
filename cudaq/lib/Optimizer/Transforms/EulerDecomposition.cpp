@@ -14,28 +14,10 @@
 #include "llvm/ADT/STLExtras.h"
 #include <cmath>
 #include <complex>
-#include <limits>
 #include <numbers>
 
 using namespace mlir;
 using cudaq::quake::Pauli;
-
-/// One unit in the last place of a double in [4, 8). Every Euler angle has a
-/// magnitude of at most 2*pi, which lies in that range, so the unit bounds the
-/// spacing of doubles near any of them.
-static constexpr double ulpAtTwoPi = 4 * std::numeric_limits<double>::epsilon();
-
-/// The absolute drift, in multiples of `ulpAtTwoPi`, assumed for an Euler angle
-/// computed from a product of constant gates. The bound covers the chains in
-/// the tests and benchmarks; a chain that drifts further only misses a snap and
-/// keeps an approximate rotation, and the rewrite stays exact up to the drift.
-static constexpr double eulerAngleUlps = 8;
-
-/// An Euler angle within this distance, about 7e-15 radians, of a degenerate
-/// middle angle or a multiple of pi/4 is treated as that value.
-/// https://github.com/NVIDIA/cuda-quantum/issues/5680 tracks making exact-angle
-/// matching consistent across passes.
-static constexpr double roundoffTolerance = eulerAngleUlps * ulpAtTwoPi;
 
 double cudaq::opt::snapAngleToQuarterTurn(double angle) {
   if (auto quarterTurns = cudaq::opt::detail::matchMultipleOfPi(
@@ -63,6 +45,12 @@ double cudaq::opt::snapAngleToQuarterTurn(double angle) {
 cudaq::opt::EulerDecomposition
 cudaq::opt::EulerDecomposition::get(const Eigen::Matrix2cd &u, Pauli outerAxis,
                                     Pauli middleAxis) {
+  return get(u, outerAxis, middleAxis, std::arg(u.determinant()) / 2);
+}
+
+cudaq::opt::EulerDecomposition
+cudaq::opt::EulerDecomposition::get(const Eigen::Matrix2cd &u, Pauli outerAxis,
+                                    Pauli middleAxis, double globalPhase) {
   // The coefficients below are indexed by `Pauli`.
   static_assert(static_cast<unsigned>(Pauli::I) == 0 &&
                 static_cast<unsigned>(Pauli::X) == 1 &&
@@ -72,7 +60,6 @@ cudaq::opt::EulerDecomposition::get(const Eigen::Matrix2cd &u, Pauli outerAxis,
           (outerAxis == Pauli::X && middleAxis == Pauli::Z)) &&
          "only ZXZ and XZX are emitted");
   using namespace std::complex_literals;
-  const double globalPhase = std::arg(u.determinant()) / 2;
   const Eigen::Matrix2cd su = std::exp(-1i * globalPhase) * u;
 
   const std::array<double, 4> coefficients{
@@ -117,7 +104,7 @@ StringRef cudaq::opt::EulerDecomposition::formName() const {
 }
 
 /// Return the matrix of a `u3` op.
-static std::optional<Eigen::Matrix2cd> getMatrix(cudaq::quake::U3Op u3) {
+static std::optional<Eigen::Matrix2cd> getU3Matrix(cudaq::quake::U3Op u3) {
   SmallVector<std::complex<double>, 4> columnMajor;
   u3.getOperatorMatrix(columnMajor);
   if (columnMajor.size() != 4) {
@@ -136,9 +123,49 @@ cudaq::opt::EulerDecomposition::get(cudaq::quake::U3Op u3) {
     if (name == "xzx")
       axes = std::pair{Pauli::X, Pauli::Z};
 
-  if (auto matrix = getMatrix(u3))
+  std::optional<Eigen::Matrix2cd> matrix = getU3Matrix(u3);
+  if (!matrix)
+    return std::nullopt;
+  std::optional<double> phi =
+      cudaq::opt::factory::maybeValueOfFloatConstant(u3.getParameters()[1]);
+  std::optional<double> lambda =
+      cudaq::opt::factory::maybeValueOfFloatConstant(u3.getParameters()[2]);
+  if (!phi || !lambda)
     return EulerDecomposition::get(*matrix, axes.first, axes.second);
-  return std::nullopt;
+  // The adjoint is `u3(-theta, -lambda, -phi)`.
+  const double globalPhase = u3.isAdj() ? getU3GlobalPhase(-*lambda, -*phi)
+                                        : getU3GlobalPhase(*phi, *lambda);
+  return EulerDecomposition::get(*matrix, axes.first, axes.second, globalPhase);
+}
+
+double cudaq::opt::getU3GlobalPhase(double phi, double lambda) {
+  return std::remainder(phi + lambda, 2 * std::numbers::pi) / 2;
+}
+
+Eigen::Matrix2cd cudaq::opt::EulerDecomposition::getMatrix() const {
+  using namespace std::complex_literals;
+  return std::exp(1i * phase) * getRotationMatrix(outer, angles[2]) *
+         getRotationMatrix(middle, angles[1]) *
+         getRotationMatrix(outer, angles[0]);
+}
+
+cudaq::opt::EulerDecomposition cudaq::opt::EulerDecomposition::toZXZ() const {
+  if (outer == Pauli::Z && middle == Pauli::X)
+    return *this;
+  assert(outer == Pauli::X && middle == Pauli::Z &&
+         "only ZXZ and XZX are supported");
+  const auto [a0, b, a2] = angles;
+  /// Whenever one of the XZX angles is zero, it is a valid ZXZ decomposition
+  std::array<double, 3> zxzAngles;
+  if (std::fabs(a0) <= roundoffTolerance)
+    zxzAngles = {b, a2, 0.0};
+  else if (std::fabs(a2) <= roundoffTolerance)
+    zxzAngles = {0.0, a0, b};
+  else if (std::fabs(b) <= roundoffTolerance)
+    zxzAngles = {0.0, snapAngleToQuarterTurn(a0 + a2), 0.0};
+  else
+    return get(getMatrix(), Pauli::Z, Pauli::X);
+  return {Pauli::Z, Pauli::X, zxzAngles, phase};
 }
 
 /// `U3(theta, phi, lambda) = exp(i(phi+lambda)/2) Rz(phi) Ry(theta) Rz(lambda)`
@@ -146,24 +173,36 @@ cudaq::opt::EulerDecomposition::get(cudaq::quake::U3Op u3) {
 /// `Rz(a2) Rx(b) Rz(a0)` is `U3(b, a2 - pi/2, a0 + pi/2)` up to the phase
 /// `(a0 + a2)/2`.
 std::array<double, 3> cudaq::opt::EulerDecomposition::toU3Angles() const {
-  assert(outer == Pauli::Z && middle == Pauli::X &&
-         "u3 angles are read from the ZXZ form");
   constexpr double halfPi = std::numbers::pi / 2;
-  const double theta = angles[1];
-  double phi = angles[2] - halfPi;
-  double lambda = angles[0] + halfPi;
+  const std::array<double, 3> zxz = toZXZ().angles;
+  const double theta = zxz[1];
+  double phi = zxz[2] - halfPi;
+  double lambda = zxz[0] + halfPi;
   // Without a middle rotation only phi + lambda is meaningful. Put it all in
   // lambda, which reads as `U3(0, 0, lambda) = R1(lambda)`.
   if (theta == 0.0) {
-    lambda = angles[0] + angles[2];
+    lambda = zxz[0] + zxz[2];
     phi = 0.0;
   }
   return {theta, snapAngleToQuarterTurn(phi), snapAngleToQuarterTurn(lambda)};
 }
 
+Eigen::Matrix2cd cudaq::opt::getRotationMatrix(Pauli axis, double angle) {
+  assert((axis == Pauli::X || axis == Pauli::Z) && "only X and Z rotations");
+  using namespace std::complex_literals;
+  const double c = std::cos(angle / 2);
+  const double s = std::sin(angle / 2);
+  Eigen::Matrix2cd matrix;
+  if (axis == Pauli::X)
+    matrix << c, -1i * s, -1i * s, c;
+  else
+    matrix << c - 1i * s, 0, 0, c + 1i * s;
+  return matrix;
+}
+
 template <typename OpTy>
-static Value emitRotation(OpBuilder &builder, Location location, Value wire,
-                          double angle) {
+static Value emitRotationHelper(OpBuilder &builder, Location location,
+                                Value wire, double angle) {
   Value parameter =
       cudaq::opt::factory::createF64Constant(location, builder, angle);
   SmallVector<Value> targets{wire};
@@ -171,6 +210,17 @@ static Value emitRotation(OpBuilder &builder, Location location, Value wire,
                                           /*isAdj=*/UnitAttr{},
                                           ValueRange{parameter}, {}, targets);
   return targets.front();
+}
+
+Value cudaq::opt::emitRotation(OpBuilder &builder, Location location,
+                               Value wire, Pauli axis, double angle) {
+  assert((axis == Pauli::X || axis == Pauli::Z) &&
+         "only X and Z rotations are emitted");
+  return axis == Pauli::X
+             ? emitRotationHelper<cudaq::quake::RxOp>(builder, location, wire,
+                                                      angle)
+             : emitRotationHelper<cudaq::quake::RzOp>(builder, location, wire,
+                                                      angle);
 }
 
 Value cudaq::opt::EulerDecomposition::emit(OpBuilder &builder,
@@ -181,12 +231,8 @@ Value cudaq::opt::EulerDecomposition::emit(OpBuilder &builder,
   for (auto [rotationAxis, angle] : llvm::zip(axes, angles)) {
     if (angle == 0.0)
       continue;
-    assert((rotationAxis == Pauli::X || rotationAxis == Pauli::Z) &&
-           "only ZXZ and XZX are emitted");
     wire =
-        rotationAxis == Pauli::X
-            ? emitRotation<cudaq::quake::RxOp>(builder, location, wire, angle)
-            : emitRotation<cudaq::quake::RzOp>(builder, location, wire, angle);
+        cudaq::opt::emitRotation(builder, location, wire, rotationAxis, angle);
   }
   Value phaseValue =
       cudaq::opt::factory::createF64Constant(location, builder, phase);
