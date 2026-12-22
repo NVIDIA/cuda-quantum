@@ -224,9 +224,9 @@ the bridge's hooks and the handlers.
   driver's `CUkernel`.  Like a handler lookup, it links the module on first
   use, and the handlers and the kernel come from one binary.
 - **Launch it any way you like.**  Pass a launcher to
-  `cudaq_dispatcher_set_unified_launch`, with a NULL transport context and
-  the kernel, after `cudaq_dispatcher_set_bridge` and before
-  `cudaq_dispatcher_start`.  `start` calls the launcher with the bridge's
+  `cudaq_dispatcher_set_unified_launch`, with the kernel, after
+  `cudaq_dispatcher_set_bridge` and before `cudaq_dispatcher_start`.  `start`
+  calls the launcher with the bridge's
   context from the `cudaq_gpu_dataplane_t`, the slot size, the function table,
   the control words, the stream and that kernel.
   Realtime plays no part in how the kernel is launched:

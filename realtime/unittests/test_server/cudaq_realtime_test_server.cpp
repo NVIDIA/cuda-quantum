@@ -492,15 +492,13 @@ int main(int argc, char **argv) {
   //      the dispatcher's.  The handler lookups in [5] linked the module from
   //      this binary's device code, which holds the kernel too (embedded by
   //      the build), so the kernel is looked up the same way.  The launcher
-  //      takes the bridge's transport context, hence the NULL here, and the
-  //      kernel, which the dispatcher hands back to it.
+  //      takes the kernel, which the dispatcher hands back to it.
   cudaKernel_t own_kernel = nullptr;
   if (!cfg.dispatcher.empty() &&
       (cudaq_dispatcher_get_device_kernel(
            res.dispatcher, cfg.dispatcher.c_str(), &own_kernel) != CUDAQ_OK ||
-       cudaq_dispatcher_set_unified_launch(res.dispatcher,
-                                           launch_own_dispatcher, nullptr,
-                                           own_kernel) != CUDAQ_OK)) {
+       cudaq_dispatcher_set_unified_launch(
+           res.dispatcher, launch_own_dispatcher, own_kernel) != CUDAQ_OK)) {
     std::cerr << "ERROR: cannot run dispatch kernel '" << cfg.dispatcher << "'"
               << std::endl;
     return 1;

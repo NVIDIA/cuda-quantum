@@ -296,7 +296,7 @@ void configure_grid_dispatcher(cudaq_dispatcher_t *dispatcher, int device,
       cudaMemset(sm_ids, 0xff, grid.blocks * sizeof(std::uint32_t)));
   grid.sm_ids = sm_ids;
   HANDLE_REALTIME_ERROR(cudaq_dispatcher_set_unified_launch(
-      dispatcher, launch_grid_dispatcher, nullptr, nullptr));
+      dispatcher, launch_grid_dispatcher, nullptr));
   std::cout << "  grid_dispatcher: " << grid.blocks << " blocks x "
             << threads_per_block << " threads, " << grid.shared_bytes
             << " B dynamic shared memory per block" << std::endl;

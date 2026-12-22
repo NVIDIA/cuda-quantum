@@ -1162,82 +1162,18 @@ cudaq_unified_dispatch_kernel(void *transport_ctx, std::size_t tx_stride_sz,
 namespace {
 
 /// Launches that kernel the way libcudaq-realtime launches its linked copy:
-/// one block of `threads_per_block` threads.  Has the signature of
-/// cudaq_unified_launch_fn_t, so the dispatcher test hands it over as a launch
-/// override.
+/// one block of `threads_per_block` threads.
 cudaq_status_t
 launch_unified_dispatch_kernel(void *transport_ctx, size_t tx_stride_sz,
                                cudaq_function_entry_t *function_table,
                                size_t func_count, volatile int *shutdown_flag,
                                std::uint64_t *stats, std::uint32_t threads_per_block,
-                               cudaStream_t stream, cudaKernel_t /*kernel*/) {
+                               cudaStream_t stream) {
   cudaq_unified_dispatch_kernel<<<1, threads_per_block, 0, stream>>>(
       transport_ctx, tx_stride_sz, shutdown_flag, function_table, func_count,
       stats);
   return cudaPeekAtLastError() == cudaSuccess ? CUDAQ_OK : CUDAQ_ERR_CUDA;
 }
-
-/// Resident until `flag`, the device view of a mapped host word, is set.
-__global__ void peer_kernel(volatile int *flag) {
-  while (!*flag) {
-  }
-}
-
-/// An unrelated kernel that stays resident for the whole of a dispatcher's
-/// life.  Ended by the destructor, or early by a watchdog, so a dispatcher
-/// step that queued behind it fails the test instead of hanging it.
-struct ResidentPeer {
-  volatile int *flag = nullptr;
-  cudaStream_t stream = nullptr;
-  std::atomic<bool> done{false};
-  std::atomic<bool> fired{false};
-  std::thread watchdog;
-
-  bool launch() {
-    void *host = nullptr, *dev = nullptr;
-    if (cudaHostAlloc(&host, sizeof(int), cudaHostAllocMapped) != cudaSuccess)
-      return false;
-    flag = static_cast<volatile int *>(host);
-    *flag = 0;
-    if (cudaHostGetDevicePointer(&dev, host, 0) != cudaSuccess ||
-        cudaStreamCreateWithFlags(&stream, cudaStreamNonBlocking) !=
-            cudaSuccess)
-      return false;
-    peer_kernel<<<1, 32, 0, stream>>>(static_cast<volatile int *>(dev));
-    if (cudaGetLastError() != cudaSuccess)
-      return false;
-    watchdog = std::thread([this] {
-      const auto deadline =
-          std::chrono::steady_clock::now() + std::chrono::seconds(30);
-      while (!done && std::chrono::steady_clock::now() < deadline)
-        std::this_thread::sleep_for(std::chrono::milliseconds(20));
-      if (!done) {
-        fired = true;
-        end();
-      }
-    });
-    return true;
-  }
-
-  void end() {
-    *flag = 1;
-    __sync_synchronize();
-  }
-
-  ~ResidentPeer() {
-    done = true;
-    if (watchdog.joinable())
-      watchdog.join();
-    if (flag)
-      end();
-    if (stream) {
-      cudaStreamSynchronize(stream);
-      cudaStreamDestroy(stream);
-    }
-    if (flag)
-      cudaFreeHost(const_cast<int *>(flag));
-  }
-};
 
 using cudaq::realtime::RPC_MAGIC_REQUEST;
 using cudaq::realtime::RPC_MAGIC_RESPONSE;
@@ -1343,24 +1279,10 @@ protected:
 
   void TearDown() override {
     // Unconditional, so a failed test cannot leave a kernel spinning into
-    // the next one.  This flag reaches only the kernels the direct-launch
-    // tests start themselves; the dispatcher-owned kernel polls the
-    // dispatcher's own device word, which stop() raises on the dispatcher's
-    // control stream.  stop() then synchronizes the kernel's stream with no
-    // timeout, so a kernel that ignored the flag would hang here; the
-    // direct-launch tests bound that same shutdown path with a timeout.
+    // the next one.
     if (shutdown_flag_) {
       *shutdown_flag_ = 1;
       __sync_synchronize();
-    }
-    if (dispatcher_) {
-      cudaq_dispatcher_stop(dispatcher_);
-      cudaq_dispatcher_destroy(dispatcher_);
-      dispatcher_ = nullptr;
-    }
-    if (manager_) {
-      cudaq_dispatch_manager_destroy(manager_);
-      manager_ = nullptr;
     }
 
     if (kernel_live_) {
@@ -1394,7 +1316,7 @@ protected:
   bool launch(void *transport_ctx) {
     launch_unified_dispatch_kernel(transport_ctx, kSlotSize, d_entries_,
                                    kRpcFuncCount, d_shutdown_flag_, d_stats_,
-                                   kThreadsPerBlock, stream_, nullptr);
+                                   kThreadsPerBlock, stream_);
     const cudaError_t err = cudaGetLastError();
     EXPECT_EQ(err, cudaSuccess) << cudaGetErrorString(err);
     kernel_live_ = (err == cudaSuccess);
@@ -1521,9 +1443,6 @@ protected:
 
   cudaStream_t stream_ = nullptr;
   bool kernel_live_ = false;
-
-  cudaq_dispatch_manager_t *manager_ = nullptr;
-  cudaq_dispatcher_t *dispatcher_ = nullptr;
 };
 
 //==============================================================================
@@ -1598,163 +1517,6 @@ TEST_F(UnifiedDispatchKernelTest, AttachRefused) {
   ASSERT_TRUE(join()) << "block did not exit by itself after attach refused";
   EXPECT_EQ(read_stats(), 0u);
   EXPECT_EQ(*shutdown_flag_, 0);
-}
-
-TEST_F(UnifiedDispatchKernelTest, DispatcherApi) {
-  ASSERT_EQ(cudaq_dispatch_manager_create(&manager_), CUDAQ_OK);
-
-  cudaq_dispatcher_config_t base{};
-  base.device_id = 0;
-  base.num_blocks = 1;
-  base.threads_per_block = kThreadsPerBlock;
-  base.num_slots = static_cast<std::uint32_t>(kNumSlots);
-  base.slot_size = static_cast<std::uint32_t>(kSlotSize);
-  base.vp_id = 0;
-  base.kernel_type = CUDAQ_KERNEL_UNIFIED;
-  base.dispatch_mode = CUDAQ_DISPATCH_DEVICE_CALL;
-  base.dispatch_path = CUDAQ_DISPATCH_PATH_DEVICE;
-
-  cudaq_function_table_t table{};
-  table.entries = d_entries_;
-  table.count = static_cast<std::uint32_t>(kRpcFuncCount);
-
-  // A fully wired dispatcher for `cfg`, running this executable's unified
-  // kernel through a launch override: the dispatcher's own kernel is linked
-  // at run time over a bridge, which this test has none of.
-  auto make_dispatcher =
-      [&](const cudaq_dispatcher_config_t &cfg) -> cudaq_dispatcher_t * {
-    cudaq_dispatcher_t *d = nullptr;
-    if (cudaq_dispatcher_create(manager_, &cfg, &d) != CUDAQ_OK)
-      return nullptr;
-    if (cudaq_dispatcher_set_function_table(d, &table) != CUDAQ_OK ||
-        cudaq_dispatcher_set_unified_launch(d, launch_unified_dispatch_kernel,
-                                            d_ctx_, nullptr) != CUDAQ_OK) {
-      cudaq_dispatcher_destroy(d);
-      return nullptr;
-    }
-    return d;
-  };
-
-  //--- Negatives: nothing below may leave a kernel running -------------------
-
-  {
-    // The block is what every DEVICE_CALL handler runs on: exactly one.
-    cudaq_dispatcher_config_t cfg = base;
-    cfg.num_blocks = 2;
-    cudaq_dispatcher_t *d = make_dispatcher(cfg);
-    ASSERT_NE(d, nullptr);
-    EXPECT_EQ(cudaq_dispatcher_start(d), CUDAQ_ERR_INVALID_ARG);
-    cudaq_dispatcher_destroy(d);
-  }
-  {
-    cudaq_dispatcher_config_t cfg = base;
-    cfg.threads_per_block = 0;
-    cudaq_dispatcher_t *d = make_dispatcher(cfg);
-    ASSERT_NE(d, nullptr);
-    EXPECT_EQ(cudaq_dispatcher_start(d), CUDAQ_ERR_INVALID_ARG);
-    cudaq_dispatcher_destroy(d);
-  }
-
-  //--- Positive: full start / round trip / stop flow -------------------------
-
-  dispatcher_ = make_dispatcher(base);
-  ASSERT_NE(dispatcher_, nullptr);
-  ASSERT_EQ(cudaq_dispatcher_start(dispatcher_), CUDAQ_OK);
-
-  Response r;
-  ASSERT_TRUE(round_trip(0, RPC_INCREMENT_FUNCTION_ID, {10, 20, 30, 40}, 42u,
-                         4242ull, &r));
-  EXPECT_EQ(r.header.magic, RPC_MAGIC_RESPONSE);
-  EXPECT_EQ(r.header.status, 0);
-  EXPECT_EQ(r.header.result_len, 4u);
-  EXPECT_EQ(r.header.request_id, 42u);
-  EXPECT_EQ(r.header.ptp_timestamp, 4242ull);
-  EXPECT_EQ(r.payload, (std::vector<std::uint8_t>{11, 21, 31, 41}));
-  EXPECT_EQ(r.tx_flag, expected_tx_flag(0));
-
-  ASSERT_TRUE(
-      round_trip(1, ALL_THREADS_COUNT_FUNCTION_ID, {}, 43u, 4343ull, &r));
-  EXPECT_EQ(r.header.status, 0);
-  EXPECT_EQ(r.header.result_len, 0u);
-  EXPECT_EQ(r.header.request_id, 43u);
-
-  ASSERT_EQ(cudaq_dispatcher_stop(dispatcher_), CUDAQ_OK);
-
-  std::uint64_t processed = 0;
-  ASSERT_EQ(cudaq_dispatcher_get_processed(dispatcher_, &processed), CUDAQ_OK);
-  EXPECT_EQ(processed, 2u);
-  EXPECT_EQ(read_all_threads_count(), kThreadsPerBlock)
-      << "every thread of the block must have called the handler once";
-
-  ASSERT_EQ(cudaq_dispatcher_destroy(dispatcher_), CUDAQ_OK);
-  dispatcher_ = nullptr;
-}
-
-// A dispatcher's whole life beside an unrelated kernel that stays resident
-// throughout: start() sets up the dispatcher's own words, a request round
-// trips, stop() ends the dispatch kernel and destroy() frees the words, none
-// of them waiting for the peer.  The dispatcher runs this executable's kernel
-// through a launch override, so no module is loaded or unloaded on the way
-// (either waits for every resident kernel).  Both kernels' code is loaded up
-// front: under lazy module loading, a first launch beside a resident kernel
-// waits for it too.
-TEST_F(UnifiedDispatchKernelTest, LivesBesideAResidentKernel) {
-  cudaFuncAttributes attr{};
-  ASSERT_EQ(cudaFuncGetAttributes(&attr, cudaq_unified_dispatch_kernel),
-            cudaSuccess);
-  ASSERT_EQ(cudaFuncGetAttributes(&attr, peer_kernel), cudaSuccess);
-
-  ASSERT_EQ(cudaq_dispatch_manager_create(&manager_), CUDAQ_OK);
-  cudaq_dispatcher_config_t cfg{};
-  cfg.device_id = 0;
-  cfg.num_blocks = 1;
-  cfg.threads_per_block = kThreadsPerBlock;
-  cfg.num_slots = static_cast<std::uint32_t>(kNumSlots);
-  cfg.slot_size = static_cast<std::uint32_t>(kSlotSize);
-  cfg.kernel_type = CUDAQ_KERNEL_UNIFIED;
-  cfg.dispatch_mode = CUDAQ_DISPATCH_DEVICE_CALL;
-  cfg.dispatch_path = CUDAQ_DISPATCH_PATH_DEVICE;
-  cudaq_function_table_t table{};
-  table.entries = d_entries_;
-  table.count = static_cast<std::uint32_t>(kRpcFuncCount);
-  ASSERT_EQ(cudaq_dispatcher_create(manager_, &cfg, &dispatcher_), CUDAQ_OK);
-  ASSERT_EQ(cudaq_dispatcher_set_function_table(dispatcher_, &table),
-            CUDAQ_OK);
-  ASSERT_EQ(cudaq_dispatcher_set_unified_launch(
-                dispatcher_, launch_unified_dispatch_kernel, d_ctx_, nullptr),
-            CUDAQ_OK);
-
-  ResidentPeer peer;
-  ASSERT_TRUE(peer.launch());
-  // Each step must finish while the peer is still running: well inside the
-  // watchdog's delay, and the peer's flag still clear afterwards.
-  auto timed = [&](const char *step, auto &&body) {
-    const auto t0 = std::chrono::steady_clock::now();
-    body();
-    const double seconds =
-        std::chrono::duration<double>(std::chrono::steady_clock::now() - t0)
-            .count();
-    EXPECT_LT(seconds, 10.0) << step << " waited for the peer kernel";
-    EXPECT_FALSE(peer.fired) << step << " waited for the peer kernel";
-    RecordProperty(step, static_cast<int>(seconds * 1000));
-  };
-  timed("start",
-        [&] { ASSERT_EQ(cudaq_dispatcher_start(dispatcher_), CUDAQ_OK); });
-  timed("round_trip_and_stop", [&] {
-    Response r;
-    ASSERT_TRUE(round_trip(0, RPC_INCREMENT_FUNCTION_ID, {10, 20, 30, 40}, 42u,
-                           4242ull, &r));
-    EXPECT_EQ(r.payload, (std::vector<std::uint8_t>{11, 21, 31, 41}));
-    ASSERT_EQ(cudaq_dispatcher_stop(dispatcher_), CUDAQ_OK);
-    std::uint64_t processed = 0;
-    ASSERT_EQ(cudaq_dispatcher_get_processed(dispatcher_, &processed),
-              CUDAQ_OK);
-    EXPECT_EQ(processed, 1u);
-  });
-  timed("destroy", [&] {
-    ASSERT_EQ(cudaq_dispatcher_destroy(dispatcher_), CUDAQ_OK);
-    dispatcher_ = nullptr;
-  });
 }
 
 } // namespace

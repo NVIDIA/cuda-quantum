@@ -471,7 +471,7 @@ typedef struct {
 cudaq_status_t
 cudaq_dispatcher_set_unified_launch(cudaq_dispatcher_t *dispatcher,
                                     cudaq_unified_launch_fn_t unified_launch_fn,
-                                    void *transport_ctx, cudaKernel_t kernel);
+                                    cudaKernel_t kernel);
 
 // CPU data-plane wiring for the host unified path. `cpu_dataplane` is a
 // `cudaq_cpu_dataplane_t*` obtained from the bridge. When set, the dispatcher

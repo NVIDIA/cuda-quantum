@@ -312,8 +312,8 @@ protected:
               CUDAQ_OK);
     own_dispatcher_blocks = blocks;
     own_dispatcher_cooperative = cooperative;
-    ASSERT_EQ(cudaq_dispatcher_set_unified_launch(
-                  d, launch_own_dispatcher, nullptr, own_dispatcher_kernel),
+    ASSERT_EQ(cudaq_dispatcher_set_unified_launch(d, launch_own_dispatcher,
+                                                  own_dispatcher_kernel),
               CUDAQ_OK);
   }
 
@@ -589,7 +589,7 @@ TEST_F(GpuDataplaneTest, AnApplicationLauncherPicksItsOwnGrid) {
   own_dispatcher_blocks = 2;
   own_dispatcher_cooperative = true;
   ASSERT_EQ(cudaq_dispatcher_set_unified_launch(d, launch_own_dispatcher,
-                                                nullptr, own_dispatcher_kernel),
+                                                own_dispatcher_kernel),
             CUDAQ_OK);
   ASSERT_EQ(cudaq_dispatcher_start(d), CUDAQ_OK);
   round_trip(b, d);
@@ -614,7 +614,7 @@ TEST_F(GpuDataplaneTest, StartStopsAKernelItsLauncherEnqueuedBeforeFailing) {
   ASSERT_EQ(
       cudaEventCreateWithFlags(&own_dispatcher_done, cudaEventDisableTiming),
       cudaSuccess);
-  ASSERT_EQ(cudaq_dispatcher_set_unified_launch(d, launch_then_fail, nullptr,
+  ASSERT_EQ(cudaq_dispatcher_set_unified_launch(d, launch_then_fail,
                                                 own_dispatcher_kernel),
             CUDAQ_OK);
   EXPECT_EQ(cudaq_dispatcher_start(d), CUDAQ_ERR_INTERNAL);
@@ -648,21 +648,19 @@ TEST_F(GpuDataplaneTest, GetDeviceKernelRefusesUnknownNamesAndTheBuiltInOne) {
   EXPECT_NE(kernel, nullptr);
 }
 
-// Over a GPU data plane, the bridge's context is the one the launcher gets,
-// and the launcher is set before start.
-TEST_F(GpuDataplaneTest, SetUnifiedLaunchKeepsTheBridgesContext) {
+// A launcher runs only over a bridge's GPU data plane, and is set before
+// start.
+TEST_F(GpuDataplaneTest, SetUnifiedLaunchNeedsAGpuDataPlaneBeforeStart) {
+  EXPECT_EQ(cudaq_dispatcher_set_unified_launch(dispatcher(),
+                                                launch_own_dispatcher, nullptr),
+            CUDAQ_ERR_INVALID_ARG);
+
   auto b = bridge();
   auto *d = dispatcher();
   use_own_dispatcher(b, d, 1, false);
-  int other_context = 0;
-  EXPECT_EQ(cudaq_dispatcher_set_unified_launch(d, launch_own_dispatcher,
-                                                &other_context,
-                                                own_dispatcher_kernel),
-            CUDAQ_ERR_INVALID_ARG);
-
   ASSERT_EQ(cudaq_dispatcher_start(d), CUDAQ_OK);
   EXPECT_EQ(cudaq_dispatcher_set_unified_launch(d, launch_own_dispatcher,
-                                                nullptr, own_dispatcher_kernel),
+                                                own_dispatcher_kernel),
             CUDAQ_ERR_INVALID_ARG);
 }
 
@@ -678,11 +676,9 @@ TEST_F(GpuDataplaneTest, OneLauncherServesTwoDispatchersWithTheirOwnKernels) {
   EXPECT_NE(k1, k2);
   own_dispatcher_blocks = 1;
   own_dispatcher_cooperative = false;
-  ASSERT_EQ(cudaq_dispatcher_set_unified_launch(d1, launch_own_dispatcher,
-                                                nullptr, k1),
+  ASSERT_EQ(cudaq_dispatcher_set_unified_launch(d1, launch_own_dispatcher, k1),
             CUDAQ_OK);
-  ASSERT_EQ(cudaq_dispatcher_set_unified_launch(d2, launch_own_dispatcher,
-                                                nullptr, k2),
+  ASSERT_EQ(cudaq_dispatcher_set_unified_launch(d2, launch_own_dispatcher, k2),
             CUDAQ_OK);
   ASSERT_EQ(cudaq_dispatcher_start(d1), CUDAQ_OK);
   ASSERT_EQ(cudaq_dispatcher_start(d2), CUDAQ_OK);
@@ -697,12 +693,11 @@ TEST_F(GpuDataplaneTest, SetUnifiedLaunchRefusesAnotherDispatchersKernel) {
   auto [b2, d2] = linked_dispatcher(d_second_entries);
   cudaKernel_t k2 = nullptr;
   ASSERT_EQ(cudaq_dispatcher_get_device_kernel(d2, kDispatcher, &k2), CUDAQ_OK);
-  EXPECT_EQ(cudaq_dispatcher_set_unified_launch(d1, launch_own_dispatcher,
-                                                nullptr, k2),
+  EXPECT_EQ(cudaq_dispatcher_set_unified_launch(d1, launch_own_dispatcher, k2),
             CUDAQ_ERR_INVALID_ARG);
-  EXPECT_EQ(cudaq_dispatcher_set_unified_launch(d1, launch_own_dispatcher,
-                                                nullptr, nullptr),
-            CUDAQ_OK);
+  EXPECT_EQ(
+      cudaq_dispatcher_set_unified_launch(d1, launch_own_dispatcher, nullptr),
+      CUDAQ_OK);
 }
 
 // An address taken in this binary's own module points at code the linked

@@ -548,7 +548,7 @@ cudaq_dispatcher_set_launch_fn(cudaq_dispatcher_t *dispatcher,
 cudaq_status_t
 cudaq_dispatcher_set_unified_launch(cudaq_dispatcher_t *dispatcher,
                                     cudaq_unified_launch_fn_t unified_launch_fn,
-                                    void *transport_ctx, cudaKernel_t kernel) {
+                                    cudaKernel_t kernel) {
   if (!dispatcher || !unified_launch_fn)
     return CUDAQ_ERR_INVALID_ARG;
   if (kernel && !dispatcher->jit_device_lib.linked_kernels.count(kernel)) {
@@ -558,33 +558,16 @@ cudaq_dispatcher_set_unified_launch(cudaq_dispatcher_t *dispatcher,
             "cudaq_dispatcher_get_device_kernel on this dispatcher\n");
     return CUDAQ_ERR_INVALID_ARG;
   }
-  if (has_gpu_dataplane(dispatcher)) {
-    // The application's own dispatch loop, over the bridge's context.
-    if (transport_ctx || dispatcher->running) {
-      fprintf(stderr,
-              "ERROR: cudaq_dispatcher_set_unified_launch: over a GPU data "
-              "plane, pass a NULL transport context (the bridge's is kept) "
-              "and call it before cudaq_dispatcher_start\n");
-      return CUDAQ_ERR_INVALID_ARG;
-    }
-    dispatcher->unified_launch_fn = unified_launch_fn;
-    dispatcher->unified_launch_kernel = kernel;
-    return CUDAQ_OK;
-  }
-  // Both are required: the dispatcher's own unified kernel runs only over a
-  // bridge's GPU data plane, wired by set_bridge.
-  if (!transport_ctx)
-    return CUDAQ_ERR_INVALID_ARG;
-  if (dispatcher->bridge) {
+  // The application's own dispatch loop, over the bridge's context.
+  if (!has_gpu_dataplane(dispatcher) || dispatcher->running) {
     fprintf(stderr,
-            "ERROR: cudaq_dispatcher_set_unified_launch: the dispatcher's "
-            "bridge serves no GPU data plane; a launcher runs only over one, "
-            "or on a dispatcher without a bridge\n");
+            "ERROR: cudaq_dispatcher_set_unified_launch: wire a bridge "
+            "serving a GPU data plane with cudaq_dispatcher_set_bridge first, "
+            "and call it before cudaq_dispatcher_start\n");
     return CUDAQ_ERR_INVALID_ARG;
   }
   dispatcher->unified_launch_fn = unified_launch_fn;
   dispatcher->unified_launch_kernel = kernel;
-  dispatcher->transport_ctx = transport_ctx;
   return CUDAQ_OK;
 }
 
