@@ -8677,14 +8677,6 @@ aria-hidden="true"}](python_api.html "CUDA-Q Python API"){.btn
     <!-- -->
     ```
 
-    []{#classcudaq_1_1ExecutionContext_1a7a508d29f07472fa255e3193ef3281dc .target}[[std]{.pre}]{.n}[[::]{.pre}]{.p}[[optional]{.pre}]{.n}[[\<]{.pre}]{.p}[[[cudaq]{.pre}]{.n}](#_CPPv45cudaq "cudaq"){.reference .internal}[[::]{.pre}]{.p}[[[optimization_result]{.pre}]{.n}](#_CPPv4N5cudaq19optimization_resultE "cudaq::optimization_result"){.reference .internal}[[\>]{.pre}]{.p}[ ]{.w}[[[optResult]{.pre}]{.n}]{.sig-name .descname}[ ]{.w}[[=]{.pre}]{.p}[ ]{.w}[[std]{.pre}]{.n}[[::]{.pre}]{.p}[[nullopt]{.pre}]{.n}[¶](#_CPPv4N5cudaq16ExecutionContext9optResultE "Permalink to this definition"){.headerlink}\
-
-    :   An optimization result.
-
-    ```{=html}
-    <!-- -->
-    ```
-
     []{#classcudaq_1_1ExecutionContext_1a642d36be68417213256b572f0ba180cb .target}[[bool]{.pre}]{.kt}[ ]{.w}[[[hasConditionalsOnMeasureResults]{.pre}]{.n}]{.sig-name .descname}[ ]{.w}[[=]{.pre}]{.p}[ ]{.w}[[false]{.pre}]{.k}[¶](#_CPPv4N5cudaq16ExecutionContext31hasConditionalsOnMeasureResultsE "Permalink to this definition"){.headerlink}\
 
     :   The kernel being executed in this context has conditional
@@ -8708,33 +8700,6 @@ aria-hidden="true"}](python_api.html "CUDA-Q Python API"){.btn
         under this [[ExecutionContext]{.std
         .std-ref}](#classcudaq_1_1ExecutionContext){.reference
         .internal}.
-
-    ```{=html}
-    <!-- -->
-    ```
-
-    []{#classcudaq_1_1ExecutionContext_1a7bd212c313ec3a8800ad6193af5845c6 .target}[[bool]{.pre}]{.kt}[ ]{.w}[[[asyncExec]{.pre}]{.n}]{.sig-name .descname}[ ]{.w}[[=]{.pre}]{.p}[ ]{.w}[[false]{.pre}]{.k}[¶](#_CPPv4N5cudaq16ExecutionContext9asyncExecE "Permalink to this definition"){.headerlink}\
-
-    :   Flag indicating that the current execution should occur
-        asynchronously.
-
-    ```{=html}
-    <!-- -->
-    ```
-
-    []{#classcudaq_1_1ExecutionContext_1af89b03047d14f03a429b25f59e5e4cd4 .target}[[[detail]{.pre}]{.n}](#_CPPv4N5cudaq6detailE "cudaq::detail"){.reference .internal}[[::]{.pre}]{.p}[[[future]{.pre}]{.n}](#_CPPv4N5cudaq6detail6futureE "cudaq::detail::future"){.reference .internal}[ ]{.w}[[[futureResult]{.pre}]{.n}]{.sig-name .descname}[¶](#_CPPv4N5cudaq16ExecutionContext12futureResultE "Permalink to this definition"){.headerlink}\
-
-    :   When execution asynchronously, store the expected results as a
-        cudaq::future here.
-
-    ```{=html}
-    <!-- -->
-    ```
-
-    []{#classcudaq_1_1ExecutionContext_1a93bf2cc98e0912bcccaa269e3fad4f41 .target}[[[async_result]{.pre}]{.n}](#_CPPv4I0EN5cudaq12async_resultE "cudaq::async_result"){.reference .internal}[[\<]{.pre}]{.p}[[[sample_result]{.pre}]{.n}](#_CPPv4N5cudaq13sample_resultE "cudaq::sample_result"){.reference .internal}[[\>]{.pre}]{.p}[ ]{.w}[[[asyncResult]{.pre}]{.n}]{.sig-name .descname}[¶](#_CPPv4N5cudaq16ExecutionContext11asyncResultE "Permalink to this definition"){.headerlink}\
-
-    :   Construct a [`async_sample_result`{.docutils .literal
-        .notranslate}]{.pre} so as to pass across Python boundary.
 
     ```{=html}
     <!-- -->
@@ -8787,15 +8752,6 @@ aria-hidden="true"}](python_api.html "CUDA-Q Python API"){.btn
 
     :   For mid-circuit measurements in library mode keep track of the
         register names.
-
-    ```{=html}
-    <!-- -->
-    ```
-
-    []{#classcudaq_1_1ExecutionContext_1a33d991dd8e3d37e040eb8fc625228c19 .target}[[std]{.pre}]{.n}[[::]{.pre}]{.p}[[vector]{.pre}]{.n}[[\<]{.pre}]{.p}[[std]{.pre}]{.n}[[::]{.pre}]{.p}[[size_t]{.pre}]{.n}[[\>]{.pre}]{.p}[ ]{.w}[[[reorderIdx]{.pre}]{.n}]{.sig-name .descname}[¶](#_CPPv4N5cudaq16ExecutionContext10reorderIdxE "Permalink to this definition"){.headerlink}\
-
-    :   A vector containing information about how to reorder the global
-        register after execution. Empty means no reordering.
 
     ```{=html}
     <!-- -->
@@ -13448,6 +13404,15 @@ them they are erased before execution.
     <!-- -->
     ```
 
+    []{#classcudaq_1_1quantum__platform_1aa3e71fd90585779d862f3fb5ac36a86b .target}[[bool]{.pre}]{.kt}[ ]{.w}[[[supports_batched_run]{.pre}]{.n}]{.sig-name .descname}[(]{.sig-paren}[[std]{.pre}]{.n}[[::]{.pre}]{.p}[[size_t]{.pre}]{.n}[ ]{.w}[[qpu_id]{.pre}]{.n .sig-param}[ ]{.w}[[=]{.pre}]{.p}[ ]{.w}[[0]{.pre}]{.m}[)]{.sig-paren}[ ]{.w}[[const]{.pre}]{.k}[¶](#_CPPv4NK5cudaq16quantum_platform20supports_batched_runENSt6size_tE "Permalink to this definition"){.headerlink}\
+
+    :   Return true if multiple shots can be computed in one endpoint
+        call.
+
+    ```{=html}
+    <!-- -->
+    ```
+
     []{#classcudaq_1_1quantum__platform_1a869da44cf708f60a030b834808d89784 .target}[[bool]{.pre}]{.kt}[ ]{.w}[[[supports_jit]{.pre}]{.n}]{.sig-name .descname}[(]{.sig-paren}[[std]{.pre}]{.n}[[::]{.pre}]{.p}[[size_t]{.pre}]{.n}[ ]{.w}[[qpu_id]{.pre}]{.n .sig-param}[ ]{.w}[[=]{.pre}]{.p}[ ]{.w}[[0]{.pre}]{.m}[)]{.sig-paren}[ ]{.w}[[const]{.pre}]{.k}[¶](#_CPPv4NK5cudaq16quantum_platform12supports_jitENSt6size_tE "Permalink to this definition"){.headerlink}\
 
     :   Return true if the [[QPU]{.std
@@ -14284,7 +14249,9 @@ them they are erased before execution.
 
 []{#namespacecudaq .target}[[namespace]{.pre}]{.k}[ ]{.w}[[[cudaq]{.pre}]{.n}]{.sig-name .descname}[¶](#_CPPv45cudaq "Permalink to this definition"){.headerlink}\
 
-:   The runtime C-API that nvq++ relies on.
+:   The runtime's kernel launch API.
+
+    The runtime C-API that nvq++ relies on.
 
     The C entry points below define the symbols that code generated by
     nvq++ may reference (see [`RuntimeNames.h`{.docutils .literal

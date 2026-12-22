@@ -2086,6 +2086,7 @@ The [`cudaq::quantum_platform`{.code .docutils .literal
         bool is_simulator(std::size_t qpu_id = 0) const;
         bool is_remote(std::size_t qpu_id = 0) const;
         bool is_emulated(std::size_t qpu_id = 0) const;
+        bool supports_batched_run(std::size_t qpu_id = 0) const;
         bool supports_explicit_measurements(std::size_t qpu_id = 0) const;
         std::string name() const;
 
