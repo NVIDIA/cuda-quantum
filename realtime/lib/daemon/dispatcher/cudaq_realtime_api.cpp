@@ -998,6 +998,8 @@ cudaq_status_t cudaq_dispatcher_get_device_kernel_in(
   }
   // Loaded now, not by the launcher's launch, as link_dispatcher loads the
   // dispatcher's own kernel; see "Module loading".
+  if (cudaSetDevice(dispatcher->config.device_id) != cudaSuccess)
+    return CUDAQ_ERR_CUDA;
   const auto *driver = cudaq::realtime::detail::driver_library();
   CUfunction function = nullptr;
   CUresult err = driver->get_function(&function, kernel);

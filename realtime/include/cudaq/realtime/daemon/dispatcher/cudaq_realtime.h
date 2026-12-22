@@ -465,35 +465,9 @@ typedef struct {
   void *transport_ctx; ///< Bridge-owned opaque transport state
 } cudaq_unified_dispatch_ctx_t;
 
-// Unified dispatch wiring -- pass a transport-specific launch function and
-// an opaque context holding transport handles (e.g. DOCA QP, rkey).
-// When set, cudaq_dispatcher_start() will invoke unified_launch_fn instead of
-// the 3-kernel launch_fn.  Ringbuffer setup is not required for unified mode.
-//
-// `unified_launch_fn` is required: the dispatcher's own unified kernel runs
-// only over a bridge's GPU data plane.  It receives config.threads_per_block
-// and must keep the one-block threading contract (see DeviceRPCFunction in
-// dispatch_kernel_launch.h).  Whichever kernel runs must be device-linked
-// into the same module as the DEVICE_CALL handlers in the function table.
-// `transport_ctx` is required too, and
-// config.slot_size must give the slot stride, which reaches the kernel as
-// its tx_stride_sz.
-//
-// Over a bridge's GPU data plane (after cudaq_dispatcher_set_bridge, before
-// cudaq_dispatcher_start) the call installs the application's own dispatch
-// loop instead, and `transport_ctx` must be NULL: the bridge's is kept.  The
-// dispatcher still links its module, and start() calls `unified_launch_fn`
-// with the bridge's context in place of launching its own kernel.  The
-// launcher starts a kernel of that module (cudaq_dispatcher_get_device_kernel)
-// any way it likes, on the stream it is given, so config.num_blocks is not
-// checked.  start() still refuses handler addresses that are not from the
-// linked module, and fails with the launcher's status.  A bridge with its own
-// launch override refuses it.
-//
-// `kernel` is captured for the launcher and passed back as its last argument
-// (see cudaq_unified_launch_fn_t).  It may be NULL; otherwise it must come
-// from cudaq_dispatcher_get_device_kernel on this dispatcher, and a kernel of
-// any other dispatcher's module is refused.
+// Unified dispatch wiring -- pass a custom dispatch kernel in GPU unified mode.
+// unified_launch_fn is the host-side hook that launches the kernel supplied by
+// `kernel`.
 cudaq_status_t
 cudaq_dispatcher_set_unified_launch(cudaq_dispatcher_t *dispatcher,
                                     cudaq_unified_launch_fn_t unified_launch_fn,
