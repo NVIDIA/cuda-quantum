@@ -37,9 +37,10 @@ def __broadcastObserve(kernel,
     N = len(argSet)
     results = []
     kernel_name = kernel.name if hasattr(kernel, "name") else ""
-    policy = cudaq_runtime.ObservePolicy(
-        kernel_name, spin_operator, max(shots_count, 0), total_iterations=N
-    )
+    policy = cudaq_runtime.ObservePolicy(kernel_name,
+                                         spin_operator,
+                                         max(shots_count, 0),
+                                         total_iterations=N)
     for i, a in enumerate(argSet):
         policy.batch_iteration = i
         results.append(
