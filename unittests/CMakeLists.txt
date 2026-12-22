@@ -279,7 +279,6 @@ add_executable(test_mqpu_device_selection main.cpp
   common/MQPUDeviceSelectionTester.cpp
   ${CMAKE_SOURCE_DIR}/runtime/cudaq/platform/mqpu/MultiQPUPlatform.cpp)
 set_target_properties(test_mqpu_device_selection PROPERTIES ENABLE_EXPORTS TRUE)
-target_compile_definitions(test_mqpu_device_selection PRIVATE CUDAQ_DISABLE_JIT_COMPILER)
 if (CMAKE_CXX_COMPILER_ID STREQUAL "GNU" AND NOT APPLE)
   target_link_options(test_mqpu_device_selection PRIVATE ${CUDAQ_FORCE_LINK_FLAG})
 endif()

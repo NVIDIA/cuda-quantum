@@ -30,7 +30,6 @@
 
 // CHECK: Launching kernel with estimate policy
 // CHECK: Launching kernel in sync mode with policy resource-count
-// CHECK: No compiled module found. Compiling.
 
 // When using AOT compilation, we expect no JIT compilation, with all gate
 // tracing happening at runtime

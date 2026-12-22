@@ -47,9 +47,9 @@ TEST(QuantumPlatformTester, clearWaitsForActiveTaskBeforeDestroyingQPU) {
       return {};
     }
     void enqueue(QuantumTask &task) override { execution_queue->enqueue(task); }
-    KernelThunkResultType
-    compileAndLaunchKernel(const AnyModule &, KernelArgs, const CompileTarget &,
-                           const CompileOptions &) override {
+    KernelThunkResultType launchKernel(const other_policies &,
+                                       const CompiledModule &,
+                                       KernelArgs) override {
       return {};
     }
   };
@@ -104,9 +104,9 @@ public:
   }
 
   void enqueue(QuantumTask &) override {}
-  KernelThunkResultType
-  compileAndLaunchKernel(const AnyModule &, KernelArgs, const CompileTarget &,
-                         const CompileOptions &) override {
+  KernelThunkResultType launchKernel(const other_policies &,
+                                     const CompiledModule &,
+                                     KernelArgs) override {
     return {};
   }
 };

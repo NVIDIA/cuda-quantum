@@ -901,12 +901,6 @@ ModuleOp cudaq_internal::compiler::Compiler::lowerQuakeCodeBuildModule(
 cudaq::CompiledModule cudaq_internal::compiler::compileModule(
     cudaq::CompileTarget target, cudaq::CompileOptions options,
     const cudaq::SourceModule &src, cudaq::KernelArgs args, bool isEntryPoint) {
-  if (!target.overrideAOTCompilation && src.getFunctionPtr()) {
-    // We are allowed to use the AOT-compiled module as-is, so nothing to do.
-    CUDAQ_INFO("No JIT compilation required. Using AOT-compiled module as-is.");
-    return cudaq::CompiledModule{src};
-  }
-
   const auto &kernelName = src.getName();
   auto mlirArt = src.getMlir();
   if (!mlirArt.has_value()) {

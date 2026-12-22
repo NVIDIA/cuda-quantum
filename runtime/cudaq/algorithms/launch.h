@@ -27,15 +27,6 @@
 #include <stdexcept>
 #include <utility>
 
-#ifndef CUDAQ_DISABLE_JIT_COMPILER
-namespace cudaq_internal::compiler {
-cudaq::CompiledModule compileModule(cudaq::CompileTarget target,
-                                    cudaq::CompileOptions options,
-                                    const cudaq::SourceModule &src,
-                                    cudaq::KernelArgs args, bool isEntryPoint);
-} // namespace cudaq_internal::compiler
-#endif
-
 namespace cudaq {
 namespace detail {
 
@@ -73,9 +64,6 @@ auto launch(const Policy &policy, std::size_t qpu_id, ExecutionContext &ctx,
       platform.makeInvocationContext(policy, cudaq::get_random_seed(), qpu_id);
   invocation.launchOptions.result = &result;
   invocation.launchOptions.executionContext = &ctx;
-#ifndef CUDAQ_DISABLE_JIT_COMPILER
-  invocation.compileModule = &cudaq_internal::compiler::compileModule;
-#endif
 
   if constexpr (requires { policy.inner; })
     CUDAQ_INFO("Launching kernel in async mode with policy {}",
