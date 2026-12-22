@@ -18,35 +18,18 @@ cudaq::InvocationContext cudaq::claimInvocationContext() {
   return getQuantumPlatformInternal()->defaultInvocationContext();
 }
 
-cudaq::KernelThunkResultType cudaq::launchKernel(
-    const AnyModule &module, KernelArgs args, const CompileTarget &target,
-    const CompileOptions &compileOptions, const LaunchOptions &launchOptions,
-    RuntimeEndpoint &endpoint, CompileModuleFn compileModule) {
+cudaq::KernelThunkResultType
+cudaq::launchKernel(const CompiledModule &module, KernelArgs args,
+                    const LaunchOptions &launchOptions,
+                    RuntimeEndpoint &endpoint) {
   if (launchOptions.policy) {
-    CompiledModule compiled;
-    if (const auto *source = std::get_if<SourceModule>(&module)) {
-      if (compileModule) {
-        CUDAQ_INFO("No compiled module found. Compiling.");
-        compiled = compileModule(target, compileOptions, *source, args,
-                                 /*isEntryPoint=*/true);
-      } else {
-        // If JIT compilation is disabled, compilation is a no-op. QPUs may
-        // throw an error if they expect a JIT-compiled module.
-        CUDAQ_INFO("JIT compilation is disabled. Compilation is a no-op.");
-        compiled = CompiledModule{*source};
-      }
-    } else {
-      CUDAQ_INFO("Found compiled module. Skipping compilation.");
-      compiled = std::get<CompiledModule>(module);
-    }
-
     CUDAQ_INFO("Launching kernel on QPU {}.", launchOptions.qpuId);
     std::visit(
         [&](const auto &policy) {
           using Policy = std::decay_t<decltype(policy)>;
           auto *result =
               static_cast<typename Policy::result_type *>(launchOptions.result);
-          *result = endpoint.launchKernel(policy, compiled, args);
+          *result = endpoint.launchKernel(policy, module, args);
         },
         *launchOptions.policy);
     return {};
@@ -56,5 +39,5 @@ cudaq::KernelThunkResultType cudaq::launchKernel(
     throw std::runtime_error(
         "This runtime endpoint does not support launching a kernel without a "
         "launch policy");
-  return qpu->compileAndLaunchKernel(module, args, target, compileOptions);
+  return qpu->launchKernel(other_policies{}, module, args);
 }

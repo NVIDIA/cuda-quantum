@@ -19,7 +19,6 @@
 #include <optional>
 #include <string>
 #include <string_view>
-#include <variant>
 #include <vector>
 
 // This header file and the types defined within are designed to have no
@@ -356,8 +355,6 @@ private:
 
   CompilationMetadata metadata;
 };
-
-using AnyModule = std::variant<SourceModule, CompiledModule>;
 
 /// @brief Execute the JIT-compiled binary artifact stored in @p module.
 [[nodiscard]] KernelThunkResultType
