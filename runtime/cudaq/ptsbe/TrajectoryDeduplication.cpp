@@ -21,10 +21,10 @@ namespace {
 std::size_t hashKrausSelection(const cudaq::KrausSelection &sel) {
   std::size_t h = std::hash<std::size_t>{}(sel.circuit_location);
   for (std::size_t q : sel.qubits)
-    detail::hashCombine(h, std::hash<std::size_t>{}(q));
-  detail::hashCombine(h, std::hash<std::string>{}(sel.op_name));
+    detail::hashCombine(h, q);
+  detail::hashCombine(h, sel.op_name);
   detail::hashCombine(h, sel.kraus_operator_index);
-  detail::hashCombine(h, std::hash<bool>{}(sel.is_error));
+  detail::hashCombine(h, sel.is_error);
   return h;
 }
 

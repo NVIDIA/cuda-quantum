@@ -43,39 +43,39 @@ enum class OrderingMode {
 /// operations in one block. Any other operation ends the segment and is
 /// excluded from it.
 struct QuantumOpSegment {
-  mlir::Block *containingBlock = nullptr;
-  mlir::SmallVector<mlir::Operation *> opsInBlockOrder;
+  Block *containingBlock = nullptr;
+  SmallVector<Operation *> opsInBlockOrder;
 };
 
 /// Transient dependency graph for one segment. An edge A -> B means A must
 /// precede B in the virtual canonical order.
 struct SegmentDependencyGraph {
-  mlir::Block *containingBlock = nullptr;
+  Block *containingBlock = nullptr;
   OrderingMode mode = OrderingMode::Textual;
 
   /// All nodes in their original segment order.
-  mlir::SmallVector<mlir::Operation *> nodesInBlockOrder;
+  SmallVector<Operation *> nodesInBlockOrder;
 
   /// Zero-based rank in original segment order and authoritative membership
   /// map.
-  mlir::DenseMap<mlir::Operation *, unsigned> originalPositionByOp;
+  DenseMap<Operation *, unsigned> originalPositionByOp;
 
   /// Directed predecessor-to-successor adjacency list, including empty entries
   /// for nodes with no successors.
-  mlir::DenseMap<mlir::Operation *, mlir::SmallVector<mlir::Operation *, 4>>
-      successorsByOp;
+  DenseMap<Operation *, SmallVector<Operation *, 4>> successorsByOp;
 
   /// In-degree table, including zero entries, consumed by canonical ordering.
-  mlir::DenseMap<mlir::Operation *, unsigned> predecessorCountByOp;
+  DenseMap<Operation *, unsigned> predecessorCountByOp;
 };
 
 /// Transient deterministic virtual order produced for one segment. Computing
 /// this order does not modify the IR.
 struct CanonicalSegmentOrder {
-  mlir::Block *containingBlock = nullptr;
+  Block *containingBlock = nullptr;
   OrderingMode mode = OrderingMode::Textual;
-  mlir::SmallVector<mlir::Operation *> opsInCanonicalOrder;
+  SmallVector<Operation *> opsInCanonicalOrder;
 };
+} // namespace
 
 /// Classify an operation for quantum-segment construction.
 /// Return `std::nullopt` when the operation is a hard boundary.
@@ -170,8 +170,7 @@ static void addQubitIdentityEdges(SegmentDependencyGraph &sdg,
                                   QubitIdentityAnalysis &qia) {
 
   // Most recent segment operation touching each logical qubit.
-  mlir::DenseMap<QubitIdentityAnalysis::QubitId, Operation *>
-      lastTouchByQubitId;
+  DenseMap<QubitIdentityAnalysis::QubitId, Operation *> lastTouchByQubitId;
   for (Operation *consumer : sdg.nodesInBlockOrder) {
     std::optional<WireFlow> flow = getWireFlow(consumer);
     assert(flow && "requires valid wire data flow");
@@ -218,6 +217,8 @@ buildSegmentDependencyGraph(QuantumOpSegment &segment,
   return sdg;
 }
 
+namespace {
+
 // "Ready" means that all predecessors of this op have been added to
 // canonical order.
 struct ReadyEntry {
@@ -236,6 +237,7 @@ struct EarliestOriginalPositionFirst {
 
 using ReadyMinHeap = std::priority_queue<ReadyEntry, SmallVector<ReadyEntry>,
                                          EarliestOriginalPositionFirst>;
+} // namespace
 
 static Operation *popEarliestReadyEntry(ReadyMinHeap &rmh) {
   assert(!rmh.empty() && "ReadyMinHeap must have an entry to pop!");
@@ -244,7 +246,7 @@ static Operation *popEarliestReadyEntry(ReadyMinHeap &rmh) {
   return earliestEntry;
 }
 
-CanonicalSegmentOrder
+static CanonicalSegmentOrder
 computeCanonicalSegmentOrder(SegmentDependencyGraph &sdg) {
   CanonicalSegmentOrder cso;
   cso.containingBlock = sdg.containingBlock;
@@ -301,7 +303,6 @@ computeCanonicalSegmentOrder(SegmentDependencyGraph &sdg) {
 
   return cso;
 }
-} // namespace
 
 /// Analyze one block by forming maximal segments of classifiable quantum
 /// operations. Every unclassified operation flushes the current segment; its
@@ -349,7 +350,7 @@ void UnitaryOpGroupingAnalysis::analyzeBlock(Block &block) {
 }
 
 void UnitaryOpGroupingAnalysis::performAnalysis(Operation *op) {
-  auto funcOp = mlir::dyn_cast<func::FuncOp>(op);
+  auto funcOp = dyn_cast<func::FuncOp>(op);
   if (!funcOp)
     return;
   LLVM_DEBUG(llvm::dbgs() << "Found funcOp: " << funcOp.getName() << "\n");
@@ -365,14 +366,13 @@ void UnitaryOpGroupingAnalysis::performAnalysis(Operation *op) {
 /// consecutive measurement/reset delimiters. Leading delimiters form a
 /// delimiter-only group.
 void UnitaryOpGroupingAnalysis::formUnitaryGroups(
-    mlir::Block *containingBlock,
-    llvm::ArrayRef<Operation *> opsInCanonicalOrder,
+    Block *containingBlock, ArrayRef<Operation *> opsInCanonicalOrder,
     Operation *hardBoundaryOp) {
 
   SmallVector<Operation *> currentUnitaryOps;
   SmallVector<Operation *> currentDelimiterOps;
 
-  auto recordGroupMembership = [&](llvm::ArrayRef<Operation *> ops,
+  auto recordGroupMembership = [&](ArrayRef<Operation *> ops,
                                    unsigned groupIndex) {
     for (Operation *op : ops) {
       bool inserted = opToGroupIndex.try_emplace(op, groupIndex).second;
@@ -428,7 +428,7 @@ void UnitaryOpGroupingAnalysis::formUnitaryGroups(
 }
 
 std::optional<unsigned>
-UnitaryOpGroupingAnalysis::getGroupIndexForOp(mlir::Operation *op) const {
+UnitaryOpGroupingAnalysis::getGroupIndexForOp(Operation *op) const {
   if (!op)
     return std::nullopt;
 
@@ -441,20 +441,20 @@ UnitaryOpGroupingAnalysis::getGroupIndexForOp(mlir::Operation *op) const {
   return iter->second;
 }
 
-const mlir::Block *
+const Block *
 UnitaryOpGroupingAnalysis::getBlockForGroup(const UnitaryOpGroup &group) const {
   return group.block;
 }
 
 const UnitaryOpGroup *
-UnitaryOpGroupingAnalysis::getGroupContainingOp(mlir::Operation *op) const {
+UnitaryOpGroupingAnalysis::getGroupContainingOp(Operation *op) const {
   auto groupIndex = getGroupIndexForOp(op);
   return groupIndex ? &unitaryOpGroups[*groupIndex] : nullptr;
 }
 
-mlir::SmallVector<const UnitaryOpGroup *>
-UnitaryOpGroupingAnalysis::getGroupsIn(const mlir::Block *block) const {
-  mlir::SmallVector<const UnitaryOpGroup *> groupsInBlock;
+SmallVector<const UnitaryOpGroup *>
+UnitaryOpGroupingAnalysis::getGroupsIn(const Block *block) const {
+  SmallVector<const UnitaryOpGroup *> groupsInBlock;
   if (!block)
     return groupsInBlock;
 
@@ -472,8 +472,8 @@ UnitaryOpGroupingAnalysis::getGroupsIn(const mlir::Block *block) const {
   return groupsInBlock;
 }
 
-bool UnitaryOpGroupingAnalysis::inSameGroup(mlir::Operation *lhs,
-                                            mlir::Operation *rhs) const {
+bool UnitaryOpGroupingAnalysis::inSameGroup(Operation *lhs,
+                                            Operation *rhs) const {
   auto lhsGroup = getGroupIndexForOp(lhs);
   auto rhsGroup = getGroupIndexForOp(rhs);
   return lhsGroup && rhsGroup && *lhsGroup == *rhsGroup;

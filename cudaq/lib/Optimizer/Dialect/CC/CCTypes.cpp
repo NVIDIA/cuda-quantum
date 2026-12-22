@@ -99,9 +99,9 @@ cc::StructType::getABIAlignment(const DataLayout &dataLayout,
 }
 
 LogicalResult
-cc::StructType::verify(llvm::function_ref<mlir::InFlightDiagnostic()> emitError,
-                       mlir::StringAttr, llvm::ArrayRef<mlir::Type> members,
-                       bool, bool, std::uint64_t, unsigned int) {
+cc::StructType::verify(function_ref<mlir::InFlightDiagnostic()> emitError,
+                       StringAttr, ArrayRef<Type> members, bool, bool,
+                       std::uint64_t, unsigned int) {
   for (auto ty : members)
     if (cudaq::quake::isQuantumType(ty))
       return emitError() << "cc.struct may not contain quake types: " << ty;
@@ -177,7 +177,7 @@ cc::SequenceType::verify(function_ref<InFlightDiagnostic()> emitError,
 namespace cudaq::cc {
 
 Type SpanLikeType::getElementType() const {
-  return llvm::TypeSwitch<Type, Type>(*this).Case<SequenceType, CharspanType>(
+  return TypeSwitch<Type, Type>(*this).Case<SequenceType, CharspanType>(
       [](auto type) { return type.getElementType(); });
 }
 
@@ -224,8 +224,7 @@ bool isDynamicallySizedType(Type ty) {
   return false;
 }
 
-static bool containsMeasureTypeImpl(Type ty,
-                                    llvm::SmallPtrSetImpl<Type> &seen) {
+static bool containsMeasureTypeImpl(Type ty, SmallPtrSetImpl<Type> &seen) {
   if (!ty || !seen.insert(ty).second)
     return false;
   if (isa<cudaq::quake::MeasureType>(ty))
@@ -251,7 +250,7 @@ static bool containsMeasureTypeImpl(Type ty,
 }
 
 bool containsMeasureType(Type ty) {
-  llvm::SmallPtrSet<Type, 8> seen;
+  SmallPtrSet<Type, 8> seen;
   return containsMeasureTypeImpl(ty, seen);
 }
 

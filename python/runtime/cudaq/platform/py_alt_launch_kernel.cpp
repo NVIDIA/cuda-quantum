@@ -44,6 +44,7 @@
 #include "llvm/Target/TargetMachine.h"
 #include "llvm/TargetParser/Host.h"
 #include "llvm/TargetParser/SubtargetFeature.h"
+#include "mlir/Bytecode/BytecodeWriter.h"
 #include "mlir/CAPI/ExecutionEngine.h"
 #include "mlir/Dialect/Func/IR/FuncOps.h"
 #include "mlir/ExecutionEngine/OptUtils.h"
@@ -508,8 +509,15 @@ void cudaq::packArgs(
               cudaq_internal::compiler::getTargetLayout(mod, layoutTy);
           auto memberTys = ty.getMembers();
           auto allocatedArg = std::malloc(size);
+          argData.emplace_back(allocatedArg, [](void *ptr) { std::free(ptr); });
           if (ty.getName() == "tuple") {
-            auto elements = nanobind::cast<nanobind::tuple>(arg);
+            const auto elements = nanobind::cast<nanobind::tuple>(arg);
+            if (elements.size() != memberTys.size()) {
+              throw std::runtime_error(fmt::format(
+                  "Invalid tuple length for kernel argument {}. {} given and "
+                  "{} expected.",
+                  i, elements.size(), memberTys.size()));
+            }
             for (std::size_t i = 0; i < offsets.size(); i++)
               handleStructMemberVariable<style>(allocatedArg, offsets[i],
                                                 memberTys[i], elements[i]);
@@ -528,7 +536,6 @@ void cudaq::packArgs(
               i++;
             }
           }
-          argData.emplace_back(allocatedArg, [](void *ptr) { std::free(ptr); });
         })
         .Case([&](cc::SequenceType ty) {
           checkArgumentType<nanobind::list>(arg, i);
@@ -675,13 +682,13 @@ cudaq::OpaqueArguments *cudaq::toOpaqueArgs(nanobind::args &args,
                                             MlirModule mod,
                                             const std::string &name) {
   auto kernelFunc = getKernelFuncOp(mod, name);
-  auto *argData = new cudaq::OpaqueArguments();
+  auto argData = std::make_unique<cudaq::OpaqueArguments>();
   args = simplifiedValidateInputArguments(args);
   setDataLayout(mod);
   cudaq::packArgs(
       *argData, args, kernelFunc,
       [](OpaqueArguments &, nanobind::object &, unsigned) { return false; });
-  return argData;
+  return argData.release();
 }
 
 /// Append result buffer to \p runtimeArgs.
@@ -706,57 +713,14 @@ static std::size_t digestLogValue(const std::array<std::uint8_t, 32> &digest) {
   return value;
 }
 
-/// Construct the compiler config (`CompileTarget` and `CompileOptions`) from
-/// the current execution context. When \p target is not given, use the
-/// compile target of the current QPU, and when \p endpoint is not given, the
-/// runtime endpoint of the QPU that the context names, or of QPU 0 without a
-/// context.
-static std::pair<cudaq::CompileTarget, cudaq::CompileOptions> getCompileConfig(
-    std::optional<cudaq::CompileTarget> target = std::nullopt,
-    std::optional<cudaq::RuntimeEndpoint> endpoint = std::nullopt) {
-  auto *ctx = cudaq::getExecutionContext();
-  auto &platform = cudaq::get_platform();
-  if (!target)
-    target = cudaq::get_compile_target(cudaq::getCurrentQpuId());
-  const auto getOptions = [&](const auto &policy, std::size_t qpuId) {
-    return endpoint ? cudaq::quantum_platform::getCompileOptions(
-                          policy, cudaq::get_random_seed(), *endpoint)
-                    : platform.getCompileOptions(
-                          policy, cudaq::get_random_seed(), qpuId);
-  };
-  cudaq::CompileOptions options;
-  if (!ctx) {
-    options = getOptions(cudaq::other_policies{}, /*qpuId=*/0);
-  } else {
-    cudaq::policies::withPolicy(ctx->name, [&](auto policy) {
-      using Policy = std::decay_t<decltype(policy)>;
-      if constexpr (std::is_same_v<Policy, cudaq::observe_policy>) {
-        policy.spin = ctx->spin.value();
-      }
-
-      options = getOptions(policy, ctx->qpuId);
-    });
-  }
-
-  return {*std::move(target), std::move(options)};
-}
-
+/// Compile kernel \p name of \p mod for \p target with \p options.
 static cudaq::CompiledModule
 compileModuleImpl(const std::string &name, ModuleOp mod,
                   const std::vector<void *> &rawArgs, bool isEntryPoint,
-                  std::optional<cudaq::CompileTarget> target = std::nullopt,
-                  std::optional<cudaq::RuntimeEndpoint> endpoint = std::nullopt,
-                  std::optional<cudaq::OptimizationLevel> level = std::nullopt,
-                  bool inhibitCodegen = false) {
-  auto [compileTarget, options] =
-      getCompileConfig(std::move(target), std::move(endpoint));
-  if (level)
-    options.optimizationLevel = *level;
-  if (inhibitCodegen)
-    options.emitTargetCode = false;
+                  const cudaq::CompileTarget &target,
+                  const cudaq::CompileOptions &options) {
   cudaq::SourceModule src{name, mod.getAsOpaquePointer()};
-  return cudaq_internal::compiler::compileModule(std::move(compileTarget),
-                                                 std::move(options), src,
+  return cudaq_internal::compiler::compileModule(target, options, src,
                                                  {rawArgs}, isEntryPoint);
 }
 
@@ -768,15 +732,20 @@ compileModuleImpl(const std::string &name, ModuleOp mod,
 static cudaq::KernelThunkResultType
 pyLaunchModule(const std::string &name, ModuleOp mod,
                std::shared_ptr<cudaq::detail::CompiledModuleCache> cache,
-               const std::vector<void *> &rawArgs) {
-  auto config = getCompileConfig();
-  auto &target = config.first;
+               const std::vector<void *> &rawArgs,
+               const cudaq::InvocationContext &launchCtx) {
+  const auto &target = launchCtx.target;
+  const auto &options = launchCtx.compileOptions;
   auto func = cudaq::getKernelFuncOp(mod, name);
   // Resolve the level as the compiler does, so the key matches the compile.
   auto kernelOptLevel = cudaq::runtime::getOptimizationLevel(func).value_or(
-      static_cast<unsigned>(config.second.optimizationLevel));
+      static_cast<unsigned>(options.optimizationLevel));
   auto targetHash =
-      cudaq::detail::hashVal(config.first, config.second, kernelOptLevel);
+      cudaq::detail::hashVal<true>(target, options, kernelOptLevel);
+  if (!targetHash)
+    CUDAQ_INFO("Compile target for module {} is not hashable; caching is "
+               "disabled",
+               name);
 
   // We don't cache kernels that inline all arguments, as any change to the
   // runtime arguments would invalidate the cache. Currently, synthesis is
@@ -786,7 +755,7 @@ pyLaunchModule(const std::string &name, ModuleOp mod,
   // the values. Platforms that set `fullySpecialize` have never cached.
   const bool hasLiveArguments = llvm::any_of(
       func.getArguments(), [](Value arg) { return !arg.use_empty(); });
-  bool cacheable = cache && targetHash != 0 &&
+  bool cacheable = cache && targetHash.has_value() &&
                    (!cudaq_internal::compiler::specializesArguments(target) ||
                     (!target.fullySpecialize && !hasLiveArguments));
 
@@ -835,11 +804,11 @@ pyLaunchModule(const std::string &name, ModuleOp mod,
     CUDAQ_INFO("Compiling module {}", name);
     prepareResolvedModule();
     auto compiled = compileModuleImpl(name, resolvedModule.get(), rawArgs, true,
-                                      std::move(target));
-    return cudaq::streamlinedLaunchModule(compiled, rawArgs);
+                                      target, options);
+    return cudaq::launchKernel(compiled, {rawArgs}, launchCtx);
   }
 
-  cudaq::detail::CompiledModuleCache::Key key{name, targetHash, programDigest};
+  cudaq::detail::CompiledModuleCache::Key key{name, *targetHash, programDigest};
   auto result = cache->getOrCompile(
       key, [&]() -> cudaq::detail::CompiledModuleCache::SharedCompiledModule {
         // This callback runs for exactly one caller of this key. Followers
@@ -847,27 +816,27 @@ pyLaunchModule(const std::string &name, ModuleOp mod,
         CUDAQ_INFO("Compiling module {}", name);
         prepareResolvedModule();
         return std::make_shared<cudaq::CompiledModule>(compileModuleImpl(
-            name, resolvedModule.get(), rawArgs, true, std::move(target)));
+            name, resolvedModule.get(), rawArgs, true, target, options));
       });
 
   switch (result.role) {
   case cudaq::detail::CompiledModuleCache::Role::Producer:
-    CUDAQ_INFO("Caching module {} with hash ({}, {})", name, targetHash,
+    CUDAQ_INFO("Caching module {} with hash ({}, {})", name, *targetHash,
                digestLogValue(programDigest));
     break;
   case cudaq::detail::CompiledModuleCache::Role::Follower:
     CUDAQ_INFO("Joined existing compilation for module {} with hash ({}, {})",
-               name, targetHash, digestLogValue(programDigest));
+               name, *targetHash, digestLogValue(programDigest));
     break;
   case cudaq::detail::CompiledModuleCache::Role::ReadyReader:
     CUDAQ_INFO("Reusing cached module with name {} and hash ({}, {})", name,
-               targetHash, digestLogValue(programDigest));
+               *targetHash, digestLogValue(programDigest));
     break;
   }
 
   // Compilation is shared; execution is not. Every producer, follower, and
   // ready reader launches the immutable artifact for its own runtime arguments.
-  return cudaq::streamlinedLaunchModule(*result.module, rawArgs);
+  return cudaq::launchKernel(*result.module, {rawArgs}, launchCtx);
 }
 
 static bool isCurrentTargetFullQIR() {
@@ -1065,21 +1034,35 @@ appendResultToArgsVector(cudaq::OpaqueArguments &runtimeArgs, Type returnType,
   return runtimeArgs.getArgs();
 }
 
-cudaq::KernelThunkResultType
-cudaq::clean_launch_module(const std::string &name, ModuleOp mod,
-                           cudaq::OpaqueArguments &args,
-                           std::shared_ptr<detail::CompiledModuleCache> cache) {
+void cudaq::append_result_to_arguments(ModuleOp mod, func::FuncOp kernelFunc,
+                                       OpaqueArguments &args) {
+  Type retTy = cudaq::runtime::getReturnType(kernelFunc);
+  appendResultToArgsVector(args, retTy, mod, kernelFunc.getName().str());
+}
+
+static cudaq::KernelThunkResultType clean_launch_module_with_context(
+    const std::string &name, ModuleOp mod, cudaq::OpaqueArguments &args,
+    std::shared_ptr<cudaq::detail::CompiledModuleCache> cache,
+    const cudaq::InvocationContext &launchCtx) {
   // Release the GIL for MLIR compilation and JIT. PyEval_SaveThread requires
   // the GIL to be held, so guard with PyGILState_Check. Async paths invoke
   // this from worker threads that never held the GIL.
   std::optional<nanobind::gil_scoped_release> release;
   if (PyGILState_Check())
     release.emplace();
-  auto kernelFunc = getKernelFuncOp(mod, name);
+  auto kernelFunc = cudaq::getKernelFuncOp(mod, name);
   Type retTy = cudaq::runtime::getReturnType(kernelFunc);
   // Append space for a result, as needed, to the vector of arguments.
   auto rawArgs = appendResultToArgsVector(args, retTy, mod, name);
-  return pyLaunchModule(name, mod, std::move(cache), rawArgs);
+  return pyLaunchModule(name, mod, std::move(cache), rawArgs, launchCtx);
+}
+
+cudaq::KernelThunkResultType
+cudaq::clean_launch_module(const std::string &name, ModuleOp mod,
+                           cudaq::OpaqueArguments &args,
+                           std::shared_ptr<detail::CompiledModuleCache> cache) {
+  return clean_launch_module_with_context(name, mod, args, std::move(cache),
+                                          claimInvocationContext());
 }
 
 bool cudaq::launchSpecializesArguments(std::size_t qpuId) {
@@ -1143,12 +1126,13 @@ nanobind::object cudaq::marshal_and_launch_module(
   auto kernelFunc = getKernelFuncOp(module, name);
   auto mod = unwrap(module);
   Type retTy = cudaq::runtime::getReturnType(kernelFunc);
+  const InvocationContext launchCtx = claimInvocationContext();
   auto args = marshal_arguments_for_module_launch(
       mod, runtimeArgs, kernelFunc,
-      launchSpecializesArguments(getCurrentQpuId()));
+      cudaq_internal::compiler::specializesArguments(launchCtx.target));
 
-  [[maybe_unused]] auto resultPtr =
-      clean_launch_module(name, mod, args, std::move(cache));
+  [[maybe_unused]] auto resultPtr = clean_launch_module_with_context(
+      name, mod, args, std::move(cache), launchCtx);
 
   if (!retTy)
     return nanobind::none();
@@ -1156,31 +1140,27 @@ nanobind::object cudaq::marshal_and_launch_module(
                               reinterpret_cast<char *>(args.getArgs().back()));
 }
 
-/// Specialize and compile the kernel module without launching it. A missing
-/// \p target, \p endpoint, or \p level comes from the current platform.
-/// \p target decides whether the arguments are substituted, except that a
-/// kernel that is not an entry point always has every argument substituted.
-static cudaq::CompiledModule compileWithoutLaunch(
-    const std::string &name, MlirModule module, bool isEntryPoint,
-    nanobind::args runtimeArgs, std::optional<cudaq::CompileTarget> target,
-    std::optional<cudaq::RuntimeEndpoint> endpoint,
-    std::optional<cudaq::OptimizationLevel> level = std::nullopt,
-    bool inhibitCodegen = false) {
+/// Specialize and compile the kernel module for \p target with \p options,
+/// without launching it. The compile target decides whether the arguments are
+/// substituted, except that a kernel that is not an entry point always has
+/// every argument substituted.
+static cudaq::CompiledModule
+compileWithoutLaunch(const std::string &name, MlirModule module,
+                     bool isEntryPoint, nanobind::args runtimeArgs,
+                     const cudaq::CompileTarget &target,
+                     const cudaq::CompileOptions &options) {
   auto kernelFunc = cudaq::getKernelFuncOp(module, name);
   auto mod = unwrap(module);
   Type retTy = cudaq::runtime::getReturnType(kernelFunc);
   const bool specializeArguments =
-      !isEntryPoint ||
-      (target ? cudaq_internal::compiler::specializesArguments(*target)
-              : cudaq::launchSpecializesArguments(cudaq::getCurrentQpuId()));
+      !isEntryPoint || cudaq_internal::compiler::specializesArguments(target);
   auto args = cudaq::marshal_arguments_for_module_launch(
       mod, runtimeArgs, kernelFunc, specializeArguments);
   // Append space for a result, as needed, to the vector of arguments.
   auto rawArgs = appendResultToArgsVector(args, retTy, mod, name);
   mlir::OwningOpRef<ModuleOp> clone = mod.clone();
-  return compileModuleImpl(name, clone.get(), rawArgs, isEntryPoint,
-                           std::move(target), std::move(endpoint), level,
-                           inhibitCodegen);
+  return compileModuleImpl(name, clone.get(), rawArgs, isEntryPoint, target,
+                           options);
 }
 
 /// Compile (specialize + JIT) the kernel module and return a CompiledModule.
@@ -1189,9 +1169,12 @@ static cudaq::CompiledModule
 marshal_and_retain_module(const std::string &name, MlirModule module,
                           bool isEntryPoint, nanobind::args runtimeArgs) {
   ScopedTraceWithContext("marshal_and_retain_module", name);
+  // This is not a launch, hence no launch context. Compile for the default
+  // launch and platform.
+  auto config = cudaq::get_platform().defaultInvocationContext();
+  config.compileOptions.emitTargetCode = false;
   return compileWithoutLaunch(name, module, isEntryPoint, runtimeArgs,
-                              std::nullopt, std::nullopt, std::nullopt,
-                              /*inhibitCodegen=*/true);
+                              config.target, config.compileOptions);
 }
 
 /// Compile a kernel module with \p target, or the current platform's compile
@@ -1213,11 +1196,17 @@ static cudaq::CompiledModule compile_module(
   endpoint.isRemote = isRemote.value_or(cudaq::is_remote_platform());
   endpoint.isEmulated = isEmulated.value_or(cudaq::is_emulated_platform());
   endpoint.supportsJit = supportsJit.value_or(cudaq::platform_supports_jit());
-  std::optional<cudaq::OptimizationLevel> level;
+  auto &platform = cudaq::get_platform();
+  const cudaq::CompileTarget compileTarget =
+      target ? *std::move(target)
+             : platform.getCompileTarget(cudaq::getCurrentQpuId());
+  auto options = cudaq::quantum_platform::getCompileOptions(
+      cudaq::other_policies{}, cudaq::get_random_seed(), endpoint);
   if (optimizationLevel)
-    level = static_cast<cudaq::OptimizationLevel>(*optimizationLevel);
+    options.optimizationLevel =
+        static_cast<cudaq::OptimizationLevel>(*optimizationLevel);
   return compileWithoutLaunch(name, module, isEntryPoint, runtimeArgs,
-                              std::move(target), std::move(endpoint), level);
+                              compileTarget, options);
 }
 
 static MlirModule synthesizeKernel(nanobind::object kernel,
@@ -1428,6 +1417,26 @@ static MlirModule clonePythonOwnedModule(mlir::ModuleOp mod) {
   return wrapped;
 }
 
+static std::optional<nanobind::bytes>
+getMlirBytecode(const cudaq::CompiledModule &cm,
+                std::optional<std::int64_t> desiredVersion) {
+  auto artifact = cm.getMlir();
+  if (!artifact)
+    return std::nullopt;
+  auto module = cudaq_internal::compiler::CompiledModuleHelper::getMlirModuleOp(
+      *artifact);
+  mlir::BytecodeWriterConfig config;
+  if (desiredVersion)
+    config.setDesiredBytecodeVersion(*desiredVersion);
+  std::string bytecode;
+  llvm::raw_string_ostream output(bytecode);
+  if (mlir::failed(mlir::writeBytecodeToFile(module, output, config)))
+    throw std::invalid_argument(
+        fmt::format("Could not write MLIR bytecode version {}.",
+                    config.getDesiredBytecodeVersion()));
+  return nanobind::bytes(bytecode.data(), bytecode.size());
+}
+
 void cudaq::bindAltLaunchKernel(nanobind::module_ &mod,
                                 std::function<std::string()> &&getTL) {
   getTransportLayer = std::move(getTL);
@@ -1466,6 +1475,10 @@ void cudaq::bindAltLaunchKernel(nanobind::module_ &mod,
           },
           "The MLIR module for this compiled kernel, or None if this module "
           "carries no MLIR artifact.")
+      .def("get_mlir_bytecode", getMlirBytecode, nanobind::kw_only(),
+           nanobind::arg("desired_version") = nanobind::none(),
+           "Return the kernel's MLIR artifact as bytes, or None if absent. "
+           "Defaults to MLIR's current bytecode version.")
       .def_prop_ro("resource_counts",
                    [](const cudaq::CompiledModule &cm)
                        -> std::optional<cudaq::Resources> {

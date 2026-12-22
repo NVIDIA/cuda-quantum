@@ -37,7 +37,7 @@
     "UDP_BRIDGE_PROVIDER_PATH must be defined (path to the built udp provider .so)"
 #endif
 
-// Provided by init_rpc_increment_function_table_host.cpp.
+// Provided by validation/handlers/increment_host.cpp.
 extern "C" void
 setup_rpc_increment_function_table_host(cudaq_function_entry_t *h_entries);
 

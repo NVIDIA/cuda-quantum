@@ -7,6 +7,7 @@
  ******************************************************************************/
 
 #include <optional>
+#include <stdexcept>
 
 #include "armadillo"
 
@@ -56,6 +57,11 @@ public:
 namespace cudaq::optimizers {
 
 void BaseEnsmallen::validate(optimizable_function &optFunction) {
+  if (lower_bounds || upper_bounds)
+    throw std::invalid_argument(
+        "This optimizer does not support lower_bounds or upper_bounds. "
+        "Use COBYLA or NelderMead for bounded optimization.");
+
   if (!optFunction.providesGradients() && requiresGradients())
     throw std::invalid_argument(
         R"#(Provided optimization function has invalid signature. 

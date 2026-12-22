@@ -33,11 +33,14 @@ namespace {
 struct M2 {
   std::complex<double> a, b, c, d;
 };
+} // namespace
 
-M2 mul(const M2 &L, const M2 &R) {
+static M2 mul(const M2 &L, const M2 &R) {
   return {L.a * R.a + L.b * R.c, L.a * R.b + L.b * R.d, L.c * R.a + L.d * R.c,
           L.c * R.b + L.d * R.d};
 }
+
+namespace {
 
 const std::complex<double> kI{0.0, 1.0};
 const double kInvSqrt2 = 1.0 / std::sqrt(2.0);
@@ -50,8 +53,9 @@ const M2 kTdg = {1.0, 0.0, 0.0, std::polar(1.0, -M_PI / 4.0)};
 const M2 kX = {0.0, 1.0, 1.0, 0.0};
 
 enum class Rot { Rx, Ry, Rz, R1 };
+} // namespace
 
-std::string nameOf(Rot gate) {
+static std::string nameOf(Rot gate) {
   switch (gate) {
   case Rot::Rx:
     return "Rx";
@@ -66,7 +70,7 @@ std::string nameOf(Rot gate) {
 }
 
 // Ideal 2x2 unitary for each single-qubit rotation.
-M2 idealUnitary(Rot gate, double theta) {
+static M2 idealUnitary(Rot gate, double theta) {
   const double cs = std::cos(theta / 2.0);
   const double sn = std::sin(theta / 2.0);
   switch (gate) {
@@ -85,8 +89,8 @@ M2 idealUnitary(Rot gate, double theta) {
 }
 
 // Build a module containing one rotation op on a single qubit.
-OwningOpRef<ModuleOp> buildRotationModule(MLIRContext *context, Rot gate,
-                                          double theta) {
+static OwningOpRef<ModuleOp> buildRotationModule(MLIRContext *context, Rot gate,
+                                                 double theta) {
   OpBuilder builder(context);
   auto loc = builder.getUnknownLoc();
   auto module = ModuleOp::create(builder, loc);
@@ -129,7 +133,7 @@ OwningOpRef<ModuleOp> buildRotationModule(MLIRContext *context, Rot gate,
 // sqrt(|det(A - B)|), which tracks the operator norm in the small-error
 // regime. Gridsynth's epsilon bound covers the phase, and synthesis emits it
 // as a quake.phase.
-double distance(const M2 &A, const M2 &B) {
+static double distance(const M2 &A, const M2 &B) {
   const std::complex<double> e00 = A.a - B.a;
   const std::complex<double> e01 = A.b - B.b;
   const std::complex<double> e10 = A.c - B.c;
@@ -138,9 +142,9 @@ double distance(const M2 &A, const M2 &B) {
   return std::sqrt(std::abs(det));
 }
 
-void applyBlock(Block &block, ModuleOp module, M2 &U);
+static void applyBlock(Block &block, ModuleOp module, M2 &U);
 
-void applyOp(Operation &op, ModuleOp module, M2 &U) {
+static void applyOp(Operation &op, ModuleOp module, M2 &U) {
   if (isa<cudaq::quake::HOp>(&op)) {
     U = mul(kH, U);
   } else if (auto s = dyn_cast<cudaq::quake::SOp>(&op)) {
@@ -166,12 +170,12 @@ void applyOp(Operation &op, ModuleOp module, M2 &U) {
   }
 }
 
-void applyBlock(Block &block, ModuleOp module, M2 &U) {
+static void applyBlock(Block &block, ModuleOp module, M2 &U) {
   for (Operation &op : block)
     applyOp(op, module, U);
 }
 
-M2 reconstructUnitary(ModuleOp module) {
+static M2 reconstructUnitary(ModuleOp module) {
   M2 U = {1.0, 0.0, 0.0, 1.0};
   auto entry = module.lookupSymbol<func::FuncOp>("rot_test");
   if (!entry)
@@ -180,6 +184,8 @@ M2 reconstructUnitary(ModuleOp module) {
     applyBlock(b, module, U);
   return U;
 }
+
+namespace {
 
 struct RotationCase {
   Rot gate;
@@ -239,5 +245,4 @@ INSTANTIATE_TEST_SUITE_P(
       std::replace(theta.begin(), theta.end(), '-', 'n');
       return nameOf(info.param.gate) + "_" + theta;
     });
-
 } // namespace

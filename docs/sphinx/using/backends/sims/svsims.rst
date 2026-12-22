@@ -50,6 +50,16 @@ simulators accelerated with the `cuStateVec` library, version 1.14 or newer.
 The `cuStateVec documentation <https://docs.nvidia.com/cuda/cuquantum/latest/custatevec/index.html>`__
 provides more information about GPU-accelerated state-vector simulation.
 
+.. note::
+
+    The :code:`nvidia` backend requires CUDA memory pool support for both
+    single- and multi-GPU simulation, as described in the
+    `cuStateVec requirements <https://docs.nvidia.com/cuda/cuquantum/latest/custatevec/overview/ex-tech-brief.html#requirements>`__.
+    Support can be queried with ``cudaDeviceGetAttribute()`` using
+    ``cudaDevAttrMemoryPoolsSupported``. Some virtualized environments,
+    including certain vGPU configurations, do not provide this capability.
+    Setting ``CUDAQ_ENABLE_MEMPOOL=0`` does not remove this requirement.
+
 The :code:`nvidia` target supports multiple configurable options including specification of floating point precision.
 
 To execute a program on the :code:`nvidia` backend, use the following commands:
@@ -130,7 +140,7 @@ It is worth drawing attention to gate fusion, a powerful tool for improving simu
     - The minimum random-number count that uses GPU generation. The default is 100,000; 0 selects GPU generation for every request.
   * - ``CUDAQ_ENABLE_MEMPOOL``
     - `TRUE` (`1`, `ON`) or `FALSE` (`0`, `OFF`)
-    - Enable or disable `CUDA memory pool <https://developer.nvidia.com/blog/using-cuda-stream-ordered-memory-allocator-part-1/#memory_pools>`__ for state vector allocation/deallocation. Enabled by default. 
+    - Control CUDA-Q's use of the `CUDA memory pool <https://developer.nvidia.com/blog/using-cuda-stream-ordered-memory-allocator-part-1/#memory_pools>`__. Enabled by default. This option does not control memory allocations performed internally by ``cuStateVec``, which uses ``cudaMallocAsync`` and requires memory pool support even when this option is disabled.
 
 
 .. deprecated:: 0.8

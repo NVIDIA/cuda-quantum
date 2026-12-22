@@ -20,11 +20,9 @@ namespace cudaq::opt {
 
 using namespace mlir;
 
-namespace {
-
 /// Does \p region hold nothing but the loop's own control: no side effects,
 /// and no way out of the loop?
-bool isControlOnly(Region &region) {
+static bool isControlOnly(Region &region) {
   return !region
               .walk([](Operation *op) {
                 if (!isMemoryEffectFree(op) ||
@@ -37,7 +35,7 @@ bool isControlOnly(Region &region) {
 
 /// Match `for (i = 0; i < N; ++i) { op(v[i]); ... }`, where `v` is a veq of
 /// size `N`, and replace the entire loop with `op(v); ...`.
-LogicalResult rollLoop(cudaq::cc::LoopOp loop) {
+static LogicalResult rollLoop(cudaq::cc::LoopOp loop) {
   // A counted loop runs a constant number of iterations from 0, stepping by 1,
   // with no early exit and no `do while` form. It must also leave nothing
   // behind.
@@ -115,6 +113,8 @@ LogicalResult rollLoop(cudaq::cc::LoopOp loop) {
   loop.erase();
   return success();
 }
+
+namespace {
 
 struct ConsolidateBroadcastsPass
     : public cudaq::opt::impl::ConsolidateBroadcastsBase<

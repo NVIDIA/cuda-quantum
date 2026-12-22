@@ -81,10 +81,22 @@ def translate(kernel, *args, format="qir:0.1"):
                 f"{suppliedArgs} given, {formals} formally declared, and "
                 f"{launchArgsReq} required.")
     processedArgs, module = decorator.prepare_call(*args)
-    if launchArgsReq != len(processedArgs):
+    if launchArgsReq == 0:
+        # No argument is used, because the kernel was synthesized or ignores
+        # them all. Giving none is fine. Giving values is fine too, and they
+        # are dropped, since nothing reads them.
+        argsMismatch = suppliedArgs not in (0, formals)
+        processedArgs = []
+    else:
+        # Arguments are positional, so every formal argument must be given,
+        # including any that the body ignores. `launchArgsReq` counts only the
+        # ones that are used, so it cannot be compared with the number given.
+        argsMismatch = suppliedArgs != formals
+    if argsMismatch:
         deducedArgs = len(processedArgs) - suppliedArgs
         raise RuntimeError(f"Invalid number of arguments passed to translate. "
-                           f"{suppliedArgs} given, {deducedArgs} deduced, and "
+                           f"{suppliedArgs} given, {deducedArgs} deduced, "
+                           f"{formals} formally declared, and "
                            f"{launchArgsReq} required.")
     return cudaq_runtime.translate_impl(decorator.uniqName, module, format,
                                         *processedArgs)

@@ -10,12 +10,15 @@
 
 #include "KrausTrajectory.h"
 #include "PTSBEExecutionData.h"
+#include "PTSBEOptions.h"
 #include "PTSBESampleResult.h"
 #include "common/ExecutionContext.h"
 #include "cudaq/ptsbe/policy.h"
 #include "cudaq/qis/execution_manager.h"
 #include <cstddef>
+#include <optional>
 #include <string>
+#include <unordered_map>
 #include <vector>
 
 namespace cudaq::ptsbe {
@@ -39,6 +42,14 @@ struct PTSBatch {
   /// false (default), only aggregated counts are produced.
   bool includeSequentialData = false;
 
+  /// @brief Options for sampling the qubits in batches
+  QubitBatchOptions qubitBatchOptions;
+
+  /// @brief If set and not `proportional`, the simulator stores the
+  /// probability of each outcome here, one map for each trajectory.
+  std::vector<std::unordered_map<std::string, double>> *outcomeProbabilities =
+      nullptr;
+
   /// @brief Calculate total shots across all trajectories
   std::size_t totalShots() const;
 };
@@ -46,6 +57,20 @@ struct PTSBatch {
 } // namespace cudaq::ptsbe
 
 namespace cudaq::ptsbe::detail {
+
+/// @brief Largest number of qubits that one batch can hold.
+inline constexpr std::size_t maxQubitBatchSize = 30;
+
+/// @brief Split `numQubits` qubits into batches.
+///
+/// The last entry of `batchSizes` repeats. If set, `lastBatchSize` is the
+/// size of the last batch.
+///
+/// @throws std::invalid_argument if `batchSizes` is empty or a size is 0
+std::vector<std::size_t>
+splitQubitBatches(std::size_t numQubits,
+                  const std::vector<std::size_t> &batchSizes,
+                  std::optional<std::size_t> lastBatchSize = std::nullopt);
 
 /// @brief Aggregate per-trajectory sample results into a single result
 cudaq::sample_result

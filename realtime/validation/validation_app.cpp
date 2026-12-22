@@ -28,11 +28,10 @@
 
 extern "C" void
 setup_rpc_increment_function_table_host(cudaq_function_entry_t *entries);
-extern "C" void
-setup_rpc_increment_function_table(cudaq_function_entry_t *entries);
 extern "C" cudaq_status_t
-setup_rpc_increment_function_table_linked(cudaq_function_entry_t *entries,
-                                          cudaq_dispatcher_t *dispatcher);
+setup_rpc_increment_function_table(cudaq_function_entry_t *entries,
+                                   cudaq_dispatcher_t *dispatcher,
+                                   cudaq_kernel_type_t kernel_type);
 
 namespace {
 // Execution settings belong to the app; networking settings remain opaque.
@@ -258,15 +257,11 @@ int main(int argument_count, char **arguments) {
       } else {
         HANDLE_CUDA_ERROR(cudaMalloc(&resources.device_entries,
                                      sizeof(cudaq_function_entry_t)));
-        // Unified dispatch resolves the handler in the runtime-linked module;
-        // separate dispatch initializes the executable's device handler entry.
-        if (config.unified)
-          HANDLE_REALTIME_ERROR(setup_rpc_increment_function_table_linked(
-              resources.device_entries, resources.dispatcher));
-        else {
-          setup_rpc_increment_function_table(resources.device_entries);
-          HANDLE_CUDA_ERROR(cudaGetLastError());
-        }
+        // The handler address depends on where the dispatch kernel runs: the
+        // runtime-linked module (unified) or this executable (separate).
+        HANDLE_REALTIME_ERROR(setup_rpc_increment_function_table(
+            resources.device_entries, resources.dispatcher,
+            config.unified ? CUDAQ_KERNEL_UNIFIED : CUDAQ_KERNEL_REGULAR));
         table.entries = resources.device_entries;
       }
       HANDLE_REALTIME_ERROR(

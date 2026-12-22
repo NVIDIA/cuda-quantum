@@ -382,6 +382,69 @@ static void free_own_device_word(cudaq_dispatcher_t *dispatcher, void *word) {
     (void)cudaGetLastError();
 }
 
+//==============================================================================
+// Module loading
+//==============================================================================
+//
+// A DEVICE dispatcher's kernel never exits by itself.  Loading code onto the
+// device under lazy module loading (the CUDA default), and unloading it in
+// any mode, may wait for every kernel resident on the device, so code loaded
+// or unloaded beside a running dispatcher can hang.  The dispatcher keeps its
+// own module out of that window:
+//   - link_dispatcher loads the unified kernel when it links the module (the
+//     first handler lookup, else start()) rather than at start()'s launch, so
+//     dispatchers linked before any of them starts load nothing beside one
+//     another.  Without cuFuncLoad (a driver older than CUDA 12.4), the
+//     kernel still loads at its launch.
+//   - A linked module is unloaded only while no DEVICE dispatcher in the
+//     process holds a kernel stream; otherwise the unload waits for the last
+//     stream to go.
+// GPU code the dispatcher does not own, launched beside a running one, is
+// not covered: the application's kernels, a handler's, a transport's (the
+// GPU RoCE provider's three-kernel mode launches its RX/TX kernels in
+// launch(), after start()).  It has to be loaded before start(), by running
+// it once or with cudaFuncGetAttributes, or the process has to run with
+// CUDA_MODULE_LOADING=EAGER, as the validation scripts do.
+
+namespace {
+std::mutex kernel_streams_mutex;
+int open_kernel_streams = 0;
+std::vector<CUlibrary> deferred_unloads;
+} // namespace
+
+// Unload `library` now, or once no DEVICE dispatcher's kernel may be resident.
+static void unload_linked_module(CUlibrary library) {
+  std::lock_guard<std::mutex> lock(kernel_streams_mutex);
+  if (open_kernel_streams > 0) {
+    deferred_unloads.push_back(library);
+    return;
+  }
+  cudaq::realtime::detail::driver_library()->unload(library);
+}
+
+static cudaError_t create_kernel_stream(cudaq_dispatcher_t *dispatcher) {
+  // Under the lock, so the stream cannot open while a deferred unload runs.
+  std::lock_guard<std::mutex> lock(kernel_streams_mutex);
+  const cudaError_t err = cudaStreamCreateWithFlags(&dispatcher->kernel_stream,
+                                                    cudaStreamNonBlocking);
+  if (err == cudaSuccess)
+    ++open_kernel_streams;
+  return err;
+}
+
+// For a kernel that has exited or was never launched.  The last stream to go
+// runs the deferred unloads.
+static void destroy_kernel_stream(cudaq_dispatcher_t *dispatcher) {
+  cudaStreamDestroy(dispatcher->kernel_stream);
+  dispatcher->kernel_stream = nullptr;
+  std::lock_guard<std::mutex> lock(kernel_streams_mutex);
+  if (--open_kernel_streams > 0)
+    return;
+  for (CUlibrary library : deferred_unloads)
+    cudaq::realtime::detail::driver_library()->unload(library);
+  deferred_unloads.clear();
+}
+
 cudaq_status_t cudaq_dispatcher_destroy(cudaq_dispatcher_t *dispatcher) {
   if (!dispatcher)
     return CUDAQ_ERR_INVALID_ARG;
@@ -403,8 +466,7 @@ cudaq_status_t cudaq_dispatcher_destroy(cudaq_dispatcher_t *dispatcher) {
   // A DEVICE kernel that was never stopped may still run from the module, so
   // the module is left loaded rather than unloaded under it.
   if (dispatcher->jit_device_lib.library && !dispatcher->kernel_stream)
-    cudaq::realtime::detail::driver_library()->unload(
-        dispatcher->jit_device_lib.library);
+    unload_linked_module(dispatcher->jit_device_lib.library);
   // Same rule for the dispatcher's own device control words: a kernel that
   // was never stopped still polls the flag and writes the counter.
   if (!dispatcher->kernel_stream) {
@@ -735,14 +797,27 @@ static cudaq_status_t link_dispatcher(cudaq_dispatcher_t *dispatcher,
 
   const auto *driver = cudaq::realtime::detail::driver_library();
   CUkernel kernel = nullptr;
-  const CUresult err =
+  CUresult err =
       driver->get_kernel(&kernel, library, "cudaq_unified_dispatch_kernel");
   if (err != CUDA_SUCCESS) {
     fprintf(stderr,
             "ERROR: %s: the linked module has no "
             "cudaq_unified_dispatch_kernel: CUresult %d\n",
             caller, static_cast<int>(err));
-    driver->unload(library);
+    unload_linked_module(library);
+    return CUDAQ_ERR_CUDA;
+  }
+  // Loaded now, not by start()'s launch; see "Module loading".
+  CUfunction function = nullptr;
+  err = driver->get_function(&function, kernel);
+  if (err == CUDA_SUCCESS && driver->load_function)
+    err = driver->load_function(function);
+  if (err != CUDA_SUCCESS) {
+    fprintf(stderr,
+            "ERROR: %s: loading cudaq_unified_dispatch_kernel failed: "
+            "CUresult %d\n",
+            caller, static_cast<int>(err));
+    unload_linked_module(library);
     return CUDAQ_ERR_CUDA;
   }
   dispatcher->jit_device_lib.library = library;
@@ -949,8 +1024,7 @@ static cudaq_status_t stop_device_kernel(cudaq_dispatcher_t *dispatcher) {
                    cudaMemcpyHostToDevice) != cudaSuccess)
     return CUDAQ_ERR_CUDA;
   cudaStreamSynchronize(dispatcher->kernel_stream);
-  cudaStreamDestroy(dispatcher->kernel_stream);
-  dispatcher->kernel_stream = nullptr;
+  destroy_kernel_stream(dispatcher);
   return CUDAQ_OK;
 }
 
@@ -1069,12 +1143,10 @@ cudaq_status_t cudaq_dispatcher_start(cudaq_dispatcher_t *dispatcher) {
   // The kernel's stream.  Being non-blocking, it does not wait by itself for
   // the work the caller has queued on its own stream (function table,
   // transport context), so the launch is made to wait for it.
-  if (cudaStreamCreateWithFlags(&dispatcher->kernel_stream,
-                                cudaStreamNonBlocking) != cudaSuccess)
+  if (create_kernel_stream(dispatcher) != cudaSuccess)
     return CUDAQ_ERR_CUDA;
   if (wait_for_caller_writes(dispatcher->kernel_stream) != cudaSuccess) {
-    cudaStreamDestroy(dispatcher->kernel_stream);
-    dispatcher->kernel_stream = nullptr;
+    destroy_kernel_stream(dispatcher);
     return CUDAQ_ERR_CUDA;
   }
 
@@ -1122,8 +1194,7 @@ cudaq_status_t cudaq_dispatcher_start(cudaq_dispatcher_t *dispatcher) {
       if (launched != CUDA_SUCCESS) {
         fprintf(stderr, "CUDA error in dispatcher launch: CUresult %d\n",
                 static_cast<int>(launched));
-        cudaStreamDestroy(dispatcher->kernel_stream);
-        dispatcher->kernel_stream = nullptr;
+        destroy_kernel_stream(dispatcher);
         return CUDAQ_ERR_CUDA;
       }
     }

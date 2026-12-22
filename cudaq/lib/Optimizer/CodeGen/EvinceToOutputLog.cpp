@@ -17,18 +17,173 @@
 #include "mlir/Transforms/Passes.h"
 
 namespace cudaq::opt {
-#define GEN_PASS_DEF_RETURNTOOUTPUTLOG
+#define GEN_PASS_DEF_EVINCETOOUTPUTLOG
+#define GEN_PASS_DEF_ELIDEEVINCECOPY
 #include "cudaq/Optimizer/CodeGen/Passes.h.inc"
 } // namespace cudaq::opt
 
-#define DEBUG_TYPE "return-to-output-log"
+#define DEBUG_TYPE "evince-to-output-log"
 
 using namespace mlir;
 
 namespace {
-class ReturnRewrite : public OpRewritePattern<cudaq::quake::EvinceOp> {
+/// A kernel returns a vector by copying its data to the heap, as the data would
+/// otherwise vanish with the kernel's stack frame. When the kernel has been
+/// inlined into the function that logs the result, the data stays alive until
+/// that function returns, so the copy (and the allocation, which a device does
+/// not have) is not needed to log it.
+///
+/// ```
+///   %p = call @malloc(%n)
+///   call @llvm.memcpy(%p, %src, %n, %false)
+///   %v = cc.sequence_init %p, %count
+///   quake.evince %v
+/// ```
+/// is rewritten to log `cc.sequence_init %src, %count` directly. The copy is
+/// only removed if nothing between it and the log could modify the source.
+class ElideEvinceCopy : public OpRewritePattern<cudaq::quake::EvinceOp> {
 public:
-  ReturnRewrite(MLIRContext *ctx, bool allowDynamic)
+  using OpRewritePattern::OpRewritePattern;
+
+  LogicalResult matchAndRewrite(cudaq::quake::EvinceOp log,
+                                PatternRewriter &rewriter) const override {
+    bool changed = false;
+    for (auto operand : log.getOperands()) {
+      auto seqInit = operand.getDefiningOp<cudaq::cc::SequenceInitOp>();
+      if (!seqInit || seqInit->getBlock() != log->getBlock())
+        continue;
+      auto alloc = seqInit.getBuffer().getDefiningOp<func::CallOp>();
+      if (!alloc || alloc.getCallee() != "malloc" ||
+          alloc.getNumOperands() != 1)
+        continue;
+      // The allocation is used by exactly one copy and by the sequence.
+      func::CallOp copy;
+      bool onlyUses = true;
+      for (auto *user : alloc.getResult(0).getUsers()) {
+        if (user == seqInit.getOperation())
+          continue;
+        auto call = dyn_cast<func::CallOp>(user);
+        if (call && !copy && call.getCallee() == "llvm.memcpy.p0.p0.i64" &&
+            call.getNumOperands() == 4 &&
+            call.getOperand(0) == alloc.getResult(0) &&
+            call.getOperand(2) == alloc.getOperand(0) &&
+            call->getBlock() == log->getBlock()) {
+          copy = call;
+          continue;
+        }
+        onlyUses = false;
+      }
+      if (!onlyUses || !copy)
+        continue;
+      Value src = copy.getOperand(1);
+      if (src.getType() != seqInit.getBuffer().getType() ||
+          !seqInit->isBeforeInBlock(log) || !copy->isBeforeInBlock(seqInit))
+        continue;
+      // Nothing between the copy and the log may write memory.
+      bool clean = true;
+      for (Operation *op = copy->getNextNode(); op != log.getOperation();
+           op = op->getNextNode())
+        if (op != seqInit.getOperation() && !isMemoryEffectFree(op))
+          clean = false;
+      if (!clean)
+        continue;
+      rewriter.setInsertionPoint(seqInit);
+      auto elided = cudaq::cc::SequenceInitOp::create(
+          rewriter, seqInit.getLoc(), seqInit.getSequence().getType(), src,
+          seqInit.getLength());
+      rewriter.replaceOp(seqInit, elided.getSequence());
+      rewriter.eraseOp(copy);
+      rewriter.eraseOp(alloc);
+      changed = true;
+      break;
+    }
+    return success(changed);
+  }
+};
+} // namespace
+
+/// Does \p v reach only a `quake.evince`, directly or as the result of a
+/// `cc.scope` that yields it? A value that is only logged does not outlive the
+/// function that logs it.
+static bool feedsOnlyEvince(Value v) {
+  if (!v.hasOneUse())
+    return false;
+  Operation *user = *v.getUsers().begin();
+  if (isa<cudaq::quake::EvinceOp>(user))
+    return true;
+  if (auto cont = dyn_cast<cudaq::cc::ContinueOp>(user))
+    if (auto scope = dyn_cast<cudaq::cc::ScopeOp>(cont->getParentOp()))
+      for (auto [i, operand] : llvm::enumerate(cont->getOperands()))
+        if (operand == v)
+          return feedsOnlyEvince(scope.getResult(i));
+  return false;
+}
+
+namespace {
+
+/// A kernel that returns a sequence that was made by a measurement, such as
+/// `std::vector<bool>`, copies the data of that sequence to the heap. When the
+/// kernel is inlined into the function that logs the result, the copy sits in
+/// a `cc.scope` that ends where the kernel's body ends, while the log is after
+/// the scope.
+///
+/// ```
+///   %n = cc.sequence_size %s
+///   %p = call @malloc(%n)
+///   call @llvm.memcpy(%p, cc.sequence_data %s, %n, %false)
+///   %v = cc.sequence_init %p, %n
+/// ```
+/// is the sequence `%s` itself, so `%v` is replaced by `%s`. A sequence is a
+/// value: there is no memory to keep alive. This is done only when `%v` is
+/// logged, as a kernel that returns the sequence to its caller needs the copy.
+class ElideScopedSequenceCopy
+    : public OpRewritePattern<cudaq::cc::SequenceInitOp> {
+public:
+  using OpRewritePattern::OpRewritePattern;
+
+  LogicalResult matchAndRewrite(cudaq::cc::SequenceInitOp seqInit,
+                                PatternRewriter &rewriter) const override {
+    Value length = seqInit.getLength();
+    if (!length || !feedsOnlyEvince(seqInit.getSequence()))
+      return failure();
+    auto alloc = seqInit.getBuffer().getDefiningOp<func::CallOp>();
+    if (!alloc || alloc.getCallee() != "malloc" ||
+        alloc.getNumOperands() != 1 || alloc.getOperand(0) != length)
+      return failure();
+    auto sizeOp = length.getDefiningOp<cudaq::cc::SequenceSizeOp>();
+    if (!sizeOp)
+      return failure();
+    Value source = sizeOp.getSequence();
+    if (source.getType() != seqInit.getSequence().getType())
+      return failure();
+    // The allocation is used by exactly one copy and by the sequence.
+    func::CallOp copy;
+    for (auto *user : alloc.getResult(0).getUsers()) {
+      if (user == seqInit.getOperation())
+        continue;
+      auto call = dyn_cast<func::CallOp>(user);
+      if (!call || copy || call.getCallee() != "llvm.memcpy.p0.p0.i64" ||
+          call.getNumOperands() != 4 ||
+          call.getOperand(0) != alloc.getResult(0) ||
+          call.getOperand(2) != length)
+        return failure();
+      copy = call;
+    }
+    if (!copy)
+      return failure();
+    auto dataOp = copy.getOperand(1).getDefiningOp<cudaq::cc::SequenceDataOp>();
+    if (!dataOp || dataOp.getSequence() != source)
+      return failure();
+    rewriter.eraseOp(copy);
+    rewriter.replaceOp(seqInit, source);
+    rewriter.eraseOp(alloc);
+    return success();
+  }
+};
+
+class EvinceRewrite : public OpRewritePattern<cudaq::quake::EvinceOp> {
+public:
+  EvinceRewrite(MLIRContext *ctx, bool allowDynamic)
       : OpRewritePattern(ctx), allowDynamic(allowDynamic) {}
 
   // This is where the heavy lifting is done. We take the return op's operand(s)
@@ -222,7 +377,7 @@ public:
           } else {
             // Unsupported element type — trap.
             LLVM_DEBUG(llvm::dbgs()
-                       << "ReturnToOutputLog -- unsupported element type: "
+                       << "EvinceToOutputLog -- unsupported element type: "
                        << eleTy << "\n");
             Value one = arith::ConstantIntOp::create(rewriter, loc, 1, 64);
             func::CallOp::create(rewriter, loc, TypeRange{},
@@ -283,9 +438,9 @@ public:
   bool allowDynamic;
 };
 
-struct ReturnToOutputLogPass
-    : public cudaq::opt::impl::ReturnToOutputLogBase<ReturnToOutputLogPass> {
-  using ReturnToOutputLogBase::ReturnToOutputLogBase;
+struct EvinceToOutputLogPass
+    : public cudaq::opt::impl::EvinceToOutputLogBase<EvinceToOutputLogPass> {
+  using EvinceToOutputLogBase::EvinceToOutputLogBase;
 
   void runOnOperation() override {
     auto module = getOperation();
@@ -316,13 +471,48 @@ struct ReturnToOutputLogPass
       }
     }
 
+    LLVM_DEBUG(llvm::dbgs() << "Before evince to output logging:\n" << module);
+    // Remove the heap copies of the results first. The patterns that lower
+    // `quake.evince` consume the log, and the copies are recognized by being
+    // logged.
+    RewritePatternSet elisions(ctx);
+    elisions.insert<ElideEvinceCopy>(ctx);
+    elisions.insert<ElideScopedSequenceCopy>(ctx);
+    if (failed(applyPatternsGreedily(module, std::move(elisions)))) {
+      signalPassFailure();
+      return;
+    }
     RewritePatternSet patterns(ctx);
-    patterns.insert<ReturnRewrite>(ctx, allowDynamicResult);
-    LLVM_DEBUG(llvm::dbgs() << "Before return to output logging:\n" << module);
+    patterns.insert<EvinceRewrite>(ctx, allowDynamicResult);
     if (failed(applyPatternsGreedily(module, std::move(patterns))))
       signalPassFailure();
-    LLVM_DEBUG(llvm::dbgs() << "After return to output logging:\n" << module);
+    LLVM_DEBUG(llvm::dbgs() << "After evince to output logging:\n" << module);
   }
 };
 
+/// Apply only the `ElideEvinceCopy` rewrite. Nothing else in the function is
+/// folded or simplified.
+struct ElideEvinceCopyPass
+    : public cudaq::opt::impl::ElideEvinceCopyBase<ElideEvinceCopyPass> {
+  using ElideEvinceCopyBase::ElideEvinceCopyBase;
+
+  void runOnOperation() override {
+    auto func = getOperation();
+    bool hasEvince = false;
+    func.walk([&](cudaq::quake::EvinceOp) {
+      hasEvince = true;
+      return WalkResult::interrupt();
+    });
+    if (!hasEvince)
+      return;
+    RewritePatternSet patterns(&getContext());
+    patterns.insert<ElideEvinceCopy>(&getContext());
+    patterns.insert<ElideScopedSequenceCopy>(&getContext());
+    GreedyRewriteConfig config;
+    config.enableFolding(false).setRegionSimplificationLevel(
+        GreedySimplifyRegionLevel::Disabled);
+    if (failed(applyPatternsGreedily(func, std::move(patterns), config)))
+      signalPassFailure();
+  }
+};
 } // namespace

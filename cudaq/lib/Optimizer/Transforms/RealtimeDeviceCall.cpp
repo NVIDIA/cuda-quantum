@@ -33,6 +33,7 @@ using namespace mlir;
 namespace {
 // Matches the device_call ABI status for a malformed successful response.
 constexpr std::int32_t RealtimeRemoteErrorStatus = 6;
+} // namespace
 
 static bool isSupportedRealtimeScalar(Type ty) {
   if (auto intTy = dyn_cast<IntegerType>(ty)) {
@@ -413,6 +414,8 @@ static void emitTrapOnFailure(PatternRewriter &rewriter, Location loc,
       rewriter, loc, arith::CmpIPredicate::ne, status, zeroStatus);
   emitTrapOnCondition(rewriter, loc, failedStatus, status, frameHandle);
 }
+
+namespace {
 
 /// Lower a validated `cc.device_call` to the realtime protocol.
 ///

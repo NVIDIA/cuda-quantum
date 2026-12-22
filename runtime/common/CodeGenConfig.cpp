@@ -74,13 +74,6 @@ cudaq::parseCodeGenTranslation(const std::string &codegenTranslation) {
       .isBaseProfile = codeGenName == "qir-base",
   };
 
-  // Default version for base profile is 1.0
-  if (config.isBaseProfile) {
-    config.version = QirVersion::version_1_0;
-    config.qir_major_version = 1;
-    config.qir_minor_version = 0;
-  }
-
   if (config.isAdaptiveProfile) {
     for (auto option : codeGenOptions) {
       if (option == "int_computations") {
@@ -117,9 +110,11 @@ cudaq::parseCodeGenTranslation(const std::string &codegenTranslation) {
                       codegenTranslation, codeGenName));
   }
 
-  if (config.isAdaptiveProfile) {
-    // If no version is specified, using the lowest version
-    if (codeGenVersion.empty() || codeGenVersion == "0.1") {
+  if (config.isBaseProfile || config.isAdaptiveProfile) {
+    // If no version is specified, using the lowest version.
+    if (codeGenVersion.empty())
+      codeGenVersion = "0.1";
+    if (codeGenVersion == "0.1") {
       config.version = QirVersion::version_0_1;
       config.qir_major_version = 0;
       config.qir_minor_version = 1;

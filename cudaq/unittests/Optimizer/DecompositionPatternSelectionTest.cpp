@@ -34,17 +34,16 @@ namespace {
 using OperatorInfo = cudaq::detail::OperatorInfo;
 
 /// A mock pattern class
-class PatternTest : public mlir::RewritePattern {
+class PatternTest : public RewritePattern {
 public:
-  PatternTest(llvm::StringRef patternName,
-              llvm::ArrayRef<std::size_t> disabledControlCounts,
-              MLIRContext *context)
-      : mlir::RewritePattern(patternName, 0, context, {}),
+  PatternTest(StringRef patternName,
+              ArrayRef<std::size_t> disabledControlCounts, MLIRContext *context)
+      : RewritePattern(patternName, 0, context, {}),
         disabledControlCounts(disabledControlCounts) {
     setDebugName(patternName);
   }
 
-  llvm::ArrayRef<std::size_t> getDisabledControlCounts() const {
+  ArrayRef<std::size_t> getDisabledControlCounts() const {
     return disabledControlCounts;
   }
 
@@ -60,29 +59,30 @@ private:
 /// A mock pattern type for testing.
 class PatternTypeTest : public cudaq::DecompositionPatternType {
 public:
-  PatternTypeTest(llvm::StringRef patternName, llvm::StringRef sourceOp,
-                  std::vector<llvm::StringRef> targetOps)
+  PatternTypeTest(StringRef patternName, StringRef sourceOp,
+                  std::vector<StringRef> targetOps)
       : cudaq::DecompositionPatternType(
             {cudaq::DecompositionPatternVariant(sourceOp, targetOps)}),
         patternName(patternName) {}
 
-  PatternTypeTest(llvm::StringRef patternName,
+  PatternTypeTest(StringRef patternName,
                   std::vector<cudaq::DecompositionPatternVariant> variants)
       : cudaq::DecompositionPatternType(std::move(variants)),
         patternName(patternName) {}
 
-  llvm::StringRef getPatternName() const override { return patternName; }
+  StringRef getPatternName() const override { return patternName; }
 
-  std::unique_ptr<mlir::RewritePattern> create(
-      mlir::MLIRContext *context, mlir::PatternBenefit benefit = 1,
-      llvm::ArrayRef<std::size_t> disabledControlCounts = {}) const override {
+  std::unique_ptr<RewritePattern>
+  create(MLIRContext *context, PatternBenefit benefit = 1,
+         ArrayRef<std::size_t> disabledControlCounts = {}) const override {
     return std::make_unique<PatternTest>(patternName, disabledControlCounts,
                                          context);
   };
 
 private:
-  llvm::StringRef patternName;
+  StringRef patternName;
 };
+} // namespace
 
 /// Create a test decomposition graph with the following patterns. The arrow
 // "->" should be read as "decomposes to".
@@ -92,43 +92,43 @@ private:
 /// z(1) -> z(2)+x(2)
 /// z(2) -> z(3)+x(3)
 /// z -> h -> z(1)
-DecompositionGraph createTestGraph() {
+static DecompositionGraph createTestGraph() {
   // Decompose x -> x(1) -> x(2) -> x(3)
   auto pattern_x1 = std::make_unique<PatternTypeTest>(
-      "pattern_x1", "x", std::vector<llvm::StringRef>{"x(1)"});
+      "pattern_x1", "x", std::vector<StringRef>{"x(1)"});
   auto pattern_x2 = std::make_unique<PatternTypeTest>(
-      "pattern_x2", "x(1)", std::vector<llvm::StringRef>{"x(2)"});
+      "pattern_x2", "x(1)", std::vector<StringRef>{"x(2)"});
   auto pattern_x3 = std::make_unique<PatternTypeTest>(
-      "pattern_x3", "x(2)", std::vector<llvm::StringRef>{"x(3)"});
+      "pattern_x3", "x(2)", std::vector<StringRef>{"x(3)"});
 
   // Decompose y -> y(1) -> y(2) -> y(3)
   auto pattern_y1 = std::make_unique<PatternTypeTest>(
-      "pattern_y1", "y", std::vector<llvm::StringRef>{"y(1)"});
+      "pattern_y1", "y", std::vector<StringRef>{"y(1)"});
   auto pattern_y2 = std::make_unique<PatternTypeTest>(
-      "pattern_y2", "y(1)", std::vector<llvm::StringRef>{"y(2)"});
+      "pattern_y2", "y(1)", std::vector<StringRef>{"y(2)"});
   auto pattern_y3 = std::make_unique<PatternTypeTest>(
-      "pattern_y3", "y(2)", std::vector<llvm::StringRef>{"y(3)"});
+      "pattern_y3", "y(2)", std::vector<StringRef>{"y(3)"});
 
   // Decompose z similarly to x and y, but it creates "side effects" in the form
   // of extra x gates.
   auto pattern_z1 = std::make_unique<PatternTypeTest>(
-      "pattern_z1", "z", std::vector<llvm::StringRef>{"z(1)", "x(1)"});
+      "pattern_z1", "z", std::vector<StringRef>{"z(1)", "x(1)"});
   auto pattern_z2 = std::make_unique<PatternTypeTest>(
-      "pattern_z2", "z(1)", std::vector<llvm::StringRef>{"z(2)", "x(2)"});
+      "pattern_z2", "z(1)", std::vector<StringRef>{"z(2)", "x(2)"});
   auto pattern_z3 = std::make_unique<PatternTypeTest>(
-      "pattern_z3", "z(2)", std::vector<llvm::StringRef>{"z(3)", "x(3)"});
+      "pattern_z3", "z(2)", std::vector<StringRef>{"z(3)", "x(3)"});
 
   // Another way to decompose z -> z(1), is side-effect free, but requires an
   // extra pattern.
   // z -> h -> z(1)
   auto pattern_zh1 = std::make_unique<PatternTypeTest>(
-      "pattern_zh1", "z", std::vector<llvm::StringRef>{"h"});
+      "pattern_zh1", "z", std::vector<StringRef>{"h"});
   auto pattern_zh2 = std::make_unique<PatternTypeTest>(
-      "pattern_zh2", "h", std::vector<llvm::StringRef>{"z(1)"});
+      "pattern_zh2", "h", std::vector<StringRef>{"z(1)"});
 
   // An adjoint pattern: x<adj> -> x (like RxAdjToRx)
   auto pattern_x_adj = std::make_unique<PatternTypeTest>(
-      "pattern_x_adj", "x<adj>", std::vector<llvm::StringRef>{"x"});
+      "pattern_x_adj", "x<adj>", std::vector<StringRef>{"x"});
 
   auto pattern_s_any_to_r1_any = std::make_unique<PatternTypeTest>(
       "pattern_s_to_r1",
@@ -154,6 +154,8 @@ DecompositionGraph createTestGraph() {
                    std::move(pattern_s_any_to_r1_any)});
   return DecompositionGraph(std::move(patterns));
 }
+
+namespace {
 
 class BaseDecompositionPatternSelectionTest : public ::testing::Test {
 protected:
@@ -247,7 +249,7 @@ protected:
 
   std::unique_ptr<PatternTest>
   constructPattern(const std::vector<std::string> &targetBasis,
-                   llvm::StringRef selectedPatternName) {
+                   StringRef selectedPatternName) {
     std::unordered_set<OperatorInfo> operatorInfoSet;
     for (const auto &target : targetBasis)
       operatorInfoSet.insert(OperatorInfo(target));
@@ -445,7 +447,7 @@ TEST_F(DummyDecompositionPatternSelectionTest,
   auto pattern = constructPattern(targetBasis, "pattern_s_to_r1");
 
   std::vector<std::size_t> exp{0};
-  EXPECT_EQ(pattern->getDisabledControlCounts(), llvm::ArrayRef(exp));
+  EXPECT_EQ(pattern->getDisabledControlCounts(), ArrayRef(exp));
 }
 
 TEST_F(DummyDecompositionPatternSelectionTest,
@@ -453,7 +455,7 @@ TEST_F(DummyDecompositionPatternSelectionTest,
   std::vector<std::string> targetBasis{"r1(n)"};
   auto pattern = constructPattern(targetBasis, "pattern_s_to_r1");
 
-  llvm::ArrayRef<std::size_t> exp{};
+  ArrayRef<std::size_t> exp{};
   EXPECT_EQ(pattern->getDisabledControlCounts(), exp);
 }
 
@@ -568,8 +570,8 @@ TEST_F(FullDecompositionPatternSelectionTest,
   auto tPattern = constructPattern(targetBasis, "TToR1");
   std::vector<std::size_t> expS{0};
   std::vector<std::size_t> expT{0};
-  EXPECT_EQ(sPattern->getDisabledControlCounts(), llvm::ArrayRef(expS));
-  EXPECT_EQ(tPattern->getDisabledControlCounts(), llvm::ArrayRef(expT));
+  EXPECT_EQ(sPattern->getDisabledControlCounts(), ArrayRef(expS));
+  EXPECT_EQ(tPattern->getDisabledControlCounts(), ArrayRef(expT));
 }
 
 // `canDecomposeTo` answers from the registered patterns, so the Clifford+T
@@ -587,5 +589,4 @@ TEST(DecompositionPatternSelectionTest, CanDecomposeToUsesRegisteredPatterns) {
   EXPECT_FALSE(canDecomposeTo("rz", {"h", "s", "t"}));
   EXPECT_FALSE(canDecomposeTo("rx", {"rz", "x"}));
 }
-
 } // namespace

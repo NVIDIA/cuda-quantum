@@ -14,7 +14,7 @@ import pytest
 import cudaq
 from cudaq._experimental import CompileTarget, CustomTarget
 from cudaq._experimental.runtime_endpoint import RuntimeEndpoint
-from cudaq.mlir.ir import WalkResult
+from cudaq.mlir.ir import Module, WalkResult
 
 SWAP_TO_CX_PIPELINE = (
     "canonicalize,decomposition{enable-patterns=SwapToCX},canonicalize")
@@ -77,6 +77,20 @@ def test_compile_with_arguments():
     compiled = cudaq.compile(rotation_kernel, 0.5)
 
     assert compiled.mlir_module is not None
+
+
+def test_compiled_mlir_bytecode():
+    compiled = cudaq.compile(swap_kernel)
+    current = compiled.get_mlir_bytecode()
+    version4 = compiled.get_mlir_bytecode(desired_version=4)
+    reference = compiled.mlir_module
+    assert current != version4
+    with reference.context:
+        for data in (current, version4):
+            assert data.startswith(b"ML\xefR")
+            assert str(Module.parse(data)) == str(reference)
+    with pytest.raises(ValueError, match="bytecode version 999"):
+        compiled.get_mlir_bytecode(desired_version=999)
 
 
 @pytest.mark.parametrize("target_kind", ["compile", "custom"])

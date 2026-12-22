@@ -349,7 +349,7 @@ TEST(OutlinePartitions, HardcodedAnalysis) {
 
   struct HardcodedAnalysis {
     MLIR_DEFINE_EXPLICIT_INTERNAL_INLINE_TYPE_ID(HardcodedAnalysis)
-    explicit HardcodedAnalysis(mlir::Operation *op) {
+    explicit HardcodedAnalysis(Operation *op) {
       SmallVector<Operation *> partition;
       op->walk([&](Operation *inner) {
         if (isa<cudaq::quake::HOp, cudaq::quake::XOp>(inner))
@@ -408,7 +408,7 @@ TEST(OutlinePartitions, ThreePartitionsWithCrossFlow) {
 
   struct ThreePartitionAnalysis {
     MLIR_DEFINE_EXPLICIT_INTERNAL_INLINE_TYPE_ID(ThreePartitionAnalysis)
-    explicit ThreePartitionAnalysis(mlir::Operation *op) {
+    explicit ThreePartitionAnalysis(Operation *op) {
       SmallVector<Operation *> p1, p2, p3;
       op->walk([&](Operation *inner) {
         if (isa<cudaq::quake::HOp>(inner))

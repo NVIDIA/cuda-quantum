@@ -361,6 +361,9 @@ Optimizers
    :`param` dimensions: The number of parameters to optimize
    :`param` function: The objective function to minimize
    :returns: tuple of (optimal_value, optimal_parameters)
+   :raises ValueError: If ``lower_bounds`` or ``upper_bounds`` is set on an optimizer
+      that does not support bounds. Use ``COBYLA`` or ``NelderMead`` for bounded
+      optimization.
 
 .. py:method:: requires_gradients() -> bool
    :noindex:

@@ -18,14 +18,13 @@
 using namespace mlir;
 using cudaq::opt::factory::mergeModules;
 
-static mlir::OwningOpRef<mlir::ModuleOp> parse(MLIRContext &ctx,
-                                               llvm::StringRef ir) {
-  return mlir::parseSourceString<mlir::ModuleOp>(ir, &ctx);
+static OwningOpRef<ModuleOp> parse(MLIRContext &ctx, StringRef ir) {
+  return parseSourceString<ModuleOp>(ir, &ctx);
 }
 
 TEST(FactoryMergeModuleTest, CopiesMissingFunction) {
   DialectRegistry registry;
-  registry.insert<mlir::func::FuncDialect, mlir::LLVM::LLVMDialect>();
+  registry.insert<func::FuncDialect, LLVM::LLVMDialect>();
   MLIRContext ctx(registry);
 
   auto dst = parse(ctx, R"mlir(
@@ -45,11 +44,11 @@ TEST(FactoryMergeModuleTest, CopiesMissingFunction) {
 
   mergeModules(*dst, *src);
 
-  auto newFunc = dst->lookupSymbol<mlir::func::FuncOp>("newFunc");
+  auto newFunc = dst->lookupSymbol<func::FuncOp>("newFunc");
   EXPECT_TRUE(newFunc);
 
   int countAlreadyThere = 0;
-  dst->walk([&](mlir::func::FuncOp f) {
+  dst->walk([&](func::FuncOp f) {
     if (f.getSymName() == "alreadyThere")
       countAlreadyThere++;
   });
@@ -58,7 +57,7 @@ TEST(FactoryMergeModuleTest, CopiesMissingFunction) {
 
 TEST(FactoryMergeModuleTest, RetainOriginalModuleSymbols) {
   DialectRegistry registry;
-  registry.insert<mlir::func::FuncDialect, mlir::LLVM::LLVMDialect>();
+  registry.insert<func::FuncDialect, LLVM::LLVMDialect>();
   MLIRContext ctx(registry);
 
   auto dst = parse(ctx, R"mlir(
@@ -78,17 +77,16 @@ TEST(FactoryMergeModuleTest, RetainOriginalModuleSymbols) {
   mergeModules(*dst, *src);
 
   // Verify the destination attribute remains
-  auto sattr =
-      dst->getOperation()->getAttrOfType<mlir::StringAttr>("test.attr");
+  auto sattr = dst->getOperation()->getAttrOfType<StringAttr>("test.attr");
   ASSERT_TRUE(sattr);
   ASSERT_EQ(sattr.getValue(), "keepme");
 
   // Both symbols exists exactly once
-  EXPECT_TRUE(dst->lookupSymbol<mlir::func::FuncOp>("a"));
-  EXPECT_TRUE(dst->lookupSymbol<mlir::func::FuncOp>("b"));
+  EXPECT_TRUE(dst->lookupSymbol<func::FuncOp>("a"));
+  EXPECT_TRUE(dst->lookupSymbol<func::FuncOp>("b"));
 
   int countA = 0, countB = 0;
-  dst->walk([&](mlir::func::FuncOp f) {
+  dst->walk([&](func::FuncOp f) {
     if (f.getSymName() == "a")
       countA++;
     if (f.getSymName() == "b")

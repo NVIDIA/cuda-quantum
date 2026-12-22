@@ -39,9 +39,9 @@ static constexpr double roundoffTolerance = eulerAngleUlps * ulpAtTwoPi;
 
 double cudaq::opt::snapAngleToQuarterTurn(double angle) {
   if (auto quarterTurns = cudaq::opt::detail::matchMultipleOfPi(
-          llvm::APFloat(angle), /*denominator=*/4, roundoffTolerance))
+          APFloat(angle), /*denominator=*/4, roundoffTolerance))
     return cudaq::opt::detail::canonicalMultipleOfPi(
-               *quarterTurns, /*denominator=*/4, llvm::APFloat::IEEEdouble())
+               *quarterTurns, /*denominator=*/4, APFloat::IEEEdouble())
         .convertToDouble();
   return angle;
 }
@@ -112,7 +112,7 @@ unsigned cudaq::opt::EulerDecomposition::numRotations() const {
   return llvm::count_if(angles, [](double angle) { return angle != 0.0; });
 }
 
-llvm::StringRef cudaq::opt::EulerDecomposition::formName() const {
+StringRef cudaq::opt::EulerDecomposition::formName() const {
   return outer == Pauli::Z ? "zxz" : "xzx";
 }
 
@@ -166,7 +166,7 @@ static Value emitRotation(OpBuilder &builder, Location location, Value wire,
                           double angle) {
   Value parameter =
       cudaq::opt::factory::createF64Constant(location, builder, angle);
-  llvm::SmallVector<Value> targets{wire};
+  SmallVector<Value> targets{wire};
   cudaq::quake::createAndThreadGate<OpTy>(builder, location,
                                           /*isAdj=*/UnitAttr{},
                                           ValueRange{parameter}, {}, targets);
