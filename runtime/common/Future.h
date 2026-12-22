@@ -166,11 +166,11 @@ public:
       // Server-side observe backends return a single expectation on the
       // global register (e.g. Fermioniq / external custom QPU plugins).
       if (data.has_expectation())
-        return observe_result(data.expectation(), *spinOp, data);
+        return {data.expectation(), *spinOp, std::move(data)};
 
       auto checkRegName = spinOp->to_string();
       if (data.has_expectation(checkRegName))
-        return observe_result(data.expectation(checkRegName), *spinOp, data);
+        return {data.expectation(checkRegName), *spinOp, std::move(data)};
 
       // this assumes we ran in shots mode.
       double sum = 0.0;
@@ -192,7 +192,7 @@ public:
           sum += data.expectation(term.get_term_id()) *
                  term.evaluate_coefficient().real();
       }
-      return observe_result(sum, *spinOp, data);
+      return {sum, *spinOp, std::move(data)};
     }
 
     if constexpr (std::is_same_v<T, run_result>) {

@@ -11,6 +11,7 @@
 #include "SampleResult.h"
 #include "cudaq/operators.h"
 #include <cassert>
+#include <utility>
 
 namespace cudaq {
 
@@ -43,7 +44,7 @@ public:
   /// was shots based, also provide the sample_result data containing counts
   /// for each term in H.
   observe_result(double e, const spin_op &H, sample_result counts)
-      : expVal(e), spinOp(H), data(counts) {
+      : expVal(e), spinOp(H), data(std::move(counts)) {
     assert(cudaq::spin_op::canonicalize(spinOp) == spinOp);
   }
 

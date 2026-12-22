@@ -337,7 +337,7 @@ else
 fi
 
 # Build CMAKE_ARGS for OpenMP (same variables as build_cudaq.sh lines 249-253)
-CMAKE_ARGS="${OpenMP_libomp_LIBRARY_PATH:+-DOpenMP_C_LIB_NAMES=omp}"
+CMAKE_ARGS="${CMAKE_ARGS:-} ${OpenMP_libomp_LIBRARY_PATH:+-DOpenMP_C_LIB_NAMES=omp}"
 CMAKE_ARGS="$CMAKE_ARGS ${OpenMP_libomp_LIBRARY_PATH:+-DOpenMP_CXX_LIB_NAMES=omp}"
 CMAKE_ARGS="$CMAKE_ARGS ${OpenMP_libomp_LIBRARY_PATH:+-DOpenMP_omp_LIBRARY=$OpenMP_libomp_LIBRARY_PATH}"
 CMAKE_ARGS="$CMAKE_ARGS ${OpenMP_FLAGS:+-DOpenMP_C_FLAGS=\"$OpenMP_FLAGS\"}"
