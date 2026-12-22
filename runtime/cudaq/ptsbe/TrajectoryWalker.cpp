@@ -479,6 +479,8 @@ struct LeafKeyHash {
 struct ResolvedLeaf {
   cudaq::KrausTrajectory trajectory;
   std::vector<bool> resetOutcomes;
+  // Probability of each reset outcome, in the order of `resetOutcomes`.
+  std::vector<double> resetProbabilities;
   cudaq::ExecutionResult result;
 };
 
@@ -499,7 +501,14 @@ struct QueuedNoiseOp {
 struct QueuedResetFlipX {
   std::size_t qubit = 0;
 };
-using QueuedOp = std::variant<QueuedGateOp, QueuedNoiseOp, QueuedResetFlipX>;
+// Projection of `qubit` onto an outcome whose probability is already known.
+struct QueuedProjection {
+  std::size_t qubit = 0;
+  bool outcome = false;
+  double probability = 1.0;
+};
+using QueuedOp = std::variant<QueuedGateOp, QueuedNoiseOp, QueuedResetFlipX,
+                              QueuedProjection>;
 
 struct NoPendingDecision {};
 struct PendingResidual {
@@ -527,6 +536,7 @@ struct WalkNode {
   std::vector<bool> measurementOutcomes;
   std::vector<double> branchProbabilities;
   std::vector<bool> resetOutcomes;
+  std::vector<double> resetProbabilities;
   std::vector<cudaq::KrausSelection> krausSelections;
 };
 
@@ -664,9 +674,10 @@ public:
           si;
 
     std::vector<QueuedOp> queue;
-    replayRange(leaf.trajectory.kraus_selections,
-                leaf.trajectory.measurement_outcomes, leaf.resetOutcomes,
-                traceToSelection, trace_.size(), 0, queue);
+    replayRange(
+        leaf.trajectory.kraus_selections, leaf.trajectory.measurement_outcomes,
+        leaf.trajectory.branch_probabilities, leaf.resetOutcomes,
+        leaf.resetProbabilities, traceToSelection, trace_.size(), 0, queue);
     flushQueue(queue);
     return sampleAndStitchTerminal(leaf.trajectory.measurement_outcomes, shots);
   }
@@ -717,6 +728,8 @@ private:
         }
       } else if (const auto *flip = std::get_if<QueuedResetFlipX>(&op)) {
         sim_.applyGate(resetXTasks_[flip->qubit]);
+      } else if (const auto *proj = std::get_if<QueuedProjection>(&op)) {
+        projectKnownOutcome(proj->qubit, proj->outcome, proj->probability);
       }
     }
     queue.clear();
@@ -741,13 +754,20 @@ private:
   }
 
   // Replay instructions `0 .. (stopTraceIdx, stopTargetSubIdx)` inclusive from
-  // `|0>` (`stopTraceIdx == trace_.size()` replays the entire trace).
+  // `|0>` (`stopTraceIdx == trace_.size()` replays the entire trace). The
+  // operations are left in `queue`. Each projection uses the probability
+  // found during the walk, so it needs no pass over the state and is fused
+  // with the gates around it.
   void replayRange(const std::vector<cudaq::KrausSelection> &selections,
                    const std::vector<bool> &measurementOutcomes,
+                   const std::vector<double> &measurementProbabilities,
                    const std::vector<bool> &resetOutcomes,
+                   const std::vector<double> &resetProbabilities,
                    const std::vector<std::size_t> &traceToSelection,
                    std::size_t stopTraceIdx, std::size_t stopTargetSubIdx,
                    std::vector<QueuedOp> &queue) {
+    assert(measurementProbabilities.size() == measurementOutcomes.size());
+    assert(resetProbabilities.size() == resetOutcomes.size());
     sim_.setToZeroState();
     logNormGain_ = 0.0;
     stateNeedsNorm_ = false;
@@ -782,11 +802,11 @@ private:
         for (std::size_t t = 0; t < lastT; ++t) {
           if (!measLayout_.isMidCircuit[ti][t])
             continue;
-          flushQueue(queue);
           assert(mIdx < measurementOutcomes.size());
-          (void)walker_.project(inst.targets[t], measurementOutcomes[mIdx++]);
-          logNormGain_ = 0.0;
-          stateNeedsNorm_ = false;
+          queue.push_back(QueuedProjection{inst.targets[t],
+                                           measurementOutcomes[mIdx],
+                                           measurementProbabilities[mIdx]});
+          ++mIdx;
         }
         break;
       }
@@ -795,12 +815,11 @@ private:
         const std::size_t lastT =
             (ti == stopTraceIdx) ? stopTargetSubIdx + 1 : inst.targets.size();
         for (std::size_t t = 0; t < lastT; ++t) {
-          flushQueue(queue);
           assert(rIdx < resetOutcomes.size());
-          const bool outcome = resetOutcomes[rIdx++];
-          (void)walker_.project(inst.targets[t], outcome);
-          logNormGain_ = 0.0;
-          stateNeedsNorm_ = false;
+          const bool outcome = resetOutcomes[rIdx];
+          queue.push_back(QueuedProjection{inst.targets[t], outcome,
+                                           resetProbabilities[rIdx]});
+          ++rIdx;
           if (outcome)
             queue.push_back(QueuedResetFlipX{inst.targets[t]});
         }
@@ -890,6 +909,7 @@ private:
       child.measurementOutcomes = node.measurementOutcomes;
       child.branchProbabilities = node.branchProbabilities;
       child.resetOutcomes = node.resetOutcomes;
+      child.resetProbabilities = node.resetProbabilities;
       child.krausSelections = node.krausSelections;
       configureChild(child, br);
       stack.push_back(std::move(child));
@@ -923,6 +943,7 @@ private:
                            qubit, outcome, isReset, br.probability};
                        if (isReset) {
                          child.resetOutcomes.push_back(outcome);
+                         child.resetProbabilities.push_back(br.probability);
                        } else {
                          child.measurementOutcomes.push_back(outcome);
                          child.branchProbabilities.push_back(br.probability);
@@ -935,6 +956,7 @@ private:
       if (outcome)
         node.queuedOperators.push_back(QueuedResetFlipX{qubit});
       node.resetOutcomes.push_back(outcome);
+      node.resetProbabilities.push_back(primary.probability);
     } else {
       node.measurementOutcomes.push_back(outcome);
       node.branchProbabilities.push_back(primary.probability);
@@ -966,7 +988,8 @@ private:
       }
     } else {
       replayRange(node.krausSelections, node.measurementOutcomes,
-                  node.resetOutcomes, traceToSelection, node.traceIdx,
+                  node.branchProbabilities, node.resetOutcomes,
+                  node.resetProbabilities, traceToSelection, node.traceIdx,
                   node.targetSubIdx, node.queuedOperators);
     }
 
@@ -1006,6 +1029,7 @@ private:
     leaf.trajectory.measurement_outcomes = std::move(node.measurementOutcomes);
     leaf.trajectory.branch_probabilities = std::move(node.branchProbabilities);
     leaf.resetOutcomes = std::move(node.resetOutcomes);
+    leaf.resetProbabilities = std::move(node.resetProbabilities);
     if (out.immediateReadout)
       leaf.result = std::move(sampled);
 
