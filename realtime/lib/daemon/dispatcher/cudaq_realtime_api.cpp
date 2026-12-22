@@ -48,6 +48,9 @@ struct JitDeviceLibrary {
   // Handler addresses get_device_handler has handed out; start() accepts no
   // other DEVICE_CALL address.
   std::unordered_set<void *> linked_functions;
+  // Kernels get_device_kernel has handed out; set_unified_launch captures no
+  // other.
+  std::unordered_set<CUkernel> linked_kernels;
 };
 
 // The flag a dispatch loop or kernel polls to stop: the dispatcher's own
@@ -81,6 +84,9 @@ struct cudaq_dispatcher_t {
   cudaq_function_table_t table{};
   cudaq_dispatch_launch_fn_t launch_fn = nullptr;
   cudaq_unified_launch_fn_t unified_launch_fn = nullptr;
+  // The kernel set_unified_launch captured for unified_launch_fn, passed back
+  // as its last argument; NULL for a bridge's launch override.
+  cudaKernel_t unified_launch_kernel = nullptr;
   void *transport_ctx = nullptr;
   ShutdownControl control;
   ProcessedStats stats;
@@ -107,7 +113,8 @@ struct cudaq_dispatcher_t {
 };
 
 namespace {
-// Bridges currently wired to a dispatcher.  A bridge drives exactly one.
+// Bridges currently wired to a dispatcher.  A bridge drives exactly one, for
+// its whole life: an entry stays until cudaq_bridge_destroy.
 std::mutex attached_bridges_mutex;
 std::unordered_set<cudaq_realtime_bridge_handle_t> attached_bridges;
 } // namespace
@@ -223,7 +230,17 @@ static cudaq_status_t validate_dispatcher(cudaq_dispatcher_t *dispatcher) {
   return CUDAQ_OK;
 }
 
-static void release_bridge_attachment(cudaq_realtime_bridge_handle_t bridge) {
+// Forget `bridge` once it is destroyed, so another bridge created at the same
+// address can be wired.  Its dispatcher is left as is: destroying a bridge
+// before its dispatcher is a misuse.  Called by cudaq_bridge_destroy
+// (bridge_interface_api.cpp) under its lock, so no new bridge can take the
+// address before the entry is gone.
+namespace cudaq::realtime::detail {
+void detach_bridge(cudaq_realtime_bridge_handle_t bridge);
+}
+
+void cudaq::realtime::detail::detach_bridge(
+    cudaq_realtime_bridge_handle_t bridge) {
   std::lock_guard<std::mutex> lock(attached_bridges_mutex);
   attached_bridges.erase(bridge);
 }
@@ -396,6 +413,8 @@ static void free_own_device_word(cudaq_dispatcher_t *dispatcher, void *word) {
 //     dispatchers linked before any of them starts load nothing beside one
 //     another.  Without cuFuncLoad (a driver older than CUDA 12.4), the
 //     kernel still loads at its launch.
+//   - cudaq_dispatcher_get_device_kernel loads the kernel it hands out the
+//     same way, so an application's launcher, too, loads nothing at start().
 //   - A linked module is unloaded only while no DEVICE dispatcher in the
 //     process holds a kernel stream; otherwise the unload waits for the last
 //     stream to go.
@@ -461,8 +480,6 @@ cudaq_status_t cudaq_dispatcher_destroy(cudaq_dispatcher_t *dispatcher) {
     }
     dispatcher->running = false;
   }
-  if (dispatcher->bridge)
-    release_bridge_attachment(dispatcher->bridge);
   // A DEVICE kernel that was never stopped may still run from the module, so
   // the module is left loaded rather than unloaded under it.
   if (dispatcher->jit_device_lib.library && !dispatcher->kernel_stream)
@@ -531,34 +548,26 @@ cudaq_dispatcher_set_launch_fn(cudaq_dispatcher_t *dispatcher,
 cudaq_status_t
 cudaq_dispatcher_set_unified_launch(cudaq_dispatcher_t *dispatcher,
                                     cudaq_unified_launch_fn_t unified_launch_fn,
-                                    void *transport_ctx) {
+                                    cudaKernel_t kernel) {
   if (!dispatcher || !unified_launch_fn)
     return CUDAQ_ERR_INVALID_ARG;
-  if (has_gpu_dataplane(dispatcher)) {
-    // The application's own dispatch loop, over the bridge's context.
-    if (transport_ctx || dispatcher->running) {
-      fprintf(stderr,
-              "ERROR: cudaq_dispatcher_set_unified_launch: over a GPU data "
-              "plane, pass a NULL transport context (the bridge's is kept) "
-              "and call it before cudaq_dispatcher_start\n");
-      return CUDAQ_ERR_INVALID_ARG;
-    }
-    dispatcher->unified_launch_fn = unified_launch_fn;
-    return CUDAQ_OK;
-  }
-  // Both are required: the dispatcher's own unified kernel runs only over a
-  // bridge's GPU data plane, wired by set_bridge.
-  if (!transport_ctx)
-    return CUDAQ_ERR_INVALID_ARG;
-  if (dispatcher->bridge) {
+  if (kernel && !dispatcher->jit_device_lib.linked_kernels.count(kernel)) {
     fprintf(stderr,
-            "ERROR: cudaq_dispatcher_set_unified_launch: the dispatcher's "
-            "bridge serves no GPU data plane; a launcher runs only over one, "
-            "or on a dispatcher without a bridge\n");
+            "ERROR: cudaq_dispatcher_set_unified_launch: the kernel is not "
+            "from this dispatcher's module; take it from "
+            "cudaq_dispatcher_get_device_kernel on this dispatcher\n");
+    return CUDAQ_ERR_INVALID_ARG;
+  }
+  // The application's own dispatch loop, over the bridge's context.
+  if (!has_gpu_dataplane(dispatcher) || dispatcher->running) {
+    fprintf(stderr,
+            "ERROR: cudaq_dispatcher_set_unified_launch: wire a bridge "
+            "serving a GPU data plane with cudaq_dispatcher_set_bridge first, "
+            "and call it before cudaq_dispatcher_start\n");
     return CUDAQ_ERR_INVALID_ARG;
   }
   dispatcher->unified_launch_fn = unified_launch_fn;
-  dispatcher->transport_ctx = transport_ctx;
+  dispatcher->unified_launch_kernel = kernel;
   return CUDAQ_OK;
 }
 
@@ -734,9 +743,11 @@ cudaq_dispatcher_set_bridge(cudaq_dispatcher_t *dispatcher,
     dispatcher->cpu_dataplane = cpu_dataplane;
   } else if (unified_ctx.launch_fn) {
     dispatcher->unified_launch_fn = unified_ctx.launch_fn;
+    dispatcher->unified_launch_kernel = nullptr;
     dispatcher->transport_ctx = unified_ctx.transport_ctx;
   } else {
     dispatcher->unified_launch_fn = nullptr;
+    dispatcher->unified_launch_kernel = nullptr;
     dispatcher->transport_ctx = gpu_dataplane.ctx;
     dispatcher->jit_device_lib.bridge_device_code.assign(
         gpu_dataplane.device_code,
@@ -968,6 +979,23 @@ cudaq_status_t cudaq_dispatcher_get_device_kernel_in(
             name, static_cast<int>(found));
     return CUDAQ_ERR_CUDA;
   }
+  // Loaded now, not by the launcher's launch, as link_dispatcher loads the
+  // dispatcher's own kernel; see "Module loading".
+  if (cudaSetDevice(dispatcher->config.device_id) != cudaSuccess)
+    return CUDAQ_ERR_CUDA;
+  const auto *driver = cudaq::realtime::detail::driver_library();
+  CUfunction function = nullptr;
+  CUresult err = driver->get_function(&function, kernel);
+  if (err == CUDA_SUCCESS && driver->load_function)
+    err = driver->load_function(function);
+  if (err != CUDA_SUCCESS) {
+    fprintf(stderr,
+            "ERROR: cudaq_dispatcher_get_device_kernel: loading '%s' failed: "
+            "CUresult %d\n",
+            name, static_cast<int>(err));
+    return CUDAQ_ERR_CUDA;
+  }
+  dispatcher->jit_device_lib.linked_kernels.insert(kernel);
   *out_kernel = kernel;
   return CUDAQ_OK;
 }
@@ -1174,7 +1202,8 @@ cudaq_status_t cudaq_dispatcher_start(cudaq_dispatcher_t *dispatcher) {
           dispatcher->transport_ctx, dispatcher->config.slot_size,
           dispatcher->table.entries, dispatcher->table.count,
           dispatcher->control.flag, dispatcher->stats.counter,
-          dispatcher->config.threads_per_block, dispatcher->kernel_stream);
+          dispatcher->config.threads_per_block, dispatcher->kernel_stream,
+          dispatcher->unified_launch_kernel);
       if (launched != CUDAQ_OK) {
         fprintf(stderr,
                 "ERROR: cudaq_dispatcher_start: the unified launcher failed "

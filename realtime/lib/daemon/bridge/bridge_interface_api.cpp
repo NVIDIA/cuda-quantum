@@ -23,6 +23,13 @@
 #include <shared_mutex>
 #include <string>
 #include <unordered_map>
+
+// Defined in dispatcher/cudaq_realtime_api.cpp: forget the dispatcher `bridge`
+// drives, once the bridge is destroyed.
+namespace cudaq::realtime::detail {
+void detach_bridge(cudaq_realtime_bridge_handle_t bridge);
+}
+
 namespace {
 // Loaded provider libraries, keyed by the library name/path string the
 // caller passed.  Keying by string (rather than by an enum slot) lets any
@@ -157,6 +164,7 @@ cudaq_status_t cudaq_bridge_destroy(cudaq_realtime_bridge_handle_t bridge) {
   const auto status = bridge_interface->destroy(bridge);
   if (status == CUDAQ_OK) {
     bridge_handle_interface_map.erase(it);
+    cudaq::realtime::detail::detach_bridge(bridge);
   }
   return status;
 }

@@ -265,11 +265,21 @@ CUDAQ_REALTIME_DISPATCH_API void cudaq_launch_dispatch_kernel_regular(
 // flag; the flag is left set.  (A bridge's launch override returns a
 // status too, which a provider written against the earlier void form must
 // add.)
+//
+// `kernel` is the launcher's captured argument: the kernel given to
+// cudaq_dispatcher_set_unified_launch, passed back unchanged (NULL for a
+// bridge's launch override).  Each dispatcher links its own module, so the
+// kernel an application launches differs from one dispatcher to the next; it
+// is what a C++ lambda would capture.  A capturing lambda does not convert to
+// this C function pointer, so the dispatcher holds the kernel for the
+// launcher instead, and one launcher serves any number of dispatchers.
+// (`kernel` was added after the earlier eight-argument form, which a
+// launcher written against it must add.)
 typedef cudaq_status_t (*cudaq_unified_launch_fn_t)(
     void *transport_ctx, size_t tx_stride_sz,
     cudaq_function_entry_t *function_table, size_t func_count,
     volatile int *shutdown_flag, uint64_t *stats, uint32_t threads_per_block,
-    cudaStream_t stream);
+    cudaStream_t stream, cudaKernel_t kernel);
 
 // Graph-enabled dispatch kernels (requires compute capability 9.0+, sm_90+)
 // These functions are only available when compiled for sm_90 or higher.
@@ -437,7 +447,7 @@ cudaq_dispatcher_set_launch_fn(cudaq_dispatcher_t *dispatcher,
 // Everything the dispatcher needs is copied, so nothing the caller passes has
 // to outlive this call; the bridge itself must outlive the dispatcher.  Call
 // before cudaq_dispatcher_start.  A bridge drives exactly one dispatcher;
-// wiring it to a second one is refused until the first is destroyed.
+// wiring it to a second one is refused.
 //
 // Returns CUDAQ_ERR_UNSUPPORTED when the provider does not serve the requested
 // shape (typically a provider started in the other mode), and
@@ -455,34 +465,13 @@ typedef struct {
   void *transport_ctx; ///< Bridge-owned opaque transport state
 } cudaq_unified_dispatch_ctx_t;
 
-// Unified dispatch wiring -- pass a transport-specific launch function and
-// an opaque context holding transport handles (e.g. DOCA QP, rkey).
-// When set, cudaq_dispatcher_start() will invoke unified_launch_fn instead of
-// the 3-kernel launch_fn.  Ringbuffer setup is not required for unified mode.
-//
-// `unified_launch_fn` is required: the dispatcher's own unified kernel runs
-// only over a bridge's GPU data plane.  It receives config.threads_per_block
-// and must keep the one-block threading contract (see DeviceRPCFunction in
-// dispatch_kernel_launch.h).  Whichever kernel runs must be device-linked
-// into the same module as the DEVICE_CALL handlers in the function table.
-// `transport_ctx` is required too, and
-// config.slot_size must give the slot stride, which reaches the kernel as
-// its tx_stride_sz.
-//
-// Over a bridge's GPU data plane (after cudaq_dispatcher_set_bridge, before
-// cudaq_dispatcher_start) the call installs the application's own dispatch
-// loop instead, and `transport_ctx` must be NULL: the bridge's is kept.  The
-// dispatcher still links its module, and start() calls `unified_launch_fn`
-// with the bridge's context in place of launching its own kernel.  The
-// launcher starts a kernel of that module (cudaq_dispatcher_get_device_kernel)
-// any way it likes, on the stream it is given, so config.num_blocks is not
-// checked.  start() still refuses handler addresses that are not from the
-// linked module, and fails with the launcher's status.  A bridge with its own
-// launch override refuses it.
+// Unified dispatch wiring -- pass a custom dispatch kernel in GPU unified mode.
+// unified_launch_fn is the host-side hook that launches the kernel supplied by
+// `kernel`.
 cudaq_status_t
 cudaq_dispatcher_set_unified_launch(cudaq_dispatcher_t *dispatcher,
                                     cudaq_unified_launch_fn_t unified_launch_fn,
-                                    void *transport_ctx);
+                                    cudaKernel_t kernel);
 
 // CPU data-plane wiring for the host unified path. `cpu_dataplane` is a
 // `cudaq_cpu_dataplane_t*` obtained from the bridge. When set, the dispatcher

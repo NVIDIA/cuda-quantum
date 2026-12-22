@@ -192,7 +192,8 @@ void check_driver(CUresult result, const char *what) {
 }
 
 // The application-provided cooperative dispatcher (grid_dispatcher.cu). Its
-// launcher's type carries no user data, so the launch state lives here.
+// launcher needs more than the kernel the dispatcher can hand back, and this
+// app runs one dispatcher, so the launch state lives here.
 struct GridDispatcher {
   PFN_cuLaunchKernelEx_v11060 launch = nullptr;
   CUfunction function = nullptr;
@@ -202,13 +203,12 @@ struct GridDispatcher {
 };
 GridDispatcher grid;
 
-cudaq_status_t launch_grid_dispatcher(void *transport_ctx, size_t tx_stride_sz,
-                                      cudaq_function_entry_t *function_table,
-                                      size_t func_count,
-                                      volatile int *shutdown_flag,
-                                      uint64_t *stats,
-                                      uint32_t threads_per_block,
-                                      cudaStream_t stream) {
+cudaq_status_t
+launch_grid_dispatcher(void *transport_ctx, size_t tx_stride_sz,
+                       cudaq_function_entry_t *function_table,
+                       size_t func_count, volatile int *shutdown_flag,
+                       uint64_t *stats, uint32_t threads_per_block,
+                       cudaStream_t stream, cudaKernel_t /*kernel*/) {
   void *args[] = {&transport_ctx,  &tx_stride_sz, &shutdown_flag,
                   &function_table, &func_count,   &stats,
                   &grid.sm_ids};

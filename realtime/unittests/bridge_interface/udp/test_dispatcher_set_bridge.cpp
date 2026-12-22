@@ -30,6 +30,7 @@
 #include <cstdlib>
 #include <cstring>
 #include <string>
+#include <utility>
 #include <vector>
 
 #ifndef UDP_BRIDGE_PROVIDER_PATH
@@ -134,6 +135,19 @@ protected:
     ASSERT_EQ(cudaq_bridge_connect(b), CUDAQ_OK);
     ASSERT_EQ(cudaq_bridge_launch(b), CUDAQ_OK);
 
+    ASSERT_NO_FATAL_FAILURE(expectIncrement(b, /*request_id=*/7, unified));
+
+    ASSERT_EQ(cudaq_dispatcher_stop(d), CUDAQ_OK);
+    std::uint64_t processed = 0;
+    ASSERT_EQ(cudaq_dispatcher_get_processed(d, &processed), CUDAQ_OK);
+    EXPECT_EQ(processed, 1u);
+    EXPECT_EQ(cudaq_bridge_disconnect(b), CUDAQ_OK);
+  }
+
+  // Send one increment request to bridge `b` over loopback and check the
+  // answer.  `unified` only labels a missing response.
+  void expectIncrement(cudaq_realtime_bridge_handle_t b,
+                       std::uint32_t request_id, bool unified) {
     const int fd = ::socket(AF_INET, SOCK_DGRAM, 0);
     ASSERT_GE(fd, 0);
     // Bounded, so a missing response fails this test rather than hanging it.
@@ -150,7 +164,7 @@ protected:
     header->magic = cudaq::realtime::RPC_MAGIC_REQUEST;
     header->function_id = cudaq::realtime::fnv1a_hash("rpc_increment");
     header->arg_len = 2;
-    header->request_id = 7;
+    header->request_id = request_id;
     request[sizeof(RPCHeader)] = 41;
     request[sizeof(RPCHeader) + 1] = 99;
     ASSERT_EQ(::sendto(fd, request, sizeof(request), 0,
@@ -169,20 +183,19 @@ protected:
     const auto *response = reinterpret_cast<const RPCResponse *>(reply);
     const std::uint32_t magic = response->magic;
     const std::int32_t status = response->status;
-    const std::uint32_t request_id = response->request_id;
+    const std::uint32_t response_id = response->request_id;
     const std::uint32_t result_len = response->result_len;
     EXPECT_EQ(magic, cudaq::realtime::RPC_MAGIC_RESPONSE);
     EXPECT_EQ(status, 0);
-    EXPECT_EQ(request_id, 7u);
+    EXPECT_EQ(response_id, request_id);
     ASSERT_EQ(result_len, 2u);
     EXPECT_EQ(reply[sizeof(RPCResponse)], 42);
     EXPECT_EQ(reply[sizeof(RPCResponse) + 1], 100);
+  }
 
-    ASSERT_EQ(cudaq_dispatcher_stop(d), CUDAQ_OK);
-    std::uint64_t processed = 0;
-    ASSERT_EQ(cudaq_dispatcher_get_processed(d, &processed), CUDAQ_OK);
-    EXPECT_EQ(processed, 1u);
-    EXPECT_EQ(cudaq_bridge_disconnect(b), CUDAQ_OK);
+  void destroyBridge(cudaq_realtime_bridge_handle_t b) {
+    EXPECT_EQ(cudaq_bridge_destroy(b), CUDAQ_OK);
+    bridges.erase(std::find(bridges.begin(), bridges.end(), b));
   }
 
   static std::uint16_t bridgePort(cudaq_realtime_bridge_handle_t b) {
@@ -319,10 +332,94 @@ TEST_F(SetBridgeTest, ABridgeDrivesOneDispatcher) {
     ASSERT_EQ(cudaq_dispatcher_set_bridge(first, b), CUDAQ_OK);
     EXPECT_EQ(cudaq_dispatcher_set_bridge(second, b), CUDAQ_ERR_INVALID_ARG);
 
-    // Destroying the first releases the bridge for another dispatcher.
+    // Destroying the first does not release the bridge: it drives one
+    // dispatcher for its whole life.
     destroy(first);
-    EXPECT_EQ(cudaq_dispatcher_set_bridge(second, b), CUDAQ_OK);
+    EXPECT_EQ(cudaq_dispatcher_set_bridge(second, b), CUDAQ_ERR_INVALID_ARG);
   }
+}
+
+// Two bridges from the one provider library, each driving a dispatcher of its
+// own, in any pair of shapes: each answers its own requests and counts only
+// those.
+TEST_F(SetBridgeTest, TwoBridgesOfOneProviderServeTwoDispatchers) {
+  const std::pair<bool, bool> shapes[] = {
+      {false, false}, {true, true}, {false, true}};
+  for (const auto &[first_unified, second_unified] : shapes) {
+    SCOPED_TRACE(std::string(first_unified ? "unified" : "ring") + " + " +
+                 (second_unified ? "unified" : "ring"));
+    const bool unified[2] = {first_unified, second_unified};
+    cudaq_realtime_bridge_handle_t b[2] = {};
+    cudaq_dispatcher_t *d[2] = {};
+    for (int i = 0; i < 2; ++i) {
+      b[i] = bridge(unified[i]);
+      ASSERT_NE(b[i], nullptr);
+      d[i] = dispatcher(make_config(CUDAQ_DISPATCH_PATH_HOST,
+                                    unified[i] ? CUDAQ_KERNEL_UNIFIED
+                                               : CUDAQ_KERNEL_REGULAR));
+      ASSERT_EQ(cudaq_dispatcher_set_bridge(d[i], b[i]), CUDAQ_OK);
+      ASSERT_EQ(cudaq_dispatcher_set_function_table(d[i], &table), CUDAQ_OK);
+    }
+    for (int i = 0; i < 2; ++i)
+      ASSERT_EQ(cudaq_dispatcher_start(d[i]), CUDAQ_OK);
+    for (int i = 0; i < 2; ++i) {
+      ASSERT_EQ(cudaq_bridge_connect(b[i]), CUDAQ_OK);
+      ASSERT_EQ(cudaq_bridge_launch(b[i]), CUDAQ_OK);
+    }
+    ASSERT_NE(bridgePort(b[0]), bridgePort(b[1]));
+
+    // Interleaved, and a different number to each.
+    const unsigned requests[2] = {3, 5};
+    for (unsigned n = 0; n < 5; ++n)
+      for (int i = 0; i < 2; ++i)
+        if (n < requests[i])
+          ASSERT_NO_FATAL_FAILURE(
+              expectIncrement(b[i], /*request_id=*/100 * i + n, unified[i]));
+
+    for (int i = 0; i < 2; ++i) {
+      ASSERT_EQ(cudaq_dispatcher_stop(d[i]), CUDAQ_OK);
+      std::uint64_t processed = 0;
+      ASSERT_EQ(cudaq_dispatcher_get_processed(d[i], &processed), CUDAQ_OK);
+      EXPECT_EQ(processed, requests[i]) << "dispatcher " << i;
+    }
+    for (int i = 0; i < 2; ++i) {
+      destroy(d[i]);
+      EXPECT_EQ(cudaq_bridge_disconnect(b[i]), CUDAQ_OK);
+      destroyBridge(b[i]);
+    }
+  }
+}
+
+// A bridge destroyed before its dispatcher (a misuse; the dispatcher is never
+// started again) is released: a bridge later created at the same address is
+// free to drive another dispatcher, which destroying the old one leaves alone.
+TEST_F(SetBridgeTest, DestroyingABridgeFirstReleasesIt) {
+  auto b = bridge(false);
+  ASSERT_NE(b, nullptr);
+  auto *orphan =
+      dispatcher(make_config(CUDAQ_DISPATCH_PATH_HOST, CUDAQ_KERNEL_REGULAR));
+  ASSERT_EQ(cudaq_dispatcher_set_bridge(orphan, b), CUDAQ_OK);
+  destroyBridge(b);
+
+  // The allocator usually hands the freed address straight back; give it a
+  // few tries before giving up.
+  cudaq_realtime_bridge_handle_t reused = nullptr;
+  for (int attempt = 0; !reused && attempt < 16; ++attempt) {
+    auto candidate = bridge(false);
+    ASSERT_NE(candidate, nullptr);
+    if (candidate == b)
+      reused = candidate;
+  }
+  if (!reused)
+    GTEST_SKIP() << "no bridge was created at the destroyed one's address";
+
+  auto *first =
+      dispatcher(make_config(CUDAQ_DISPATCH_PATH_HOST, CUDAQ_KERNEL_REGULAR));
+  ASSERT_EQ(cudaq_dispatcher_set_bridge(first, reused), CUDAQ_OK);
+  destroy(orphan);
+  auto *second =
+      dispatcher(make_config(CUDAQ_DISPATCH_PATH_HOST, CUDAQ_KERNEL_REGULAR));
+  EXPECT_EQ(cudaq_dispatcher_set_bridge(second, reused), CUDAQ_ERR_INVALID_ARG);
 }
 
 } // namespace
