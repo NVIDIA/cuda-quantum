@@ -20,12 +20,16 @@ __qpu__ void reflect_about_uniform(cudaq::qvector<> &qs) {
       [&]() { z<cudaq::ctrl>(ctrlQubits, lastQubit); });
 }
 
+// For a single marked state, choose the iteration nearest the first peak.
+static int grover_iterations(int n_qubits) {
+  const double theta = std::asin(std::exp2(-0.5 * n_qubits));
+  return static_cast<int>(M_PI / (4.0 * theta));
+}
+
 struct run_grover {
   template <typename CallableKernel>
   __qpu__ auto operator()(const int n_qubits, const long target_state,
-                          CallableKernel &&oracle) {
-    int n_iterations = round(0.25 * M_PI * sqrt(2 ^ n_qubits));
-
+                          CallableKernel &&oracle, int n_iterations) {
     cudaq::qvector qs(n_qubits);
     h(qs);
     for (int i = 0; i < n_iterations; i++) {
@@ -55,6 +59,7 @@ struct oracle {
 
 int main(int argc, char *argv[]) {
   auto secret = 1 < argc ? strtol(argv[1], NULL, 2) : 0b1011;
-  auto counts = cudaq::sample(run_grover{}, 4, secret, oracle{});
+  auto counts =
+      cudaq::sample(run_grover{}, 4, secret, oracle{}, grover_iterations(4));
   printf("Found string %s\n", counts.most_probable().c_str());
 }
