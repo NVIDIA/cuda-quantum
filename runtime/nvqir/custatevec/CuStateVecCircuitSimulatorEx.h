@@ -482,7 +482,7 @@ protected:
 
     flushGateQueue();
     auto *const context = cudaq::getExecutionContext();
-    if (context->canHandleObserve) {
+    if (canHandleObserve()) {
       auto result = observe(context->spin.value());
       return cudaq::SpinMeasureResult(result.expectation(), result.raw_data());
     }

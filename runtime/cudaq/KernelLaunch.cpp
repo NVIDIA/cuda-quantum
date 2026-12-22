@@ -7,7 +7,6 @@
  ******************************************************************************/
 
 #include "cudaq/KernelLaunch.h"
-#include "common/ExecutionContext.h"
 #include "cudaq/platform.h"
 #include "cudaq/runtime/logger/logger.h"
 #include <type_traits>
@@ -30,9 +29,7 @@ cudaq::launchKernel(const CompiledModule &module, KernelArgs args,
           using Policy = std::decay_t<decltype(policy)>;
           auto *result =
               static_cast<typename Policy::result_type *>(launchOptions.result);
-          detail::with_policy_and_ctx(
-              policy, *launchOptions.executionContext,
-              [&] { *result = endpoint.launchKernel(policy, module, args); });
+          *result = endpoint.launchKernel(policy, module, args);
         },
         *launchOptions.policy);
     return {};

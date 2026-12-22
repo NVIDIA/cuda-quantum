@@ -281,8 +281,7 @@ inline sample_result launchAnalogKernel(const std::string &kernel_name,
   sample_policy policy;
   policy.options.shots = shots_count;
   policy.kernelName = kernel_name;
-  ExecutionContext ctx(sample_policy::name, shots_count, qpu_id);
-  return detail::launch(policy, qpu_id, ctx, platform, [&]() {
+  return detail::launch(policy, qpu_id, platform, [&]() {
     // Analog programs are not JIT-compiled: launch them as they are.
     const auto invocation = cudaq::claimInvocationContext();
     [[maybe_unused]] auto dynamicResult = cudaq::launchKernel(
@@ -318,8 +317,7 @@ launchAnalogKernelAsync(const std::string &kernel_name,
   async_sample_policy policy;
   policy.inner.options.shots = shots_count;
   policy.inner.kernelName = kernel_name;
-  ExecutionContext ctx(sample_policy::name, shots_count, qpu_id);
-  return detail::launch(policy, qpu_id, ctx, platform, [&]() {
+  return detail::launch(policy, qpu_id, platform, [&]() {
     // Analog programs are not JIT-compiled: launch them as they are.
     const auto invocation = cudaq::claimInvocationContext();
     [[maybe_unused]] auto dynamicResult = cudaq::launchKernel(
