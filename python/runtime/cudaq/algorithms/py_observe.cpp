@@ -62,6 +62,8 @@ void cudaq::bindPyObserve(nanobind::module_ &mod) {
           "shots",
           [](const observe_policy &policy) { return policy.options.shots; },
           "The number of shots.")
+      .def_rw("batch_iteration", &observe_policy::batchIteration,
+              "Current batch iteration index")
       .def("__repr__", [](const observe_policy &p) {
         return cudaq_fmt::format("ObservePolicy(kernel_name='{}', shots={})",
                                  p.kernelName, p.options.shots);

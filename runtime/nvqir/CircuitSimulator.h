@@ -548,10 +548,7 @@ public:
                   const std::string &registerName) = 0;
 
   /// Measure the Hamiltonian defined by the given spin operator.
-  /// `canHandleObserve` is the value returned by `canHandleObserve()`,
-  /// already pre-computed.
-  virtual cudaq::SpinMeasureResult measureSpinOp(const cudaq::spin_op &op,
-                                                 bool canHandleObserve) = 0;
+  virtual cudaq::SpinMeasureResult measureSpinOp(const cudaq::spin_op &op) = 0;
 
   /// @brief Set the current state to the |0> state,
   /// retaining the current number of qubits.
@@ -1330,7 +1327,7 @@ protected:
     assert(cudaq::spin_op::canonicalize(H) == H);
 
     if (canHandleObserve()) {
-      auto [exp, data] = measureSpinOp(H, true);
+      auto [exp, data] = measureSpinOp(H);
       return cudaq::observe_result(exp, H, data);
     }
     double sum = 0.0;
@@ -1338,7 +1335,7 @@ protected:
       if (term.is_identity())
         sum += term.evaluate_coefficient().real();
       else {
-        auto [exp, data] = measureSpinOp(term, false);
+        auto [exp, data] = measureSpinOp(term);
         results.emplace_back(data.to_map(), term.get_term_id(), exp);
         sum += term.evaluate_coefficient().real() * exp;
       }
@@ -1713,8 +1710,7 @@ public:
   // FIXME: it would be cleaner and more consistent (with exp_pauli) if
   // this function explicitly received a vector of qubit indices such that
   // only the relative order of the target in the spin op is relevant.
-  cudaq::SpinMeasureResult measureSpinOp(const cudaq::spin_op &op,
-                                         bool canHandleObserve) override {
+  cudaq::SpinMeasureResult measureSpinOp(const cudaq::spin_op &op) override {
     auto executionContext = cudaq::getExecutionContext();
 
     if (nQubitsAllocated == 0) {
@@ -1723,7 +1719,7 @@ public:
 
     flushGateQueue();
 
-    if (canHandleObserve) {
+    if (canHandleObserve()) {
       auto result = observe(executionContext->spin.value());
       return cudaq::SpinMeasureResult(result.expectation(), result.raw_data());
     }
