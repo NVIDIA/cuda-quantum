@@ -260,15 +260,15 @@ jobs:
           # Validate UDP with unified CPU receive, dispatch and transmit execution.
           bash /opt/nvidia/cudaq/realtime/validate.sh --udp --dispatch=unified
 
-      # The RoCE dependencies are needed only when a RoCE provider is selected,
-      # and then their absence must be a reported error, not a crash.
-      - name: Check that RoCE providers fail cleanly without their dependencies
+      # RoCE and DAQIRI dependencies are needed only when those providers are
+      # selected. Verify that a missing library produces a loader error.
+      - name: Check that RoCE and DAQIRI providers report missing dependencies
         shell: bash
         run: |
           set -uo pipefail
           unset LD_LIBRARY_PATH
           prefix=/opt/nvidia/cudaq/realtime
-          for provider in cpu-roce gpu-roce; do
+          for provider in cpu-roce gpu-roce daqiri; do
             library=$prefix/lib/libcudaq-realtime-bridge-$provider.so
             status=0
             output=$("$prefix/bin/validation_app" --cpu --bridge="$library" 2>&1) || status=$?
@@ -284,8 +284,9 @@ jobs:
             fi
           done
 
-      # Only the RoCE and HSB providers may need RDMA, DOCA or CUDA libraries to
-      # load; everything else must load on this plain image.
+      # RoCE, DAQIRI and HSB are optional providers that can link against RDMA,
+      # DOCA or CUDA. The core libraries and built-in UDP provider must load
+      # on this plain image.
       - name: Check load-time dependencies of the installed libraries
         shell: bash
         run: |
@@ -295,7 +296,7 @@ jobs:
           else
             dnf install -y binutils
           fi
-          allowed='^libcudaq-(realtime-bridge-(cpu|gpu)-roce|playback-provider-hsb)\.so'
+          allowed='^libcudaq-(realtime-bridge-(cpu-roce|gpu-roce|daqiri)|playback-provider-hsb)\.so(\.[0-9]+)*$'
           failed=0
           for library in /opt/nvidia/cudaq/realtime/lib/*.so*; do
             needed=$(readelf -d "$library" | sed -n 's/.*Shared library: \[\(.*\)\]/\1/p')

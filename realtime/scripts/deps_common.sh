@@ -49,6 +49,14 @@ CMAKE_LINUX_INSTALLER_URL_BASE="https://github.com/Kitware/CMake/releases/downlo
 # empty string to build HSB unpatched.
 CUDAQ_REALTIME_HSB_PATCH_DIR=${CUDAQ_REALTIME_HSB_PATCH_DIR-$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)/../patches/hsb}
 
+# daqiri (https://github.com/NVIDIA/daqiri), the kernel-bypass network library
+# behind the daqiri bridge provider (CUDAQ_REALTIME_ENABLE_DAQIRI), pinned to a
+# commit. Patches in CUDAQ_REALTIME_DAQIRI_PATCH_DIR are applied as for HSB; set
+# it to the empty string to build daqiri unpatched.
+CUDAQ_REALTIME_DAQIRI_REPO=${CUDAQ_REALTIME_DAQIRI_REPO:-https://github.com/NVIDIA/daqiri.git}
+CUDAQ_REALTIME_DAQIRI_REF=${CUDAQ_REALTIME_DAQIRI_REF:-865f1c9bec2922f2b61d55aa4783acb56c7c7a64}
+CUDAQ_REALTIME_DAQIRI_PATCH_DIR=${CUDAQ_REALTIME_DAQIRI_PATCH_DIR-$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)/../patches/daqiri}
+
 # Major CUDA version reported by nvcc, e.g., 13.
 cudaq_realtime_cuda_major() {
   _cudaq_realtime_cuda_major=$(nvcc --version 2>/dev/null |
@@ -328,4 +336,78 @@ cudaq_realtime_build_hsb() {
     --target roce_receiver gpu_roce_transceiver hololink_core \
     "${hololink_roce_targets[@]}"
   echo "holoscan-sensor-bridge built at $HSB_BUILD"
+}
+
+# Apply the patches in CUDAQ_REALTIME_DAQIRI_PATCH_DIR to the daqiri tree at
+# $DAQIRI_ROOT, in name order, with the same rules as cudaq_realtime_patch_hsb:
+# a patch that does not apply, or that the pinned commit already contains,
+# fails the build.
+cudaq_realtime_patch_daqiri() {
+  if [ -z "$CUDAQ_REALTIME_DAQIRI_PATCH_DIR" ] ||
+     [ ! -d "$CUDAQ_REALTIME_DAQIRI_PATCH_DIR" ]; then
+    echo "No daqiri patches to apply."
+    return 0
+  fi
+  local patch
+  for patch in "$CUDAQ_REALTIME_DAQIRI_PATCH_DIR"/*.patch; do
+    [ -e "$patch" ] || continue
+    if git -C "$DAQIRI_ROOT" apply --check "$patch" 2>/dev/null; then
+      git -C "$DAQIRI_ROOT" apply "$patch" || return 1
+      echo "Applied daqiri patch $(basename "$patch")"
+    elif git -C "$DAQIRI_ROOT" apply --reverse --check "$patch" 2>/dev/null; then
+      echo "ERROR: daqiri $CUDAQ_REALTIME_DAQIRI_REF already contains $(basename "$patch"); delete it from $CUDAQ_REALTIME_DAQIRI_PATCH_DIR" >&2
+      return 1
+    else
+      echo "ERROR: daqiri patch $(basename "$patch") does not apply to $CUDAQ_REALTIME_DAQIRI_REF" >&2
+      return 1
+    fi
+  done
+}
+
+# Fetch daqiri at CUDAQ_REALTIME_DAQIRI_REF into $DAQIRI_ROOT (default
+# /tmp/daqiri), patch it, and install its ibverbs engines (raw Ethernet and
+# RDMA) as static libraries into $DAQIRI_INSTALL_DIR (default
+# $DAQIRI_ROOT/install), which callers pass to CMake as DAQIRI_INSTALL_DIR. The
+# daqiri bridge provider links them in, so nothing of daqiri is needed at run
+# time beyond rdma-core. Needs libibverbs-dev, librdmacm-dev and libnuma-dev.
+cudaq_realtime_build_daqiri() {
+  export DAQIRI_ROOT="${DAQIRI_ROOT:-/tmp/daqiri}"
+  export DAQIRI_INSTALL_DIR="${DAQIRI_INSTALL_DIR:-$DAQIRI_ROOT/install}"
+  local daqiri_build="$DAQIRI_ROOT/build"
+
+  CUDA_NATIVE_ARCH=$(cudaq_realtime_cuda_native_arch) || return 1
+  export CUDA_NATIVE_ARCH
+  echo "Building daqiri $CUDAQ_REALTIME_DAQIRI_REF for CUDA_NATIVE_ARCH=$CUDA_NATIVE_ARCH"
+
+  # A commit, so init and fetch it rather than clone a branch.
+  rm -rf "$DAQIRI_ROOT"
+  git init -q "$DAQIRI_ROOT" &&
+    git -C "$DAQIRI_ROOT" remote add origin "$CUDAQ_REALTIME_DAQIRI_REPO" &&
+    retry git -C "$DAQIRI_ROOT" fetch -q --depth 1 origin "$CUDAQ_REALTIME_DAQIRI_REF" &&
+    git -C "$DAQIRI_ROOT" checkout -q --detach FETCH_HEAD || return 1
+  cudaq_realtime_patch_daqiri || return 1
+
+  # Static and position-independent: linked into the provider's shared
+  # library. No DPDK, examples, applications, Python bindings or tests.
+  cmake -G Ninja -S "$DAQIRI_ROOT" -B "$daqiri_build" \
+    -DCMAKE_BUILD_TYPE=Release \
+    -DCMAKE_CUDA_ARCHITECTURES="$CUDA_NATIVE_ARCH" \
+    -DCMAKE_INSTALL_PREFIX="$DAQIRI_INSTALL_DIR" \
+    -DCMAKE_POSITION_INDEPENDENT_CODE=ON \
+    -DBUILD_SHARED_LIBS=OFF \
+    -DBUILD_TESTING=OFF \
+    -DDAQIRI_ENGINE=ibverbs \
+    -DDAQIRI_BUILD_EXAMPLES=OFF \
+    -DDAQIRI_BUILD_APPLICATIONS=OFF \
+    -DDAQIRI_BUILD_PYTHON=OFF || return 1
+  cmake --build "$daqiri_build" --target install || return 1
+
+  # The commit the provider reports (e.g. 865f1c9, or 865f1c9+patches).
+  local daqiri_version
+  daqiri_version=$(git -C "$DAQIRI_ROOT" rev-parse --short HEAD) || return 1
+  if [ -n "$(git -C "$DAQIRI_ROOT" status --porcelain --untracked-files=no)" ]; then
+    daqiri_version="$daqiri_version+patches"
+  fi
+  printf '%s\n' "$daqiri_version" > "$DAQIRI_INSTALL_DIR/cudaq-realtime-daqiri-version"
+  echo "daqiri $daqiri_version installed at $DAQIRI_INSTALL_DIR"
 }
