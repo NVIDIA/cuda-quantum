@@ -399,7 +399,8 @@ jobs:
     name: macOS artifacts
     needs: metadata
     runs-on: ubuntu-latest
-    timeout-minutes: 150
+    # Longer than the wait loop below.
+    timeout-minutes: 330
     permissions:
       actions: read
 
@@ -424,23 +425,31 @@ jobs:
           # Validation does not wait for macOS; wait here until its wheels
           # exist or the Deployments run ends.
           # Keep the list off stdin: unzip eats it when it prompts.
-          for attempt in $(seq 1 120); do
+          # Python versions built by ci_macos.yml.
+          expected_pythons=3
+          for attempt in $(seq 1 300); do
             retry gh api "$artifacts_url" --paginate \
               -q '.artifacts[] | {name: .name, url: .archive_download_url}' \
               | jq -c '.' > /tmp/macos_artifacts.jsonl
             wheels=$(grep -c '"pycudaq-[^"]*-darwin-arm64"' /tmp/macos_artifacts.jsonl || true)
             # The cudaq metapackage also needs the cudaq-edem and cudaq-logical wheels.
             companions=$(grep -cE '"cudaq-(edem|logical)-[^"]*-darwin-arm64"' /tmp/macos_artifacts.jsonl || true)
-            if [ "$wheels" -ge 4 ] && [ "$companions" -ge 8 ]; then
+            if [ "$wheels" -ge "$expected_pythons" ] && [ "$companions" -ge $((2 * expected_pythons)) ]; then
               break
             fi
             status=$(retry gh api "repos/${{ github.repository }}/actions/runs/${{ needs.metadata.outputs.deployment_id }}" --jq .status)
             if [ "$status" == "completed" ]; then
               break
             fi
-            echo "Waiting for the macOS artifacts ($wheels wheels found, attempt $attempt)."
+            echo "Waiting for the macOS artifacts ($wheels wheels, $companions companion wheels found, attempt $attempt)."
             sleep 60
           done
+
+          # The metapackage needs both companions for every wheel.
+          if [ "$wheels" -gt 0 ] && [ "$companions" -lt $((2 * wheels)) ]; then
+            echo "::error::Found $wheels macOS wheels but only $companions of their $((2 * wheels)) cudaq-edem and cudaq-logical wheels."
+            exit 1
+          fi
 
           has_macos_wheels=false
           mkdir -p wheels
@@ -805,6 +814,9 @@ jobs:
         # CUDA 13 packages, so use later channels).
         cuda_version_conda: ['12.6.0', '13.0.2']
       fail-fast: false
+
+    # Stop a hung test well before the 6 hour default.
+    timeout-minutes: 90
 
     # Environment is required to access environment secrets.
     environment:
