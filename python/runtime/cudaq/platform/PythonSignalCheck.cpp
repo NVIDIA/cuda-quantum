@@ -17,6 +17,7 @@
 #include "mlir/Pass/PassManager.h"
 #include <Python.h>
 #include <mutex>
+#include <thread>
 
 using namespace mlir;
 
@@ -28,6 +29,9 @@ std::mutex passManagerMutex;
 
 class PythonSignalCheckInstrumentation : public PassInstrumentation {
   bool signalDetected = false;
+  /// Only this thread checks for signals. A pool worker that waits for the
+  /// GIL can deadlock with a GIL holder that waits for the pool.
+  const std::thread::id owner = std::this_thread::get_id();
 
 public:
   void runBeforePipeline(std::optional<OperationName>,
@@ -36,7 +40,7 @@ public:
   }
 
   void runAfterPass(Pass *, Operation *op) override {
-    if (signalDetected)
+    if (signalDetected || std::this_thread::get_id() != owner)
       return;
     auto gstate = PyGILState_Ensure();
     if (PyErr_CheckSignals() != 0) {
