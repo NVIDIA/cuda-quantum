@@ -8694,17 +8694,6 @@ aria-hidden="true"}](python_api.html "CUDA-Q Python API"){.btn
     <!-- -->
     ```
 
-    []{#classcudaq_1_1ExecutionContext_1a2d9c2a355ea502e92b23a03ed2913005 .target}[[bool]{.pre}]{.kt}[ ]{.w}[[[canHandleObserve]{.pre}]{.n}]{.sig-name .descname}[ ]{.w}[[=]{.pre}]{.p}[ ]{.w}[[false]{.pre}]{.k}[¶](#_CPPv4N5cudaq16ExecutionContext16canHandleObserveE "Permalink to this definition"){.headerlink}\
-
-    :   Flag to indicate if backend can handle spin_op observe task
-        under this [[ExecutionContext]{.std
-        .std-ref}](#classcudaq_1_1ExecutionContext){.reference
-        .internal}.
-
-    ```{=html}
-    <!-- -->
-    ```
-
     []{#classcudaq_1_1ExecutionContext_1ad9af730512e65f603c4060850017f2a3 .target}[[std]{.pre}]{.n}[[::]{.pre}]{.p}[[unique_ptr]{.pre}]{.n}[[\<]{.pre}]{.p}[[[SimulationState]{.pre}]{.n}](#_CPPv4N5cudaq15SimulationStateE "cudaq::SimulationState"){.reference .internal}[[\>]{.pre}]{.p}[ ]{.w}[[[simulationState]{.pre}]{.n}]{.sig-name .descname}[¶](#_CPPv4N5cudaq16ExecutionContext15simulationStateE "Permalink to this definition"){.headerlink}\
 
     :   Pointer to simulation-specific simulation data.
