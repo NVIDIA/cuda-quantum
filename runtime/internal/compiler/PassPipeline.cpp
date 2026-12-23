@@ -183,10 +183,11 @@ static bool collectStages(
       const auto *handler =
           selectLoweringHandler(handlers, inputProfile, stage.irOutputProfile);
       std::optional<StagePasses> inferredPasses;
+      const auto outputProfile =
+          getInferredOutputProfile(stage.irOutputProfile, target);
       if (handler)
-        inferredPasses = handler->getStagePasses(
-            inputProfile,
-            getInferredOutputProfile(stage.irOutputProfile, target), options);
+        inferredPasses =
+            handler->getStagePasses(inputProfile, outputProfile, options);
       if (!inferredPasses)
         return failStage(
             std::string(handler ? "the selected lowering handler failed to "
@@ -196,6 +197,14 @@ static bool collectStages(
             std::string(getProfileName(inputProfile)) + " to " +
             std::string(getProfileName(stage.irOutputProfile)));
       passes = std::move(*inferredPasses);
+      // Every built-in handler converts its output to the profile's basis.
+      std::visit(
+          [&](const auto &profile) {
+            if constexpr (requires { profile.basisGates; })
+              if (!profile.basisGates.empty())
+                plan.basisGates = profile.basisGates;
+          },
+          outputProfile);
     }
 
     // A later stage's passes before deploy would run before the earlier
@@ -334,6 +343,12 @@ std::optional<PassPipeline> cudaq_internal::compiler::getPassPipeline(
                                            result.gateSetMappingPasses))) {
     // Shouldn't happen, `preprocessTextPipeline` above handles verification
     CUDAQ_ERROR("Unexpected invalid MLIR pipeline");
+  }
+  if (plan.gateSetMappingPasses.empty() && !plan.basisGates.empty()) {
+    cudaq::opt::BasisConversionOptions basisOptions;
+    basisOptions.basis.assign(plan.basisGates.begin(), plan.basisGates.end());
+    result.gateSetMappingPasses.addPass(
+        cudaq::opt::createBasisConversion(basisOptions));
   }
   result.everyStageNormalizesKernel = plan.everyStageNormalizesKernel;
   return result;

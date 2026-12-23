@@ -1695,10 +1695,18 @@ def NormalizeSingleQubitCliffordT
 }
 
 def ObserveAnsatz : Pass<"observe-ansatz", "mlir::func::FuncOp"> {
- let summary = "Given spin_op input, append measures to the FuncOp";
+ let summary = "Measure an entry point in the basis of a Pauli term.";
   let description = [{
-    Given an unmeasured Quake representation (i.e. a state prep ansatz), append
-    measures based on the given spin_op specified in binary symplectic form.
+    The input is an entry point whose qubits `add-measurements` measured, each
+    one once, in qubit order: the k-th `quake.mz` target in program order is
+    qubit k. These placeholder measurements hold every qubit through lowering
+    and optimization, and they may be on references or wires, mapped or not.
+
+    The pass replaces the placeholders with the measurements of the Pauli term
+    given in binary symplectic form. A qubit of the term gets its basis change
+    and a `quake.mz` named after its position in the term, in place of its
+    placeholder. The placeholder of any other qubit is erased. Functions that
+    are not entry points are left untouched.
   }];
   let options = [
     ListOption<"termBSF", "term-bsf", "unsigned",

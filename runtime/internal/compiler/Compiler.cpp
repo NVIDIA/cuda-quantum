@@ -629,6 +629,28 @@ static bool mayMoveQubits(const cudaq::CompileTarget &target) {
   });
 }
 
+/// Whether \p epFunc, or a function that it calls, measures a qubit.
+static bool measuresQubits(func::FuncOp epFunc) {
+  llvm::SmallPtrSet<Operation *, 8> visited;
+  llvm::SmallVector<Operation *> worklist{epFunc};
+  while (!worklist.empty()) {
+    Operation *callable = worklist.pop_back_val();
+    if (!visited.insert(callable).second)
+      continue;
+    auto result = callable->walk([&](Operation *op) {
+      if (op->hasTrait<cudaq::QuantumMeasure>())
+        return WalkResult::interrupt();
+      if (auto call = dyn_cast<CallOpInterface>(op))
+        if (Operation *callee = call.resolveCallable())
+          worklist.push_back(callee);
+      return WalkResult::advance();
+    });
+    if (result.wasInterrupted())
+      return true;
+  }
+  return false;
+}
+
 static bool hasConditionalsOnMeasureResults(ModuleOp moduleOp) {
   return std::any_of(moduleOp.begin(), moduleOp.end(), [](auto &innerOp) {
     cudaq::quake::detail::QuakeFunctionAnalysis analysis{&innerOp};
@@ -683,16 +705,31 @@ cudaq::CompiledModule cudaq_internal::compiler::Compiler::compile(
     }
   }
 
-  if (options.addSampleMeasurements &&
-      (!target.supportSampleWithoutMeasurements || mayMoveQubits(target))) {
-    // No need to add measurements only to remove them eventually
-    if (target.codegen.postCodegenPasses.find("remove-measurements") ==
-        std::string::npos) {
-      OpPassManager addMeasurements(ModuleOp::getOperationName());
-      addMeasurements.addNestedPass<func::FuncOp>(
-          cudaq::opt::createAddMeasurements({.useEvince = true}));
-      applyPipeline(addMeasurements, moduleOp, kernelName);
-    }
+  // Observe measures each Pauli term in a module of its own. The pipeline
+  // runs once, on a kernel whose qubits each hold a placeholder measurement, as
+  // for `sample`. The placeholders keep every qubit, in qubit order, through
+  // lowering and optimization, and `observe-ansatz` replaces them with the
+  // measurements of each term after the pipeline.
+  const bool splitObserveTerms =
+      !target.supportObservableMeasurements && options.measureObservable;
+  if (splitObserveTerms && measuresQubits(epFunc)) {
+    epFunc.emitOpError("Cannot observe kernel with measures in it.");
+    throw std::runtime_error("Could not apply measurements to ansatz.");
+  }
+  // `sample` needs no measurements only to remove them eventually, unless a
+  // stage may erase idle qubits. The measurements then keep every qubit, so
+  // the result keeps the kernel's width.
+  const bool addSampleMeasurements =
+      options.addSampleMeasurements &&
+      (!target.supportSampleWithoutMeasurements || mayMoveQubits(target)) &&
+      (mayMoveQubits(target) ||
+       target.codegen.postCodegenPasses.find("remove-measurements") ==
+           std::string::npos);
+  if (splitObserveTerms || addSampleMeasurements) {
+    OpPassManager addMeasurements(ModuleOp::getOperationName());
+    addMeasurements.addNestedPass<func::FuncOp>(
+        cudaq::opt::createAddMeasurements({.useEvince = true}));
+    applyPipeline(addMeasurements, moduleOp, kernelName);
   }
 
   const auto executedPipeline =
@@ -743,7 +780,7 @@ cudaq::CompiledModule cudaq_internal::compiler::Compiler::compile(
 
   // Apply observations if necessary
   std::vector<std::pair<std::string, ModuleOp>> modules;
-  if (!target.supportObservableMeasurements && options.measureObservable) {
+  if (splitObserveTerms) {
     OpPassManager cleanup(ModuleOp::getOperationName());
     cleanup.addPass(createCanonicalizerPass());
     cleanup.addPass(createCSEPass());
