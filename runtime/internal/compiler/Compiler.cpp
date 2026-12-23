@@ -123,15 +123,37 @@ StringRef registryKeyOf(StringRef fullFuncName) {
   return retVal;
 }
 
+/// The symbols of \p module that \p kernel uses. Recurses over callees defined
+/// within `module`. \p kernel itself is not included.
+llvm::SmallPtrSet<Operation *, 16> symbolsUsedBy(ModuleOp module,
+                                                 func::FuncOp kernel) {
+  llvm::SmallPtrSet<Operation *, 16> used;
+  SmallVector<func::FuncOp> worklist{kernel};
+  while (!worklist.empty()) {
+    auto fn = worklist.pop_back_val();
+    auto uses = SymbolTable::getSymbolUses(&fn.getBody());
+    if (!uses)
+      continue;
+    for (auto &use : *uses) {
+      auto *sym = module.lookupSymbol(use.getSymbolRef().getRootReference());
+      if (!sym || sym == kernel.getOperation() || !used.insert(sym).second)
+        continue;
+      if (auto callee = dyn_cast<func::FuncOp>(sym);
+          callee && !callee.isDeclaration())
+        worklist.push_back(callee);
+    }
+  }
+  return used;
+}
+
 /// For every declaration without a definition in \p m_module, find the kernel
 /// in the Quake registry and copy its definition into the module. The copy is
 /// named `<name>.stitch`, and every use of the declaration is redirected to it.
 ///
-/// The kernel that was copied may call kernels that are only declared, so the
-/// declarations and globals that it refers to (those of the module that
-/// registered it) are copied with it, and the process repeats until every
-/// declaration that the registry can define has been. The result is the
-/// transitive closure of the kernels that the module calls.
+/// The symbols that the kernel uses in that module come with it: globals, the
+/// functions that module defines, and declarations of those it does not. Those
+/// declarations are resolved the same way in the next round, until no
+/// declaration that the registry can define is left.
 void stitchDeclarations(ModuleOp m_module,
                         llvm::SmallSet<std::string, 4> &deviceCallCallees) {
   llvm::SmallVector<func::FuncOp> newFuncOpsWithDefinitions;
@@ -188,20 +210,20 @@ void stitchDeclarations(ModuleOp m_module,
       newFuncOpsWithDefinitions.push_back(clonedFunc);
       addedDefinition = true;
 
-      // The kernel refers to declarations and globals of the module that
-      // registered it. Copy those that are not already here, so that the next
-      // round can find the definitions of the kernels that it calls.
+      // Copy what the kernel uses from that module and that is not here yet.
+      auto used = symbolsUsedBy(*tmp_module, tmpFuncOpWithDefinition);
       OpBuilder builder(m_module.getContext());
       builder.setInsertionPointToStart(m_module.getBody());
       for (auto &op : *tmp_module->getBody()) {
         auto sym = dyn_cast<SymbolOpInterface>(op);
-        if (!sym || m_module.lookupSymbol(sym.getNameAttr()))
+        if (!sym || !used.contains(&op) ||
+            m_module.lookupSymbol(sym.getNameAttr()))
           continue;
-        if (auto fn = dyn_cast<func::FuncOp>(op))
-          if (!fn.isDeclaration())
-            continue;
         auto *clone = builder.clone(op);
         cast<SymbolOpInterface>(clone).setPrivate();
+        // A copied definition may make device calls, which need declarations.
+        if (auto fn = dyn_cast<func::FuncOp>(clone); fn && !fn.isDeclaration())
+          newFuncOpsWithDefinitions.push_back(fn);
       }
 
       resolved[fullFuncName] = newNameAttr;
