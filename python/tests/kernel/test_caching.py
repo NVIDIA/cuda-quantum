@@ -173,6 +173,49 @@ def test_builder_mutation_discards_compiled_module_cache():
     assert kernel._compiled_module_cache is not old_cache
 
 
+# Each case extends a kernel that prepares |110>, and gives the bits that the
+# extended kernel measures.
+@pytest.mark.parametrize("extend, expected", [
+    pytest.param(lambda k, q: k.swap(q[1], q[2]), "101", id="swap"),
+    pytest.param(lambda k, q: k.cswap(q[0], q[1], q[2]), "101", id="cswap"),
+    pytest.param(lambda k, q: k.u3(np.pi, 0.0, np.pi, q[2]), "111", id="u3"),
+    pytest.param(
+        lambda k, q: k.cu3(np.pi, 0.0, np.pi, q[0], q[2]), "111", id="cu3"),
+    pytest.param(
+        lambda k, q: k.exp_pauli(np.pi / 2, q, "XXX"), "001", id="exp_pauli"),
+    pytest.param(lambda k, q: k.reset(q[0]), "010", id="reset"),
+    pytest.param(lambda k, q: k.mz(q[0]), "1", id="mz"),
+    pytest.param(lambda k, q: k.qalloc(), "1100", id="qalloc"),
+    pytest.param(lambda k, q: k.for_loop(0, 1, lambda _: k.swap(q[1], q[2])),
+                 "101",
+                 id="for_loop"),
+])
+def test_builder_extension_takes_effect_after_launch(extend, expected):
+    """A launched builder runs everything that is added to it afterwards."""
+
+    kernel = cudaq.make_kernel()
+    kernel.disable_quantum_optimization()
+    qubits = kernel.qalloc(3)
+    kernel.x(qubits[0])
+    kernel.x(qubits[1])
+    assert cudaq.sample(kernel, shots_count=1).count("110") == 1
+
+    extend(kernel, qubits)
+    assert cudaq.sample(kernel, shots_count=1).count(expected) == 1
+
+
+def test_builder_optimization_can_be_disabled_after_launch():
+    """The request must reach the next compilation of a launched builder."""
+
+    kernel = cudaq.make_kernel()
+    kernel.x(kernel.qalloc())
+    assert cudaq.sample(kernel, shots_count=1).count("1") == 1
+
+    kernel.disable_quantum_optimization()
+    assert not hasattr(kernel, '_compiled_module_cache')
+    assert cudaq.sample(kernel, shots_count=1).count("1") == 1
+
+
 # ---------------------------------------------------------------------------
 # Per-kernel cache isolation.
 # ---------------------------------------------------------------------------
