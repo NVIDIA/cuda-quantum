@@ -33,7 +33,14 @@ target_link_libraries(${LIBRARY_NAME} PRIVATE ${ENSMALLEN_DEPENDENCIES})
 if (NOT APPLE)
   # Don't export BLAS symbols to prevent symbol clashes.
   # Exclude-libs is not supported on macOs
-  target_link_options(${LIBRARY_NAME} PRIVATE -Wl,--exclude-libs,ALL)
+  # Not ALL, which would also hide a statically linked C++ runtime (#2321).
+  foreach(BLAS_LIBRARY ${BLAS_LIBRARIES})
+    if (BLAS_LIBRARY MATCHES "\\${CMAKE_STATIC_LIBRARY_SUFFIX}$")
+      get_filename_component(BLAS_LIBRARY_NAME ${BLAS_LIBRARY} NAME)
+      target_link_options(${LIBRARY_NAME} PRIVATE
+        "LINKER:--exclude-libs,${BLAS_LIBRARY_NAME}")
+    endif()
+  endforeach()
 endif()
 
 install(TARGETS ${LIBRARY_NAME}
