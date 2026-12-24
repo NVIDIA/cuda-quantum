@@ -57,7 +57,6 @@ def __generalOperation(self,
     internal PyKernel MLIR ModuleOp.
     """
     opCtor = getattr(quake, '{}Op'.format(opName.title()))
-    self.clearCache()
 
     if quake.RefType.isinstance(target.mlirValue.type):
         opCtor([], parameters, controls, [target.mlirValue], is_adj=isAdj)
@@ -193,7 +192,6 @@ def __generalCustomOperation(self, opName, *args):
     numTargets = int(np.log2(np.sqrt(unitary.size)))
 
     qubits = []
-    self.clearCache()
     with self.insertPoint, self.loc:
         for arg in args:
             if isinstance(arg, QuakeValue):
@@ -695,7 +693,6 @@ class PyKernel(object):
         recursively for all required function operations and add them to the
         module.
         """
-        self.clearCache()
         with self.insertPoint, self.loc:
             if isinstance(target, cc.CreateLambdaOp):
                 otherFuncCloned = target
@@ -1750,6 +1747,20 @@ class PyKernel(object):
             quake.ApplyNoiseOp([params], [asVeq],
                                key=self.getConstantInt(channel_key))
 
+    @property
+    def insertPoint(self):
+        """
+        The point at which the next operation is added to the kernel. Everything
+        that extends the kernel asks for it, so code that was compiled for the
+        current body is discarded here.
+        """
+        self.clearCache()
+        return self._insertPoint
+
+    @insertPoint.setter
+    def insertPoint(self, insertPoint):
+        self._insertPoint = insertPoint
+
     def clearCache(self):
         if hasattr(self, 'qkeModule'):
             del self.qkeModule
@@ -1768,6 +1779,7 @@ class PyKernel(object):
         Mark this kernel so that quantum optimization passes (e.g. value
         semantics lowering) are skipped during code generation.
         """
+        self.clearCache()
         set_optimization_level_attr(self.module, self.name, level=0)
 
     def atomic_quantum_region(self):
