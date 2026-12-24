@@ -194,11 +194,10 @@ protected:
         cudaq::state_helper::getSimulationState(&inputState));
     EXPECT_NE(simState, nullptr);
     simState->initialize_cudm(handle_, dims, /*batchSize=*/1);
-    CuDensityMatTimeStepper stepper(handle_, liouvillian);
+    CuDensityMatTimeStepper stepper(handle_, std::move(liouvillian));
     auto outputState = stepper.compute(inputState, 0.0, parameters);
     std::vector<std::complex<double>> result(stateData.size());
     outputState.to_host(result.data(), result.size());
-    HANDLE_CUDM_ERROR(cudensitymatDestroyOperator(liouvillian));
     return result;
   }
 
