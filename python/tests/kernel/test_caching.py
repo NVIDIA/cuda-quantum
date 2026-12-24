@@ -182,7 +182,7 @@ def test_builder_mutation_discards_compiled_module_cache():
     pytest.param(
         lambda k, q: k.cu3(np.pi, 0.0, np.pi, q[0], q[2]), "111", id="cu3"),
     pytest.param(
-        lambda k, q: k.exp_pauli(np.pi / 2, q, "XXX"), "001", id="exp_pauli"),
+        lambda k, q: k.exp_pauli(np.pi / 2, *q, "XXX"), "001", id="exp_pauli"),
     pytest.param(lambda k, q: k.reset(q[0]), "010", id="reset"),
     pytest.param(lambda k, q: k.mz(q[0]), "1", id="mz"),
     pytest.param(lambda k, q: k.qalloc(), "1100", id="qalloc"),
@@ -195,7 +195,10 @@ def test_builder_extension_takes_effect_after_launch(extend, expected):
 
     kernel = cudaq.make_kernel()
     kernel.disable_quantum_optimization()
-    qubits = kernel.qalloc(3)
+    register = kernel.qalloc(3)
+    # Indexing the register extends the kernel too. Do it before the launch, so
+    # that the operation under test is the only one that is added afterwards.
+    qubits = [register[i] for i in range(3)]
     kernel.x(qubits[0])
     kernel.x(qubits[1])
     assert cudaq.sample(kernel, shots_count=1).count("110") == 1
