@@ -163,7 +163,11 @@ public:
   ScopedTrace(TraceContext ctx, const std::string &name, Args &&...args)
       : ScopedTrace(ctx, /*tag=*/0, name, std::forward<Args>(args)...) {}
 
-  ~ScopedTrace() { Tracer::instance().endSpan(std::move(handle)); }
+  ~ScopedTrace() {
+    // Skip the move and the call when tracing is off
+    if (handle.active)
+      Tracer::instance().endSpan(std::move(handle));
+  }
 };
 } // namespace cudaq
 
