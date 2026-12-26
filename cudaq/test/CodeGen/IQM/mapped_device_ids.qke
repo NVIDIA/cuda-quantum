@@ -9,21 +9,51 @@
 // RUN: cudaq-translate --convert-to=iqm %s | FileCheck %s
 // RUN: cudaq-opt --lower-to-cfg %s | FileCheck --check-prefix=PRE-IQM %s
 
-// Device qubit 6 must reach the emitted IQM JSON as QB7 (one-based).
+// Device qubit 6 must reach the emitted IQM JSON as QB7 (one-based) across
+// chained wire-form gates and measurements.
 quake.wire_set @mapped_wireset[8]
 
 func.func @mapped_device_ids() attributes {"cudaq-entrypoint", "cudaq-kernel"} {
+  %cst = arith.constant 1.5707963267948966 : f64
+  %cst_0 = arith.constant 0.000000e+00 : f64
   %q0 = quake.borrow_wire @mapped_wireset[0] : !quake.wire
   %q6 = quake.borrow_wire @mapped_wireset[6] : !quake.wire
-  %next:2 = quake.z [%q0] %q6 : (!quake.wire, !quake.wire) -> (!quake.wire, !quake.wire)
-  quake.return_wire %next#0 : !quake.wire
-  quake.return_wire %next#1 : !quake.wire
+  %w0 = quake.phased_rx (%cst, %cst_0) %q0 : (f64, f64, !quake.wire) -> !quake.wire
+  %w6 = quake.phased_rx (%cst, %cst_0) %q6 : (f64, f64, !quake.wire) -> !quake.wire
+  %cz:2 = quake.z [%w0] %w6 : (!quake.wire, !quake.wire) -> (!quake.wire, !quake.wire)
+  %w6_after = quake.phased_rx (%cst, %cst_0) %cz#1 : (f64, f64, !quake.wire) -> !quake.wire
+  %m0, %m0_w = quake.mz %cz#0 : (!quake.wire) -> (!quake.measure, !quake.wire)
+  %m6, %m6_w = quake.mz %w6_after : (!quake.wire) -> (!quake.measure, !quake.wire)
+  quake.return_wire %m0_w : !quake.wire
+  quake.return_wire %m6_w : !quake.wire
   return
 }
 
+// CHECK: "name": "prx",
+// CHECK: "qubits": [
+// CHECK-NEXT: "QB1"
+// CHECK-NEXT: ]
+// CHECK: "name": "prx",
+// CHECK: "qubits": [
+// CHECK-NEXT: "QB7"
+// CHECK-NEXT: ]
 // CHECK: "name": "cz",
 // CHECK: "qubits": [
 // CHECK-NEXT: "QB1",
+// CHECK-NEXT: "QB7"
+// CHECK-NEXT: ]
+// CHECK: "name": "prx",
+// CHECK: "qubits": [
+// CHECK-NEXT: "QB7"
+// CHECK-NEXT: ]
+// CHECK: "key": "m_QB1"
+// CHECK: "name": "measure",
+// CHECK: "qubits": [
+// CHECK-NEXT: "QB1"
+// CHECK-NEXT: ]
+// CHECK: "key": "m_QB7"
+// CHECK: "name": "measure",
+// CHECK: "qubits": [
 // CHECK-NEXT: "QB7"
 // CHECK-NEXT: ]
 // CHECK: "name": "mapped_device_ids"
@@ -31,4 +61,6 @@ func.func @mapped_device_ids() attributes {"cudaq-entrypoint", "cudaq-kernel"} {
 // PRE-IQM-LABEL: func.func @mapped_device_ids()
 // PRE-IQM: quake.borrow_wire @mapped_wireset[0]
 // PRE-IQM: quake.borrow_wire @mapped_wireset[6]
+// PRE-IQM: quake.phased_rx
 // PRE-IQM: quake.z
+// PRE-IQM: quake.mz
