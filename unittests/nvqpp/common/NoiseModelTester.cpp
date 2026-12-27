@@ -115,6 +115,23 @@ CUDAQ_TEST(NoiseModelTester, checkConstruction) {
   EXPECT_ANY_THROW({ noise.add_channel("invalid_op", {0}, simpleChannel); });
 }
 
+CUDAQ_TEST(NoiseModelTester, checkBuiltInGateChannels) {
+  noise_model noise;
+  bit_flip_channel flip(1.);
+  for (auto gate : {"sdg", "tdg", "u2", "phased_rx"}) {
+    noise.add_all_qubit_channel(gate, flip);
+    EXPECT_EQ(noise.get_channels(gate, {0}).size(), 1u);
+  }
+
+  // A rule for an adjoint gate must not affect its forward gate.
+  EXPECT_TRUE(noise.get_channels("s", {0}).empty());
+  EXPECT_TRUE(noise.get_channels("t", {0}).empty());
+
+  noise.add_channel("swap", {0, 1}, depolarization2(0.1));
+  EXPECT_EQ(noise.get_channels("swap", {0, 1}).size(), 1u);
+  EXPECT_ANY_THROW(noise.add_channel("swap", {0, 1}, flip));
+}
+
 CUDAQ_TEST(NoiseModelTester, checkOpNames) {
   // Standard channel gets explicit names.
   auto depol = depolarization_channel(0.1);
