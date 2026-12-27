@@ -29,6 +29,34 @@ acquire/marshal/dispatch/release ABI. Two compile-time facts are baked in: the
 **device id** (the first argument) and the **function id**
 (`fnv1a_hash("addThem")`). The channel name is *not* compiled in.
 
+## Request payload layout
+
+When decoding a call lowered by `nvq++ -frealtime-lowering`, start at byte 0
+of the **payload**, immediately after the RPC header. Read arguments in
+declaration order. Skip alignment bytes without assuming a value for them.
+
+- Align each scalar to its size in bytes, then read the value. A scalar
+  Boolean occupies one byte.
+- For a vector, align to an 8-byte boundary and read a `uint64_t` element
+  count, even for an empty vector. Input elements follow the count with no
+  gaps. Boolean elements are packed eight per byte, least significant bit
+  first. Round the byte count up for a partial final byte.
+- A by-reference output vector contributes only its element count to the
+  request. Its elements arrive in the response without another count.
+
+For example, consider a `std::vector<bool>` containing `1011000011` in
+iteration order, followed by a bias of 15. The first element occupies bit 0
+of the first data byte. Both layouts below start with the same ten bytes,
+but the bias type determines where the decoder resumes.
+
+| Field | 32-bit bias | 64-bit bias |
+|---|---|---|
+| Element count (10) | Bytes 0–7 | Bytes 0–7 |
+| Packed bits (`0d 03`) | Bytes 8–9 | Bytes 8–9 |
+| Padding to skip | Bytes 10–11 | Bytes 10–15 |
+| Bias (15) | Bytes 12–15 | Bytes 16–23 |
+| Total payload size | 16 bytes | 24 bytes |
+
 ## Selecting a channel
 
 The channel is chosen at runtime, on the application command line, and forwarded

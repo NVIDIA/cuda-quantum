@@ -13,10 +13,9 @@ which focuses on wiring and API usage.
 - Schema contract and payload interpretation
 - Function dispatch semantics
 
-Note: This protocol is hardware-agnostic. While the companion document
-[cudaq_realtime_host_api.md](cudaq_realtime_host_api.md) provides
-implementation details for both GPU and CPU-based dispatchers,
-the wire format and encoding rules specified here apply universally.
+The RPC header is common to CPU and GPU dispatchers. The handler and caller
+must agree on the payload layout. The packed examples below describe handlers
+that take consecutive argument bytes.
 
 ## RPC Header / Response
 
@@ -125,7 +124,7 @@ The schema specifies:
 table must agree on the schema for each `function_id`. Schema mismatches are detected
 during integration testing, not at runtime.
 
-For handlers with multiple arguments, the payload is a **concatenation** of
+For handlers with a packed schema, the payload is a **concatenation** of
 argument data in schema order:
 
 ```text
@@ -189,7 +188,7 @@ depends on the argument types specified in the handler schema.
 
 ### Single-Argument Payloads
 
-For handlers with one argument, the payload contains the argument data directly:
+For a single packed argument, the payload contains the argument data directly:
 
 ```text
 | RPCHeader | argument_bytes |
@@ -197,8 +196,13 @@ For handlers with one argument, the payload contains the argument data directly:
 
 ### Multi-Argument Payloads
 
-For handlers with multiple arguments, arguments are **concatenated in schema order**
-with no padding or delimiters:
+For calls lowered by `nvq++ -frealtime-lowering`, follow the
+[request layout](../../docs/sphinx/using/realtime/device_call.md#request-payload-layout).
+The compiler aligns scalars and prefixes vectors with an element count.
+These rules also apply to a single vector argument.
+
+For a packed schema, arguments are **concatenated in schema order** with
+no padding or delimiters:
 
 ```text
 | RPCHeader | arg0_bytes | arg1_bytes | arg2_bytes | ... |
