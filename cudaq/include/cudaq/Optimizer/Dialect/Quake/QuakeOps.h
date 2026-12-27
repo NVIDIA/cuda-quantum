@@ -78,26 +78,34 @@ inline bool isQuakeOperation(mlir::Operation *op) {
 
 namespace cudaq::quake {
 namespace detail {
-/// Scalar-wire inputs and the results that carry the same qubits by position.
-struct ScalarWireFlow {
+/// Wire inputs and the results that carry the same qubits by position.
+struct WireFlow {
   mlir::SmallVector<mlir::Value> inputs;
   mlir::SmallVector<mlir::Value> results;
 };
 
-/// Return the one-to-one scalar-wire flow for a memory-effect-free operator,
+/// Return the one-to-one wire flow for a memory-effect-free operator,
 /// measurement, or reset that owns no regions and has no successors.
 /// Operator inputs contain controls followed by targets in interface order.
 /// Measurement and reset inputs contain targets in interface order.
-/// Unsupported forms and mismatched input and result shapes return no value.
-std::optional<ScalarWireFlow> getScalarWireFlow(mlir::Operation *operation);
+/// Every operand and result must be a wire; `getThreadedWireFlow` accepts mixed
+/// forms. Unsupported forms and mismatched input and result shapes return no
+/// value.
+std::optional<WireFlow> getWireFlow(mlir::Operation *operation);
 
-/// Return the scalar-wire flow of an operator, measurement, or reset, ignoring
+/// True if the operation may modify memory or has effects that cannot be
+/// determined. Read-only operations (e.g. `quake.exp_pauli` reading a dynamic
+/// Pauli word) return false: they cannot change which qubit a wire or
+/// reference denotes.
+bool mayModifyMemory(mlir::Operation *operation);
+
+/// Return the wire flow of an operator, measurement, or reset, ignoring
 /// the operands that thread no wire. A `ref`, `veq`, or `control` operand has
 /// no corresponding result, so only the wire operands are paired with the wire
-/// results by position. Unlike `getScalarWireFlow`, this accepts the mixed
+/// results by position. Unlike `getWireFlow`, this accepts the mixed
 /// forms that arise when some operands are still in reference or control form.
 /// Unsupported forms and mismatched input and result shapes return no value.
-std::optional<ScalarWireFlow> getThreadedWireFlow(mlir::Operation *operation);
+std::optional<WireFlow> getThreadedWireFlow(mlir::Operation *operation);
 } // namespace detail
 
 /// Returns true if and only if any quantum operand has type `!quake.ref` or
@@ -263,6 +271,47 @@ inline Op createAndThreadGate(mlir::OpBuilder &builder, mlir::Location location,
                        controls, targets, negatedControls);
   threadWireResults(op, controls, targets);
   return op;
+}
+
+/// Terse forms of `createAndThreadGate`. A lone `Value &` or a
+/// `SmallVectorImpl<Value> &` converts implicitly to `MutableArrayRef<Value>`,
+/// so callers pass their controls and targets as ordinary `lvalue`s; each is
+/// updated in place to the gate's latest wire result. Reference operands are
+/// left unchanged, so the same call works in both reference and value form.
+template <typename Op>
+inline Op createGate(mlir::OpBuilder &builder, mlir::Location location,
+                     bool isAdj, mlir::ValueRange parameters,
+                     mlir::MutableArrayRef<mlir::Value> controls,
+                     mlir::MutableArrayRef<mlir::Value> targets) {
+  return createAndThreadGate<Op>(
+      builder, location, isAdj ? builder.getUnitAttr() : mlir::UnitAttr{},
+      parameters, controls, targets);
+}
+template <typename Op>
+inline Op createGate(mlir::OpBuilder &builder, mlir::Location location,
+                     mlir::ValueRange parameters,
+                     mlir::MutableArrayRef<mlir::Value> controls,
+                     mlir::MutableArrayRef<mlir::Value> targets) {
+  return createGate<Op>(builder, location, /*isAdj=*/false, parameters,
+                        controls, targets);
+}
+template <typename Op>
+inline Op createGate(mlir::OpBuilder &builder, mlir::Location location,
+                     mlir::MutableArrayRef<mlir::Value> controls,
+                     mlir::MutableArrayRef<mlir::Value> targets) {
+  return createGate<Op>(builder, location, /*isAdj=*/false, mlir::ValueRange{},
+                        controls, targets);
+}
+template <typename Op>
+inline Op createGate(mlir::OpBuilder &builder, mlir::Location location,
+                     bool isAdj, mlir::MutableArrayRef<mlir::Value> targets) {
+  return createGate<Op>(builder, location, isAdj, mlir::ValueRange{},
+                        mlir::MutableArrayRef<mlir::Value>{}, targets);
+}
+template <typename Op>
+inline Op createGate(mlir::OpBuilder &builder, mlir::Location location,
+                     mlir::MutableArrayRef<mlir::Value> targets) {
+  return createGate<Op>(builder, location, /*isAdj=*/false, targets);
 }
 
 /// used to unwrap `!quake.control` from `quake.from_control`

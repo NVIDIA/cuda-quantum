@@ -31,9 +31,10 @@ add_cudaq_library(OptCodeGen
   QuakeToLLVM.cpp
   Registration.cpp
   RemoveMeasurements.cpp
-  ReturnToOutputLog.cpp
+  EvinceToOutputLog.cpp
   TranslateToIQMJson.cpp
   TranslateToOpenQASM.cpp
+  WireSetsToNullWires.cpp
   WireSetsToProfileQIR.cpp
 
   DEPENDS

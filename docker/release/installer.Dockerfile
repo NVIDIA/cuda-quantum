@@ -21,8 +21,12 @@ FROM $base_image AS assets
 
 # Install makeself and pigz (parallel gzip for faster installer compression)
 RUN dnf install -y --nobest --setopt=install_weak_deps=False pigz && \
-    git clone --filter=tree:0 https://github.com/megastep/makeself /makeself && \
-    cd /makeself && git checkout release-2.5.0 && \
+    for i in 1 2 3; do \
+        rm -rf /makeself && \
+        git clone --depth 1 --branch release-2.5.0 https://github.com/megastep/makeself /makeself && break \
+        || { echo "makeself clone attempt $i failed; retrying..."; sleep 5; }; \
+    done && \
+    test -f /makeself/makeself.sh && \
     ln -s /makeself/makeself.sh /usr/local/bin/makeself && \
     ln -s /makeself/makeself-header.sh /usr/local/bin/makeself-header.sh
 

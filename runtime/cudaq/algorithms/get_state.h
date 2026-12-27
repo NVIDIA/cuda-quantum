@@ -77,8 +77,6 @@ auto runGetStateAsync(KernelFunctor &&wrappedKernel,
        func = std::forward<KernelFunctor>(wrappedKernel)]() mutable {
         try {
           ExecutionContext context("extract-state");
-          // Indicate that this is an async exec
-          context.asyncExec = true;
           context.qpuId = qpu_id;
           // Set the platform and the qpu id.
           platform.with_execution_context(context,
@@ -158,17 +156,6 @@ template <typename QuantumKernel, typename... Args>
 async_state_result get_state_async(QuantumKernel &&kernel, Args &&...args) {
   return get_state_async(0, std::forward<QuantumKernel>(kernel),
                          std::forward<Args>(args)...);
-}
-
-extern "C" {
-std::int64_t __nvqpp_cudaq_state_numberOfQubits(state *);
-state *__nvqpp_cudaq_state_createFromData_f64(double *, std::size_t);
-state *__nvqpp_cudaq_state_createFromData_f32(float *, std::size_t);
-state *__nvqpp_cudaq_state_createFromData_complex_f64(std::complex<double> *,
-                                                      std::size_t);
-state *__nvqpp_cudaq_state_createFromData_complex_f32(std::complex<float> *,
-                                                      std::size_t);
-void __nvqpp_cudaq_state_delete(state *);
 }
 
 } // namespace cudaq

@@ -41,21 +41,21 @@ protected:
     context.loadDialect<cudaq::quake::QuakeDialect>();
   }
 
-  OwningOpRef<ModuleOp> parseModule(llvm::StringRef source) {
+  OwningOpRef<ModuleOp> parseModule(StringRef source) {
     auto module = parseSourceString<ModuleOp>(source, &context);
     if (module && succeeded(verify(*module)))
       return module;
     return {};
   }
 
-  static func::FuncOp getFunction(ModuleOp module, llvm::StringRef name) {
+  static func::FuncOp getFunction(ModuleOp module, StringRef name) {
     auto function = module.lookupSymbol<func::FuncOp>(name);
     EXPECT_TRUE(function);
     return function;
   }
 
-  static llvm::SmallVector<Operation *> getOperators(func::FuncOp function) {
-    llvm::SmallVector<Operation *> operators;
+  static SmallVector<Operation *> getOperators(func::FuncOp function) {
+    SmallVector<Operation *> operators;
     for (Operation &operation : function.front())
       if (isa<cudaq::quake::OperatorInterface>(operation))
         operators.push_back(&operation);
@@ -274,7 +274,7 @@ TEST_F(CommutationAnalysisTest, ClassifiesRepresentativeSemanticRules) {
         %q2 = quake.null_wire
         %measurement, %measured:2 = quake.mz %q0, %q1
             : (!quake.wire, !quake.wire)
-              -> (!cc.sequence<!cc.measure_handle>, !quake.wire, !quake.wire)
+              -> (!cc.sequence<!quake.measure>, !quake.wire, !quake.wire)
         %x = quake.x %q2 : (!quake.wire) -> !quake.wire
         quake.sink %measured#0 : !quake.wire
         quake.sink %measured#1 : !quake.wire

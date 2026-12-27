@@ -16,7 +16,7 @@ using namespace mlir;
 
 int main(int argc, char **argv) {
   DialectRegistry registry;
-  mlir::registerAllDialects(registry);
+  registerAllDialects(registry);
   cudaq::registerAllDialects(registry);
   return failed(MlirLspServerMain(argc, argv, registry));
 }

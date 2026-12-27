@@ -7,7 +7,6 @@
  ******************************************************************************/
 
 #include "CUDAQTestUtils.h"
-
 #include <cudaq.h>
 #include <iostream>
 
@@ -81,6 +80,16 @@ TEST(MeasureResetTester, checkLibModeOrdering) {
   counts = cudaq::sample(kernel, false);
   counts.dump();
   EXPECT_EQ("10", counts.begin()->first);
+}
+
+TEST(MeasureResetTester, sampleRejectsConditionalFeedbackInLibraryMode) {
+  auto kernel = []() __qpu__ {
+    cudaq::qubit q;
+    if (mz(q))
+      x(q);
+  };
+
+  EXPECT_THROW(cudaq::sample(kernel), std::runtime_error);
 }
 
 TEST(MeasureResetTester, checkMixedBasisOrderingAndPreservation) {

@@ -290,7 +290,7 @@ cudaq::opt::WireBorrowAnalysis::WireBorrowAnalysis(func::FuncOp func) {
     if (llvm::any_of(op->getResultTypes(), isWire) &&
         !llvm::any_of(op->getOperandTypes(), isWire))
       conflicts.push_back(Conflict{
-          Kind::Conjured, Certainty::Definite, op, llvm::StringRef(), 0, {}});
+          Kind::Conjured, Certainty::Definite, op, StringRef(), 0, {}});
   });
 
   if (keyIndex.empty())

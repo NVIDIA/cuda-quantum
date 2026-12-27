@@ -7,8 +7,11 @@
  ******************************************************************************/
 
 #include "kernel_builder.h"
+#include "common/CompiledModule.h"
 #include "common/Environment.h"
 #include "common/FmtCore.h"
+#include "cudaq_internal/compiler/Compiler.h"
+#include "cudaq_internal/compiler/ExecutionEngine.h"
 #include "cudaq_internal/compiler/RuntimeMLIR.h"
 #include "cudaq_internal/compiler/TracePassInstrumentation.h"
 #include "cudaq/Optimizer/Builder/Intrinsics.h"
@@ -20,7 +23,7 @@
 #include "cudaq/Optimizer/Dialect/Quake/QuakeDialect.h"
 #include "cudaq/Optimizer/Dialect/Quake/QuakeOps.h"
 #include "cudaq/Optimizer/Transforms/Passes.h"
-#include "cudaq/platform/nvqpp_interface.h"
+#include "cudaq/platform/quantum_platform.h"
 #include "cudaq/runtime/logger/logger.h"
 #include "mlir/Dialect/LLVMIR/LLVMDialect.h"
 #include "mlir/Dialect/Math/IR/Math.h"
@@ -796,11 +799,11 @@ QuakeValue applyMeasure(ImplicitLocOpBuilder &builder, Value value,
   if (!regName.empty())
     strAttr = builder.getStringAttr(regName);
 
-  // `mz`/`mx`/`my` produce a `!cc.measure_handle` (or
-  // `!cc.sequence<!cc.measure_handle>` when the target is a vector).
+  // `mz`/`mx`/`my` produce a `!quake.measure` (or
+  // `!cc.sequence<!quake.measure>` when the target is a vector).
   // Discrimination is deferred to consumer sites, matching the AST-bridge
   // behavior.
-  Type measTy = cc::MeasureHandleType::get(builder.getContext());
+  Type measTy = quake::MeasureType::get(builder.getContext());
   if (!isa<cudaq::quake::RefType>(type))
     measTy = cc::SequenceType::get(measTy);
   Value handle;
@@ -1054,10 +1057,8 @@ jitCode(ImplicitLocOpBuilder &builder, ExecutionEngine *jit,
   opts.llvmModuleBuilder = std::move(llvmModuleBuilderTemp);
 
   CUDAQ_INFO(" - Creating the MLIR ExecutionEngine");
-  auto jitOrError = ExecutionEngine::create(module, opts);
-  assert(!!jitOrError);
-
-  auto uniqueJit = std::move(jitOrError.get());
+  auto uniqueJit = cudaq_internal::compiler::takeEngineOrThrow(
+      cudaq_internal::compiler::createExecutionEngine(module, opts));
   jit = uniqueJit.release();
 
   CUDAQ_INFO("- JIT Engine created successfully.");
@@ -1068,22 +1069,14 @@ jitCode(ImplicitLocOpBuilder &builder, ExecutionEngine *jit,
 
   // Need to first invoke the init_func()
   auto kernelInitFunc = properName + ".init_func";
-  auto initFuncPtr = jit->lookup(kernelInitFunc);
-  if (!initFuncPtr) {
-    throw std::runtime_error(
-        "cudaq::builder failed to get kernelReg function.");
-  }
-  auto kernelInit = reinterpret_cast<void (*)()>(*initFuncPtr);
+  auto kernelInit = reinterpret_cast<void (*)()>(
+      cudaq_internal::compiler::lookupOrThrow(*jit, kernelInitFunc));
   kernelInit();
 
   // Need to first invoke the kernelRegFunc()
   auto kernelRegFunc = properName + ".kernelRegFunc";
-  auto regFuncPtr = jit->lookup(kernelRegFunc);
-  if (!regFuncPtr) {
-    throw std::runtime_error(
-        "cudaq::builder failed to get kernelReg function.");
-  }
-  auto kernelReg = reinterpret_cast<void (*)()>(*regFuncPtr);
+  auto kernelReg = reinterpret_cast<void (*)()>(
+      cudaq_internal::compiler::lookupOrThrow(*jit, kernelRegFunc));
   kernelReg();
 
   // Map this JIT Engine to its unique hash integer.
@@ -1106,38 +1099,32 @@ void invokeCode(ImplicitLocOpBuilder &builder, ExecutionEngine *jit,
   // Incoming Args... have been converted to void **, now we convert to void *
   // altLaunchKernel args.
   auto argCreatorName = properName + ".argsCreator";
-  auto expectedPtr = jit->lookup(argCreatorName);
-  if (!expectedPtr) {
-    throw std::runtime_error(
-        "cudaq::builder failed to get argsCreator function.");
-  }
-  auto argsCreator =
-      reinterpret_cast<std::size_t (*)(void **, void **)>(*expectedPtr);
+  auto argsCreator = reinterpret_cast<std::size_t (*)(void **, void **)>(
+      cudaq_internal::compiler::lookupOrThrow(*jit, argCreatorName));
   void *rawArgs = nullptr;
   [[maybe_unused]] auto size = argsCreator(argsArray, &rawArgs);
 
   //  Extract the entry point, which we named.
   auto thunkName = properName + ".thunk";
-  auto thunkPtr = jit->lookup(thunkName);
-  if (!thunkPtr) {
-    throw std::runtime_error("cudaq::builder failed to get thunk function");
-  }
-
-  // Invoke and free the args memory.
-  auto thunk = reinterpret_cast<KernelThunkType>(*thunkPtr);
+  auto thunk = reinterpret_cast<KernelThunkType>(
+      cudaq_internal::compiler::lookupOrThrow(*jit, thunkName));
 
   //  Extract the result offset, which we named.
   auto roName = properName + ".returnOffset";
-  auto roPtr = jit->lookup(roName);
-  if (!roPtr)
-    throw std::runtime_error(
-        "cudaq::builder failed to get result offset function");
+  auto resultOffset = reinterpret_cast<std::uint64_t>(
+      cudaq_internal::compiler::lookupOrThrow(*jit, roName));
 
-  // Invoke and free the args memory.
-  auto resultOffset = reinterpret_cast<std::uint64_t>(*roPtr);
-
-  [[maybe_unused]] auto uncheckedResult =
-      altLaunchKernel(properName.data(), thunk, rawArgs, size, resultOffset);
+  const auto ctx = cudaq::claimInvocationContext();
+  KernelArgs kernelArgs = KernelArgs::PackedArgs{rawArgs, size, resultOffset};
+  auto src = SourceModule{properName, thunk};
+  CompiledModule compiled;
+  if (ctx.target.overrideAOTCompilation)
+    compiled = cudaq_internal::compiler::compileModule(
+        ctx.target, ctx.compileOptions, src, kernelArgs);
+  else
+    compiled = CompiledModule{std::move(src)};
+  [[maybe_unused]] auto uncheckedResult = cudaq::launchKernel(
+      compiled, kernelArgs, ctx.launchOptions, *ctx.endpoint);
   std::free(rawArgs);
   // TODO: any return values are dropped on the floor here.
 }

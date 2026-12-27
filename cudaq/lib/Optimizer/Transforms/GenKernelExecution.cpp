@@ -10,6 +10,7 @@
 #include "cudaq/Frontend/nvqpp/AttributeNames.h"
 #include "cudaq/Optimizer/Builder/Intrinsics.h"
 #include "cudaq/Optimizer/Builder/Marshal.h"
+#include "cudaq/Optimizer/Builder/OptimizationLevel.h"
 #include "cudaq/Optimizer/Builder/Runtime.h"
 #include "cudaq/Optimizer/Transforms/Passes.h"
 #include "cudaq/Todo.h"
@@ -142,8 +143,8 @@ public:
   /// and using the compiler's knowledge of a kernel encodes those argument
   /// values into a message buffer. The message buffer is a pointer-free block
   /// of memory allocated on the heap on the host. Once the argument values are
-  /// packed into the message buffer, they can be passed to altLaunchKernel or
-  /// the corresponding thunk function.
+  /// packed into the message buffer, they can be passed to
+  /// __cudaq_altLaunchKernel or the corresponding thunk function.
   ///
   /// The created function takes two arguments. The first argument is a pointer
   /// to a block containing the argument values to be encoded. The second
@@ -321,9 +322,9 @@ public:
         args.push_back(a);
       }
     }
-    auto call = cudaq::cc::NoInlineCallOp::create(
-        builder, loc, funcTy.getResults(), funcOp.getName(), args, ArrayAttr(),
-        ArrayAttr());
+    auto call = func::CallOp::create(builder, loc, funcTy.getResults(),
+                                     funcOp.getName(), args);
+    call.setNoInline(true);
     // After the kernel call, clean up any `Array` allocations during kernel
     // executions.
     func::CallOp::create(builder, loc, TypeRange{},
@@ -411,9 +412,10 @@ public:
   /// in a class, so account for the `this` argument here.
   void genNewHostEntryPoint(Location loc, OpBuilder &builder, ModuleOp module,
                             FunctionType devFuncTy,
-                            LLVM::GlobalOp kernelNameObj, func::FuncOp hostFunc,
-                            bool addThisPtr, cudaq::cc::StructType structTy,
-                            func::FuncOp thunkFunc) {
+                            cudaq::cc::GlobalOp kernelNameObj,
+                            func::FuncOp hostFunc, bool addThisPtr,
+                            cudaq::cc::StructType structTy,
+                            func::FuncOp thunkFunc, func::FuncOp devFunc) {
     auto *ctx = builder.getContext();
     auto i64Ty = builder.getI64Type();
     auto i8Ty = builder.getI8Type();
@@ -431,6 +433,52 @@ public:
             hostFuncEntryBlock->getArguments(), devFuncTy, addThisPtr)};
     SmallVector<Value> blockValues(blockArgs.size());
     std::copy(blockArgs.begin(), blockArgs.end(), blockValues.begin());
+    // The data members of a kernel class are the leading arguments of the
+    // kernel, but they are not arguments of the host function. They are read
+    // from the object, which is the `this` pointer.
+    SmallVector<Value> memberValues;
+    if (auto numMembers = devFunc->getAttrOfType<IntegerAttr>(
+            cudaq::kernelMemberArgsAttrName)) {
+      auto offsetsAttr = devFunc->getAttrOfType<DenseI64ArrayAttr>(
+          cudaq::kernelMemberOffsetsAttrName);
+      if (!offsetsAttr || offsetsAttr.size() != numMembers.getInt() ||
+          numMembers.getInt() > devFuncTy.getNumInputs()) {
+        devFunc.emitError("kernel class data member attributes are missing or "
+                          "inconsistent with the kernel's arguments");
+        signalPassFailure();
+        return;
+      }
+      auto offsets = offsetsAttr.asArrayRef();
+      // The `this` pointer follows the sret pointer, if any.
+      const unsigned thisPos =
+          cudaq::opt::factory::hasHiddenSRet(devFuncTy) ? 1 : 0;
+      Value thisPtr = hostFuncEntryBlock->getArgument(thisPos);
+      for (auto [i, offset] : llvm::enumerate(offsets)) {
+        auto memberPtr = cudaq::cc::ComputePtrOp::create(
+            builder, loc, ptrI8Ty,
+            cudaq::cc::CastOp::create(
+                builder, loc, cudaq::opt::factory::getIndexedObjectType(i8Ty),
+                thisPtr),
+            ArrayRef<cudaq::cc::ComputePtrArg>{
+                static_cast<std::int32_t>(offset)});
+        // A `bool` is a byte in memory and an `i1` as a value.
+        Type memberTy = devFuncTy.getInput(i);
+        const bool isBool = memberTy == builder.getI1Type();
+        auto castPtr = cudaq::cc::CastOp::create(
+            builder, loc,
+            cudaq::cc::PointerType::get(isBool ? Type{i8Ty} : memberTy),
+            memberPtr);
+        Value member = cudaq::cc::LoadOp::create(builder, loc, castPtr);
+        if (isBool) {
+          auto zero = arith::ConstantIntOp::create(builder, loc, 0, 8);
+          member = arith::CmpIOp::create(builder, loc, arith::CmpIPredicate::ne,
+                                         member, zero);
+        }
+        memberValues.push_back(member);
+      }
+    }
+    blockValues.insert(blockValues.begin(), memberValues.begin(),
+                       memberValues.end());
     const bool hasDynamicSignature =
         cudaq::opt::marshal::isDynamicSignature(devFuncTy);
     Value heapTracker =
@@ -472,7 +520,6 @@ public:
                                                    msgBufferPrefix, zippy);
       }
 
-      cudaq::opt::marshal::maybeFreeHeapAllocations(loc, builder, heapTracker);
       extendedStructSize = messageBufferSize;
       Value loadThunk =
           func::ConstantOp::create(builder, loc, thunkTy, thunkFunc.getName());
@@ -510,15 +557,25 @@ public:
       cudaq::cc::StoreOp::create(builder, loc, cast3, stdVec2);
 
       // 2) Iterate over the arguments passed in and populate the vector.
-      SmallVector<BlockArgument> blockArgs{
-          cudaq::opt::marshal::dropAnyHiddenArguments(
-              hostFuncEntryBlock->getArguments(), devFuncTy, addThisPtr)};
+      SmallVector<Value> gatherArgs{memberValues};
+      for (auto arg : cudaq::opt::marshal::dropAnyHiddenArguments(
+               hostFuncEntryBlock->getArguments(), devFuncTy, addThisPtr))
+        gatherArgs.push_back(arg);
       unsigned j = 0;
-      for (std::int32_t i = 0, N = blockArgs.size(); i < N; ++i, ++j) {
-        auto blkArg = blockArgs[i];
+      for (std::int32_t i = 0, N = gatherArgs.size(); i < N; ++i, ++j) {
+        auto blkArg = gatherArgs[i];
+        // The vector has one slot per kernel argument (`j`). A struct passed in
+        // two registers is two host arguments (`i`).
         auto pos = cudaq::cc::ComputePtrOp::create(
             builder, loc, ptrPtrTy, buffer,
-            ArrayRef<cudaq::cc::ComputePtrArg>{i});
+            ArrayRef<cudaq::cc::ComputePtrArg>{static_cast<std::int32_t>(j)});
+        if (cudaq::opt::marshal::hasSequenceBool(devFuncTy.getInput(j))) {
+          // Pass the argument as unpacked above, never a `std::vector<bool>`.
+          auto castArg = cudaq::cc::CastOp::create(builder, loc, ptrI8Ty,
+                                                   std::get<Value>(zippy[j]));
+          cudaq::cc::StoreOp::create(builder, loc, castArg, pos);
+          continue;
+        }
         if (isa<cudaq::cc::PointerType>(blkArg.getType())) {
           auto castArg =
               cudaq::cc::CastOp::create(builder, loc, ptrI8Ty, blkArg);
@@ -536,15 +593,18 @@ public:
               builder, loc, cudaq::cc::PointerType::get(blkArg.getType()),
               temp);
           cudaq::cc::StoreOp::create(builder, loc, blkArg, part1);
-          auto blkArg2 = blockArgs[++i];
+          auto blkArg2 = gatherArgs[++i];
+          // The second register always holds the second 8 bytes.
           auto cast2 = cudaq::cc::CastOp::create(
               builder, loc,
-              cudaq::cc::PointerType::get(
-                  cudaq::cc::ArrayType::get(blkArg2.getType())),
+              cudaq::cc::PointerType::get(cudaq::cc::ArrayType::get(i64Ty)),
               temp);
-          auto part2 = cudaq::cc::ComputePtrOp::create(
+          auto half2 = cudaq::cc::ComputePtrOp::create(
+              builder, loc, cudaq::cc::PointerType::get(i64Ty), cast2,
+              ArrayRef<cudaq::cc::ComputePtrArg>{1});
+          auto part2 = cudaq::cc::CastOp::create(
               builder, loc, cudaq::cc::PointerType::get(blkArg2.getType()),
-              cast2, ArrayRef<cudaq::cc::ComputePtrArg>{1});
+              half2);
           cudaq::cc::StoreOp::create(builder, loc, blkArg2, part2);
         } else if (isa<cudaq::cc::CallableType>(blkArg.getType())) {
           // In C++, callables are already resolved. There is nothing to pass.
@@ -560,10 +620,8 @@ public:
     }
 
     // Prepare to call the `launchKernel` runtime library entry point.
-    Value loadKernName = LLVM::AddressOfOp::create(
-        builder, loc,
-        cudaq::opt::factory::getPointerType(kernelNameObj.getType()),
-        kernelNameObj.getSymName());
+    Value loadKernName = cudaq::cc::AddressOfOp::create(
+        builder, loc, kernelNameObj.getType(), kernelNameObj.getSymName());
     auto castLoadKernName =
         cudaq::cc::CastOp::create(builder, loc, ptrI8Ty, loadKernName);
 
@@ -624,6 +682,7 @@ public:
           cudaq::runtime::launchKernelHybridFuncName,
           ArrayRef<Value>{castLoadKernName, castLoadThunk, castTemp,
                           extendedStructSize, resultOffset, vecArgPtrs});
+      cudaq::opt::marshal::maybeFreeHeapAllocations(loc, builder, heapTracker);
       decodeLaunchResults(launch.getResult(0));
     } break;
     case 1: {
@@ -633,6 +692,7 @@ public:
           cudaq::runtime::launchKernelFuncName,
           ArrayRef<Value>{castLoadKernName, castLoadThunk, castTemp,
                           extendedStructSize, resultOffset});
+      cudaq::opt::marshal::maybeFreeHeapAllocations(loc, builder, heapTracker);
       decodeLaunchResults(launch.getResult(0));
     } break;
     case 2: {
@@ -640,6 +700,7 @@ public:
       func::CallOp::create(builder, loc, TypeRange{},
                            cudaq::runtime::launchKernelStreamlinedFuncName,
                            ArrayRef<Value>{castLoadKernName, vecArgPtrs});
+      cudaq::opt::marshal::maybeFreeHeapAllocations(loc, builder, heapTracker);
       // For this codegen kind, we drop any results on the floor and return
       // random data in registers and/or off the stack. This maintains parity
       // with any pre-existing kernel launchers.
@@ -759,7 +820,7 @@ public:
   /// kernel with the runtime.
   LLVM::LLVMFuncOp registerKernelWithRuntimeForExecution(
       Location loc, OpBuilder &builder, const std::string &classNameStr,
-      LLVM::GlobalOp kernelNameObj, func::FuncOp argsCreatorFunc,
+      cudaq::cc::GlobalOp kernelNameObj, func::FuncOp argsCreatorFunc,
       StringRef mangledName) {
     auto module = getOperation();
     auto *ctx = builder.getContext();
@@ -770,10 +831,8 @@ public:
     OpBuilder::InsertionGuard guard(builder);
     auto *initFunEntry = initFun.addEntryBlock(builder);
     builder.setInsertionPointToStart(initFunEntry);
-    auto kernRef = LLVM::AddressOfOp::create(
-        builder, loc,
-        cudaq::opt::factory::getPointerType(kernelNameObj.getType()),
-        kernelNameObj.getSymName());
+    auto kernRef = cudaq::cc::AddressOfOp::create(
+        builder, loc, kernelNameObj.getType(), kernelNameObj.getSymName());
     auto castKernRef =
         cudaq::cc::CastOp::create(builder, loc, ptrType, kernRef);
     func::CallOp::create(builder, loc, TypeRange{},
@@ -808,18 +867,13 @@ public:
 
         // Create this global name, it is unique for any lambda
         // bc classNameStr contains the parentFunc + varName
-        auto lambdaName = LLVM::GlobalOp::create(
-            builder, loc,
-            cudaq::opt::factory::getStringType(ctx, demangledName.size() + 1),
-            /*isConstant=*/true, LLVM::Linkage::External,
-            classNameStr + ".lambdaName",
-            builder.getStringAttr(demangledName + '\0'), /*alignment=*/0);
+        auto lambdaName = cudaq::IRBuilder(builder).genStringGlobal(
+            loc, classNameStr + ".lambdaName", demangledName + '\0',
+            /*isPublic=*/true);
 
         builder.restoreInsertionPoint(insertPoint);
-        auto lambdaRef = LLVM::AddressOfOp::create(
-            builder, loc,
-            cudaq::opt::factory::getPointerType(lambdaName.getType()),
-            lambdaName.getSymName());
+        auto lambdaRef = cudaq::cc::AddressOfOp::create(
+            builder, loc, lambdaName.getType(), lambdaName.getSymName());
 
         auto castLambdaRef = cudaq::cc::CastOp::create(
             builder, loc, cudaq::opt::factory::getPointerType(ctx), lambdaRef);
@@ -848,17 +902,20 @@ public:
     case 0:
       if (failed(irBuilder.loadIntrinsic(
               module, cudaq::runtime::launchKernelHybridFuncName)))
-        return module.emitError("could not load altLaunchKernel intrinsic.");
+        return module.emitError(
+            "could not load __cudaq_altLaunchKernel intrinsic.");
       break;
     case 1:
       if (failed(irBuilder.loadIntrinsic(module,
                                          cudaq::runtime::launchKernelFuncName)))
-        return module.emitError("could not load altLaunchKernel intrinsic.");
+        return module.emitError(
+            "could not load __cudaq_altLaunchKernel intrinsic.");
       break;
     case 2:
       if (failed(irBuilder.loadIntrinsic(
               module, cudaq::runtime::launchKernelStreamlinedFuncName)))
-        return module.emitError("could not load altLaunchKernel intrinsic.");
+        return module.emitError(
+            "could not load __cudaq_altLaunchKernel intrinsic.");
       break;
     default:
       return module.emitError("invalid codegen kind value.");
@@ -899,15 +956,16 @@ public:
       return module.emitError(
           "could not load cudaq::pauli_word::_nvqpp_size or _nvqpp_data");
     if (failed(irBuilder.loadIntrinsic(module, cudaq::runtime::cleanupArrays)))
-      return module.emitError("could not load __nvqpp_cleanup_arrays");
+      return module.emitError("could not load __nvqir_cleanupArrays");
     return success();
   }
 
   /// Copy the argument attributes from \p origEntryFunc to \p runEntryKern.
   /// This assumes that \p origEntryFunc \e must have a return value which is
-  /// elided in \p runEntryKern.
+  /// elided in \p runEntryKern. \p kernTy is the type of the kernel.
   static void copyArgumentAttributes(func::FuncOp origEntryFunc,
-                                     func::FuncOp runEntryKern) {
+                                     func::FuncOp runEntryKern,
+                                     FunctionType kernTy) {
     assert(runEntryKern && "must have a run entry FuncOp");
     auto ua = UnitAttr::get(runEntryKern->getContext());
     runEntryKern->setAttr("no_this", ua);
@@ -919,21 +977,44 @@ public:
     auto arrAttrs = dyn_cast<ArrayAttr>(*attrs);
     if (!arrAttrs)
       return;
-    const bool hasSRet =
-        cudaq::opt::factory::hasHiddenSRet(origEntryFunc.getFunctionType());
+    const bool hasSRet = cudaq::opt::factory::hasSRet(origEntryFunc);
     const bool hasThis = !origEntryFunc->hasAttr("no_this");
     const unsigned numHidden = cudaq::cc::numberOfHiddenArgs(hasThis, hasSRet);
+    const bool isX86_64 = cudaq::opt::factory::isX86_64(
+        runEntryKern->getParentOfType<ModuleOp>());
+    auto origTy = origEntryFunc.getFunctionType();
+    auto runTy = runEntryKern.getFunctionType();
 
-    // TODO: this assumes that the layout of the argument array attrs uses
-    // the 0-th position for the result attributes. We should find a more
-    // robust way to make copies that doesn't rely on this assumption.
-    for (unsigned i = numHidden + 1, j = 0, end = arrAttrs.size(); i < end;
-         ++i, ++j)
-      if (auto dict = dyn_cast_if_present<DictionaryAttr>(arrAttrs[i])) {
-        SmallVector<NamedAttribute> attrCopy;
-        attrCopy.append(dict.getValue().begin(), dict.getValue().end());
-        runEntryKern.setArgAttrs(j, attrCopy);
+    // A struct passed in two registers is two host arguments.
+    auto hostArgs = [&](FunctionType hostTy, unsigned pos, Type kernArgTy) {
+      return isX86_64 && pos < hostTy.getNumInputs() &&
+                     !isa<cudaq::cc::PointerType>(hostTy.getInput(pos)) &&
+                     cudaq::opt::factory::structUsesTwoArguments(kernArgTy)
+                 ? 2u
+                 : 1u;
+    };
+
+    // The argument attributes have one entry per host argument. Skip the hidden
+    // arguments. The two functions have different hidden arguments, so the same
+    // struct may be in registers in one and in memory in the other.
+    unsigned i = numHidden;
+    unsigned j = 0;
+    for (auto kernArgTy : kernTy.getInputs()) {
+      const unsigned origArgs = hostArgs(origTy, i, kernArgTy);
+      const unsigned runArgs = hostArgs(runTy, j, kernArgTy);
+      if (origArgs == runArgs) {
+        for (unsigned k = 0; k < origArgs && i + k < arrAttrs.size(); ++k)
+          if (auto dict = dyn_cast_if_present<DictionaryAttr>(arrAttrs[i + k]))
+            runEntryKern.setArgAttrs(j + k, dict.getValue());
+      } else if (runArgs == 1) {
+        // The struct is in memory in the run entry function only.
+        auto ptrTy = cast<cudaq::cc::PointerType>(runTy.getInput(j));
+        runEntryKern.setArgAttr(j, LLVM::LLVMDialect::getByValAttrName(),
+                                TypeAttr::get(ptrTy.getElementType()));
       }
+      i += origArgs;
+      j += runArgs;
+    }
   }
 
   void runOnOperation() override {
@@ -967,6 +1048,12 @@ public:
         if (epKern.getFunctionType().getResults().empty() ||
             epKern->hasAttr(cudaq::generatorAnnotation))
           continue;
+        // The run entry point is called without the object, so it cannot read
+        // the data members of a kernel class. Do not make one. A call of
+        // `cudaq::run` then reports that the kernel cannot be run, instead of
+        // running the kernel with the wrong values.
+        if (epKern->hasAttr(cudaq::kernelMemberArgsAttrName))
+          continue;
 
         std::string runKernName = epKern.getName().str() + ".run";
         auto runKernTy =
@@ -985,6 +1072,9 @@ public:
             resultTys.emplace_back(TypeAttr::get(rt));
           auto arrAttr = ArrayAttr::get(ctx, resultTys);
           runKern->setAttr(cudaq::runtime::enableCudaqRun, arrAttr);
+          // Propagate the optimization level attribute
+          if (auto level = cudaq::runtime::getOptimizationLevel(epKern))
+            cudaq::runtime::setOptimizationLevel(runKern, *level);
           OpBuilder::InsertionGuard guard(builder);
           Block *entry = runKern.addEntryBlock();
           builder.setInsertionPointToStart(entry);
@@ -1024,7 +1114,7 @@ public:
               return {};
             return module.lookupSymbol<func::FuncOp>(kernName.getValue());
           }();
-          copyArgumentAttributes(origEntryFunc, runEntryKern);
+          copyArgumentAttributes(origEntryFunc, runEntryKern, runKernTy);
           OpBuilder::InsertionGuard guard(builder);
           Block *entry = runEntryKern.addEntryBlock();
           builder.setInsertionPointToStart(entry);
@@ -1061,12 +1151,9 @@ public:
         auto classNameStr = className.str();
 
         // Create a constant with the name of the kernel as a C string.
-        auto kernelNameObj = LLVM::GlobalOp::create(
-            builder, loc,
-            cudaq::opt::factory::getStringType(ctx, className.size() + 1),
-            /*isConstant=*/true, LLVM::Linkage::External,
-            classNameStr + ".kernelName",
-            builder.getStringAttr(classNameStr + '\0'), /*alignment=*/0);
+        auto kernelNameObj = cudaq::IRBuilder(builder).genStringGlobal(
+            loc, classNameStr + ".kernelName", classNameStr + '\0',
+            /*isPublic=*/true);
 
         // Create a new struct type to pass arguments and results.
         auto funcTy = funcOp.getFunctionType();
@@ -1150,13 +1237,35 @@ public:
         // callback function.
         if (hostEntryNeeded)
           genNewHostEntryPoint(loc, builder, module, funcTy, kernelNameObj,
-                               hostFunc, hasThisPtr, structTy, thunk);
+                               hostFunc, hasThisPtr, structTy, thunk, funcOp);
 
         // Generate a function at startup to register this kernel as having
         // been processed for kernel execution.
         auto initFun = registerKernelWithRuntimeForExecution(
             loc, builder, classNameStr, kernelNameObj, argsCreatorFunc,
             mangledName);
+
+        if (funcOp->hasAttr(cudaq::runtime::enableCudaqRun) &&
+            !funcOp.getName().ends_with(".run")) {
+          // A `cudaq::run` adaptor is an instantiation of a template, and
+          // translation units that run kernels of the same signature all
+          // instantiate the same one. Make everything generated for it
+          // discardable, so the linker keeps one copy.
+          auto linkOnce =
+              LLVM::LinkageAttr::get(ctx, LLVM::Linkage::LinkonceODR);
+          auto markLinkOnce = [&](func::FuncOp f) {
+            if (f)
+              f->setAttr("llvm.linkage", linkOnce);
+          };
+          markLinkOnce(funcOp);
+          markLinkOnce(thunk);
+          markLinkOnce(argsCreatorFunc);
+          markLinkOnce(module.lookupSymbol<func::FuncOp>(classNameStr +
+                                                         ".returnOffset"));
+          if (hostEntryNeeded)
+            markLinkOnce(hostFunc);
+          initFun.setLinkage(LLVM::Linkage::LinkonceODR);
+        }
 
         // Create a global with a default ctor to be run at program startup.
         // The ctor will execute the above function, which will register this

@@ -41,6 +41,7 @@
 //     cudaq-target-resolve --list-simulators --include-unavailable
 
 #include "cudaq/Target/TargetCatalog.h"
+#include "cudaq/Target/TargetConfigYaml.h"
 #include "llvm/Support/Base64.h"
 #include "llvm/Support/CommandLine.h"
 #include "llvm/Support/FileSystem.h"
@@ -50,7 +51,7 @@
 
 using namespace llvm;
 
-std::string decodeBase64IfPrefixed(llvm::StringRef input) {
+std::string decodeBase64IfPrefixed(StringRef input) {
   if (!input.starts_with("base64_"))
     return input.str();
 
@@ -59,8 +60,8 @@ std::string decodeBase64IfPrefixed(llvm::StringRef input) {
 
   auto encodedStr = input.substr(7);
   std::vector<char> decodedStr;
-  if (auto err = llvm::decodeBase64(encodedStr, decodedStr)) {
-    llvm::errs() << "DecodeBase64 error for '" << encodedStr << "' string.\n";
+  if (auto err = decodeBase64(encodedStr, decodedStr)) {
+    errs() << "DecodeBase64 error for '" << encodedStr << "' string.\n";
     abort();
   }
   return std::string(decodedStr.data(), decodedStr.size());
@@ -164,8 +165,8 @@ static void populateRegistry(cudaq::config::TargetCatalog &registry,
 }
 
 int main(int argc, char **argv) {
-  llvm::cl::ParseCommandLineOptions(
-      argc, argv, "CUDA-Q Target Build Configuration Resolver\n");
+  cl::ParseCommandLineOptions(argc, argv,
+                              "CUDA-Q Target Build Configuration Resolver\n");
 
   cudaq::config::TargetCatalog registry;
 
@@ -191,7 +192,7 @@ int main(int argc, char **argv) {
     for (const auto &resolved : registry.resolveAll(env)) {
       if (!includeUnavailable && !resolved.status.isAvailable())
         continue;
-      llvm::outs() << resolved.entry->name << "\n";
+      outs() << resolved.entry->name << "\n";
     }
     return 0;
   }
@@ -203,26 +204,26 @@ int main(int argc, char **argv) {
       const auto &cfg = *resolved.entry->config;
       const auto *backend = cfg.BackendConfig ? &*cfg.BackendConfig : nullptr;
       for (const auto &entry : cfg.ConfigMap)
-        if (entry.Default.has_value() && entry.Default.value())
+        if (entry.Default)
           backend = &entry.Config;
       if (!backend)
         continue;
       if (!backend->PlatformQpu.empty() ||
           !backend->LibraryModeExecutionManager.empty())
         continue;
-      llvm::outs() << resolved.entry->name << "\n";
+      outs() << resolved.entry->name << "\n";
     }
     return 0;
   }
 
   if (name == "-" || name.empty()) {
-    llvm::errs() << "error: a target name is required\n";
+    errs() << "error: a target name is required\n";
     return 1;
   }
 
   std::string targetArgsString = decodeBase64IfPrefixed(targetArgs);
-  llvm::SmallVector<llvm::StringRef> args;
-  llvm::StringRef(targetArgsString).split(args, ' ', -1, false);
+  SmallVector<StringRef> args;
+  StringRef(targetArgsString).split(args, ' ', -1, false);
   std::map<std::string, std::string> argsMap;
   if (args.size() > 0) {
     for (std::size_t idx = 0; idx < args.size() - 1; idx += 2) {
@@ -234,22 +235,22 @@ int main(int argc, char **argv) {
 
   auto resolved = registry.resolve(name, env, argsMap);
   if (!resolved) {
-    llvm::errs() << "Invalid Target: (" << name << ")\n";
+    errs() << "Invalid Target: (" << name << ")\n";
     return 1;
   }
   if (!resolved->status.isAvailable()) {
-    llvm::errs() << resolved->status.diagnostic << "\n";
+    errs() << resolved->status.diagnostic << "\n";
     return 1;
   }
 
   // Success! Dump the config (bash variable setters)
   const auto &entry = *resolved->entry;
   if (!entry.config->WarningMsg.empty())
-    llvm::outs() << BOLD << RED << "Warning: " << CLEAR
-                 << entry.config->WarningMsg << "\n";
+    outs() << BOLD << RED << "Warning: " << CLEAR << entry.config->WarningMsg
+           << "\n";
   if (!resolved->status.diagnostic.empty())
-    llvm::outs() << BOLD << RED << "Warning: " << CLEAR
-                 << resolved->status.diagnostic << "\n";
+    outs() << BOLD << RED << "Warning: " << CLEAR << resolved->status.diagnostic
+           << "\n";
 
   std::error_code ec;
   ToolOutputFile out(outputFilename, ec, sys::fs::OF_None);

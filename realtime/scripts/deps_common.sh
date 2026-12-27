@@ -28,19 +28,26 @@ function retry {
 
 
 # Version pins and helpers shared by the CUDA-Q Realtime dependency scripts,
-# i.e., install_dev_prerequisites.sh (standard apt path) and install_devdeps.sh
-# (containers that already ship Mellanox OFED).
+# i.e., install_devdeps.sh and the RHEL assets image.
 #
 # Usage:
 # This file is meant to be sourced, not executed:
 #   . "$(dirname "$0")/deps_common.sh"
 
 # Central repository of DOCA and Holoscan SDK versions for development and CI.
-DOCA_VERSION=${DOCA_VERSION:-3.3.0}
+DOCA_VERSION=${DOCA_VERSION:-3.4.0}
 HOLOSCAN_SDK_VERSION=${HOLOSCAN_SDK_VERSION:-4.6.0.0}
 HOLOSCAN_SDK_INSTALL_PREFIX=${HOLOSCAN_SDK_INSTALL_PREFIX:-/opt/nvidia/holoscan}
 CUDAQ_REALTIME_HSB_REPO=${CUDAQ_REALTIME_HSB_REPO:-https://github.com/nvidia-holoscan/holoscan-sensor-bridge.git}
-CUDAQ_REALTIME_HSB_REF=${CUDAQ_REALTIME_HSB_REF:-2.6.0-EA2}
+CUDAQ_REALTIME_HSB_REF=${CUDAQ_REALTIME_HSB_REF:-EA_CUDAQ_10_26}
+
+CMAKE_VERSION=4.0.7
+CMAKE_LINUX_INSTALLER_URL_BASE="https://github.com/Kitware/CMake/releases/download/v${CMAKE_VERSION}/cmake-${CMAKE_VERSION}-linux-"
+
+# HSB changes CUDA-Q Realtime needs before HSB releases them, applied to every
+# clone. Resolved from this file's location, since it is sourced. Set to an
+# empty string to build HSB unpatched.
+CUDAQ_REALTIME_HSB_PATCH_DIR=${CUDAQ_REALTIME_HSB_PATCH_DIR-$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)/../patches/hsb}
 
 # Major CUDA version reported by nvcc, e.g., 13.
 cudaq_realtime_cuda_major() {
@@ -66,8 +73,8 @@ cudaq_realtime_cuda_version() {
   printf '%s' "$_cudaq_realtime_cuda_version"
 }
 
-# CUDA architectures HSB is compiled for. HSB reads CUDA_NATIVE_ARCH from the
-# environment, so a value set by the caller always wins.
+# CUDA architectures HSB is compiled for. A CUDA_NATIVE_ARCH set by the caller
+# always wins.
 cudaq_realtime_cuda_native_arch() {
   if [ -n "${CUDA_NATIVE_ARCH:-}" ]; then
     printf '%s' "$CUDA_NATIVE_ARCH"
@@ -92,6 +99,38 @@ cudaq_realtime_download() {
     echo "Neither curl nor wget is available to download $1" >&2
     return 1
   fi
+}
+
+# Succeed if version $1 is $2 or newer. A $1 that is not a version, e.g., empty
+# or apt's "(none)", is never new enough.
+cudaq_realtime_version_at_least() {
+  case "$1" in
+    [0-9]*) ;;
+    *) return 1 ;;
+  esac
+  [ "$(printf '%s\n%s\n' "$2" "$1" | sort -V | head -n 1)" = "$2" ]
+}
+
+# Install Kitware's CMake $CMAKE_VERSION into /usr/local, unless a cmake that
+# new is already on PATH. /usr/local/bin comes ahead of a distro cmake that is
+# too old, e.g., Ubuntu 24.04's 3.28.
+cudaq_realtime_install_cmake() {
+  _cudaq_realtime_cmake_installed=$(cmake --version 2>/dev/null | awk 'NR==1 {print $3}' || true)
+  if cudaq_realtime_version_at_least "$_cudaq_realtime_cmake_installed" "$CMAKE_VERSION"; then
+    echo "Using the installed CMake $_cudaq_realtime_cmake_installed."
+    return 0
+  fi
+
+  _cudaq_realtime_cmake_url="${CMAKE_LINUX_INSTALLER_URL_BASE}$(uname -m).sh"
+  echo "Installing CMake $CMAKE_VERSION from $_cudaq_realtime_cmake_url"
+  _cudaq_realtime_cmake_tmp=$(mktemp -d)
+  retry cudaq_realtime_download "$_cudaq_realtime_cmake_url" \
+    "$_cudaq_realtime_cmake_tmp/cmake-install.sh" &&
+    bash "$_cudaq_realtime_cmake_tmp/cmake-install.sh" \
+      --skip-license --exclude-subdir --prefix=/usr/local
+  _cudaq_realtime_cmake_status=$?
+  rm -rf "$_cudaq_realtime_cmake_tmp"
+  return $_cudaq_realtime_cmake_status
 }
 
 # Directory naming the DOCA repository uses for this distro. Ubuntu is named by
@@ -124,27 +163,31 @@ cudaq_realtime_add_doca_repo() {
   _cudaq_realtime_distro=$(cudaq_realtime_doca_distro) || return 1
   export DOCA_URL="https://linux.mellanox.com/public/repo/doca/$DOCA_VERSION/$_cudaq_realtime_distro/$_cudaq_realtime_doca_arch/"
   echo "Using DOCA_REPO_LINK=${DOCA_URL}"
+  _cudaq_realtime_doca_key=https://linux.mellanox.com/public/repo/doca/public_keys/nvidia-doca-rpm-gpg-public-key.asc
 
   if [ -x "$(command -v apt-get)" ]; then
-    if [ ! -x "$(command -v curl)" ] || [ ! -x "$(command -v gpg)" ]; then
+    # apt reads the ASCII-armored key as is, so no gpg is needed. Later steps of
+    # the install scripts download with curl too.
+    if [ ! -x "$(command -v curl)" ]; then
       retry apt-get update
-      retry apt-get install -y --no-install-recommends curl gnupg
+      retry apt-get install -y --no-install-recommends ca-certificates curl
     fi
-    curl https://linux.mellanox.com/public/repo/doca/GPG-KEY-Mellanox.pub | gpg --dearmor > /etc/apt/trusted.gpg.d/GPG-KEY-Mellanox.pub
-    echo "deb [signed-by=/etc/apt/trusted.gpg.d/GPG-KEY-Mellanox.pub] $DOCA_URL ./" > /etc/apt/sources.list.d/doca.list
+    mkdir -p /etc/apt/keyrings
+    curl -fsSL "$_cudaq_realtime_doca_key" -o /etc/apt/keyrings/doca.asc
+    echo "deb [signed-by=/etc/apt/keyrings/doca.asc] $DOCA_URL ./" > /etc/apt/sources.list.d/doca.list
     retry apt-get update
   elif [ -x "$(command -v dnf)" ]; then
     # dnf fetches the keys itself, so nothing has to be installed to set this
     # up. The RPMs were re-signed in January 2026 with the NVIDIA DOCA Host
-    # key, but the repository directories still serve the superseded Mellanox
-    # key.
+    # key, which is the only one dnf needs; from 3.4.0 on the repository
+    # directories no longer serve the superseded Mellanox key at all.
     cat > /etc/yum.repos.d/doca.repo <<EOF
 [doca]
 name=NVIDIA DOCA $DOCA_VERSION
 baseurl=$DOCA_URL
 enabled=1
 gpgcheck=1
-gpgkey=https://linux.mellanox.com/public/repo/doca/public_keys/nvidia-doca-rpm-gpg-public-key.asc ${DOCA_URL}GPG-KEY-Mellanox.pub
+gpgkey=$_cudaq_realtime_doca_key
 EOF
     retry dnf -y makecache
   else
@@ -174,11 +217,15 @@ cudaq_realtime_install_holoscan() {
   _cudaq_realtime_holoscan_tmp=$(mktemp -d)
   # Downloaded whole before it is unpacked, so a truncated transfer costs a
   # retry rather than leaving a half-populated prefix behind.
+  # The archive stores most entries as 0700/0600 under its packager's uid, and
+  # tar run as root reproduces both, leaving the SDK readable by root alone: an
+  # unprivileged build then fails to find even fmt/format.h. Hence the chmod.
   retry cudaq_realtime_download "$_cudaq_realtime_holoscan_url" \
     "$_cudaq_realtime_holoscan_tmp/holoscan.tar.xz" &&
     mkdir -p "$HOLOSCAN_SDK_INSTALL_PREFIX" &&
     tar xf "$_cudaq_realtime_holoscan_tmp/holoscan.tar.xz" \
-      --strip-components 1 -C "$HOLOSCAN_SDK_INSTALL_PREFIX"
+      --strip-components 1 --no-same-owner -C "$HOLOSCAN_SDK_INSTALL_PREFIX" &&
+    chmod -R a+rX "$HOLOSCAN_SDK_INSTALL_PREFIX"
   _cudaq_realtime_holoscan_status=$?
   rm -rf "$_cudaq_realtime_holoscan_tmp"
   return $_cudaq_realtime_holoscan_status
@@ -194,6 +241,37 @@ cudaq_realtime_verify_sdks() {
     echo "ERROR: Holoscan SDK installation failed" >&2
     return 1
   fi
+}
+
+# Apply the patches in CUDAQ_REALTIME_HSB_PATCH_DIR to the HSB tree at
+# $HSB_ROOT, in name order. Any patch that does not apply fails the build rather
+# than leaving HSB silently unpatched -- including one the tree already
+# contains, which is reported as such: it means the pinned ref has caught up
+# and the patch must be deleted, not carried forward. A missing directory means
+# there are no patches: git does not keep an empty realtime/patches/hsb.
+cudaq_realtime_patch_hsb() {
+  if [ -z "$CUDAQ_REALTIME_HSB_PATCH_DIR" ]; then
+    echo "CUDAQ_REALTIME_HSB_PATCH_DIR is empty, building HSB unpatched."
+    return 0
+  fi
+  if [ ! -d "$CUDAQ_REALTIME_HSB_PATCH_DIR" ]; then
+    echo "No HSB patches to apply: $CUDAQ_REALTIME_HSB_PATCH_DIR does not exist."
+    return 0
+  fi
+  local patch
+  for patch in "$CUDAQ_REALTIME_HSB_PATCH_DIR"/*.patch; do
+    [ -e "$patch" ] || continue
+    if git -C "$HSB_ROOT" apply --check "$patch" 2>/dev/null; then
+      git -C "$HSB_ROOT" apply "$patch" || return 1
+      echo "Applied HSB patch $(basename "$patch")"
+    elif git -C "$HSB_ROOT" apply --reverse --check "$patch" 2>/dev/null; then
+      echo "ERROR: HSB $CUDAQ_REALTIME_HSB_REF already contains $(basename "$patch"); delete it from $CUDAQ_REALTIME_HSB_PATCH_DIR" >&2
+      return 1
+    else
+      echo "ERROR: HSB patch $(basename "$patch") does not apply to $CUDAQ_REALTIME_HSB_REF" >&2
+      return 1
+    fi
+  done
 }
 
 # Clone and build the Holoscan Sensor Bridge libraries CUDA-Q Realtime links
@@ -213,6 +291,7 @@ cudaq_realtime_build_hsb() {
   rm -rf "$HSB_ROOT"
   git clone --depth 1 --branch "$CUDAQ_REALTIME_HSB_REF" \
     "$CUDAQ_REALTIME_HSB_REPO" "$HSB_ROOT"
+  cudaq_realtime_patch_hsb || return 1
 
   # The CUDA-free HololinkRoce leaf exports its package during configure, but
   # no target below depends on it, so name it explicitly when the ref has it.
@@ -233,8 +312,12 @@ cudaq_realtime_build_hsb() {
       "$HSB_ROOT/src/hololink/operators/CMakeLists.txt"
   fi
 
+  # HSB ignores CUDA_NATIVE_ARCH and otherwise falls back to "native", which
+  # without a visible GPU (docker build, CI) compiles for nvcc's default sm_75:
+  # its GPU RoCE send path then runs but never reaches the wire.
   cmake -G Ninja -S "$HSB_ROOT" -B "$HSB_BUILD" \
     -DCMAKE_BUILD_TYPE=Release \
+    -DCMAKE_CUDA_ARCHITECTURES="$CUDA_NATIVE_ARCH" \
     -DHOLOLINK_BUILD_ONLY_NATIVE=OFF \
     -DHOLOLINK_BUILD_PYTHON=OFF \
     -DHOLOLINK_BUILD_TESTS=OFF \

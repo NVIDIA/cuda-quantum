@@ -117,3 +117,71 @@ func.func @not_dead_when_read_after(%n: i32) -> i32 {
 
 // CHECK-LABEL:   func.func @not_dead_when_read_after(
 // CHECK:           %{{.*}}:2 = cc.loop while ((%{{.*}} = %{{.*}}, %{{.*}} = %{{.*}}) -> (i32, i32)) {
+
+// A carried value used as the loop condition is live, even though its only
+// users are terminators.
+func.func @used_as_condition() {
+  %true = arith.constant true
+  %false = arith.constant false
+  %q = quake.alloca !quake.ref
+  %0 = cc.loop while ((%a = %true) -> (i1)) {
+    cc.condition %a(%a : i1)
+  } do {
+  ^bb0(%b: i1):
+    quake.h %q : (!quake.ref) -> ()
+    cc.continue %false : i1
+  }
+  return
+}
+
+// CHECK-LABEL:   func.func @used_as_condition() {
+// CHECK:           %[[TRUE:.*]] = arith.constant true
+// CHECK:           %[[FALSE:.*]] = arith.constant false
+// CHECK:           %[[Q:.*]] = quake.alloca !quake.ref
+// CHECK:           %{{.*}} = cc.loop while ((%[[A:.*]] = %[[TRUE]]) -> (i1)) {
+// CHECK:             cc.condition %[[A]](%[[A]] : i1)
+// CHECK:           } do {
+// CHECK:           ^bb0(%{{.*}}: i1):
+// CHECK:             quake.h %[[Q]] : (!quake.ref) -> ()
+// CHECK:             cc.continue %[[FALSE]] : i1
+// CHECK:           }
+// CHECK:           return
+// CHECK:         }
+
+// A carried value forwarded into a different slot is live.
+func.func @forwarded_to_other_slot(%n: i32) {
+  %c0 = arith.constant 0 : i32
+  %c1 = arith.constant 1 : i32
+  %0:3 = cc.loop while ((%i = %c0, %x = %c0, %y = %c1) -> (i32, i32, i32)) {
+    %1 = arith.cmpi slt, %i, %n : i32
+    cc.condition %1(%i, %x, %y : i32, i32, i32)
+  } do {
+  ^bb0(%i: i32, %x: i32, %y: i32):
+    func.call @sink(%x) : (i32) -> ()
+    cc.continue %i, %y, %x : i32, i32, i32
+  } step {
+  ^bb0(%i: i32, %x: i32, %y: i32):
+    %1 = arith.addi %i, %c1 : i32
+    cc.continue %1, %x, %y : i32, i32, i32
+  }
+  return
+}
+
+// CHECK-LABEL:   func.func @forwarded_to_other_slot(
+// CHECK-SAME:      %[[N:.*]]: i32) {
+// CHECK:           %[[C0:.*]] = arith.constant 0 : i32
+// CHECK:           %[[C1:.*]] = arith.constant 1 : i32
+// CHECK:           %{{.*}}:3 = cc.loop while ((%[[I:.*]] = %[[C0]], %[[X:.*]] = %[[C0]], %[[Y:.*]] = %[[C1]]) -> (i32, i32, i32)) {
+// CHECK:             %[[CMP:.*]] = arith.cmpi slt, %[[I]], %[[N]] : i32
+// CHECK:             cc.condition %[[CMP]](%[[I]], %[[X]], %[[Y]] : i32, i32, i32)
+// CHECK:           } do {
+// CHECK:           ^bb0(%[[I2:.*]]: i32, %[[X2:.*]]: i32, %[[Y2:.*]]: i32):
+// CHECK:             func.call @sink(%[[X2]]) : (i32) -> ()
+// CHECK:             cc.continue %[[I2]], %[[Y2]], %[[X2]] : i32, i32, i32
+// CHECK:           } step {
+// CHECK:           ^bb0(%[[I3:.*]]: i32, %[[X3:.*]]: i32, %[[Y3:.*]]: i32):
+// CHECK:             %[[STEP:.*]] = arith.addi %[[I3]], %[[C1]] : i32
+// CHECK:             cc.continue %[[STEP]], %[[X3]], %[[Y3]] : i32, i32, i32
+// CHECK:           }
+// CHECK:           return
+// CHECK:         }

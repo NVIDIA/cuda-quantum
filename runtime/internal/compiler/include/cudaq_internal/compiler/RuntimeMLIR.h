@@ -8,6 +8,7 @@
 
 #pragma once
 
+#include "cudaq/Optimizer/CodeGen/CodegenMode.h"
 #include "llvm/ADT/ArrayRef.h"
 #include "mlir/Pass/PassManager.h"
 #include "mlir/Support/LogicalResult.h"
@@ -16,6 +17,14 @@
 #include <memory>
 #include <optional>
 #include <string>
+
+namespace llvm {
+class Module;
+}
+
+namespace cudaq {
+struct CodeGenConfig;
+}
 
 namespace mlir {
 class Dialect;
@@ -38,7 +47,7 @@ using TranslateFromMLIRFunction = std::function<mlir::LogicalResult(
     bool, bool)>;
 using TranslateFromMLIRFunctionExtended = std::function<mlir::LogicalResult(
     mlir::Operation *, const std::string &, llvm::raw_string_ostream &,
-    const std::string &, bool, bool, bool, bool)>;
+    const std::string &, bool, bool, bool, cudaq::opt::CodegenMode)>;
 
 /// @brief Initialize MLIR with CUDA-Q dialects and create an internal MLIR
 /// context
@@ -83,11 +92,10 @@ public:
                                  const std::string &additionalPasses,
                                  bool printIR, bool printIntermediateMLIR,
                                  bool printStats,
-                                 bool disableQuantumOpts = false) const {
+                                 cudaq::opt::CodegenMode codegenMode) const {
     if (ext_function.has_value())
       return (*ext_function)(op, transport, output, additionalPasses, printIR,
-                             printIntermediateMLIR, printStats,
-                             disableQuantumOpts);
+                             printIntermediateMLIR, printStats, codegenMode);
     return mlir::failure();
   }
 
@@ -128,5 +136,12 @@ void setRunPassManagerHook(RunPassManagerHook hook);
 
 /// Configure the pass manager according to environment variables
 void configurePassManagerFromEnv(mlir::PassManager &pm);
+
+/// Filter out the code patterns of \p llvmModule that the QIR consumer must not
+/// see, as \p config selects: stack bounding calls, result recording calls.
+/// Throws `std::runtime_error` if a call has no known callee, since it cannot
+/// be classified.
+mlir::LogicalResult filterSpecificCodePatterns(llvm::Module *llvmModule,
+                                               cudaq::CodeGenConfig &config);
 
 } // namespace cudaq_internal::compiler

@@ -8,9 +8,11 @@
 
 #pragma once
 
-#include "cudaq/cudaq_mpi.h"
 #include "cutensornet.h"
 #include "tensornet_spin_op.h"
+#include "cudaq/cudaq_mpi.h"
+#include "cudaq/platform/qpu_utils.h"
+#include <cstdint>
 
 namespace nvqir {
 template <typename ScalarType>
@@ -26,9 +28,27 @@ SimulatorTensorNetBase<ScalarType>::SimulatorTensorNetBase()
   // The scratch pad must be allocated after we have selected the device.
   scratchPad.allocate();
 
+  // Register after CUDA initialization so workers exit before CUDA shuts down.
+  cudaq::detail::registerPlatformCleanup();
+
   // Check whether observe path reuse is enabled.
   m_reuseContractionPathObserve =
       cudaq::getEnvBool("CUDAQ_TENSORNET_OBSERVE_CONTRACT_PATH_REUSE", false);
+
+  if (auto *cacheSize =
+          std::getenv("CUDAQ_TENSORNET_OBSERVE_PLAN_CACHE_SIZE")) {
+    try {
+      const int size = std::stoi(cacheSize);
+      if (size < 0)
+        throw std::invalid_argument("must not be negative");
+      m_observePlanCacheSize = size;
+      CUDAQ_INFO("[tensornet] Observe plan cache size set to {}.", size);
+    } catch (...) {
+      throw std::runtime_error(
+          "Invalid CUDAQ_TENSORNET_OBSERVE_PLAN_CACHE_SIZE environment "
+          "variable, must be a non-negative integer.");
+    }
+  }
 
   bool limit_pathfinding =
       cudaq::getEnvBool("CUDAQ_TENSORNET_FIND_LIMIT", true);
@@ -180,15 +200,17 @@ void SimulatorTensorNetBase<ScalarType>::applyGate(
 }
 
 // Helper to look up a device memory pointer from a cache.
-// If not found, allocate a new device memory buffer and put it to the cache.
-template <typename T>
+// If not found, the matrix is produced by `makeMat`, uploaded to the device
+// and put into the cache. `makeMat` is only invoked on a cache miss, so the
+// (precision-converted) matrix is not constructed unnecessarily.
+template <typename MakeMat>
 void *
-getOrCacheMat(const std::string &key, const std::vector<std::complex<T>> &mat,
+getOrCacheMat(const std::string &key, MakeMat &&makeMat,
               std::unordered_map<std::string, void *> &gateDeviceMemCache) {
   const auto iter = gateDeviceMemCache.find(key);
 
   if (iter == gateDeviceMemCache.end()) {
-    void *dMem = allocateGateMatrix(mat);
+    void *dMem = allocateGateMatrix(makeMat());
     gateDeviceMemCache[key] = dMem;
     return dMem;
   }
@@ -197,16 +219,19 @@ getOrCacheMat(const std::string &key, const std::vector<std::complex<T>> &mat,
 
 template <typename ScalarType>
 void SimulatorTensorNetBase<ScalarType>::applyKrausChannel(
-    const std::vector<int32_t> &qubits,
+    const std::vector<std::int32_t> &qubits,
     const cudaq::kraus_channel &krausChannel) {
   LOG_API_TIME();
   if (krausChannel.is_unitary_mixture()) {
     std::vector<void *> channelMats;
     for (const auto &mat : krausChannel.unitary_ops) {
-      std::vector<std::complex<ScalarType>> casted(mat.begin(), mat.end());
-      channelMats.emplace_back(
-          getOrCacheMat("ScaledUnitary_" + std::to_string(vecComplexHash(mat)),
-                        casted, m_gateDeviceMemCache));
+      channelMats.emplace_back(getOrCacheMat(
+          "ScaledUnitary_" + std::to_string(vecComplexHash(mat)),
+          [&mat] {
+            return std::vector<std::complex<ScalarType>>(mat.begin(),
+                                                         mat.end());
+          },
+          m_gateDeviceMemCache));
     }
     m_state->applyUnitaryChannel(qubits, channelMats,
                                  krausChannel.probabilities);
@@ -218,26 +243,17 @@ void SimulatorTensorNetBase<ScalarType>::applyKrausChannel(
 
     std::vector<void *> channelMats;
     for (const auto &op : krausChannel.get_ops()) {
-      void *channelMatPtr_d = [&]() {
-        const auto targetPrecision = std::is_same_v<ScalarType, float>
-                                         ? cudaq::simulation_precision::fp32
-                                         : cudaq::simulation_precision::fp64;
-        const std::string cacheKey = cudaq_fmt::format(
-            "GeneralKrausMat_{}", std::to_string(vecComplexHash(op.data)));
-        if (op.precision == targetPrecision)
-          return getOrCacheMat(cacheKey, op.data, m_gateDeviceMemCache);
-        // The channel data in a different precision.
-        return op.precision == cudaq::simulation_precision::fp32
-                   ? getOrCacheMat(cacheKey,
-                                   std::vector<std::complex<double>>(
-                                       op.data.begin(), op.data.end()),
-                                   m_gateDeviceMemCache)
-                   : getOrCacheMat(cacheKey,
-                                   std::vector<std::complex<float>>(
-                                       op.data.begin(), op.data.end()),
-                                   m_gateDeviceMemCache);
-      }();
-      channelMats.emplace_back(channelMatPtr_d);
+      // `kraus_op::data` is always double precision regardless of the
+      // simulator scalar type, so cast it to ScalarType before uploading.
+      const std::string cacheKey = cudaq_fmt::format(
+          "GeneralKrausMat_{}", std::to_string(vecComplexHash(op.data)));
+      channelMats.emplace_back(getOrCacheMat(
+          cacheKey,
+          [&op] {
+            return std::vector<std::complex<ScalarType>>(op.data.begin(),
+                                                         op.data.end());
+          },
+          m_gateDeviceMemCache));
     }
     m_state->applyGeneralChannel(qubits, channelMats);
   }
@@ -275,7 +291,7 @@ void SimulatorTensorNetBase<ScalarType>::applyNoise(
   LOG_API_TIME();
 
   // Apply all prior gates before applying noise.
-  std::vector<int32_t> qubits{targets.begin(), targets.end()};
+  std::vector<std::int32_t> qubits{targets.begin(), targets.end()};
   CUDAQ_INFO("[SimulatorTensorNetBase] Applying kraus channel {} on qubits: {}",
              cudaq::get_noise_model_type_name(channel.noise_type), qubits);
 
@@ -301,7 +317,7 @@ void SimulatorTensorNetBase<ScalarType>::applyNoiseChannel(
 
   // Get the name as a string
   std::string gName(gateName);
-  std::vector<int32_t> qubits{controls.begin(), controls.end()};
+  std::vector<std::int32_t> qubits{controls.begin(), controls.end()};
   qubits.insert(qubits.end(), targets.begin(), targets.end());
 
   // Get the Kraus channels specified for this gate and qubits
@@ -329,7 +345,7 @@ void SimulatorTensorNetBase<ScalarType>::resetQubit(
   LOG_API_TIME();
   // Prepare the state before RDM calculation
   prepareQubitTensorState();
-  const auto rdm = m_state->computeRDM({static_cast<int32_t>(qubitIdx)});
+  const auto rdm = m_state->computeRDM({static_cast<std::int32_t>(qubitIdx)});
   assert(rdm.size() == 4);
   const ScalarType prob0 = rdm[0].real();
   CUDAQ_INFO("Reset qubit {} with prob(|0>) = {}", qubitIdx, prob0);
@@ -365,7 +381,7 @@ void SimulatorTensorNetBase<ScalarType>::resetQubit(
   }
 
   m_state->applyQubitProjector(m_gateDeviceMemCache[projKey],
-                               {static_cast<int32_t>(qubitIdx)});
+                               {static_cast<std::int32_t>(qubitIdx)});
 }
 
 /// @brief Device synchronization
@@ -381,7 +397,7 @@ bool SimulatorTensorNetBase<ScalarType>::measureQubit(
   LOG_API_TIME();
   // Prepare the state before RDM calculation
   prepareQubitTensorState();
-  const auto rdm = m_state->computeRDM({static_cast<int32_t>(qubitIdx)});
+  const auto rdm = m_state->computeRDM({static_cast<std::int32_t>(qubitIdx)});
   assert(rdm.size() == 4);
   const ScalarType prob0 = rdm[0].real();
   const ScalarType prob1 = rdm[3].real();
@@ -413,7 +429,7 @@ bool SimulatorTensorNetBase<ScalarType>::measureQubit(
     m_gateDeviceMemCache[projKey] = d_gateProj;
   }
   m_state->applyQubitProjector(m_gateDeviceMemCache[projKey],
-                               {static_cast<int32_t>(qubitIdx)});
+                               {static_cast<std::int32_t>(qubitIdx)});
   return resultBool;
 }
 
@@ -423,7 +439,7 @@ cudaq::ExecutionResult SimulatorTensorNetBase<ScalarType>::sample(
     const std::vector<std::size_t> &measuredBits, const int shots,
     bool includeSequentialData) {
   LOG_API_TIME();
-  std::vector<int32_t> measuredBitIds(measuredBits.begin(), measuredBits.end());
+  std::vector<std::int32_t> measuredBitIds(measuredBits.begin(), measuredBits.end());
   if (shots < 1) {
     auto allZ = cudaq::spin_op::identity();
     for (std::size_t t = 0; t < m_state->getNumQubits(); ++t)
@@ -499,6 +515,14 @@ SimulatorTensorNetBase<ScalarType>::observe(const cudaq::spin_op &ham) {
     return cudaq::observe_result(0.0, ham, perTermData);
   }
   prepareQubitTensorState();
+  if (!m_reuseContractionPathObserve && m_observePlanCacheSize > 0 &&
+      supportsObservePlanCache() && !m_state->hasNoiseChannel() &&
+      !cudaq::mpi::is_initialized()) {
+    const std::complex<ScalarType> expVal = observeWithPlanCache(ham);
+    return cudaq::observe_result(expVal.real(), ham,
+                                 cudaq::sample_result(cudaq::ExecutionResult(
+                                     {}, ham.to_string(), expVal.real())));
+  }
   if (!m_reuseContractionPathObserve) {
     // If contraction path reuse is disabled, convert spin_op to
     // cutensornetNetworkOperator_t and compute the expectation value.
@@ -522,7 +546,8 @@ SimulatorTensorNetBase<ScalarType>::observe(const cudaq::spin_op &ham) {
 
   // Compute the expectation value for all terms
   const auto termExpVals =
-      m_state->computeExpVals(prods, executionContext->numberTrajectories);
+      m_state->computeExpVals(prods, executionContext->numberTrajectories,
+                              /*groupByLightCone*/ canSimplifyWithLightCone());
   std::complex<double> expVal = 0.0;
   // Construct per-term data in the final observe_result
   std::vector<cudaq::ExecutionResult> results;
@@ -536,6 +561,51 @@ SimulatorTensorNetBase<ScalarType>::observe(const cudaq::spin_op &ham) {
 
   cudaq::sample_result perTermData(expVal.real(), results);
   return cudaq::observe_result(expVal.real(), ham, perTermData);
+}
+
+template <typename ScalarType>
+std::complex<ScalarType>
+SimulatorTensorNetBase<ScalarType>::observeWithPlanCache(
+    const cudaq::spin_op &ham) {
+  // A size of 0 turns the cache off; `observe` does not call this then.
+  assert(m_observePlanCacheSize > 0);
+  auto iter = std::find_if(
+      m_observePlans.begin(), m_observePlans.end(), [&](const auto &entry) {
+        return entry.state->hasSameStructure(*m_state) && entry.ham == ham;
+      });
+  if (iter != m_observePlans.end()) {
+    // Same structure and observable: only update the gate data.
+    CUDAQ_INFO("[tensornet] Reusing the contraction plan for observe.");
+    iter->state->updateOpData(*m_state);
+    if (!iter->refined) {
+      // First reuse: search once without a time limit, keep the cheaper path.
+      auto newPlan = iter->state->prepareExpVal(
+          iter->spinOp->getNetworkOperator(), /*thoroughPathFinding*/ true);
+      if (newPlan.flops < iter->plan.flops)
+        std::swap(newPlan, iter->plan);
+      iter->state->destroyExpVal(newPlan);
+      iter->refined = true;
+    }
+    m_observePlans.splice(m_observePlans.begin(), m_observePlans, iter);
+  } else {
+    // Evict the least-recently-used plan.
+    while (m_observePlans.size() >= m_observePlanCacheSize)
+      m_observePlans.pop_back();
+    std::list<ObservePlan> newPlan;
+    auto &plan = newPlan.emplace_front(ham);
+    plan.state = TensorNetState<ScalarType>::createUpdatable(*m_state);
+    plan.spinOp =
+        std::make_unique<TensorNetworkSpinOp<ScalarType>>(ham, m_cutnHandle);
+    plan.plan = plan.state->prepareExpVal(plan.spinOp->getNetworkOperator());
+    // Nothing to refine if the path finding time is already unlimited.
+    const char *smartOption =
+        std::getenv("CUTENSORNET_CONTRACTION_OPTIMIZER_CONFIG_SMART_OPTION");
+    plan.refined = smartOption && std::string_view(smartOption) == "0";
+    m_observePlans.splice(m_observePlans.begin(), newPlan);
+  }
+  auto &plan = m_observePlans.front();
+  return plan.state->computeExpVal(plan.plan, /*numberTrajectories*/ {}) +
+         plan.spinOp->getIdentityTermOffset();
 }
 
 template <typename ScalarType>
@@ -553,9 +623,11 @@ template <typename ScalarType>
 void SimulatorTensorNetBase<ScalarType>::deallocateStateImpl() {
   if (m_state) {
     m_state.reset();
-    // Reset cuTensorNet library
-    HANDLE_CUTN_ERROR(cutensornetDestroy(m_cutnHandle));
-    HANDLE_CUTN_ERROR(cutensornetCreate(&m_cutnHandle));
+    // Reset cuTensorNet library, unless cached plans still use it.
+    if (m_observePlans.empty()) {
+      HANDLE_CUTN_ERROR(cutensornetDestroy(m_cutnHandle));
+      HANDLE_CUTN_ERROR(cutensornetCreate(&m_cutnHandle));
+    }
   }
 }
 
@@ -611,9 +683,9 @@ void SimulatorTensorNetBase<ScalarType>::setRandomSeed(std::size_t randomSeed) {
   m_randomEngine = std::mt19937(randomSeed);
   // Although we set the pathfinder seed here, it is only deterministic when
   // the number of pathfinding threads is 1. Note that this does not override a
-  // user setting for this environment variable. cutensornet uses int32_t but
+  // user setting for this environment variable. cutensornet uses std::int32_t but
   // requires the environment variable to be positive
-  int32_t rndSeed = m_randomEngine();
+  std::int32_t rndSeed = m_randomEngine();
   rndSeed = std::abs(rndSeed);
   if (rndSeed == 0)
     rndSeed++;
@@ -624,6 +696,7 @@ void SimulatorTensorNetBase<ScalarType>::setRandomSeed(std::size_t randomSeed) {
 template <typename ScalarType>
 SimulatorTensorNetBase<ScalarType>::~SimulatorTensorNetBase() {
   m_state.reset();
+  m_observePlans.clear();
   for (const auto &[key, dMem] : m_gateDeviceMemCache)
     HANDLE_CUDA_ERROR(cudaFree(dMem));
 

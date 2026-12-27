@@ -15,6 +15,9 @@ namespace cudaq::opt {
 static constexpr const char QIRRegisterNameAttr[] = "registerName";
 static constexpr const char QIREntryPointAttrName[] = "entry_point";
 static constexpr const char QIRProfilesAttrName[] = "qir_profiles";
+/// Module attribute (an `ArrayAttr` of `LLVM::ModuleFlagAttr`) holding the QIR
+/// module flags that the program requires. See `setQIRProfileModuleFlags`.
+static constexpr const char QIRModuleFlagsAttrName[] = "cc.qir_module_flags";
 static constexpr const char QIROutputLabelingSchemaAttrName[] =
     "output_labeling_schema";
 static constexpr const char QIROutputNamesAttrName[] = "output_names";

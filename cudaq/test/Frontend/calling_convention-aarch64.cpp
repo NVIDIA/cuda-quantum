@@ -10,7 +10,7 @@
 // RUN: if [ `uname -m` = "aarch64" ] ; then \
 // RUN: cudaq-quake %s | cudaq-opt | FileCheck %s ; fi
 
-#include <cudaq.h>
+#include "cudaq/qis/qubit_qis.h"
 #include <tuple>
 #include <vector>
 
@@ -223,6 +223,71 @@ struct G9 {
 // CHECK-SAME:     %[[VAL_4:.*]]: i64, %[[VAL_5:.*]]: i64) -> !cc.array<i64 x 2>
 // CHECK-LABEL:  func.func @_ZN2G9clE2CC2BB2II(
 // CHECK-SAME:     %[[VAL_0:.*]]: !cc.ptr<i8>, %[[VAL_1:.*]]: i64, %[[VAL_2:.*]]: i64, %[[VAL_3:.*]]: !cc.array<i64 x 2>) -> i24
+// clang-format on
+
+// A struct of up to 128 bits whose members don't fit in two registers is still
+// returned in x0 and x1 as its memory image.
+
+struct M3 {
+  bool a;
+  int b;
+  long c;
+};
+
+M3 glue3();
+
+struct J0 {
+  M3 operator()() __qpu__ { return glue3(); }
+};
+
+// clang-format off
+// CHECK-LABEL:  func.func @_ZN2J0clEv(
+// CHECK-SAME:     %[[VAL_0:.*]]: !cc.ptr<i8>) -> !cc.array<i64 x 2>
+// clang-format on
+
+// A struct of 1 to 4 floats or doubles is passed in floating-point registers,
+// even if it is larger than 128 bits.
+
+struct D3 {
+  double a;
+  double b;
+  double c;
+};
+
+struct D2 {
+  double a;
+  double b;
+};
+
+struct D4 {
+  D2 lo;
+  D2 hi;
+};
+
+struct D5 {
+  D4 four;
+  double e;
+};
+
+struct H0 {
+  void operator()(D3) __qpu__ {}
+};
+
+struct H1 {
+  void operator()(D4) __qpu__ {}
+};
+
+struct H2 {
+  void operator()(D5) __qpu__ {}
+};
+
+// clang-format off
+// CHECK-LABEL:  func.func @_ZN2H0clE2D3(
+// CHECK-SAME:     %[[VAL_0:.*]]: !cc.ptr<i8>, %[[VAL_1:.*]]: !cc.array<f64 x 3>) {
+// CHECK-LABEL:  func.func @_ZN2H1clE2D4(
+// CHECK-SAME:     %[[VAL_0:.*]]: !cc.ptr<i8>, %[[VAL_1:.*]]: !cc.array<f64 x 4>) {
+// CHECK-LABEL:  func.func @_ZN2H2clE2D5(
+// CHECK-SAME:     %[[VAL_0:.*]]: !cc.ptr<i8>, %[[VAL_1:.*]]: !cc.ptr<!cc.struct<"D5"
 // clang-format on
 
 //===----------------------------------------------------------------------===//

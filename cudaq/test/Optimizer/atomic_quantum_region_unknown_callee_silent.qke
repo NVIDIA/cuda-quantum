@@ -1,0 +1,68 @@
+// ========================================================================== //
+// Copyright (c) 2026 NVIDIA Corporation & Affiliates.                        //
+// All rights reserved.                                                       //
+//                                                                            //
+// This source code and the accompanying materials are made available under   //
+// the terms of the Apache License 2.0 which accompanies this distribution.   //
+// ========================================================================== //
+
+// RUN: cudaq-opt --verify-atomic-quantum-regions --split-input-file --verify-diagnostics %s
+
+// The pass follows a call when it knows what is called and has the definition.
+// Otherwise it is silent, unless `warn-unknown-callees` is given. No diagnostic
+// is expected anywhere in this file except where one is marked.
+
+func.func @marked_call_indirect(%f: (!quake.ref) -> (), %q: !quake.ref) attributes {atomic_quantum_region} {
+  func.call_indirect %f(%q) : (!quake.ref) -> ()
+  return
+}
+
+// -----
+
+func.func @marked_call_callable(%c: !cc.callable<(!quake.ref) -> ()>, %q: !quake.ref) attributes {atomic_quantum_region} {
+  cc.call_callable %c, %q : (!cc.callable<(!quake.ref) -> ()>, !quake.ref) -> ()
+  return
+}
+
+// -----
+
+func.func @marked_call_indirect_callable(%c: !cc.indirect_callable<(!quake.ref) -> ()>, %q: !quake.ref) attributes {atomic_quantum_region} {
+  cc.call_indirect_callable %c, %q : (!cc.indirect_callable<(!quake.ref) -> ()>, !quake.ref) -> ()
+  return
+}
+
+// -----
+
+func.func private @declared_function(%q: !quake.ref)
+
+func.func @marked_call_declaration(%q: !quake.ref) attributes {atomic_quantum_region} {
+  call @declared_function(%q) : (!quake.ref) -> ()
+  return
+}
+
+// -----
+
+func.func private @declared_kernel(%q: !quake.ref)
+
+func.func @marked_apply_declaration(%q: !quake.ref) attributes {atomic_quantum_region} {
+  quake.apply @declared_kernel (%q) : (!quake.ref) -> ()
+  return
+}
+
+// -----
+
+func.func @marked_apply_callable(%c: !cc.callable<(!quake.ref) -> ()>, %q: !quake.ref) attributes {atomic_quantum_region} {
+  quake.apply %c (%q) : (!quake.ref) -> ()
+  return
+}
+
+// -----
+
+// A violation that is known is still an error, with nothing said about the
+// call that cannot be examined next to it.
+func.func @marked_measures_and_calls_indirect(%f: (!quake.ref) -> (), %q: !quake.ref) attributes {atomic_quantum_region} {
+  func.call_indirect %f(%q) : (!quake.ref) -> ()
+  // expected-error@+1 {{measurement operations are not supported inside an atomic quantum region; measure outside the region}}
+  %m = quake.mz %q : (!quake.ref) -> !quake.measure
+  return
+}

@@ -10,6 +10,7 @@
 #include "cudaq/Optimizer/Builder/Intrinsics.h"
 #include "cudaq/Optimizer/Builder/Runtime.h"
 #include "llvm/ADT/TypeSwitch.h"
+#include <cstdint>
 
 using namespace mlir;
 
@@ -227,7 +228,7 @@ static Value getStructMember(Location loc, OpBuilder &builder, Value arg,
 static Value loopWithAccumulator(
     OpBuilder &builder, Location loc, Value count, Value accumulator,
     Value initVal,
-    llvm::function_ref<Value(OpBuilder &, Location, Value /*i*/, Value /*acc*/)>
+    function_ref<Value(OpBuilder &, Location, Value /*i*/, Value /*acc*/)>
         perIteration) {
   cudaq::cc::StoreOp::create(builder, loc, initVal, accumulator);
   cudaq::opt::factory::createInvariantLoop(
@@ -306,11 +307,12 @@ genByteSizeAndElementCount(Location loc, OpBuilder &builder, ModuleOp module,
   // If this is a vector<string>, convert the bytes of string to bytes of length
   // (i64).
   if (isa<cudaq::cc::CharspanType>(eleTy)) {
-    auto arrTy = cudaq::opt::factory::genHostStringType(module);
-    auto words =
-        arith::ConstantIntOp::create(builder, loc, arrTy.getSize() / 8, 64);
-    size = arith::DivSIOp::create(builder, loc, size, words);
+    auto strTy = cudaq::opt::factory::genHostStringType(module);
+    auto strSize =
+        cudaq::cc::SizeOfOp::create(builder, loc, builder.getI64Type(), strTy);
     auto ate = arith::ConstantIntOp::create(builder, loc, 8, 64);
+    Value words = arith::DivSIOp::create(builder, loc, strSize, ate);
+    size = arith::DivSIOp::create(builder, loc, size, words);
     Value count = arith::DivSIOp::create(builder, loc, size, ate);
     return {size, count};
   }
@@ -338,7 +340,7 @@ static bool isSequenceBool(Type ty) {
 }
 
 /// Recursively check if \p ty contains a `std::vector<bool>`.
-static bool hasSequenceBool(Type ty) {
+bool cudaq::opt::marshal::hasSequenceBool(Type ty) {
   if (isSequenceBool(ty))
     return true;
   if (auto sty = dyn_cast<cudaq::cc::SequenceType>(ty))
@@ -513,6 +515,15 @@ convertAllSequenceBool(Location loc, OpBuilder &builder, ModuleOp module,
       Value toPtr = cudaq::cc::ComputePtrOp::create(
           builder, loc, cudaq::cc::PointerType::get(transientTy), buffer,
           ArrayRef<cudaq::cc::ComputePtrArg>{i});
+      if (!cudaq::opt::marshal::hasSequenceBool(memTy)) {
+        // Nothing to convert. Copy the member as is.
+        if (toPtr.getType() != fromPtr.getType())
+          toPtr =
+              cudaq::cc::CastOp::create(builder, loc, fromPtr.getType(), toPtr);
+        auto val = cudaq::cc::LoadOp::create(builder, loc, fromPtr);
+        cudaq::cc::StoreOp::create(builder, loc, val, toPtr);
+        continue;
+      }
       convertAllSequenceBool(loc, builder, module, fromPtr, memTy, heapTracker,
                              toPtr);
     }
@@ -752,9 +763,11 @@ Value populateDynamicAddendum(Location loc, OpBuilder &builder, ModuleOp module,
     Type iterTy = iter.value();
     auto val = getStructMember<FromQPU>(loc, builder, host, iterTy, iterIdx);
     if (cudaq::cc::isDynamicType(iterTy)) {
+      // The slot is a size, or a struct for a nested struct.
       Value fieldInSlot = cudaq::cc::ComputePtrOp::create(
-          builder, loc, cudaq::cc::PointerType::get(builder.getI64Type()),
-          sizeSlot, ArrayRef<cudaq::cc::ComputePtrArg>{iterIdx});
+          builder, loc,
+          cudaq::cc::PointerType::get(hostStrTy.getMember(iterIdx)), sizeSlot,
+          ArrayRef<cudaq::cc::ComputePtrArg>{iterIdx});
       addendum = populateDynamicAddendum<FromQPU>(loc, builder, module, iterTy,
                                                   val, fieldInSlot, addendum,
                                                   addendumScratch);
@@ -833,6 +846,19 @@ void populateMessageBufferImpl(
     if (isa<cudaq::cc::PointerType>(devArgTy))
       arg = cudaq::cc::CastOp::create(builder, loc, memberTy, arg);
 
+    // A struct passed in one register may be smaller than the register. Spill
+    // the register and store the struct.
+    if (isa<cudaq::cc::StructType>(devArgTy) &&
+        !isa<cudaq::cc::StructType, cudaq::cc::ArrayType>(arg.getType())) {
+      auto tmp =
+          cudaq::cc::AllocaOp::create(builder, loc, builder.getI64Type());
+      auto tmpArg = cudaq::cc::CastOp::create(
+          builder, loc, cudaq::cc::PointerType::get(arg.getType()), tmp);
+      cudaq::cc::StoreOp::create(builder, loc, arg, tmpArg);
+      auto tmpMem = cudaq::cc::CastOp::create(builder, loc, ptrTy, tmp);
+      arg = cudaq::cc::LoadOp::create(builder, loc, tmpMem);
+    }
+
     if (isa<cudaq::cc::StructType, cudaq::cc::ArrayType>(arg.getType()) &&
         (cudaq::cc::PointerType::get(arg.getType()) != slot.getType())) {
       slot = cudaq::cc::CastOp::create(
@@ -860,10 +886,10 @@ void cudaq::opt::marshal::populateCallbackBuffer(
 
 bool cudaq::opt::marshal::hasLegalType(FunctionType funTy) {
   for (auto ty : funTy.getInputs())
-    if (cudaq::quake::isQuantumType(ty) || cc::containsMeasureHandle(ty))
+    if (cudaq::quake::isQuantumType(ty) || cc::containsMeasureType(ty))
       return false;
   for (auto ty : funTy.getResults())
-    if (cudaq::quake::isQuantumType(ty) || cc::containsMeasureHandle(ty))
+    if (cudaq::quake::isQuantumType(ty) || cc::containsMeasureType(ty))
       return false;
   return true;
 }
@@ -1030,9 +1056,9 @@ static Value incrementTrailingDataPointer(Location loc, OpBuilder &builder,
 /// In the thunk, we need to unpack any `std::vector` objects encoded in the
 /// packet. Since these have dynamic size, they are encoded as trailing bytes
 /// by offset and size. The offset is implicit from the values of the
-/// arguments. All sizes are encoded as `int64_t`.
+/// arguments. All sizes are encoded as `std::int64_t`.
 ///
-/// A vector of vector of ... T is encoded as a int64_t (length). At the
+/// A vector of vector of ... T is encoded as a std::int64_t (length). At the
 /// offset of the level `i` vector will be a sequence of sizes for the level
 /// `i+1` vectors. For the leaf vector level, `n`, the blocks of data for each
 /// vector will be immediately following for each vector at level `n` for the

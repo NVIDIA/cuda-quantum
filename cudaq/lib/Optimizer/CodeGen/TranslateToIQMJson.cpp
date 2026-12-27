@@ -14,6 +14,7 @@
 #include "llvm/ADT/STLExtras.h"
 #include "llvm/ADT/TypeSwitch.h"
 #include "llvm/Support/FormatAdapters.h"
+#include <cstdint>
 
 using namespace mlir;
 
@@ -76,7 +77,7 @@ static LogicalResult emitOperation(nlohmann::json &json,
 static LogicalResult emitOperation(nlohmann::json &json,
                                    cudaq::Emitter &emitter,
                                    cudaq::quake::ExtractRefOp op) {
-  std::optional<int64_t> index = std::nullopt;
+  std::optional<std::int64_t> index = std::nullopt;
   if (op.hasConstantIndex())
     index = op.getConstantIndex();
   else
@@ -176,7 +177,7 @@ static LogicalResult emitOperation(nlohmann::json &json,
 
 static LogicalResult emitOperation(nlohmann::json &json,
                                    cudaq::Emitter &emitter, Operation &op) {
-  return llvm::TypeSwitch<Operation *, LogicalResult>(&op)
+  return TypeSwitch<Operation *, LogicalResult>(&op)
       .Case<ModuleOp>([&](auto op) { return emitOperation(json, emitter, op); })
       // Quake
       .Case<cudaq::quake::AllocaOp>(
@@ -210,7 +211,7 @@ static LogicalResult emitOperation(nlohmann::json &json,
       });
 }
 
-LogicalResult cudaq::translateToIQMJson(Operation *op, llvm::raw_ostream &os) {
+LogicalResult cudaq::translateToIQMJson(Operation *op, raw_ostream &os) {
   nlohmann::json j;
   Emitter emitter(os);
   auto ret = emitOperation(j, emitter, *op);

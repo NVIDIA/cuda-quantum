@@ -189,6 +189,6 @@ public:
 
 } // namespace
 
-std::unique_ptr<mlir::Pass> cudaq::opt::createQuakeAddMetadata() {
+std::unique_ptr<Pass> cudaq::opt::createQuakeAddMetadata() {
   return std::make_unique<QuakeAddMetadataPass>();
 }

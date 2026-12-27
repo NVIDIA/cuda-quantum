@@ -14,7 +14,6 @@ import cudaq
 import numpy as np
 import warnings
 import pytest
-from cudaq._metadata import assertions_enabled as _cudaq_assertions_enabled
 
 skipIfBraketNotInstalled = pytest.mark.skipif(
     not (cudaq.has_target("braket")),
@@ -86,6 +85,55 @@ def test_simple_run_ghz_with_noise():
             noisy_count += 1
     assert noisy_count > 0
     cudaq.reset_target()
+
+
+@cudaq.kernel
+def flip_one() -> bool:
+    q = cudaq.qubit()
+    x(q)
+    return mz(q)
+
+
+def test_run_after_noisy_run_rejects_kernel():
+    cudaq.set_target("density-matrix-cpu")
+    try:
+
+        @cudaq.kernel
+        def no_result():
+            q = cudaq.qubit()
+            x(q)
+
+        noise = cudaq.NoiseModel()
+        noise.add_channel("x", [0], cudaq.BitFlipChannel(1.0))
+        with pytest.raises(RuntimeError, match="must return a value"):
+            cudaq.run(no_result, shots_count=1, noise_model=noise)
+        # The failed call must not leave its noise model installed.
+        assert cudaq.run(flip_one, shots_count=10) == [True] * 10
+        assert cudaq.run(flip_one, shots_count=10,
+                         noise_model=noise) == [False] * 10
+    finally:
+        cudaq.reset_target()
+
+
+def test_run_after_noisy_run_fails_in_simulator():
+    cudaq.set_target("stim")
+    try:
+
+        @cudaq.kernel
+        def non_clifford() -> bool:
+            q = cudaq.qubit()
+            t(q)
+            return mz(q)
+
+        # Stim's noise sampling asserts on a channel probability of 1.
+        noise = cudaq.NoiseModel()
+        noise.add_channel("x", [0], cudaq.BitFlipChannel(0.5))
+        with pytest.raises(RuntimeError, match="not supported by Stim"):
+            cudaq.run(non_clifford, shots_count=1, noise_model=noise)
+        # The failed call must not leave its noise model installed.
+        assert cudaq.run(flip_one, shots_count=100) == [True] * 100
+    finally:
+        cudaq.reset_target()
 
 
 def test_return_bool():
@@ -632,6 +680,21 @@ def test_return_dynamics_measure_results():
                     assert res[i] == False
 
 
+@pytest.mark.parametrize("pair", [(5,), (5, 7, 9)])
+def test_run_tuple_argument_length(pair):
+
+    @cudaq.kernel
+    def second(values: tuple[int, int]) -> int:
+        q = cudaq.qubit()
+        x(q)
+        return values[1]
+
+    assert cudaq.run(second, (5, 7), shots_count=2) == [7, 7]
+    with pytest.raises(RuntimeError,
+                       match=f"tuple.*{len(pair)} given and 2 expected"):
+        cudaq.run(second, pair, shots_count=2)
+
+
 def test_return_tuple_int_float():
 
     @cudaq.kernel
@@ -809,6 +872,27 @@ def test_return_dataclass_int_bool():
     assert results[1] == MyClass(-16, True)
     assert results[0].x == -16
     assert results[0].y == True
+
+
+def test_dataclass_arg_with_bool_list():
+
+    @dataclass(slots=True)
+    class Flags:
+        a: int
+        f: list[bool]
+        b: int
+
+    @cudaq.kernel
+    def read_flags(s: Flags) -> int:
+        r = 1000 * s.a + 100 * s.b + 10 * len(s.f)
+        if s.f[1]:
+            r += 1
+        return r
+
+    results = cudaq.run(read_flags,
+                        Flags(3, [False, True, True], 7),
+                        shots_count=1)
+    assert results[0] == 3731
 
 
 def test_return_dataclass_bool_int():
@@ -1132,16 +1216,9 @@ def test_run_and_sample_and_direct_call():
         in repr(error))
 
 
-_skip_stim_p1 = pytest.mark.skipif(
-    _cudaq_assertions_enabled,
-    reason="https://github.com/NVIDIA/cuda-quantum/issues/4026")
-
-
 # NOTE: Ref - https://github.com/NVIDIA/cuda-quantum/issues/1925
-@pytest.mark.parametrize("target", [
-    "density-matrix-cpu", "nvidia", "qpp-cpu",
-    pytest.param('stim', marks=_skip_stim_p1)
-])
+@pytest.mark.parametrize("target",
+                         ["density-matrix-cpu", "nvidia", "qpp-cpu", "stim"])
 def test_supported_simulators(target):
 
     def can_set_target(name):

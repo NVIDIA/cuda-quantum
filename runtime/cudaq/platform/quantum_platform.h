@@ -9,16 +9,20 @@
 #pragma once
 
 #include "common/CodeGenConfig.h"
-#include "common/CompileTarget.h"
+#include "common/CompileOptions.h"
 #include "common/CompiledModule.h"
 #include "common/ExecutionContext.h"
+#include "common/InvocationContext.h"
 #include "common/KernelArgs.h"
 #include "common/NoiseModel.h"
 #include "common/ObserveResult.h"
 #include "common/RuntimeTarget.h"
 #include "common/SampleResult.h"
 #include "common/ThunkInterface.h"
-#include "nvqpp_interface.h"
+#include "cudaq/KernelLaunch.h"
+#include "cudaq/Target/CompileTarget.h"
+#include "cudaq/algorithms/policies.h"
+#include "cudaq/algorithms/policy_cpos.h"
 #include "cudaq/platform/RuntimeEndpoint.h"
 #include "cudaq/platform/qpu.h"
 #include "cudaq/utils/cudaq_utils.h"
@@ -29,6 +33,7 @@
 #include <memory>
 #include <optional>
 #include <string>
+#include <type_traits>
 #include <vector>
 
 namespace cudaq {
@@ -42,6 +47,7 @@ class LinkedLibraryHolder;
 namespace detail {
 class TargetSetter;
 class PlatformTestAccess;
+class PlatformRegistry;
 class with_platform_in_library_mode;
 } // namespace detail
 
@@ -61,32 +67,12 @@ using ObserveTask = std::function<observe_result()>;
 /// `clearQPUs`.
 class quantum_platform {
 public:
-  quantum_platform() = default;
-  virtual ~quantum_platform() = default;
+  quantum_platform();
+  virtual ~quantum_platform();
 
   /// @brief Return true if this platform exposes multiple QPUs and
   /// supports parallel distribution of quantum tasks.
   virtual bool supports_task_distribution() const { return false; }
-
-  /// Specify the execution context for the current thread.
-  // [remove at]: runtime refactor release
-  [[deprecated("set_exec_ctx is deprecated - please use with_execution_context "
-               "instead.")]] void
-  set_exec_ctx(ExecutionContext *ctx);
-
-  /// Return the current execution context
-  // [remove at]: runtime refactor release
-  [[deprecated("get_exec_ctx is deprecated - please use "
-               "cudaq::getExecutionContext() instead.")]] ExecutionContext *
-  get_exec_ctx() const {
-    return getExecutionContext();
-  }
-
-  /// Reset the execution context for the current thread.
-  // [remove at]: runtime refactor release
-  [[deprecated("reset_exec_ctx is deprecated - please use "
-               "with_execution_context instead.")]] void
-  reset_exec_ctx();
 
   /// @brief Execute the given function within the given execution context.
   template <typename Callable, typename... Args>
@@ -147,6 +133,10 @@ public:
   /// @brief Return true if QPU is locally emulating a remote QPU
   bool is_emulated(std::size_t qpu_id = 0) const;
 
+  /// @brief Return true if multiple shots can be computed in one endpoint
+  /// call.
+  bool supports_batched_run(std::size_t qpu_id = 0) const;
+
   /// @brief Return true if the QPU consumes JIT-compiled artifacts.
   bool supports_jit(std::size_t qpu_id = 0) const;
 
@@ -174,6 +164,10 @@ public:
   /// Specify the execution context for this platform.
   void configureExecutionContext(ExecutionContext &ctx) const;
 
+  /// Bind the calling thread to QPU @p qpu_id (e.g. its CUDA device) before
+  /// its simulator is initialized.
+  virtual void prepareExecution(std::size_t qpu_id) const {}
+
   /// @brief Post-process the results stored in @p ctx after execution on this
   /// platform.
   void finalizeExecutionContext(cudaq::ExecutionContext &ctx) const;
@@ -191,12 +185,63 @@ public:
   /// @brief Enqueue a general task that runs on the specified QPU
   void enqueueAsyncTask(const std::size_t qpu_id, std::function<void()> &f);
 
-  [[nodiscard]] KernelThunkResultType
-  unifiedLaunchModule(const AnyModule &module, KernelArgs args,
-                      std::size_t qpu_id = 0);
+  /// \cond
+  /// Resolve the invocation context of a kernel launch under \p policy on QPU
+  /// \p qpuId: its compile target, compile options, launch options and
+  /// runtime endpoint.
+  template <typename Policy>
+  [[nodiscard]] InvocationContext
+  makeInvocationContext(Policy policy, std::uint64_t randomSeed,
+                        std::size_t qpuId) {
+    validateQpuId(qpuId);
+    auto compileOptions = getCompileOptions(policy, randomSeed, qpuId);
+    std::optional<AnyPolicy> optPolicy;
+    if constexpr (!std::is_same_v<Policy, other_policies>) {
+      optPolicy = std::move(policy);
+    }
+    return InvocationContext{
+        .target = compileTargets[qpuId],
+        .compileOptions = std::move(compileOptions),
+        .launchOptions = {.qpuId = qpuId, .policy = std::move(optPolicy)},
+        .endpoint = &runtimeEndpoints[qpuId]};
+  }
+
+  /// The invocation context of a kernel launch that no algorithm pushed one
+  /// for: no launch policy, on the QPU of the current execution context (or
+  /// QPU 0 without one).
+  [[nodiscard]] InvocationContext defaultInvocationContext();
 
   [[nodiscard]] cudaq::CompileTarget
   getCompileTarget(std::size_t qpu_id = 0) const;
+
+  /// Get the compile options for launching under \p policy on QPU \p qpu_id
+  ///
+  /// This is obtained from a combination of the execution policy and the
+  /// current runtime endpoint.
+  template <typename Policy>
+  [[nodiscard]] cudaq::CompileOptions
+  getCompileOptions(const Policy &policy, std::uint64_t randomSeed = 0,
+                    std::size_t qpuId = 0) const {
+    validateQpuId(qpuId);
+    return getCompileOptions(policy, randomSeed, runtimeEndpoints[qpuId]);
+  }
+
+  /// Get the compile options for launching under \p policy on \p endpoint.
+  /// The endpoint need not belong to a platform.
+  template <typename Policy>
+  [[nodiscard]] static cudaq::CompileOptions
+  getCompileOptions(const Policy &policy, std::uint64_t randomSeed,
+                    const RuntimeEndpoint &endpoint) {
+    cudaq::CompileOptions options;
+    if constexpr (requires { policy.inner; }) {
+      options = cudaq::get_compile_options(policy.inner, randomSeed);
+    } else {
+      options = cudaq::get_compile_options(policy, randomSeed);
+    }
+    resolveCompileOptions(options, endpoint);
+    return options;
+  }
+  /// \endcond
 
   /// List all available platforms
   static std::vector<std::string> list_platforms();
@@ -215,6 +260,7 @@ protected:
   friend class cudaq::LinkedLibraryHolder;
   friend class cudaq::detail::TargetSetter;
   friend class cudaq::detail::PlatformTestAccess;
+  friend class cudaq::detail::PlatformRegistry;
   /// @brief Set the target backend, by default do nothing, let subclasses
   /// override
   /// @param name
@@ -232,6 +278,9 @@ protected:
   /// Destroy all of the platform's QPUs and runtime endpoints.
   void clearQPUs();
 
+  /// Clear endpoints while keeping queues alive for QPUs that will be reused.
+  void clearQPUs(const std::vector<RuntimeEndpoint> &retainedEndpoints);
+
   /// The runtime target settings
   std::unique_ptr<RuntimeTarget> runtimeTarget;
 
@@ -243,9 +292,17 @@ protected:
 
 private:
   friend class detail::with_platform_in_library_mode;
+  friend void set_random_seed(std::size_t seed);
+
+  std::optional<std::size_t> getQpuIdForExecutionThread() const;
+  static void prepareCurrentWorkerForSeed();
 
   // Helper to validate QPU Id
   void validateQpuId(std::size_t qpuId) const;
+
+  /// Amend \p options based on the properties of \p endpoint.
+  static void resolveCompileOptions(cudaq::CompileOptions &options,
+                                    const RuntimeEndpoint &endpoint);
 
   /// The compilation targets for each QPU on the platform.
   std::vector<CompileTarget> compileTargets;
@@ -276,42 +333,21 @@ public:
 
 } // namespace detail
 
-/// Entry point for the auto-generated kernel execution path. TODO: Needs to be
-/// tied to the quantum platform instance somehow. Note that the compiler cannot
-/// provide that information.
-extern "C" {
-// Client-server (legacy) interface.
-[[nodiscard]] KernelThunkResultType
-altLaunchKernel(const char *kernelName, KernelThunkType kernel, void *args,
-                std::uint64_t argsSize, std::uint64_t resultOffset);
-
-// Streamlined interface for launching kernels. Argument synthesis and JIT
-// compilation *must* happen on the local machine.
-[[nodiscard]] KernelThunkResultType
-streamlinedLaunchKernel(const char *kernelName,
-                        const std::vector<void *> &rawArgs);
-
-// Hybrid of the client-server and streamlined approaches. Letting JIT
-// compilation happen either early or late and can handle return values from
-// each kernel launch.
-[[nodiscard]] KernelThunkResultType
-hybridLaunchKernel(const char *kernelName, KernelThunkType kernel, void *args,
-                   std::uint64_t argsSize, std::uint64_t resultOffset,
-                   const std::vector<void *> &rawArgs);
-} // extern "C"
 } // namespace cudaq
 
 #define CONCAT(a, b) CONCAT_INNER(a, b)
 #define CONCAT_INNER(a, b) a##b
+// Not thread_local. The platform is process-wide and must outlive the thread
+// that created it.
 #define CUDAQ_REGISTER_PLATFORM(NAME, PRINTED_NAME)                            \
   extern "C" {                                                                 \
   cudaq::quantum_platform *getQuantumPlatform() {                              \
-    thread_local static std::unique_ptr<cudaq::quantum_platform> m_platform =  \
+    static std::unique_ptr<cudaq::quantum_platform> m_platform =               \
         std::make_unique<NAME>();                                              \
     return m_platform.get();                                                   \
   }                                                                            \
   cudaq::quantum_platform *CONCAT(getQuantumPlatform_, PRINTED_NAME)() {       \
-    thread_local static std::unique_ptr<cudaq::quantum_platform> m_platform =  \
+    static std::unique_ptr<cudaq::quantum_platform> m_platform =               \
         std::make_unique<NAME>();                                              \
     return m_platform.get();                                                   \
   }                                                                            \

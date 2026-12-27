@@ -26,7 +26,6 @@
 #include <iostream>
 
 using namespace mlir;
-using namespace cudaq_internal::compiler;
 
 namespace cudaq {
 /// Typedef the KernelArgs Creator Function
@@ -51,7 +50,7 @@ std::pair<void *, std::size_t> mapToRawArgs(const std::string &kernelName,
 /// @brief Run the Quake Synth pass on the given kernel with provided runtime
 /// args.
 LogicalResult runQuakeSynth(std::string_view kernelName, void *rawArgs,
-                            OwningOpRef<mlir::ModuleOp> &module) {
+                            OwningOpRef<ModuleOp> &module) {
   PassManager pm(module->getContext());
   module->getContext()->disableMultithreading();
   pm.enableIRPrinting();
@@ -131,7 +130,7 @@ TEST(QuakeSynthTests, checkSimpleIntegerInput) {
   EXPECT_EQ(counts.size(), 32);
 
   // Map the kernel_builder to_quake output to MLIR
-  auto context = getOwningMLIRContext();
+  auto context = cudaq_internal::compiler::getOwningMLIRContext();
   auto module = parseSourceString<ModuleOp>(kernel.to_quake(), context.get());
 
   // Create a struct defining the runtime args for the kernel
@@ -189,7 +188,7 @@ TEST(QuakeSynthTests, checkDoubleInput) {
   EXPECT_NEAR(energy, -2.045375, 1e-3);
 
   // Map the kernel_builder to_quake output  to MLIR
-  auto context = getOwningMLIRContext();
+  auto context = cudaq_internal::compiler::getOwningMLIRContext();
   auto module = parseSourceString<ModuleOp>(kernel.to_quake(), context.get());
 
   // Create a struct defining the runtime args for the kernel
@@ -248,7 +247,7 @@ TEST(QuakeSynthTests, checkVectorOfDouble) {
   EXPECT_NEAR(energy, -2.045375, 1e-3);
 
   // Map the kernel_builder to_quake output  to MLIR
-  auto context = getOwningMLIRContext();
+  auto context = cudaq_internal::compiler::getOwningMLIRContext();
   auto module = parseSourceString<ModuleOp>(kernel.to_quake(), context.get());
 
   // Create a struct defining the runtime args for the kernel
@@ -301,7 +300,7 @@ TEST(QuakeSynthTests, checkVectorOfInt) {
   EXPECT_EQ(counts.size(), 1);
 
   // Map the kernel_builder to_quake output to MLIR
-  auto context = getOwningMLIRContext();
+  auto context = cudaq_internal::compiler::getOwningMLIRContext();
   auto module = parseSourceString<ModuleOp>(kernel.to_quake(), context.get());
 
   // Create a struct defining the runtime args for the kernel
@@ -349,7 +348,7 @@ TEST(QuakeSynthTests, checkCallable) {
   double energy = cudaq::observe(kernel, h, argsValue);
   std::cout << "Energy = " << energy << "\n";
   // Map the kernel_builder to_quake output to MLIR
-  auto context = getOwningMLIRContext();
+  auto context = cudaq_internal::compiler::getOwningMLIRContext();
   std::cout << "Quake Code:\n" << kernel.to_quake() << "\n";
   auto module = parseSourceString<ModuleOp>(kernel.to_quake(), context.get());
 
@@ -381,7 +380,7 @@ TEST(QuakeSynthTests, checkVectorOfComplex) {
   [[maybe_unused]] auto counts = cudaq::sample(colonel, initialState);
   counts.dump();
 
-  auto context = getOwningMLIRContext();
+  auto context = cudaq_internal::compiler::getOwningMLIRContext();
   auto module = parseSourceString<ModuleOp>(colonel.to_quake(), context.get());
 
   auto [args, offset] = cudaq::mapToRawArgs(colonel.name(), initialState);
@@ -412,7 +411,7 @@ TEST(QuakeSynthTests, checkVectorOfPauliWord) {
   [[maybe_unused]] auto counts = cudaq::sample(colonel, peterPauli);
   counts.dump();
 
-  auto context = getOwningMLIRContext();
+  auto context = cudaq_internal::compiler::getOwningMLIRContext();
   auto module = parseSourceString<ModuleOp>(colonel.to_quake(), context.get());
 
   auto [args, offset] = cudaq::mapToRawArgs(colonel.name(), peterPauli);

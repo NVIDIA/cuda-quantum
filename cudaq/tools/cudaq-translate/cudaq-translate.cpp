@@ -7,6 +7,7 @@
  ******************************************************************************/
 
 #include "cudaq/Optimizer/Builder/CompilerNames.h"
+#include "cudaq/Optimizer/Builder/OptimizationLevel.h"
 #include "cudaq/Optimizer/CodeGen/IQMJsonEmitter.h"
 #include "cudaq/Optimizer/CodeGen/OpenQASMEmitter.h"
 #include "cudaq/Optimizer/CodeGen/OptUtils.h"
@@ -114,8 +115,8 @@ int main(int argc, char **argv) {
   DialectRegistry registry;
   registry.insert<cudaq::cc::CCDialect, cudaq::quake::QuakeDialect>();
   cudaq::registerAllDialects(registry);
-  mlir::func::registerInlinerExtension(registry);
-  mlir::LLVM::registerInlinerInterface(registry);
+  func::registerInlinerExtension(registry);
+  LLVM::registerInlinerInterface(registry);
   registerBuiltinDialectTranslation(registry);
   registerLLVMDialectTranslation(registry);
   MLIRContext context(registry);
@@ -128,7 +129,7 @@ int main(int argc, char **argv) {
                           "Could not open input file: " + ec.message());
 
   llvm::SourceMgr sourceMgr;
-  sourceMgr.AddNewSourceBuffer(std::move(*fileOrErr), llvm::SMLoc());
+  sourceMgr.AddNewSourceBuffer(std::move(*fileOrErr), SMLoc());
 
   // Render diagnostics with the source line they came from.
   SourceMgrDiagnosticHandler diagHandler(sourceMgr, &context);
@@ -160,7 +161,7 @@ int main(int argc, char **argv) {
   llvm::ToolOutputFile out(outputFilename, ec, llvm::sys::fs::OF_None);
   checkErrorCode(ec);
   auto printModuleAction = [&]() { out.os() << *module << '\n'; };
-  llvm::function_ref<void()> targetAction = printModuleAction;
+  function_ref<void()> targetAction = printModuleAction;
   bool targetUsesLlvm = emitLLVM;
   auto *modOp = module->getOperation();
   auto modLoc = module->getLoc();
@@ -180,16 +181,21 @@ int main(int argc, char **argv) {
 
   StringRef convertValue = convertTo.getValue();
   auto convertPair = convertValue.split(':');
-  llvm::StringSwitch<std::function<void()>>(convertPair.first)
+  StringSwitch<std::function<void()>>(convertPair.first)
       .Cases({"qir", "qir-full", "qir-adaptive", "qir-base"},
              [&]() {
-               bool useValueSemantics =
-                   !disableQuantumOptimization &&
-                   !modOp->hasAttr(cudaq::runtime::disableQuantumOpts);
+               // TODO: `nvq++` output takes the level from codegen until
+               // `nvq++` runs the target's stages at build time.
+               bool anyFuncAtLevel0 =
+                   llvm::any_of(module->getOps<func::FuncOp>(),
+                                cudaq::runtime::isQuantumOptimizationDisabled);
+               auto mode =
+                   disableQuantumOptimization || anyFuncAtLevel0
+                       ? cudaq::opt::CodegenMode::normalize
+                       : cudaq::opt::CodegenMode::normalize_and_optimize;
                cudaq::opt::addAggressiveInlining(pm);
                cudaq::opt::createTargetFinalizePipeline(pm);
-               cudaq::opt::addAOTPipelineConvertToQIR(pm, convertValue,
-                                                      useValueSemantics);
+               cudaq::opt::addAOTPipelineConvertToQIR(pm, convertValue, mode);
              })
       .Case("openqasm2",
             [&]() {
@@ -237,6 +243,8 @@ int main(int argc, char **argv) {
   auto llvmModule = translateModuleToLLVMIR(module.get(), llvmContext);
   if (!llvmModule)
     cudaq::emitFatalError(module->getLoc(), "Failed to emit LLVM IR");
+  // Add the QIR module flags that the program requires.
+  cudaq::opt::applyQIRModuleFlags(module.get(), *llvmModule);
 
   // Initialize LLVM targets.
   llvm::InitializeNativeTarget();

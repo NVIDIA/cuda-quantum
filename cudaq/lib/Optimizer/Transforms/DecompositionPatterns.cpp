@@ -7,9 +7,9 @@
  ******************************************************************************/
 
 #include "DecompositionPatterns.h"
+#include "EulerDecomposition.h"
 #include "PassDetails.h"
 #include "PhaseUtilities.h"
-#include "QuakeOperatorCreator.h"
 #include "StaticQubitTarget.h"
 #include "cudaq/Optimizer/Builder/Factory.h"
 #include "cudaq/Optimizer/Dialect/Quake/QuakeOps.h"
@@ -79,6 +79,7 @@ namespace {
 struct ExpPauliTargetPlan {
   SmallVector<cudaq::opt::StaticQubitTarget> qubits;
 };
+} // namespace
 
 /// Validate and plan every scalar qubit represented by ExpPauli targets.
 ///
@@ -109,7 +110,6 @@ planStaticExpPauliTargets(ValueRange targets, std::size_t expectedQubits) {
     return std::nullopt;
   return plan;
 }
-} // namespace
 
 std::optional<std::size_t>
 cudaq::getKnownNumControls(cudaq::quake::OperatorInterface op) {
@@ -199,11 +199,11 @@ static LogicalResult checkAndExtractControls(cudaq::quake::OperatorInterface op,
     PATTERN##Type()                                                            \
         : cudaq::DecompositionPatternType(                                     \
               std::vector<cudaq::DecompositionPatternVariant>{__VA_ARGS__}) {} \
-    llvm::StringRef getPatternName() const override { return #PATTERN; }       \
-    std::unique_ptr<mlir::RewritePattern>                                      \
-    create(mlir::MLIRContext *context, mlir::PatternBenefit benefit = 1,       \
-           llvm::ArrayRef<std::size_t> disabledCtrlCnts = {}) const override { \
-      std::unique_ptr<mlir::RewritePattern> pattern =                          \
+    StringRef getPatternName() const override { return #PATTERN; }             \
+    std::unique_ptr<RewritePattern>                                            \
+    create(MLIRContext *context, PatternBenefit benefit = 1,                   \
+           ArrayRef<std::size_t> disabledCtrlCnts = {}) const override {       \
+      std::unique_ptr<RewritePattern> pattern =                                \
           RewritePattern::create<PATTERN>(context, benefit, disabledCtrlCnts); \
       return pattern;                                                          \
     }                                                                          \
@@ -219,7 +219,7 @@ static LogicalResult checkAndExtractControls(cudaq::quake::OperatorInterface op,
 //===----------------------------------------------------------------------===//
 
 namespace {
-using cudaq::opt::decomp::QuakeOperatorCreator;
+using cudaq::quake::createGate;
 
 // quake.h target
 // ───────────────────────────────────
@@ -251,20 +251,18 @@ struct HToPhasedRx
     Value pi_2 = createConstant(loc, M_PI_2, rewriter.getF64Type(), rewriter);
 
     std::array<Value, 2> parameters = {pi_2, pi_2};
-    QuakeOperatorCreator qRewriter(rewriter);
-    qRewriter.create<cudaq::quake::PhasedRxOp>(loc, parameters, noControls,
-                                               target);
+    createGate<cudaq::quake::PhasedRxOp>(rewriter, loc, parameters, noControls,
+                                         target);
     parameters[0] = pi;
     parameters[1] = zero;
-    qRewriter.create<cudaq::quake::PhasedRxOp>(loc, parameters, noControls,
-                                               target);
+    createGate<cudaq::quake::PhasedRxOp>(rewriter, loc, parameters, noControls,
+                                         target);
 
     auto correction = cudaq::opt::emitPhaseCorrection(
         rewriter, loc, pi_2, ValueRange{}, DenseBoolArrayAttr{}, target);
     target = correction.anchor;
 
-    qRewriter.selectWiresAndReplaceUses(op, target);
-    rewriter.eraseOp(op);
+    rewriter.replaceOp(op, cudaq::quake::getWireValues({}, target));
     return success();
   }
 };
@@ -348,24 +346,24 @@ struct ExpPauliDecomposition
               // generated during argument synthesis.
               auto globalName = addr.getGlobalName();
               auto symbol = module.lookupSymbol(globalName);
-              if (auto global = dyn_cast<LLVM::GlobalOp>(symbol)) {
+              if (auto global = dyn_cast<cudaq::cc::GlobalOp>(symbol)) {
                 auto attr = global.getValue();
-                auto strAttr = cast<mlir::StringAttr>(attr.value());
-                optPauliWordStr = strAttr.getValue();
-              } else if (auto global = dyn_cast<cudaq::cc::GlobalOp>(symbol)) {
-                auto attr = global.getValue();
-                auto elementsAttr = cast<mlir::ElementsAttr>(attr.value());
-                auto eleTy = elementsAttr.getElementType();
-                auto values = elementsAttr.getValues<mlir::Attribute>();
+                if (auto strAttr = dyn_cast<StringAttr>(attr.value()))
+                  optPauliWordStr = strAttr.getValue();
+                else {
+                  auto elementsAttr = cast<ElementsAttr>(attr.value());
+                  auto eleTy = elementsAttr.getElementType();
+                  auto values = elementsAttr.getValues<Attribute>();
 
-                std::string pauliWordString;
-                pauliWordString.reserve(values.size());
-                for (auto it = values.begin(); it != values.end(); ++it) {
-                  assert(isa<IntegerType>(eleTy));
-                  char v = static_cast<char>(cast<IntegerAttr>(*it).getInt());
-                  pauliWordString.push_back(v);
+                  std::string pauliWordString;
+                  pauliWordString.reserve(values.size());
+                  for (auto it = values.begin(); it != values.end(); ++it) {
+                    assert(isa<IntegerType>(eleTy));
+                    char v = static_cast<char>(cast<IntegerAttr>(*it).getInt());
+                    pauliWordString.push_back(v);
+                  }
+                  optPauliWordStr = StringRef(pauliWordString);
                 }
-                optPauliWordStr = StringRef(pauliWordString);
               }
             } else if (auto lit = addrOp.getDefiningOp<
                                   cudaq::cc::CreateStringLiteralOp>()) {
@@ -672,7 +670,7 @@ struct R1ToU3
     return success();
   }
 };
-REGISTER_DECOMPOSITION_PATTERN(R1ToU3, {"r1(n)", "u3(n)"});
+REGISTER_DECOMPOSITION_PATTERN(R1ToU3, {"r1", "u3"}, {"r1(n)", "u3(n)"});
 
 // quake.r1<adj> (θ) target
 // ─────────────────────────────────
@@ -701,11 +699,10 @@ struct R1AdjToR1
     SmallVector<Value> noControls;
     SmallVector<Value> parameters = {angle};
 
-    QuakeOperatorCreator qRewriter(rewriter);
-    qRewriter.create<cudaq::quake::R1Op>(loc, parameters, noControls, target);
+    createGate<cudaq::quake::R1Op>(rewriter, loc, parameters, noControls,
+                                   target);
 
-    qRewriter.selectWiresAndReplaceUses(op, target);
-    rewriter.eraseOp(op);
+    rewriter.replaceOp(op, cudaq::quake::getWireValues({}, target));
     return success();
   }
 };
@@ -735,14 +732,12 @@ struct SwapToCX
     Value a = op.getTarget(0);
     Value b = op.getTarget(1);
 
-    QuakeOperatorCreator qRewriter(rewriter);
     if (*numControls == 0) {
-      qRewriter.create<cudaq::quake::XOp>(loc, b, a);
-      qRewriter.create<cudaq::quake::XOp>(loc, a, b);
-      qRewriter.create<cudaq::quake::XOp>(loc, b, a);
+      createGate<cudaq::quake::XOp>(rewriter, loc, b, a);
+      createGate<cudaq::quake::XOp>(rewriter, loc, a, b);
+      createGate<cudaq::quake::XOp>(rewriter, loc, b, a);
 
-      qRewriter.selectWiresAndReplaceUses(op, ValueRange{a, b});
-      rewriter.eraseOp(op);
+      rewriter.replaceOp(op, cudaq::quake::getWireValues({}, ValueRange{a, b}));
       return success();
     }
 
@@ -755,19 +750,18 @@ struct SwapToCX
     // Fredkin = CX(b, a); CCX(c, a, b); CX(b, a). Normalize a negative
     // source control around that exact positive-control implementation.
     if (negControl)
-      qRewriter.create<cudaq::quake::XOp>(loc, controls);
-    qRewriter.create<cudaq::quake::XOp>(loc, b, a);
+      createGate<cudaq::quake::XOp>(rewriter, loc, controls);
+    createGate<cudaq::quake::XOp>(rewriter, loc, b, a);
     SmallVector<Value> ccxControls{controls.front(), a};
-    qRewriter.create<cudaq::quake::XOp>(loc, ccxControls, b);
+    createGate<cudaq::quake::XOp>(rewriter, loc, ccxControls, b);
     controls.front() = ccxControls.front();
     a = ccxControls.back();
-    qRewriter.create<cudaq::quake::XOp>(loc, b, a);
+    createGate<cudaq::quake::XOp>(rewriter, loc, b, a);
     if (negControl)
-      qRewriter.create<cudaq::quake::XOp>(loc, controls);
+      createGate<cudaq::quake::XOp>(rewriter, loc, controls);
 
     SmallVector<Value> replacementValues{controls.front(), a, b};
-    qRewriter.selectWiresAndReplaceUses(op, replacementValues);
-    rewriter.eraseOp(op);
+    rewriter.replaceOp(op, cudaq::quake::getWireValues({}, replacementValues));
     return success();
   }
 };
@@ -805,21 +799,19 @@ struct CHToCX
     SmallVector<Value> controls(op.getControls());
     Value target = op.getTarget();
 
-    QuakeOperatorCreator qRewriter(rewriter);
     if (negControl)
-      qRewriter.create<cudaq::quake::XOp>(loc, controls);
-    qRewriter.create<cudaq::quake::SOp>(loc, target);
-    qRewriter.create<cudaq::quake::HOp>(loc, target);
-    qRewriter.create<cudaq::quake::TOp>(loc, target);
-    qRewriter.create<cudaq::quake::XOp>(loc, controls, target);
-    qRewriter.create<cudaq::quake::TOp>(loc, /*isAdj=*/true, target);
-    qRewriter.create<cudaq::quake::HOp>(loc, target);
-    qRewriter.create<cudaq::quake::SOp>(loc, /*isAdj=*/true, target);
+      createGate<cudaq::quake::XOp>(rewriter, loc, controls);
+    createGate<cudaq::quake::SOp>(rewriter, loc, target);
+    createGate<cudaq::quake::HOp>(rewriter, loc, target);
+    createGate<cudaq::quake::TOp>(rewriter, loc, target);
+    createGate<cudaq::quake::XOp>(rewriter, loc, controls, target);
+    createGate<cudaq::quake::TOp>(rewriter, loc, /*isAdj=*/true, target);
+    createGate<cudaq::quake::HOp>(rewriter, loc, target);
+    createGate<cudaq::quake::SOp>(rewriter, loc, /*isAdj=*/true, target);
     if (negControl)
-      qRewriter.create<cudaq::quake::XOp>(loc, controls);
+      createGate<cudaq::quake::XOp>(rewriter, loc, controls);
 
-    qRewriter.selectWiresAndReplaceUses(op, controls, target);
-    rewriter.eraseOp(op);
+    rewriter.replaceOp(op, cudaq::quake::getWireValues(controls, target));
     return success();
   }
 };
@@ -863,17 +855,16 @@ struct SToPhasedRx
     Value angle = op.isAdj() ? pi_2 : negPi_2;
 
     std::array<Value, 2> parameters = {pi_2, zero};
-    QuakeOperatorCreator qRewriter(rewriter);
-    qRewriter.create<cudaq::quake::PhasedRxOp>(loc, parameters, noControls,
-                                               target);
+    createGate<cudaq::quake::PhasedRxOp>(rewriter, loc, parameters, noControls,
+                                         target);
     parameters[0] = angle;
     parameters[1] = pi_2;
-    qRewriter.create<cudaq::quake::PhasedRxOp>(loc, parameters, noControls,
-                                               target);
+    createGate<cudaq::quake::PhasedRxOp>(rewriter, loc, parameters, noControls,
+                                         target);
     parameters[0] = negPi_2;
     parameters[1] = zero;
-    qRewriter.create<cudaq::quake::PhasedRxOp>(loc, parameters, noControls,
-                                               target);
+    createGate<cudaq::quake::PhasedRxOp>(rewriter, loc, parameters, noControls,
+                                         target);
 
     Value phase = createConstant(loc, op.isAdj() ? -M_PI_4 : M_PI_4,
                                  rewriter.getF64Type(), rewriter);
@@ -881,8 +872,7 @@ struct SToPhasedRx
         rewriter, loc, phase, ValueRange{}, DenseBoolArrayAttr{}, target);
     target = correction.anchor;
 
-    qRewriter.selectWiresAndReplaceUses(op, target);
-    rewriter.eraseOp(op);
+    rewriter.replaceOp(op, cudaq::quake::getWireValues({}, target));
     return success();
   }
 };
@@ -914,16 +904,14 @@ struct SToR1
 
     SmallVector<Value> controls(op.getControls());
     Value target = op.getTarget();
-    QuakeOperatorCreator qRewriter(rewriter);
     auto r1 =
-        qRewriter.create<cudaq::quake::R1Op>(loc, angle, controls, target);
+        createGate<cudaq::quake::R1Op>(rewriter, loc, angle, controls, target);
     r1.setNegatedQubitControls(op.getNegatedQubitControls());
 
     if (numControls.has_value() && *numControls == 0)
-      qRewriter.selectWiresAndReplaceUses(op, target);
+      rewriter.replaceOp(op, cudaq::quake::getWireValues({}, target));
     else
-      qRewriter.selectWiresAndReplaceUses(op, controls, target);
-    rewriter.eraseOp(op);
+      rewriter.replaceOp(op, cudaq::quake::getWireValues(controls, target));
     return success();
   }
 };
@@ -967,17 +955,16 @@ struct TToPhasedRx
     Value negPi_2 = arith::NegFOp::create(rewriter, loc, pi_2);
 
     std::array<Value, 2> parameters = {pi_2, zero};
-    QuakeOperatorCreator qRewriter(rewriter);
-    qRewriter.create<cudaq::quake::PhasedRxOp>(loc, parameters, noControls,
-                                               target);
+    createGate<cudaq::quake::PhasedRxOp>(rewriter, loc, parameters, noControls,
+                                         target);
     parameters[0] = angle;
     parameters[1] = pi_2;
-    qRewriter.create<cudaq::quake::PhasedRxOp>(loc, parameters, noControls,
-                                               target);
+    createGate<cudaq::quake::PhasedRxOp>(rewriter, loc, parameters, noControls,
+                                         target);
     parameters[0] = negPi_2;
     parameters[1] = zero;
-    qRewriter.create<cudaq::quake::PhasedRxOp>(loc, parameters, noControls,
-                                               target);
+    createGate<cudaq::quake::PhasedRxOp>(rewriter, loc, parameters, noControls,
+                                         target);
 
     Value phase = createConstant(loc, op.isAdj() ? -M_PI / 8.0 : M_PI / 8.0,
                                  rewriter.getF64Type(), rewriter);
@@ -985,8 +972,7 @@ struct TToPhasedRx
         rewriter, loc, phase, ValueRange{}, DenseBoolArrayAttr{}, target);
     target = correction.anchor;
 
-    qRewriter.selectWiresAndReplaceUses(op, target);
-    rewriter.eraseOp(op);
+    rewriter.replaceOp(op, cudaq::quake::getWireValues({}, target));
     return success();
   }
 };
@@ -1017,16 +1003,14 @@ struct TToR1
                                 rewriter.getF64Type(), rewriter);
     SmallVector<Value> controls(op.getControls());
     Value target = op.getTarget();
-    QuakeOperatorCreator qRewriter(rewriter);
     auto r1 =
-        qRewriter.create<cudaq::quake::R1Op>(loc, angle, controls, target);
+        createGate<cudaq::quake::R1Op>(rewriter, loc, angle, controls, target);
     r1.setNegatedQubitControls(op.getNegatedQubitControls());
 
     if (numControls.has_value() && *numControls == 0)
-      qRewriter.selectWiresAndReplaceUses(op, target);
+      rewriter.replaceOp(op, cudaq::quake::getWireValues({}, target));
     else
-      qRewriter.selectWiresAndReplaceUses(op, controls, target);
-    rewriter.eraseOp(op);
+      rewriter.replaceOp(op, cudaq::quake::getWireValues(controls, target));
     return success();
   }
 };
@@ -1067,17 +1051,15 @@ struct CXToCZ
     if (negatedControls)
       negControl = (*negatedControls)[0];
 
-    QuakeOperatorCreator qRewriter(rewriter);
-    qRewriter.create<cudaq::quake::HOp>(loc, target);
+    createGate<cudaq::quake::HOp>(rewriter, loc, target);
     if (negControl)
-      qRewriter.create<cudaq::quake::XOp>(loc, controls);
-    qRewriter.create<cudaq::quake::ZOp>(loc, controls, target);
+      createGate<cudaq::quake::XOp>(rewriter, loc, controls);
+    createGate<cudaq::quake::ZOp>(rewriter, loc, controls, target);
     if (negControl)
-      qRewriter.create<cudaq::quake::XOp>(loc, controls);
-    qRewriter.create<cudaq::quake::HOp>(loc, target);
+      createGate<cudaq::quake::XOp>(rewriter, loc, controls);
+    createGate<cudaq::quake::HOp>(rewriter, loc, target);
 
-    qRewriter.selectWiresAndReplaceUses(op, controls, target);
-    rewriter.eraseOp(op);
+    rewriter.replaceOp(op, cudaq::quake::getWireValues(controls, target));
     return success();
   }
 };
@@ -1105,14 +1087,12 @@ struct CCXToCCZ
     Location loc = op->getLoc();
     Value target = op.getTarget();
 
-    QuakeOperatorCreator qRewriter(rewriter);
-    qRewriter.create<cudaq::quake::HOp>(loc, target);
-    auto zOp = qRewriter.create<cudaq::quake::ZOp>(loc, controls, target);
+    createGate<cudaq::quake::HOp>(rewriter, loc, target);
+    auto zOp = createGate<cudaq::quake::ZOp>(rewriter, loc, controls, target);
     zOp.setNegatedQubitControls(op.getNegatedQubitControls());
-    qRewriter.create<cudaq::quake::HOp>(loc, target);
+    createGate<cudaq::quake::HOp>(rewriter, loc, target);
 
-    qRewriter.selectWiresAndReplaceUses(op, controls, target);
-    rewriter.eraseOp(op);
+    rewriter.replaceOp(op, cudaq::quake::getWireValues(controls, target));
     return success();
   }
 };
@@ -1145,17 +1125,15 @@ struct XToPhasedRx
     Value pi = createConstant(loc, M_PI, rewriter.getF64Type(), rewriter);
 
     SmallVector<Value> parameters = {pi, zero};
-    QuakeOperatorCreator qRewriter(rewriter);
-    qRewriter.create<cudaq::quake::PhasedRxOp>(loc, parameters, noControls,
-                                               target);
+    createGate<cudaq::quake::PhasedRxOp>(rewriter, loc, parameters, noControls,
+                                         target);
 
     Value phase = createConstant(loc, M_PI_2, rewriter.getF64Type(), rewriter);
     auto correction = cudaq::opt::emitPhaseCorrection(
         rewriter, loc, phase, ValueRange{}, DenseBoolArrayAttr{}, target);
     target = correction.anchor;
 
-    qRewriter.selectWiresAndReplaceUses(op, target);
-    rewriter.eraseOp(op);
+    rewriter.replaceOp(op, cudaq::quake::getWireValues({}, target));
     return success();
   }
 };
@@ -1193,16 +1171,14 @@ struct YToPhasedRx
         createConstant(loc, -M_PI_2, rewriter.getF64Type(), rewriter);
 
     SmallVector<Value> parameters = {pi, negPi_2};
-    QuakeOperatorCreator qRewriter(rewriter);
-    qRewriter.create<cudaq::quake::PhasedRxOp>(loc, parameters, noControls,
-                                               target);
+    createGate<cudaq::quake::PhasedRxOp>(rewriter, loc, parameters, noControls,
+                                         target);
 
     auto correction = cudaq::opt::emitPhaseCorrection(
         rewriter, loc, negPi_2, ValueRange{}, DenseBoolArrayAttr{}, target);
     target = correction.anchor;
 
-    qRewriter.selectWiresAndReplaceUses(op, target);
-    rewriter.eraseOp(op);
+    rewriter.replaceOp(op, cudaq::quake::getWireValues({}, target));
     return success();
   }
 };
@@ -1237,17 +1213,15 @@ struct CYToCX
     auto negatedControls = op.getNegatedQubitControls();
     const bool negControl = negatedControls && (*negatedControls)[0];
 
-    QuakeOperatorCreator qRewriter(rewriter);
     if (negControl)
-      qRewriter.create<cudaq::quake::XOp>(loc, controls);
-    qRewriter.create<cudaq::quake::SOp>(loc, /*isAdj=*/true, target);
-    qRewriter.create<cudaq::quake::XOp>(loc, controls, target);
-    qRewriter.create<cudaq::quake::SOp>(loc, target);
+      createGate<cudaq::quake::XOp>(rewriter, loc, controls);
+    createGate<cudaq::quake::SOp>(rewriter, loc, /*isAdj=*/true, target);
+    createGate<cudaq::quake::XOp>(rewriter, loc, controls, target);
+    createGate<cudaq::quake::SOp>(rewriter, loc, target);
     if (negControl)
-      qRewriter.create<cudaq::quake::XOp>(loc, controls);
+      createGate<cudaq::quake::XOp>(rewriter, loc, controls);
 
-    qRewriter.selectWiresAndReplaceUses(op, controls, target);
-    rewriter.eraseOp(op);
+    rewriter.replaceOp(op, cudaq::quake::getWireValues(controls, target));
     return success();
   }
 };
@@ -1259,17 +1233,21 @@ REGISTER_DECOMPOSITION_PATTERN(CYToCX, {"y(1)", "s", "x(1)"});
 // ZOp decompositions
 //===----------------------------------------------------------------------===//
 
-//                                                                  ┌───┐
-//  ───●────  ──────────────●───────────────────●──────●─────────●──┤ T ├
-//     │                    │                   │      │         │  └───┘
-//     │                    │                   │    ┌─┴─┐┌───┐┌─┴─┐┌───┐
-//  ───●─── = ────●─────────┼─────────●─────────┼────┤ X ├┤ ┴ ├┤ X ├┤ T ├
-//     │          │         │         │         │    └───┘└───┘└───┘└───┘
-//   ┌─┴─┐      ┌─┴─┐┌───┐┌─┴─┐┌───┐┌─┴─┐┌───┐┌─┴─┐                 ┌───┐
-//  ─┤ z ├─   ──┤ X ├┤ ┴ ├┤ X ├┤ T ├┤ X ├┤ ┴ ├┤ X ├─────────────────┤ T ├
-//   └───┘      └───┘└───┘└───┘└───┘└───┘└───┘└───┘                 └───┘
+//                                               ┌───┐
+//  ───●────  ────────────●───────────────────●──┤ T ├──●─────────●──
+//     │                  │                   │  └───┘  │         │
+//     │                  │                   │  ┌───┐┌─┴─┐┌───┐┌─┴─┐
+//  ───●─── = ──●─────────┼─────────●─────────┼──┤ T ├┤ X ├┤ ┴ ├┤ X ├
+//     │        │         │         │         │  └───┘└───┘└───┘└───┘
+//   ┌─┴─┐    ┌─┴─┐┌───┐┌─┴─┐┌───┐┌─┴─┐┌───┐┌─┴─┐┌───┐
+//  ─┤ z ├─   ┤ X ├┤ ┴ ├┤ X ├┤ T ├┤ X ├┤ ┴ ├┤ X ├┤ T ├───────────────
+//   └───┘    └───┘└───┘└───┘└───┘└───┘└───┘└───┘└───┘
 //
 // NOTE: `┴` denotes the adjoint of `T`.
+// The T gates on the control qubits commute with the entire diagonal
+// CX-Tdg-CX block.
+// Place them before that block so the decomposition ends with a CX, allowing
+// a subsequent optimization to cancel it with an identical following CX.
 struct CCZToCXType; // forward declare the pattern type, defined in the macro
                     // below
 struct CCZToCX
@@ -1309,25 +1287,25 @@ struct CCZToCX
       }
     }
 
-    QuakeOperatorCreator qRewriter(rewriter);
-    qRewriter.create<cudaq::quake::XOp>(loc, controls[1], target);
-    qRewriter.create<cudaq::quake::TOp>(loc, /*isAdj=*/!negC0, target);
-    qRewriter.create<cudaq::quake::XOp>(loc, controls[0], target);
-    qRewriter.create<cudaq::quake::TOp>(loc, target);
-    qRewriter.create<cudaq::quake::XOp>(loc, controls[1], target);
-    qRewriter.create<cudaq::quake::TOp>(loc, /*isAdj=*/!negC1, target);
-    qRewriter.create<cudaq::quake::XOp>(loc, controls[0], target);
-    qRewriter.create<cudaq::quake::TOp>(loc, /*isAdj=*/negC0 && !negC1, target);
+    createGate<cudaq::quake::XOp>(rewriter, loc, controls[1], target);
+    createGate<cudaq::quake::TOp>(rewriter, loc, /*isAdj=*/!negC0, target);
+    createGate<cudaq::quake::XOp>(rewriter, loc, controls[0], target);
+    createGate<cudaq::quake::TOp>(rewriter, loc, target);
+    createGate<cudaq::quake::XOp>(rewriter, loc, controls[1], target);
+    createGate<cudaq::quake::TOp>(rewriter, loc, /*isAdj=*/!negC1, target);
+    createGate<cudaq::quake::XOp>(rewriter, loc, controls[0], target);
+    createGate<cudaq::quake::TOp>(rewriter, loc, /*isAdj=*/negC0 && !negC1,
+                                  target);
 
-    qRewriter.create<cudaq::quake::XOp>(loc, controls[0], controls[1]);
-    qRewriter.create<cudaq::quake::TOp>(loc, /*isAdj=*/true, controls[1]);
-    qRewriter.create<cudaq::quake::XOp>(loc, controls[0], controls[1]);
-    qRewriter.create<cudaq::quake::TOp>(loc, /*isAdj=*/negC0, controls[1]);
+    // The control phases commute with the diagonal CX-Tdg-CX block. Leave
+    // its final CX exposed so it can cancel with an identical following CX.
+    createGate<cudaq::quake::TOp>(rewriter, loc, /*isAdj=*/negC0, controls[1]);
+    createGate<cudaq::quake::TOp>(rewriter, loc, /*isAdj=*/negC1, controls[0]);
+    createGate<cudaq::quake::XOp>(rewriter, loc, controls[0], controls[1]);
+    createGate<cudaq::quake::TOp>(rewriter, loc, /*isAdj=*/true, controls[1]);
+    createGate<cudaq::quake::XOp>(rewriter, loc, controls[0], controls[1]);
 
-    qRewriter.create<cudaq::quake::TOp>(loc, /*isAdj=*/negC1, controls[0]);
-
-    qRewriter.selectWiresAndReplaceUses(op, controls, target);
-    rewriter.eraseOp(op);
+    rewriter.replaceOp(op, cudaq::quake::getWireValues(controls, target));
     return success();
   }
 };
@@ -1366,17 +1344,15 @@ struct CZToCX
     if (negatedControls)
       negControl = (*negatedControls)[0];
 
-    QuakeOperatorCreator qRewriter(rewriter);
-    qRewriter.create<cudaq::quake::HOp>(loc, target);
+    createGate<cudaq::quake::HOp>(rewriter, loc, target);
     if (negControl)
-      qRewriter.create<cudaq::quake::XOp>(loc, controls);
-    qRewriter.create<cudaq::quake::XOp>(loc, controls, target);
+      createGate<cudaq::quake::XOp>(rewriter, loc, controls);
+    createGate<cudaq::quake::XOp>(rewriter, loc, controls, target);
     if (negControl)
-      qRewriter.create<cudaq::quake::XOp>(loc, controls);
-    qRewriter.create<cudaq::quake::HOp>(loc, target);
+      createGate<cudaq::quake::XOp>(rewriter, loc, controls);
+    createGate<cudaq::quake::HOp>(rewriter, loc, target);
 
-    qRewriter.selectWiresAndReplaceUses(op, controls, target);
-    rewriter.eraseOp(op);
+    rewriter.replaceOp(op, cudaq::quake::getWireValues(controls, target));
     return success();
   }
 };
@@ -1413,24 +1389,22 @@ struct ZToPhasedRx
     Value negPi_2 = arith::NegFOp::create(rewriter, loc, pi_2);
 
     std::array<Value, 2> parameters = {pi_2, zero};
-    QuakeOperatorCreator qRewriter(rewriter);
-    qRewriter.create<cudaq::quake::PhasedRxOp>(loc, parameters, noControls,
-                                               target);
+    createGate<cudaq::quake::PhasedRxOp>(rewriter, loc, parameters, noControls,
+                                         target);
     parameters[0] = negPi;
     parameters[1] = pi_2;
-    qRewriter.create<cudaq::quake::PhasedRxOp>(loc, parameters, noControls,
-                                               target);
+    createGate<cudaq::quake::PhasedRxOp>(rewriter, loc, parameters, noControls,
+                                         target);
     parameters[0] = negPi_2;
     parameters[1] = zero;
-    qRewriter.create<cudaq::quake::PhasedRxOp>(loc, parameters, noControls,
-                                               target);
+    createGate<cudaq::quake::PhasedRxOp>(rewriter, loc, parameters, noControls,
+                                         target);
 
     auto correction = cudaq::opt::emitPhaseCorrection(
         rewriter, loc, pi_2, ValueRange{}, DenseBoolArrayAttr{}, target);
     target = correction.anchor;
 
-    qRewriter.selectWiresAndReplaceUses(op, target);
-    rewriter.eraseOp(op);
+    rewriter.replaceOp(op, cudaq::quake::getWireValues({}, target));
     return success();
   }
 };
@@ -1480,17 +1454,17 @@ struct CR1ToCX
     Value halfAngle = createDivF(loc, angle, 2.0, rewriter);
     Value negHalfAngle = arith::NegFOp::create(rewriter, loc, halfAngle);
 
-    QuakeOperatorCreator qRewriter(rewriter);
-    qRewriter.create<cudaq::quake::R1Op>(loc, /*isAdj*/ negControl, halfAngle,
-                                         noControls, control);
-    qRewriter.create<cudaq::quake::XOp>(loc, control, target);
-    qRewriter.create<cudaq::quake::R1Op>(loc, /*isAdj*/ negControl,
-                                         negHalfAngle, noControls, target);
-    qRewriter.create<cudaq::quake::XOp>(loc, control, target);
-    qRewriter.create<cudaq::quake::R1Op>(loc, halfAngle, noControls, target);
+    createGate<cudaq::quake::R1Op>(rewriter, loc, /*isAdj*/ negControl,
+                                   halfAngle, noControls, control);
+    createGate<cudaq::quake::XOp>(rewriter, loc, control, target);
+    createGate<cudaq::quake::R1Op>(rewriter, loc, /*isAdj*/ negControl,
+                                   negHalfAngle, noControls, target);
+    createGate<cudaq::quake::XOp>(rewriter, loc, control, target);
+    createGate<cudaq::quake::R1Op>(rewriter, loc, halfAngle, noControls,
+                                   target);
 
-    qRewriter.selectWiresAndReplaceUses(op, ValueRange{control, target});
-    rewriter.eraseOp(op);
+    rewriter.replaceOp(
+        op, cudaq::quake::getWireValues({}, ValueRange{control, target}));
     return success();
   }
 };
@@ -1620,15 +1594,15 @@ struct CRxToCX
     Value negHalfAngle = arith::NegFOp::create(rewriter, loc, halfAngle);
     Value negPI_2 = createConstant(loc, -M_PI_2, angleType, rewriter);
 
-    QuakeOperatorCreator qRewriter(rewriter);
-    qRewriter.create<cudaq::quake::SOp>(loc, /*isAdj*/ negControl, target);
-    qRewriter.create<cudaq::quake::XOp>(loc, control, target);
-    qRewriter.create<cudaq::quake::RyOp>(loc, negHalfAngle, noControls, target);
-    qRewriter.create<cudaq::quake::XOp>(loc, control, target);
-    qRewriter.create<cudaq::quake::RyOp>(loc, /*isAdj*/ negControl, halfAngle,
-                                         noControls, target);
-    qRewriter.create<cudaq::quake::RzOp>(loc, /*isAdj*/ negControl, negPI_2,
-                                         noControls, target);
+    createGate<cudaq::quake::SOp>(rewriter, loc, /*isAdj*/ negControl, target);
+    createGate<cudaq::quake::XOp>(rewriter, loc, control, target);
+    createGate<cudaq::quake::RyOp>(rewriter, loc, negHalfAngle, noControls,
+                                   target);
+    createGate<cudaq::quake::XOp>(rewriter, loc, control, target);
+    createGate<cudaq::quake::RyOp>(rewriter, loc, /*isAdj*/ negControl,
+                                   halfAngle, noControls, target);
+    createGate<cudaq::quake::RzOp>(rewriter, loc, /*isAdj*/ negControl, negPI_2,
+                                   noControls, target);
 
     // Keep this correction uncontrolled. It removes the decomposition's global
     // phase mismatch. Attaching the source Rx control would introduce a
@@ -1640,8 +1614,8 @@ struct CRxToCX
         rewriter, loc, phase, ValueRange{}, DenseBoolArrayAttr{}, target);
     target = correction.anchor;
 
-    qRewriter.selectWiresAndReplaceUses(op, ValueRange{control, target});
-    rewriter.eraseOp(op);
+    rewriter.replaceOp(
+        op, cudaq::quake::getWireValues({}, ValueRange{control, target}));
     return success();
   }
 };
@@ -1675,12 +1649,10 @@ struct RxToPhasedRx
     Value zero = createConstant(loc, 0.0, angleType, rewriter);
 
     SmallVector<Value> parameters = {angle, zero};
-    QuakeOperatorCreator qRewriter(rewriter);
-    qRewriter.create<cudaq::quake::PhasedRxOp>(loc, parameters, noControls,
-                                               target);
+    createGate<cudaq::quake::PhasedRxOp>(rewriter, loc, parameters, noControls,
+                                         target);
 
-    qRewriter.selectWiresAndReplaceUses(op, target);
-    rewriter.eraseOp(op);
+    rewriter.replaceOp(op, cudaq::quake::getWireValues({}, target));
     return success();
   }
 };
@@ -1715,13 +1687,11 @@ struct RxToRz
 
     SmallVector<Value> noControls;
     SmallVector<Value> rzParams = {angle};
-    QuakeOperatorCreator qRewriter(rewriter);
-    qRewriter.create<cudaq::quake::HOp>(loc, target);
-    qRewriter.create<cudaq::quake::RzOp>(loc, rzParams, noControls, target);
-    qRewriter.create<cudaq::quake::HOp>(loc, target);
+    createGate<cudaq::quake::HOp>(rewriter, loc, target);
+    createGate<cudaq::quake::RzOp>(rewriter, loc, rzParams, noControls, target);
+    createGate<cudaq::quake::HOp>(rewriter, loc, target);
 
-    qRewriter.selectWiresAndReplaceUses(op, target);
-    rewriter.eraseOp(op);
+    rewriter.replaceOp(op, cudaq::quake::getWireValues({}, target));
     return success();
   }
 };
@@ -1755,11 +1725,10 @@ struct RxAdjToRx
     SmallVector<Value> noControls;
     SmallVector<Value> parameters = {angle};
 
-    QuakeOperatorCreator qRewriter(rewriter);
-    qRewriter.create<cudaq::quake::RxOp>(loc, parameters, noControls, target);
+    createGate<cudaq::quake::RxOp>(rewriter, loc, parameters, noControls,
+                                   target);
 
-    qRewriter.selectWiresAndReplaceUses(op, target);
-    rewriter.eraseOp(op);
+    rewriter.replaceOp(op, cudaq::quake::getWireValues({}, target));
     return success();
   }
 };
@@ -1804,15 +1773,15 @@ struct CRyToCX
     Value halfAngle = createDivF(loc, angle, 2.0, rewriter);
     Value negHalfAngle = arith::NegFOp::create(rewriter, loc, halfAngle);
 
-    QuakeOperatorCreator qRewriter(rewriter);
-    qRewriter.create<cudaq::quake::RyOp>(loc, halfAngle, noControls, target);
-    qRewriter.create<cudaq::quake::XOp>(loc, control, target);
-    qRewriter.create<cudaq::quake::RyOp>(loc, /*isAdj*/ negControl,
-                                         negHalfAngle, noControls, target);
-    qRewriter.create<cudaq::quake::XOp>(loc, control, target);
+    createGate<cudaq::quake::RyOp>(rewriter, loc, halfAngle, noControls,
+                                   target);
+    createGate<cudaq::quake::XOp>(rewriter, loc, control, target);
+    createGate<cudaq::quake::RyOp>(rewriter, loc, /*isAdj*/ negControl,
+                                   negHalfAngle, noControls, target);
+    createGate<cudaq::quake::XOp>(rewriter, loc, control, target);
 
-    qRewriter.selectWiresAndReplaceUses(op, ValueRange{control, target});
-    rewriter.eraseOp(op);
+    rewriter.replaceOp(
+        op, cudaq::quake::getWireValues({}, ValueRange{control, target}));
     return success();
   }
 };
@@ -1846,12 +1815,10 @@ struct RyToPhasedRx
     Value pi_2 = createConstant(loc, M_PI_2, angleType, rewriter);
 
     SmallVector<Value> parameters = {angle, pi_2};
-    QuakeOperatorCreator qRewriter(rewriter);
-    qRewriter.create<cudaq::quake::PhasedRxOp>(loc, parameters, noControls,
-                                               target);
+    createGate<cudaq::quake::PhasedRxOp>(rewriter, loc, parameters, noControls,
+                                         target);
 
-    qRewriter.selectWiresAndReplaceUses(op, target);
-    rewriter.eraseOp(op);
+    rewriter.replaceOp(op, cudaq::quake::getWireValues({}, target));
     return success();
   }
 };
@@ -1891,17 +1858,15 @@ struct RyToRz
 
     SmallVector<Value> noControls;
     SmallVector<Value> rzParams = {angle};
-    QuakeOperatorCreator qRewriter(rewriter);
-    qRewriter.create<cudaq::quake::SOp>(loc, target);
-    qRewriter.create<cudaq::quake::SOp>(loc, target);
-    qRewriter.create<cudaq::quake::SOp>(loc, target);
-    qRewriter.create<cudaq::quake::HOp>(loc, target);
-    qRewriter.create<cudaq::quake::RzOp>(loc, rzParams, noControls, target);
-    qRewriter.create<cudaq::quake::HOp>(loc, target);
-    qRewriter.create<cudaq::quake::SOp>(loc, target);
+    createGate<cudaq::quake::SOp>(rewriter, loc, target);
+    createGate<cudaq::quake::SOp>(rewriter, loc, target);
+    createGate<cudaq::quake::SOp>(rewriter, loc, target);
+    createGate<cudaq::quake::HOp>(rewriter, loc, target);
+    createGate<cudaq::quake::RzOp>(rewriter, loc, rzParams, noControls, target);
+    createGate<cudaq::quake::HOp>(rewriter, loc, target);
+    createGate<cudaq::quake::SOp>(rewriter, loc, target);
 
-    qRewriter.selectWiresAndReplaceUses(op, target);
-    rewriter.eraseOp(op);
+    rewriter.replaceOp(op, cudaq::quake::getWireValues({}, target));
     return success();
   }
 };
@@ -1935,11 +1900,10 @@ struct RyAdjToRy
     SmallVector<Value> noControls;
     SmallVector<Value> parameters = {angle};
 
-    QuakeOperatorCreator qRewriter(rewriter);
-    qRewriter.create<cudaq::quake::RyOp>(loc, parameters, noControls, target);
+    createGate<cudaq::quake::RyOp>(rewriter, loc, parameters, noControls,
+                                   target);
 
-    qRewriter.selectWiresAndReplaceUses(op, target);
-    rewriter.eraseOp(op);
+    rewriter.replaceOp(op, cudaq::quake::getWireValues({}, target));
     return success();
   }
 };
@@ -1985,15 +1949,15 @@ struct CRzToCX
     Value halfAngle = createDivF(loc, angle, 2.0, rewriter);
     Value negHalfAngle = arith::NegFOp::create(rewriter, loc, halfAngle);
 
-    QuakeOperatorCreator qRewriter(rewriter);
-    qRewriter.create<cudaq::quake::RzOp>(loc, halfAngle, noControls, target);
-    qRewriter.create<cudaq::quake::XOp>(loc, control, target);
-    qRewriter.create<cudaq::quake::RzOp>(loc, /*isAdj*/ negControl,
-                                         negHalfAngle, noControls, target);
-    qRewriter.create<cudaq::quake::XOp>(loc, control, target);
+    createGate<cudaq::quake::RzOp>(rewriter, loc, halfAngle, noControls,
+                                   target);
+    createGate<cudaq::quake::XOp>(rewriter, loc, control, target);
+    createGate<cudaq::quake::RzOp>(rewriter, loc, /*isAdj*/ negControl,
+                                   negHalfAngle, noControls, target);
+    createGate<cudaq::quake::XOp>(rewriter, loc, control, target);
 
-    qRewriter.selectWiresAndReplaceUses(op, ValueRange{control, target});
-    rewriter.eraseOp(op);
+    rewriter.replaceOp(
+        op, cudaq::quake::getWireValues({}, ValueRange{control, target}));
     return success();
   }
 };
@@ -2032,20 +1996,18 @@ struct RzToPhasedRx
     Value negAngle = arith::NegFOp::create(rewriter, loc, angle);
 
     std::array<Value, 2> parameters = {pi_2, zero};
-    QuakeOperatorCreator qRewriter(rewriter);
-    qRewriter.create<cudaq::quake::PhasedRxOp>(loc, parameters, noControls,
-                                               target);
+    createGate<cudaq::quake::PhasedRxOp>(rewriter, loc, parameters, noControls,
+                                         target);
     parameters[0] = negAngle;
     parameters[1] = pi_2;
-    qRewriter.create<cudaq::quake::PhasedRxOp>(loc, parameters, noControls,
-                                               target);
+    createGate<cudaq::quake::PhasedRxOp>(rewriter, loc, parameters, noControls,
+                                         target);
     parameters[0] = negPi_2;
     parameters[1] = zero;
-    qRewriter.create<cudaq::quake::PhasedRxOp>(loc, parameters, noControls,
-                                               target);
+    createGate<cudaq::quake::PhasedRxOp>(rewriter, loc, parameters, noControls,
+                                         target);
 
-    qRewriter.selectWiresAndReplaceUses(op, target);
-    rewriter.eraseOp(op);
+    rewriter.replaceOp(op, cudaq::quake::getWireValues({}, target));
     return success();
   }
 };
@@ -2079,15 +2041,135 @@ struct RzAdjToRz
     SmallVector<Value> noControls;
     SmallVector<Value> parameters = {angle};
 
-    QuakeOperatorCreator qRewriter(rewriter);
-    qRewriter.create<cudaq::quake::RzOp>(loc, parameters, noControls, target);
+    createGate<cudaq::quake::RzOp>(rewriter, loc, parameters, noControls,
+                                   target);
 
-    qRewriter.selectWiresAndReplaceUses(op, target);
-    rewriter.eraseOp(op);
+    rewriter.replaceOp(op, cudaq::quake::getWireValues({}, target));
     return success();
   }
 };
 REGISTER_DECOMPOSITION_PATTERN(RzAdjToRz, {"rz<adj>", "rz"});
+} // namespace
+
+//===----------------------------------------------------------------------===//
+// Rotations to U3
+//===----------------------------------------------------------------------===//
+
+/// Replace \p op with `u3(*parameters)` + phase, preserving the control qubits.
+template <typename Op>
+static void replaceOpWithU3(Op op, std::array<Value, 3> parameters, Value phase,
+                            PatternRewriter &rewriter) {
+  Location loc = op.getLoc();
+  SmallVector<Value> controls(op.getControls());
+  SmallVector<Value> targets(op.getTargets());
+  auto negatedControls = op.getNegatedQubitControlsAttr();
+  cudaq::quake::createAndThreadGate<cudaq::quake::U3Op>(
+      rewriter, loc, UnitAttr{}, parameters, controls, targets,
+      negatedControls);
+  if (phase) {
+    auto correction = cudaq::opt::emitPhaseCorrection(
+        rewriter, loc, phase, controls, negatedControls, targets.back());
+    controls = std::move(correction.controls);
+    targets.back() = correction.anchor;
+  }
+  rewriter.replaceOp(op, cudaq::quake::getWireValues(controls, targets));
+}
+
+/// The rotation angle of \p op, negated if \p op is an adjoint.
+template <typename Op>
+static Value getSignedAngle(Op op, PatternRewriter &rewriter) {
+  Value angle = op.getParameter();
+  if (op.isAdj())
+    angle = arith::NegFOp::create(rewriter, op.getLoc(), angle);
+  return angle;
+}
+
+namespace {
+
+// quake.rx(θ) [controls] target
+// ──────────────────────────────────
+// quake.u3(θ, -π/2, π/2) [controls] target
+struct RxToU3Type; // forward declare the pattern type, defined in the macro
+                   // below
+struct RxToU3
+    : public cudaq::DecompositionPattern<RxToU3Type, cudaq::quake::RxOp> {
+  using cudaq::DecompositionPattern<RxToU3Type,
+                                    cudaq::quake::RxOp>::DecompositionPattern;
+
+  LogicalResult matchAndRewrite(cudaq::quake::RxOp op,
+                                PatternRewriter &rewriter) const override {
+    if (!isEnabled(cudaq::getKnownNumControls(op)))
+      return failure();
+
+    Location loc = op.getLoc();
+    Type angleType = op.getParameter().getType();
+    Value pi_2 = createConstant(loc, M_PI_2, angleType, rewriter);
+    Value negPi_2 = createConstant(loc, -M_PI_2, angleType, rewriter);
+    replaceOpWithU3(op, {getSignedAngle(op, rewriter), negPi_2, pi_2},
+                    /*phase=*/Value{}, rewriter);
+    return success();
+  }
+};
+REGISTER_DECOMPOSITION_PATTERN(RxToU3, {"rx", "u3"}, {"rx(n)", "u3(n)"});
+
+// quake.ry(θ) [controls] target
+// ──────────────────────────────────
+// quake.u3(θ, 0, 0) [controls] target
+struct RyToU3Type; // forward declare the pattern type, defined in the macro
+                   // below
+struct RyToU3
+    : public cudaq::DecompositionPattern<RyToU3Type, cudaq::quake::RyOp> {
+  using cudaq::DecompositionPattern<RyToU3Type,
+                                    cudaq::quake::RyOp>::DecompositionPattern;
+
+  LogicalResult matchAndRewrite(cudaq::quake::RyOp op,
+                                PatternRewriter &rewriter) const override {
+    if (!isEnabled(cudaq::getKnownNumControls(op)))
+      return failure();
+
+    Location loc = op.getLoc();
+    Value zero =
+        createConstant(loc, 0.0, op.getParameter().getType(), rewriter);
+    replaceOpWithU3(op, {getSignedAngle(op, rewriter), zero, zero},
+                    /*phase=*/Value{}, rewriter);
+    return success();
+  }
+};
+REGISTER_DECOMPOSITION_PATTERN(RyToU3, {"ry", "u3"}, {"ry(n)", "u3(n)"});
+
+// quake.rz(θ) [controls] target
+// ──────────────────────────────────
+// quake.u3(0, 0, θ) [controls] target
+// quake.phase(-θ/2) [controls] target
+struct RzToU3Type; // forward declare the pattern type, defined in the macro
+                   // below
+struct RzToU3
+    : public cudaq::DecompositionPattern<RzToU3Type, cudaq::quake::RzOp> {
+  using cudaq::DecompositionPattern<RzToU3Type,
+                                    cudaq::quake::RzOp>::DecompositionPattern;
+
+  LogicalResult matchAndRewrite(cudaq::quake::RzOp op,
+                                PatternRewriter &rewriter) const override {
+    if (!isEnabled(cudaq::getKnownNumControls(op)))
+      return failure();
+    if (failed(requireScalarPhaseAnchor(op, op.getTarget(), rewriter)))
+      return failure();
+
+    Location loc = op.getLoc();
+    Value zero =
+        createConstant(loc, 0.0, op.getParameter().getType(), rewriter);
+
+    // Preserve a literal zero so emitPhaseCorrection can omit the correction.
+    Value phase = op.getParameter();
+    if (!matchPattern(phase, m_AnyZeroFloat()))
+      phase = createDivF(loc, phase, op.isAdj() ? 2.0 : -2.0, rewriter);
+
+    replaceOpWithU3(op, {zero, zero, getSignedAngle(op, rewriter)}, phase,
+                    rewriter);
+    return success();
+  }
+};
+REGISTER_DECOMPOSITION_PATTERN(RzToU3, {"rz", "u3"}, {"rz(n)", "u3(n)"});
 
 //===----------------------------------------------------------------------===//
 // U3Op decompositions
@@ -2095,14 +2177,19 @@ REGISTER_DECOMPOSITION_PATTERN(RzAdjToRz, {"rz<adj>", "rz"});
 
 // quake.u3(θ,ϕ,λ) target
 // ──────────────────────────────────
-// quake.rz(λ) target
-// quake.rx(π/2) target
-// quake.rz(θ) target
-// quake.rx(-π/2) target
-// quake.rz(ϕ) target
+// quake.rz(λ - π/2) target
+// quake.rx(θ) target
+// quake.rz(ϕ + π/2) target
+//
+// U3(θ,ϕ,λ) = exp(i(ϕ+λ)/2) Rz(ϕ) Ry(θ) Rz(λ) and Ry(θ) = Rz(π/2) Rx(θ)
+// Rz(-π/2), so the phase (ϕ+λ)/2 is corrected exactly.
+//
+// If the u3 is uncontrolled, has constant constant angles and contains a
+// decomposition hint in the form of a `euler` op attribute, the decomposition
+// will be performed according to the hint (either `ZXZ` or `XZX`).
 struct U3ToRotationsType; // forward declare the pattern type, defined in the
+                          // macro below
 
-// macro below
 struct U3ToRotations : public cudaq::DecompositionPattern<U3ToRotationsType,
                                                           cudaq::quake::U3Op> {
   using cudaq::DecompositionPattern<U3ToRotationsType,
@@ -2129,6 +2216,13 @@ struct U3ToRotations : public cudaq::DecompositionPattern<U3ToRotationsType,
       return rewriter.notifyMatchFailure(
           op, "U3ToRotations requires phi and lambda to have the same type");
 
+    if (controls.empty())
+      if (auto decomposition = cudaq::opt::EulerDecomposition::get(op)) {
+        SmallVector<Value> targets{decomposition->emit(rewriter, loc, target)};
+        rewriter.replaceOp(op, cudaq::quake::getWireValues({}, targets));
+        return success();
+      }
+
     // Preserve a literal zero so emitPhaseCorrection can omit the correction.
     // Constructing 0 + 0 and dividing first would hide it from the helper.
     const bool hasZeroPhase = matchPattern(phi, m_AnyZeroFloat()) &&
@@ -2142,27 +2236,20 @@ struct U3ToRotations : public cudaq::DecompositionPattern<U3ToRotationsType,
       lam = arith::NegFOp::create(rewriter, loc, lam);
     }
 
-    // Necessary/Helpful constants
-    Type angleType = op.getParameter(0).getType();
-    Value pi_2 = createConstant(loc, M_PI_2, angleType, rewriter);
-    Value negPi_2 = arith::NegFOp::create(rewriter, loc, pi_2);
+    Value pi_2 = createConstant(loc, M_PI_2, phi.getType(), rewriter);
+    Value firstAngle = arith::SubFOp::create(rewriter, loc, lam, pi_2);
+    Value lastAngle = arith::AddFOp::create(rewriter, loc, phi, pi_2);
 
     SmallVector<Value> targets{target};
     auto negatedControls = op.getNegatedQubitControlsAttr();
     cudaq::quake::createAndThreadGate<cudaq::quake::RzOp>(
-        rewriter, loc, UnitAttr{}, ValueRange{lam}, controls, targets,
+        rewriter, loc, UnitAttr{}, ValueRange{firstAngle}, controls, targets,
         negatedControls);
     cudaq::quake::createAndThreadGate<cudaq::quake::RxOp>(
-        rewriter, loc, UnitAttr{}, ValueRange{pi_2}, controls, targets,
-        negatedControls);
-    cudaq::quake::createAndThreadGate<cudaq::quake::RzOp>(
         rewriter, loc, UnitAttr{}, ValueRange{theta}, controls, targets,
         negatedControls);
-    cudaq::quake::createAndThreadGate<cudaq::quake::RxOp>(
-        rewriter, loc, UnitAttr{}, ValueRange{negPi_2}, controls, targets,
-        negatedControls);
     cudaq::quake::createAndThreadGate<cudaq::quake::RzOp>(
-        rewriter, loc, UnitAttr{}, ValueRange{phi}, controls, targets,
+        rewriter, loc, UnitAttr{}, ValueRange{lastAngle}, controls, targets,
         negatedControls);
 
     Value phase = op.getParameters()[1];
@@ -2179,12 +2266,11 @@ struct U3ToRotations : public cudaq::DecompositionPattern<U3ToRotationsType,
     return success();
   }
 };
-REGISTER_DECOMPOSITION_PATTERN(U3ToRotations, {"u3(n)", "rz(n)", "rx(n)"});
-
+REGISTER_DECOMPOSITION_PATTERN(U3ToRotations, {"u3", "rz", "rx"},
+                               {"u3(n)", "rz(n)", "rx(n)"});
 } // namespace
 
-void cudaq::populateWithAllDecompositionPatterns(
-    mlir::RewritePatternSet &patterns) {
+void cudaq::populateWithAllDecompositionPatterns(RewritePatternSet &patterns) {
   // For deterministic ordering, sort the registered pattern types by name
   // Note that this assumes that no additional patterns are registered at
   // runtime.

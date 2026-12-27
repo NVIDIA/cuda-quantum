@@ -1,0 +1,98 @@
+// ========================================================================== //
+// Copyright (c) 2026 NVIDIA Corporation & Affiliates.                        //
+// All rights reserved.                                                       //
+//                                                                            //
+// This source code and the accompanying materials are made available under   //
+// the terms of the Apache License 2.0 which accompanies this distribution.   //
+// ========================================================================== //
+
+// RUN: cudaq-opt --evince-to-output-log %s | FileCheck %s
+// RUN: cudaq-opt --elide-evince-copy %s | FileCheck --check-prefix=PASS %s
+
+// A vector that a kernel returned by copying it to the heap does not need the
+// copy to be logged, once the kernel is inlined into the function that logs it.
+func.func @copy_elided() {
+  %c1 = arith.constant 1 : i64
+  %false = arith.constant false
+  %buf = cc.alloca !cc.array<i8 x 1>
+  %src = cc.cast %buf : (!cc.ptr<!cc.array<i8 x 1>>) -> !cc.ptr<i8>
+  %p = call @malloc(%c1) : (i64) -> !cc.ptr<i8>
+  call @llvm.memcpy.p0.p0.i64(%p, %src, %c1, %false) : (!cc.ptr<i8>, !cc.ptr<i8>, i64, i1) -> ()
+  %v = cc.sequence_init %p, %c1 : (!cc.ptr<i8>, i64) -> !cc.sequence<i1>
+  quake.evince %v : (!cc.sequence<i1>) -> ()
+  return
+}
+
+// A copy that is used for anything else must stay.
+func.func @copy_kept() -> !cc.ptr<i8> {
+  %c1 = arith.constant 1 : i64
+  %false = arith.constant false
+  %buf = cc.alloca !cc.array<i8 x 1>
+  %src = cc.cast %buf : (!cc.ptr<!cc.array<i8 x 1>>) -> !cc.ptr<i8>
+  %p = call @malloc(%c1) : (i64) -> !cc.ptr<i8>
+  call @llvm.memcpy.p0.p0.i64(%p, %src, %c1, %false) : (!cc.ptr<i8>, !cc.ptr<i8>, i64, i1) -> ()
+  %v = cc.sequence_init %p, %c1 : (!cc.ptr<i8>, i64) -> !cc.sequence<i1>
+  quake.evince %v : (!cc.sequence<i1>) -> ()
+  return %p : !cc.ptr<i8>
+}
+
+// A kernel that returns a measured sequence copies the sequence data. Inlined,
+// the copy is made in a scope and the log is after the scope.
+func.func @scoped_copy_elided(%s: !cc.sequence<i1>) {
+  %false = arith.constant false
+  %r = cc.scope -> (!cc.sequence<i1>) {
+    %data = cc.sequence_data %s : (!cc.sequence<i1>) -> !cc.ptr<i8>
+    %n = cc.sequence_size %s : (!cc.sequence<i1>) -> i64
+    %p = func.call @malloc(%n) : (i64) -> !cc.ptr<i8>
+    func.call @llvm.memcpy.p0.p0.i64(%p, %data, %n, %false) : (!cc.ptr<i8>, !cc.ptr<i8>, i64, i1) -> ()
+    %v = cc.sequence_init %p, %n : (!cc.ptr<i8>, i64) -> !cc.sequence<i1>
+    cc.continue %v : !cc.sequence<i1>
+  }
+  quake.evince %r : (!cc.sequence<i1>) -> ()
+  return
+}
+
+// A sequence that is returned to a caller needs its copy.
+func.func @scoped_copy_kept(%s: !cc.sequence<i1>) -> !cc.sequence<i1> {
+  %false = arith.constant false
+  %data = cc.sequence_data %s : (!cc.sequence<i1>) -> !cc.ptr<i8>
+  %n = cc.sequence_size %s : (!cc.sequence<i1>) -> i64
+  %p = call @malloc(%n) : (i64) -> !cc.ptr<i8>
+  call @llvm.memcpy.p0.p0.i64(%p, %data, %n, %false) : (!cc.ptr<i8>, !cc.ptr<i8>, i64, i1) -> ()
+  %v = cc.sequence_init %p, %n : (!cc.ptr<i8>, i64) -> !cc.sequence<i1>
+  return %v : !cc.sequence<i1>
+}
+
+func.func private @llvm.memcpy.p0.p0.i64(!cc.ptr<i8>, !cc.ptr<i8>, i64, i1)
+func.func private @malloc(i64) -> !cc.ptr<i8>
+
+// CHECK-LABEL: func.func @copy_elided()
+// CHECK-NOT: call @malloc
+// CHECK-NOT: call @llvm.memcpy
+// CHECK: return
+// CHECK-LABEL: func.func @copy_kept()
+// CHECK: call @malloc
+// CHECK: call @llvm.memcpy
+// CHECK-LABEL: func.func @scoped_copy_elided(
+// CHECK-NOT: call @malloc
+// CHECK-NOT: call @llvm.memcpy
+// CHECK-LABEL: func.func @scoped_copy_kept(
+// CHECK: call @malloc
+// CHECK: call @llvm.memcpy
+
+// The standalone pass removes the same copy and leaves the log in place.
+// PASS-LABEL: func.func @copy_elided()
+// PASS-NOT: call @malloc
+// PASS-NOT: call @llvm.memcpy
+// PASS: quake.evince
+// PASS-LABEL: func.func @copy_kept()
+// PASS: call @malloc
+// PASS: call @llvm.memcpy
+// PASS: quake.evince
+// PASS-LABEL: func.func @scoped_copy_elided(
+// PASS-NOT: call @malloc
+// PASS-NOT: call @llvm.memcpy
+// PASS: quake.evince
+// PASS-LABEL: func.func @scoped_copy_kept(
+// PASS: call @malloc
+// PASS: call @llvm.memcpy

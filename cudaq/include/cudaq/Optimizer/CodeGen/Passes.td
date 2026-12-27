@@ -51,6 +51,28 @@ def DelayMeasurements : Pass<"delay-measurements", "mlir::func::FuncOp"> {
   }];
 }
 
+def ElideEvinceCopy : Pass<"elide-evince-copy", "mlir::func::FuncOp"> {
+  let summary = "Remove the heap copy of a result that is logged.";
+  let description = [{
+    A kernel returns a vector by copying its data to the heap, as the data
+    would otherwise vanish with the kernel's stack frame. Once the kernel is
+    inlined into the function that logs its result with `quake.evince`, the data
+    stays alive until that function returns, so the copy is not needed to log
+    it. This pass removes the `malloc` and the `memcpy`, and logs the original
+    data.
+
+    A kernel that returns a sequence made by measurement, such as a
+    `std::vector<bool>`, copies the data of the sequence. When that copy is only
+    logged, the logged value is the sequence itself.
+
+    The same rewrite is part of `evince-to-output-log`. This pass applies only
+    that rewrite and leaves `quake.evince` in place, for a target that receives
+    the Quake code and logs the result itself. Such a target cannot be given
+    heap allocation calls.
+  }];
+  let dependentDialects = ["cudaq::cc::CCDialect", "mlir::func::FuncDialect"];
+}
+
 def EraseCompilerGeneratedEvince :
     Pass<"erase-implicit-output", "mlir::func::FuncOp"> {
   let summary = "Erase compiler-generated quake.evince operations.";
@@ -59,6 +81,31 @@ def EraseCompilerGeneratedEvince :
     attribute, indicating they were injected by the compiler (e.g. by the
     `inject-implicit-output` pass) rather than written explicitly by the user.
   }];
+}
+
+def EvinceToOutputLog : Pass<"evince-to-output-log", "mlir::ModuleOp"> {
+  let summary = "Lower quake.evince to the QIR output logging functions.";
+  let description = [{
+    A kernel publishes a classical result with `quake.evince`, such as the
+    value that `cudaq::detail::log_output` logs. This pass converts each `quake.evince`
+    into calls to the QIR output recording functions, with the label that
+    identifies the type of the value, so a kernel can run as a batch of shots
+    on the QPU and produce a log of the data from each execution.
+
+    A vector that a kernel returned by copying it to the heap does not need the
+    copy to be logged, once the kernel is inlined into the function that logs
+    it. The copy and its allocation are removed.
+  }];
+  let dependentDialects = ["cudaq::cc::CCDialect", "mlir::func::FuncDialect",
+                           "mlir::LLVM::LLVMDialect",
+                           "mlir::arith::ArithDialect"];
+  let options = [
+    Option<"allowDynamicResult", "allow-dynamic-result", "bool",
+           /*default=*/"true",
+           "Allow dynamic-size vector result logging. Set to false for targets "
+           "that require statically-known output record counts (e.g., targets "
+           "that don't support full QIR).">,
+  ];
 }
 
 def LowerToCG : Pass<"lower-to-cg", "mlir::ModuleOp"> {
@@ -70,44 +117,6 @@ def LowerToCG : Pass<"lower-to-cg", "mlir::ModuleOp"> {
     avoid some of the limitations of an MLIR conversion pass.
   }];
   let dependentDialects = [ "cudaq::codegen::CodeGenDialect" ];
-}
-
-def QIRToQIRProfilePrep : Pass<"qir-profile-prep", "mlir::ModuleOp"> {
-  let summary =
-    "Prepare the IR for rewriting to the base profile or adaptive profile";
-  let description = [{
-    This is a (module) subpass of the pipeline to convert to a specific QIR
-    Profile.
-
-    Before we can convert the functions to the specific profile, we have to do
-    a bit of bookkeeping on the module itself. That preparation is done in
-    this pass. Specifically, we create all the function declarations that we
-    may need and add them to the ModuleOp a priori. This avoids multi-threading
-    conflicts when rewriting matching DAGs independently.
-  }];
-
-  let constructor = "cudaq::opt::createQIRProfilePreparationPass()";
-}
-
-def QIRToQIRProfileFunc : Pass<"quake-to-qir-func",
-                            "mlir::LLVM::LLVMFuncOp"> {
-  let summary = "Analyze kernels and add attributes and record calls.";
-  let description = [{
-    This is a (function) subpass of the pipeline to convert to specific QIR
-    Profile.
-
-    Each function with a body is analyzed for qubit allocations and qubit
-    measurements. Attributes for the total count of qubits are added to the
-    LLVMFuncOp. Additionally, measurements are collected and recording marker
-    functions are added to the final block in the function.
-  }];
-
-  let options = [
-    Option<"convertTo", "convert-to", "std::string", /*default=*/"\"qir-base\"",
-           "Which QIR profile to convert to (default is 'qir-base')">
-  ];
-
-  let constructor = "cudaq::opt::createConvertToQIRFuncPass(\"qir-base\")";
 }
 
 def QIRToQIRProfile : Pass<"convert-to-qir-profile"> {
@@ -131,10 +140,48 @@ def QIRToQIRProfile : Pass<"convert-to-qir-profile"> {
   let constructor = "cudaq::opt::createQIRToQIRProfilePass(\"qir-base\")";
 }
 
+def QIRToQIRProfileFunc : Pass<"quake-to-qir-func",
+                            "mlir::LLVM::LLVMFuncOp"> {
+  let summary = "Analyze kernels and add attributes and record calls.";
+  let description = [{
+    This is a (function) subpass of the pipeline to convert to specific QIR
+    Profile.
+
+    Each function with a body is analyzed for qubit allocations and qubit
+    measurements. Attributes for the total count of qubits are added to the
+    LLVMFuncOp. Additionally, measurements are collected and recording marker
+    functions are added to the final block in the function.
+  }];
+
+  let options = [
+    Option<"convertTo", "convert-to", "std::string", /*default=*/"\"qir-base\"",
+           "Which QIR profile to convert to (default is 'qir-base')">
+  ];
+
+  let constructor = "cudaq::opt::createConvertToQIRFuncPass(\"qir-base\")";
+}
+
+def QIRToQIRProfilePrep : Pass<"qir-profile-prep", "mlir::ModuleOp"> {
+  let summary =
+    "Prepare the IR for rewriting to the base profile or adaptive profile";
+  let description = [{
+    This is a (module) subpass of the pipeline to convert to a specific QIR
+    Profile.
+
+    Before we can convert the functions to the specific profile, we have to do
+    a bit of bookkeeping on the module itself. That preparation is done in
+    this pass. Specifically, we create all the function declarations that we
+    may need and add them to the ModuleOp a priori. This avoids multi-threading
+    conflicts when rewriting matching DAGs independently.
+  }];
+
+  let constructor = "cudaq::opt::createQIRProfilePreparationPass()";
+}
+
 def QirInsertArrayRecord : Pass<"qir-insert-array-record", "mlir::ModuleOp"> {
   let summary = "Analyze result recording calls and insert new instructions for QIR";
   let description = [{
-    This pass runs after QIR prep and conversion passes, then inserts array 
+    This pass runs after QIR prep and conversion passes, then inserts array
     recording instruction based on the number of result recording calls.
   }];
 }
@@ -161,7 +208,7 @@ def QuakeToCCPrep : Pass<"quake-to-cc-prep", "mlir::ModuleOp"> {
     `quake-to-cc` pass is run.
   }];
 
-  let dependentDialects = ["cudaq::cc::CCDialect"];
+  let dependentDialects = ["cudaq::cc::CCDialect", "mlir::LLVM::LLVMDialect"];
 }
 
 def QuakeToQIRAPI : Pass<"quake-to-qir-api"> {
@@ -237,27 +284,21 @@ def RemoveMeasurements : Pass<"remove-measurements"> {
   }];
 }
 
-def ReturnToOutputLog : Pass<"return-to-output-log", "mlir::ModuleOp"> {
-  let summary = "Convert a kernel to be compatible with cudaq::run().";
+def WireSetToNullWires : Pass<"wireset-to-null-wires", "mlir::ModuleOp"> {
+  let summary = "Replace wires borrowed from wire sets with null wires";
   let description = [{
-    When the target supports the cudaq::run() launch function, the kernel's
-    return value(s) are translated into QIR output logging functions. This
-    conversion allows the kernel to be executed as a group of shots on the QPU
-    and a log file produced for the data produced by each kernel execution.
-    Effectively, this allows for the benefit of running the kernel as a batch
-    of executions and eliminating the overhead of executing the kernel one at
-    a time with all the interprocessor overhead.
+    Replaces each wire borrowed from a `quake.wire_set` with a
+    `quake.null_wire`, turns each `quake.return_wire` into a `quake.sink`, and
+    removes the wire sets.
+
+    Simulators run QIR without a profile, which gives each null wire a new
+    qubit but has no way to lower `quake.borrow_wire`. A kernel ends up on
+    borrowed wires when it is mapped onto a device, for example:
+    `assign-wire-indices` borrows every qubit from a new wire set before
+    mapping, and `qubit-mapping` borrows the device's qubits from one it
+    creates. The entry block's null wires are created in identity order, so
+    the qubits are allocated in the wire set's order.
   }];
-  let dependentDialects = ["cudaq::cc::CCDialect", "mlir::func::FuncDialect",
-                           "mlir::LLVM::LLVMDialect",
-                           "mlir::arith::ArithDialect"];
-  let options = [
-    Option<"allowDynamicResult", "allow-dynamic-result", "bool",
-           /*default=*/"true",
-           "Allow dynamic-size vector result logging. Set to false for targets "
-           "that require statically-known output record counts (e.g., targets "
-           "that don't support full QIR).">,
-  ];
 }
 
 def WireSetToProfileQIR : Pass<"wireset-to-profile-qir", "mlir::func::FuncOp"> {
@@ -283,7 +324,8 @@ def WireSetToProfileQIRPost :
     This pass should be run immediately after wireset-to-profile-qir.
   }];
 
-  let dependentDialects = ["cudaq::cc::CCDialect", "mlir::func::FuncDialect"];
+  let dependentDialects = ["cudaq::cc::CCDialect", "mlir::func::FuncDialect",
+                           "mlir::LLVM::LLVMDialect"];
 }
 
 def WireSetToProfileQIRPrep :
@@ -293,7 +335,8 @@ def WireSetToProfileQIRPrep :
     This pass should be run immediately before wireset-to-profile-qir.
   }];
 
-  let dependentDialects = ["cudaq::cc::CCDialect", "mlir::func::FuncDialect"];
+  let dependentDialects = ["cudaq::cc::CCDialect", "mlir::func::FuncDialect",
+                           "mlir::LLVM::LLVMDialect"];
 }
 
 #endif // CUDAQ_OPT_OPTIMIZER_CODEGEN_PASSES

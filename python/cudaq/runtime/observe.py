@@ -27,23 +27,27 @@ def isValidObserveKernel(kernel):
                                                    decorator.qkeModule)
 
 
-def __broadcastObserve(kernel, spin_operator, *args, shots_count=-1, qpu_id=0):
+def __broadcastObserve(kernel,
+                       spin_operator,
+                       *args,
+                       shots_count=-1,
+                       qpu_id=0,
+                       optimization_level=None):
     argSet = __createArgumentSet(*args)
     N = len(argSet)
     results = []
-    kernel_name = kernel.name if hasattr(kernel, 'name') else ''
-    ctx_shots = shots_count if shots_count > 0 else 0
-    ctx = cudaq_runtime.ExecutionContext('observe', ctx_shots, qpu_id)
-    ctx.totalIterations = N
-    ctx.setSpinOperator(spin_operator)
-    ctx.kernelName = kernel_name
-    has_vector_args = isa_kernel_decorator(kernel) and any(
-        hasattr(a, 'shape') and len(a.shape) == 2 for a in args)
-    policy = cudaq_runtime.ObservePolicy(ctx, kernel_name, spin_operator)
+    kernel_name = kernel.name if hasattr(kernel, "name") else ""
+    policy = cudaq_runtime.ObservePolicy(kernel_name,
+                                         spin_operator,
+                                         max(shots_count, 0),
+                                         total_iterations=N)
     for i, a in enumerate(argSet):
-        ctx.batchIteration = i
+        policy.batch_iteration = i
         results.append(
-            cudaq_runtime.launch_observe(policy, ctx, lambda a=a: kernel(*a)))
+            cudaq_runtime.launch_observe(
+                policy,
+                qpu_id,
+                lambda a=a: kernel(*a, optimization_level=optimization_level)))
     return results
 
 
@@ -55,7 +59,8 @@ def observe(kernel,
             noise_model=None,
             num_trajectories=None,
             execution=None,
-            qpu_id=0):
+            qpu_id=0,
+            optimization_level=None):
     """
     Compute the expected value of the `spin_operator` with respect to the
     `kernel`. If the input `spin_operator` is a list of `SpinOperator` then
@@ -86,6 +91,8 @@ def observe(kernel,
         for noisy simulation. Only valid if a noise model is provided.
         `Keyword` only.
       `qpu_id` (Optional[int]): The id of the QPU. Defaults to 0. Key-word only.
+      optimization_level (Optional[int]): The quantum optimization level to
+        compile the kernel with, an integer between 0 and 3.
 
     Returns:
       :class:`ObserveResult`: A data-type containing the expectation value of
@@ -114,7 +121,8 @@ def observe(kernel,
                                 execution,
                                 *args,
                                 shots_count=shots_count,
-                                noise_model=noise_model)
+                                noise_model=noise_model,
+                                optimization_level=optimization_level)
 
     def __computeTermExpectation(term, observe_result):
         if term.is_identity():
@@ -153,7 +161,8 @@ def observe(kernel,
                                      localOp,
                                      *args,
                                      shots_count=shots_count,
-                                     qpu_id=qpu_id)
+                                     qpu_id=qpu_id,
+                                     optimization_level=optimization_level)
 
         if isinstance(spin_operator, list):
             results = [[
@@ -162,20 +171,20 @@ def observe(kernel,
             ]
                        for p in results]
     else:
-        if shots_count > 0:
-            ctx = cudaq_runtime.ExecutionContext('observe', shots_count, qpu_id)
-        else:
-            ctx = cudaq_runtime.ExecutionContext('observe', 0, qpu_id)
-        ctx.setSpinOperator(localOp)
-        if num_trajectories is not None:
-            if noise_model is None:
-                raise RuntimeError(
-                    "num_trajectories is provided without a noise_model.")
-            ctx.numberTrajectories = num_trajectories
+        if num_trajectories is not None and noise_model is None:
+            raise RuntimeError(
+                "num_trajectories is provided without a noise_model.")
         kernel_name = kernel.name if hasattr(kernel, 'name') else ''
-        policy = cudaq_runtime.ObservePolicy(ctx, kernel_name, localOp)
+        policy = cudaq_runtime.ObservePolicy(
+            kernel_name,
+            localOp,
+            shots_count if shots_count > 0 else 0,
+            num_trajectories=num_trajectories)
         observeResult = cudaq_runtime.launch_observe(
-            policy, ctx, lambda args=args: kernel(*args))
+            policy,
+            qpu_id,
+            lambda args=args: kernel(*args,
+                                     optimization_level=optimization_level))
         if not isinstance(spin_operator, list):
             if noise_model != None:
                 cudaq_runtime.unset_noise()
@@ -205,7 +214,12 @@ def observe(kernel,
 
 
 @trace.traced
-def observe_async(kernel, spin_operator, *args, qpu_id=0, shots_count=-1):
+def observe_async(kernel,
+                  spin_operator,
+                  *args,
+                  qpu_id=0,
+                  shots_count=-1,
+                  optimization_level=None):
     """
     Compute the expected value of the `spin_operator` with respect to the
     `kernel` asynchronously. If the kernel accepts arguments, it will be
@@ -225,6 +239,8 @@ def observe_async(kernel, spin_operator, *args, qpu_id=0, shots_count=-1):
           platform to target. Defaults to zero. Key-word only.
       shots_count (Optional[int]): The number of shots to use for QPU execution.
           Defaults to -1 implying no shots-based sampling. Key-word only.
+      optimization_level (Optional[int]): The quantum optimization level to
+          compile the kernel with, an integer between 0 and 3.
 
     Returns:
       :class:`AsyncObserveResult`: A future containing the result of the call
@@ -249,7 +265,8 @@ def observe_async(kernel, spin_operator, *args, qpu_id=0, shots_count=-1):
             str(len(args)) + " given and " + str(decorator.formal_arity()) +
             " expected.")
     shortName = decorator.uniqName
-    processedArgs, module = decorator.prepare_call(*args)
+    processedArgs, module = decorator.prepare_call(
+        *args, optimization_level=optimization_level)
     return cudaq_runtime.observe_async_impl(shortName, module,
                                             decorator.compiledModuleCache(),
                                             spin_operator, qpu_id, shots_count,
@@ -261,7 +278,8 @@ def observe_parallel(kernel,
                      execution,
                      *args,
                      shots_count=-1,
-                     noise_model=None):
+                     noise_model=None,
+                     optimization_level=None):
     """
     Compute the expected value of the `spin_operator` with respect to the
     `kernel`. If the input `spin_operator` is a list of `SpinOperator` then
@@ -287,6 +305,8 @@ def observe_parallel(kernel,
       noise_model (Optional[`NoiseModel`]): The optional :class:`NoiseModel` to
           add noise to the kernel execution on the simulator. Defaults to an
           empty noise model.
+      optimization_level (Optional[int]): The quantum optimization level to
+          compile the kernel with, an integer between 0 and 3.
 
     Returns:
       :class:`ObserveResult`: A data-type containing the expectation value of
@@ -314,7 +334,8 @@ def observe_parallel(kernel,
         raise RuntimeError(
             "unrecognized kernel - did you forget the @kernel attribute?")
     shortName = decorator.uniqName
-    processedArgs, module = decorator.prepare_call(*args)
+    processedArgs, module = decorator.prepare_call(
+        *args, optimization_level=optimization_level)
     return cudaq_runtime.observe_parallel_impl(shortName, module,
                                                decorator.compiledModuleCache(),
                                                execution, spin_operator,

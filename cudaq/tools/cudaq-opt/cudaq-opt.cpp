@@ -79,7 +79,7 @@ static void registerTargetPassPipeline(const std::string &pipelineName,
           const std::string message = "failed to parse the pass pipeline "
                                       "configured for target '" +
                                       pipelineName + "'";
-          llvm::report_fatal_error(llvm::StringRef(message));
+          report_fatal_error(StringRef(message));
         }
       });
 }
@@ -87,7 +87,7 @@ static void registerTargetPassPipeline(const std::string &pipelineName,
 /// Registers a named pipeline for every
 ///  - in-tree target (and, within it, every configuration-matrix entry)
 ///  - extra YAML or compiled plugin-library files passed in @p configPaths
-/// that configures a `TargetPassPipeline`.
+/// that configures an override pass pipeline in its compilation profile.
 ///
 /// A target's name and a configuration-matrix entry's name are joined with
 /// '.' (not '-') to form the registered pipeline name: target and entry
@@ -98,12 +98,17 @@ static void registerTargetPassPipeline(const std::string &pipelineName,
 /// stops a future target/entry name from containing '.' either, so
 /// registration also checks for and rejects any resulting collision
 /// outright rather than relying solely on the separator choice.
+// TODO: it seems inconsistent that we only register named pipelines (and nvq++
+// executes them) when the YAML uses 'target-pass-pipeline' to specify them.
+// Alternatives pipeline declarations such as 'jit-*-level-pipeline' options are
+// currently ignored. When this gets resolved, also add support for multi-stage
+// compilation sequences.
 static void
-registerAllTargetPassPipelines(llvm::ArrayRef<std::string> configPaths = {}) {
+registerAllTargetPassPipelines(ArrayRef<std::string> configPaths = {}) {
   cudaq::config::TargetCatalog registry;
   for (const auto &path : configPaths)
     registry.addTargetConfigFile(path);
-  llvm::StringSet<> registeredNames;
+  StringSet<> registeredNames;
   auto registerUnique = [&](const std::string &pipelineName,
                             const std::string &targetName,
                             const std::string &pipelineText) {
@@ -112,28 +117,36 @@ registerAllTargetPassPipelines(llvm::ArrayRef<std::string> configPaths = {}) {
           "duplicate target pass pipeline name '" + pipelineName +
           "': two different targets or configuration-matrix entries "
           "produced the same registered pipeline name";
-      llvm::report_fatal_error(llvm::StringRef(message));
+      report_fatal_error(StringRef(message));
     }
     registerTargetPassPipeline(pipelineName, targetName, pipelineText);
+  };
+  const auto overridePipeline =
+      [](const cudaq::config::BackendEndConfigEntry &backend) -> std::string {
+    if (backend.CompileTarget.stages.size() != 1)
+      return std::string{};
+    const auto *overridePassPipeline =
+        backend.CompileTarget.getOverridePassPipeline();
+    return overridePassPipeline ? *overridePassPipeline : std::string{};
   };
   for (const auto *entry : registry.list()) {
     const auto &config = *entry->config;
     const std::string targetName = entry->name;
     if (config.BackendConfig.has_value() &&
-        !config.BackendConfig->TargetPassPipeline.empty())
+        !overridePipeline(*config.BackendConfig).empty())
       registerUnique("target-pass-pipeline-" + targetName, targetName,
-                     config.BackendConfig->TargetPassPipeline);
+                     overridePipeline(*config.BackendConfig));
     for (const auto &entry : config.ConfigMap)
-      if (!entry.Config.TargetPassPipeline.empty())
+      if (!overridePipeline(entry.Config).empty())
         registerUnique("target-pass-pipeline-" + targetName + "." + entry.Name,
-                       targetName, entry.Config.TargetPassPipeline);
+                       targetName, overridePipeline(entry.Config));
   }
 }
 
 int main(int argc, char **argv) {
   // Set the bug report message to indicate users should file issues on
   // nvidia/cuda-quantum
-  llvm::setBugReportMsg(cudaq::bugReportMsg);
+  setBugReportMsg(cudaq::bugReportMsg);
 
   cudaq::registerAllCLOptions();
   cudaq::registerAllPasses();
@@ -142,7 +155,7 @@ int main(int argc, char **argv) {
   // MlirOptMain parses `--pass-pipeline`. Same reason as the plugin scan below.
   std::vector<std::string> extraTargetConfigs;
   for (int i = 1; i < argc; ++i) {
-    llvm::StringRef arg(argv[i]);
+    StringRef arg(argv[i]);
     if (arg.consume_front("--register-target-pipelines=") ||
         arg.consume_front("-register-target-pipelines=")) {
       extraTargetConfigs.push_back(arg.str());

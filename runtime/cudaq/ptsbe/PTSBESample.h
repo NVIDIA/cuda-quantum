@@ -69,6 +69,10 @@ void validatePTSBEPreconditions(
     quantum_platform &platform,
     std::optional<std::size_t> qpu_id = std::nullopt);
 
+/// @brief Validate the PTSBE options that do not depend on the kernel
+/// @throws std::invalid_argument if the qubit batch sizes are invalid
+void validatePTSBEOptions(const PTSBEOptions &options);
+
 /// @brief Build the PTSBE instruction sequence from a raw cudaq::Trace.
 ///
 /// @param trace Raw circuit trace (may contain Gate, Noise, and Measurement)
@@ -124,10 +128,12 @@ void cleanupTracerQubits(const Trace &kernelTrace);
 ///        already set)
 /// @param trajectories Executed trajectories
 /// @param perTrajectoryResults Per-trajectory sample results
+/// @param probabilities Per-trajectory outcome probabilities, if any
 void populateExecutionDataTrajectories(
     PTSBEExecutionData &executionData,
     std::vector<cudaq::KrausTrajectory> trajectories,
-    std::vector<cudaq::sample_result> perTrajectoryResults);
+    std::vector<cudaq::sample_result> perTrajectoryResults,
+    std::vector<std::unordered_map<std::string, double>> probabilities = {});
 
 /// @brief Build PTSBatch from a pre-built PTSBE trace
 ///
@@ -165,6 +171,7 @@ sample_result runSamplingPTSBE(KernelFunctor &&wrappedKernel,
                                const std::string &kernelName, std::size_t shots,
                                const PTSBEOptions &options = PTSBEOptions{}) {
   validatePTSBEPreconditions(platform);
+  validatePTSBEOptions(options);
 
   // Use platform noise if set; otherwise empty model
   static const cudaq::noise_model kEmptyNoiseModel;
@@ -209,14 +216,17 @@ sample_result runSamplingPTSBE(KernelFunctor &&wrappedKernel,
   // it under the policy machinery (samplePTSBE allocates the batch qubits,
   // endExecution releases them) and returns the per-trajectory results, which
   // we aggregate into the final result.
+  std::vector<std::unordered_map<std::string, double>> probabilities;
+  if (executionData && !options.proportional)
+    batch.outcomeProbabilities = &probabilities;
   auto perTrajectoryResults = executeBatch(policy, batch);
   sample_result result(aggregateResults(perTrajectoryResults));
 
   // Stage 6: attach trajectories + execution data on the result if requested
   if (executionData) {
-    populateExecutionDataTrajectories(*executionData,
-                                      std::move(batch.trajectories),
-                                      std::move(perTrajectoryResults));
+    populateExecutionDataTrajectories(
+        *executionData, std::move(batch.trajectories),
+        std::move(perTrajectoryResults), std::move(probabilities));
     result.set_execution_data(std::move(*executionData));
   }
 
@@ -287,6 +297,7 @@ runSamplingAsyncPTSBE(KernelFunctor &&wrappedKernel, quantum_platform &platform,
                       std::optional<noise_model> noise = std::nullopt) {
   // Validate upfront so exceptions are thrown in calling thread
   validatePTSBEPreconditions(platform, qpu_id);
+  validatePTSBEOptions(options);
 
   std::promise<sample_result> promise;
   auto future = promise.get_future();

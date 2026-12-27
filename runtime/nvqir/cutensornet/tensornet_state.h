@@ -14,6 +14,7 @@
 #include "tensornet_utils.h"
 #include "timing_utils.h"
 #include "cudaq/operators.h"
+#include <cstdint>
 #include <optional>
 #include <span>
 #include <unordered_map>
@@ -28,7 +29,7 @@ constexpr std::int64_t InvalidTensorIndexValue = -1;
 /// tensor device data and the tensor extents.
 struct MPSTensor {
   void *deviceData = nullptr;
-  std::vector<int64_t> extents;
+  std::vector<std::int64_t> extents;
 };
 
 // Struct captures noise channel data.
@@ -45,14 +46,14 @@ struct NoiseChannelData {
 struct AppliedTensorOp {
   void *deviceData = nullptr;
   std::optional<NoiseChannelData> noiseChannel;
-  std::vector<int32_t> targetQubitIds;
-  std::vector<int32_t> controlQubitIds;
+  std::vector<std::int32_t> targetQubitIds;
+  std::vector<std::int32_t> controlQubitIds;
   bool isAdjoint = false;
   bool isUnitary = false;
 
   /// Constructor for gate/projector operations.
-  AppliedTensorOp(void *dataPtr, const std::vector<int32_t> &targetQubits,
-                  const std::vector<int32_t> &controlQubits, bool adjoint,
+  AppliedTensorOp(void *dataPtr, const std::vector<std::int32_t> &targetQubits,
+                  const std::vector<std::int32_t> &controlQubits, bool adjoint,
                   bool unitary)
       : deviceData(dataPtr), targetQubitIds(targetQubits),
         controlQubitIds(controlQubits), isAdjoint(adjoint), isUnitary(unitary) {
@@ -62,7 +63,7 @@ struct AppliedTensorOp {
   /// Note: isAdjoint and isUnitary use default initialization (false) and
   /// should not be read for noise channel ops - check noiseChannel.has_value()
   /// first.
-  AppliedTensorOp(const std::vector<int32_t> &qubits,
+  AppliedTensorOp(const std::vector<std::int32_t> &qubits,
                   const std::vector<void *> &krausOps,
                   const std::vector<double> &probabilities)
       : targetQubitIds(qubits),
@@ -83,6 +84,16 @@ protected:
   cutensornetState_t m_quantumState;
   /// Track id of gate tensors that are applied to the state tensors.
   std::int64_t m_tensorId = InvalidTensorIndexValue;
+  /// True if the gate tensor data can be replaced (see `updateOpData`).
+  bool m_updatable = false;
+  /// `cutensornet` id of each entry in `m_tensorOps` (`updatable` states only).
+  std::vector<std::int64_t> m_tensorOpIds;
+  /// Whether the data of each entry in `m_tensorOps` can be replaced
+  /// (`updatable` states only).
+  std::vector<bool> m_tensorOpMutable;
+  /// Whether the next gate tensor is applied as mutable (`updatable` states
+  /// only).
+  bool m_applyMutable = true;
   struct TempDevicePtrDeleter {
     void operator()(void *ptr) const {
       if (ptr)
@@ -92,6 +103,9 @@ protected:
 
   // Device memory pointers to be cleaned up.
   std::vector<std::shared_ptr<void>> m_tempDevicePtrs;
+  // Workspaces of the samplers that do not fit in the scratch pad.
+  std::unordered_map<cutensornetWorkspaceDescriptor_t, std::shared_ptr<void>>
+      m_samplerWorkspaces;
   // Tensor ops that have been applied to the state.
   std::vector<AppliedTensorOp> m_tensorOps;
   ScratchDeviceMem &scratchPad;
@@ -118,6 +132,36 @@ public:
                  std::mt19937 &randomEngine);
 
   std::unique_ptr<TensorNetState> clone() const;
+
+  /// @brief Contraction plan of an observable on this state.
+  struct ExpectationPlan {
+    cutensornetStateExpectation_t expectation = nullptr;
+    cutensornetWorkspaceDescriptor_t workDesc = nullptr;
+    /// Estimated contraction cost.
+    double flops = 0.0;
+  };
+
+  /// @brief Create a copy of `other` (no noise channels) whose gate tensor
+  /// data can be replaced. If `mutableOps` is provided, only the flagged gate
+  /// tensors can be replaced.
+  static std::unique_ptr<TensorNetState>
+  createUpdatable(const TensorNetState &other,
+                  const std::vector<bool> *mutableOps = nullptr);
+
+  /// @brief True if `updateOpData(other)` is possible: same structure, and
+  /// the gate tensors that cannot be replaced have the same data.
+  bool canUpdateFrom(const TensorNetState &other) const;
+
+  /// @brief True if `other` has the same qubits and the same sequence of gates
+  /// on the same qubits, regardless of the gate data.
+  bool hasSameStructure(const TensorNetState &other) const;
+
+  /// @brief Replace the gate tensor data with those of `other` (same
+  /// structure). Contraction plans on this state remain valid.
+  void updateOpData(const TensorNetState &other);
+
+  /// @brief Returns true if the state has at least one noise channel applied.
+  bool hasNoiseChannel() const { return m_hasNoiseChannel; }
 
   /// Default number of trajectories for observe (with noise) in case no option
   /// is provided.
@@ -151,21 +195,22 @@ public:
   /// @param targetQubits Target qubit operands
   /// @param gateDeviceMem Gate unitary matrix in device memory
   /// @param adjoint Apply the adjoint of gate matrix if true
-  void applyGate(const std::vector<int32_t> &controlQubits,
-                 const std::vector<int32_t> &targetQubits, void *gateDeviceMem,
-                 bool adjoint = false);
+  void applyGate(const std::vector<std::int32_t> &controlQubits,
+                 const std::vector<std::int32_t> &targetQubits,
+                 void *gateDeviceMem, bool adjoint = false);
 
   /// @brief Apply a unitary channel
-  void applyUnitaryChannel(const std::vector<int32_t> &qubits,
+  void applyUnitaryChannel(const std::vector<std::int32_t> &qubits,
                            const std::vector<void *> &krausOps,
                            const std::vector<double> &probabilities);
   /// @brief Apply a general noise channel
-  void applyGeneralChannel(const std::vector<int32_t> &qubits,
+  void applyGeneralChannel(const std::vector<std::int32_t> &qubits,
                            const std::vector<void *> &krausOps);
   /// @brief Apply a projector matrix (non-unitary)
   /// @param proj_d Projector matrix (expected a 2x2 matrix in column major)
   /// @param qubitIdx Qubit operand
-  void applyQubitProjector(void *proj_d, const std::vector<int32_t> &qubitIdx);
+  void applyQubitProjector(void *proj_d,
+                           const std::vector<std::int32_t> &qubitIdx);
 
   /// @brief Add a number of qubits to the state.
   /// The qubits will be initialized to zero.
@@ -183,36 +228,54 @@ public:
 
   /// @brief Perform measurement sampling on the quantum state.
   std::unordered_map<std::string, size_t>
-  sample(const std::vector<int32_t> &measuredBitIds, int32_t shots,
+  sample(const std::vector<std::int32_t> &measuredBitIds, std::int32_t shots,
          bool enableCacheWorkspace);
 
   /// @brief Contract the tensor network representation to retrieve the state
   /// vector.
   std::vector<DataType>
-  getStateVector(const std::vector<int32_t> &projectedModes = {},
-                 const std::vector<int64_t> &projectedModeValues = {});
+  getStateVector(const std::vector<std::int32_t> &projectedModes = {},
+                 const std::vector<std::int64_t> &projectedModeValues = {});
 
   /// @brief Compute the reduce density matrix on a set of qubits
   ///
   /// The order of the specified qubits (`cutensornet` open state modes) will be
   /// respected when computing the RDM.
-  std::vector<DataType> computeRDM(const std::vector<int32_t> &qubits);
+  std::vector<DataType> computeRDM(const std::vector<std::int32_t> &qubits);
 
   /// Factorize the `cutensornetState_t` into matrix product state form.
   /// Returns MPS tensors in GPU device memory.
   /// Note: the caller assumes the ownership of these pointers, thus needs to
   /// clean them up properly (with cudaFree).
   std::vector<MPSTensor>
-  factorizeMPS(int64_t maxExtent, double absCutoff, double relCutoff,
+  factorizeMPS(std::int64_t maxExtent, double absCutoff, double relCutoff,
                cutensornetTensorSVDAlgo_t algo,
                const std::optional<cutensornetStateMPSGaugeOption_t> &gauge);
 
   /// @brief Compute the expectation value of an observable
   /// @param product_terms the terms of the observable (operator sum)
   /// @param numberTrajectories the number of trajectories to use
+  /// @param groupByLightCone reuse the contraction path only among terms whose
+  /// `lightcones` span the same qubits, which keeps the `lightcone`
+  /// simplification.
   std::vector<DataType>
   computeExpVals(const std::vector<cudaq::spin_op_term> &product_terms,
-                 const std::optional<std::size_t> &numberTrajectories);
+                 const std::optional<std::size_t> &numberTrajectories,
+                 bool groupByLightCone = false);
+
+  /// @brief Find the contraction path for the expectation value of an
+  /// operator. Release the plan with `destroyExpVal`.
+  /// `thoroughPathFinding` removes the path-finding time limit.
+  ExpectationPlan
+  prepareExpVal(cutensornetNetworkOperator_t tensorNetworkOperator,
+                bool thoroughPathFinding = false);
+
+  /// @brief Evaluate a contraction plan.
+  DataType computeExpVal(const ExpectationPlan &plan,
+                         const std::optional<std::size_t> &numberTrajectories);
+
+  /// @brief Release a contraction plan.
+  void destroyExpVal(ExpectationPlan &plan);
 
   /// @brief Evaluate the expectation value of a given
   /// `cutensornetNetworkOperator_t`
@@ -252,28 +315,37 @@ private:
   /// Internal method to contract the tensor network.
   /// Returns device memory pointer and size (number of elements).
   std::pair<void *, std::size_t> contractStateVectorInternal(
-      const std::vector<int32_t> &projectedModes,
-      const std::vector<int64_t> &projectedModeValues = {});
+      const std::vector<std::int32_t> &projectedModes,
+      const std::vector<std::int64_t> &projectedModeValues = {});
 
   /// Internal methods to perform MPS factorize.
   // Note: `factorizeMPS` is an end-to-end API for factorization.
   // This factorization can be split into `cutensornetStateFinalizeMPS` and
   // `cutensornetStateCompute` to facilitate reuse.
   std::vector<MPSTensor> setupMPSFactorize(
-      int64_t maxExtent, double absCutoff, double relCutoff,
+      std::int64_t maxExtent, double absCutoff, double relCutoff,
       cutensornetTensorSVDAlgo_t algo,
       const std::optional<cutensornetStateMPSGaugeOption_t> &gauge);
   void computeMPSFactorize(std::vector<MPSTensor> &mpsTensors);
 
   /// Internal methods for sampling
   std::pair<cutensornetStateSampler_t, cutensornetWorkspaceDescriptor_t>
-  prepareSample(const std::vector<int32_t> &measuredBitIds);
+  prepareSample(const std::vector<std::int32_t> &measuredBitIds);
+
+  /// Destroy a sampler from `prepareSample`, and release its workspace.
+  void releaseSample(cutensornetStateSampler_t sampler,
+                     cutensornetWorkspaceDescriptor_t workDesc);
+
+  /// Allocate the cache workspace of a prepared sampler. Returns the device
+  /// memory (to be released by the caller with `cudaFree`), or null if the
+  /// allocation failed.
+  void *attachCacheWorkspace(cutensornetWorkspaceDescriptor_t &workDesc);
 
   std::unordered_map<std::string, size_t>
   executeSample(cutensornetStateSampler_t &sampler,
                 cutensornetWorkspaceDescriptor_t &workspaceDesc,
-                const std::vector<int32_t> &measuredBitIds, int32_t shots,
-                bool enableCacheWorkspace);
+                const std::vector<std::int32_t> &measuredBitIds,
+                std::int32_t shots, bool enableCacheWorkspace);
 };
 } // namespace nvqir
 

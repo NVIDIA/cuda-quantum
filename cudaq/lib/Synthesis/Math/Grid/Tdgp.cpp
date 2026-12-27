@@ -7,7 +7,6 @@
  ******************************************************************************/
 
 #include "Math/Grid/Tdgp.h"
-
 #include "Math/Geometry/ConvexSet.h"
 #include "Math/Geometry/Rectangle.h"
 #include "Math/Grid/Odgp.h"
@@ -15,15 +14,13 @@
 #include "cudaq/Synthesis/Math/Real.h"
 #include "cudaq/Synthesis/Math/Ring/Domega.h"
 #include "llvm/Support/Debug.h"
-
 #include <algorithm>
+#include <cstdint>
 #include <utility>
 
 #define DEBUG_TYPE "cudaq-synth"
 
 namespace cudaq::synth {
-
-namespace {
 
 //===----------------------------------------------------------------------===//
 // Internal helpers
@@ -32,12 +29,10 @@ namespace {
 /// Cached constant used in the per-beta fattening factor. Held as a static
 /// to avoid the GMP/MPFR allocation that would otherwise repeat for every
 /// beta processed.
-const Real &tdgp_ten() {
+static const Real &tdgp_ten() {
   static const Real value(10.0);
   return value;
 }
-
-} // namespace
 
 //===----------------------------------------------------------------------===//
 // TdgpStepper
@@ -47,14 +42,15 @@ TdgpStepper::TdgpStepper(Integer k, const ConvexSet &setA,
                          const ConvexSet &setB, const GridOp &opG_inv,
                          Rectangle bboxA, Rectangle bboxB,
                          Interval bboxA_y_fattened, Interval bboxB_y_fattened,
-                         uint64_t max_scan_steps)
+                         std::uint64_t max_scan_steps)
     : k_(std::move(k)), setA_(&setA), setB_(&setB), opG_inv_(opG_inv),
       bboxA_(std::move(bboxA)), bboxB_(std::move(bboxB)),
       bboxA_y_fattened_(std::move(bboxA_y_fattened)),
       bboxB_y_fattened_(std::move(bboxB_y_fattened)),
       max_scan_steps_(max_scan_steps) {
   CUDAQ_SYNTH_OPEN_SUB("TdgpStepper");
-  LLVM_DEBUG(cudaq::synth::dbgs() << "k=" << static_cast<int64_t>(k_) << '\n');
+  LLVM_DEBUG(cudaq::synth::dbgs()
+             << "k=" << static_cast<std::int64_t>(k_) << '\n');
 
   // The x-anchor is a single one-shot solve: only the first solution to the
   // x-ODGP is needed as a fixed reference for the per-beta line scan. The

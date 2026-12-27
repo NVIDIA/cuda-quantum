@@ -7,20 +7,17 @@
  ******************************************************************************/
 
 #include "Math/Grid/Odgp.h"
-
 #include "Support/StreamOps.h"
 #include "llvm/Support/Debug.h"
-
 #include <algorithm>
 #include <array>
 #include <cassert>
 #include <cmath>
+#include <cstdint>
 
 #define DEBUG_TYPE "cudaq-synth"
 
 namespace cudaq::synth {
-
-namespace {
 
 //===----------------------------------------------------------------------===//
 // Internal helpers
@@ -32,7 +29,7 @@ namespace {
 /// scales with log|n|, not |n|. The chain is cached on a fixed-size local
 /// array because m grows like log log x and stays well under the 64-slot
 /// bound in practice.
-std::pair<Integer, Real> floor_log(const Real &x, const Real &y) {
+static std::pair<Integer, Real> floor_log(const Real &x, const Real &y) {
   assert(x > Real(0) && "floor_log: non-positive input (floating point error)");
 
   // Phase 1: bracket log_y(x) within [-2^m, 2^m), filling pow_y[0..m] with
@@ -66,6 +63,8 @@ std::pair<Integer, Real> floor_log(const Real &x, const Real &y) {
   return {n, r};
 }
 
+namespace {
+
 /// Cached powers of the Z[sqrt(2)] fundamental unit lambda = 1 + sqrt(2),
 /// including the sqrt(2)-conjugate lambda* = 1 - sqrt(2) and the inverse
 /// lambda^-1 = -lambda* = -1 + sqrt(2). The real-valued projections are
@@ -77,6 +76,7 @@ struct LambdaPowers {
   Real lambda_n_real;
   Real lambda_conj_n_real;
 };
+} // namespace
 
 /// Thread-local memoized table indexed by exponent. The first call eagerly
 /// fills the first ~10 entries (covering the common shallow-rescale case)
@@ -88,7 +88,7 @@ struct LambdaPowers {
 /// tighter epsilon would keep reading the projections computed for an earlier,
 /// looser one. The ZSqrt2 components are exact and precision-independent, but
 /// rebuilding them alongside keeps the entries consistent for one flag.
-const LambdaPowers &get_lambda_powers(const Integer &n) {
+static const LambdaPowers &get_lambda_powers(const Integer &n) {
   assert(n >= 0 && "get_lambda_powers requires non-negative exponent");
   size_t idx = static_cast<size_t>(n);
   static thread_local std::vector<LambdaPowers> cache;
@@ -121,13 +121,11 @@ const LambdaPowers &get_lambda_powers(const Integer &n) {
   return cache[idx];
 }
 
-} // namespace
-
 //===----------------------------------------------------------------------===//
 // OdgpStepper
 //===----------------------------------------------------------------------===//
 
-OdgpStepper::OdgpStepper(Interval I, Interval J, uint64_t max_scan_steps)
+OdgpStepper::OdgpStepper(Interval I, Interval J, std::uint64_t max_scan_steps)
     : max_scan_steps_(max_scan_steps) {
   CUDAQ_SYNTH_OPEN_SUB("OdgpStepper");
   LLVM_DEBUG(cudaq::synth::dbgs()
@@ -505,23 +503,20 @@ void OdgpStepper::refine_range_against_bounds(
 // OdgpWithParityStepper
 //===----------------------------------------------------------------------===//
 
-namespace {
-
 /// Pre-rescale I for the parity transform: the inner OdgpStepper enumerates
 /// in a coordinate where the parity constraint is folded into a shift and
 /// a 1/sqrt(2) factor.
-Interval scaled_parity_I(const Interval &I, int p) {
+static Interval scaled_parity_I(const Interval &I, int p) {
   return (I + (-static_cast<Real>(p))) * (Real::sqrt2() / 2);
 }
-Interval scaled_parity_J(const Interval &J, int p) {
+
+static Interval scaled_parity_J(const Interval &J, int p) {
   return (J + (-static_cast<Real>(p))) * (-Real::sqrt2() / 2);
 }
 
-} // namespace
-
 OdgpWithParityStepper::OdgpWithParityStepper(Interval I, Interval J,
                                              ZSqrt2 parity_hint,
-                                             uint64_t max_scan_steps)
+                                             std::uint64_t max_scan_steps)
     : inner_(scaled_parity_I(I, parity_hint.parity()),
              scaled_parity_J(J, parity_hint.parity()), max_scan_steps),
       parity_p_(parity_hint.parity()) {
@@ -558,11 +553,11 @@ const ZSqrt2 *OdgpWithParityStepper::next() {
 //===----------------------------------------------------------------------===//
 
 OdgpScaledStepper::OdgpScaledStepper(Interval I, Interval J, Integer denom_exp,
-                                     uint64_t max_scan_steps)
+                                     std::uint64_t max_scan_steps)
     : denom_exp_(std::move(denom_exp)) {
   CUDAQ_SYNTH_OPEN_SUB("OdgpScaledStepper");
   LLVM_DEBUG(cudaq::synth::dbgs()
-             << "denom_exp=" << static_cast<int64_t>(denom_exp_)
+             << "denom_exp=" << static_cast<std::int64_t>(denom_exp_)
              << ", I_width=" << I.width() << ", J_width=" << J.width() << '\n');
   // Scale I and J by sqrt(2)^denom_exp; the J side picks up a sign flip for
   // odd exponents because the sqrt(2)-conjugation sends sqrt(2) -> -sqrt(2).
@@ -594,10 +589,10 @@ const DSqrt2 *OdgpScaledStepper::next() {
 
 OdgpScaledWithParityStepper::OdgpScaledWithParityStepper(
     Interval I, Interval J, Integer denom_exp, DSqrt2 parity_hint,
-    uint64_t max_scan_steps) {
+    std::uint64_t max_scan_steps) {
   CUDAQ_SYNTH_OPEN_SUB("OdgpScaledWithParityStepper");
   LLVM_DEBUG(cudaq::synth::dbgs()
-             << "denom_exp=" << static_cast<int64_t>(denom_exp)
+             << "denom_exp=" << static_cast<std::int64_t>(denom_exp)
              << ", parity=" << parity_hint << '\n');
 
   // denom_exp == 0 is the parity-only base case; positive exponents reduce

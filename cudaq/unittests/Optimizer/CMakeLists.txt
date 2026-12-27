@@ -14,11 +14,15 @@ add_cudaq_unittest("OptimizerUnitTests" "optimizer-unit-tests"
         DecompositionPatternsTest.cpp
         DecompositionPatternSelectionTest.cpp
         CliffordTSynthesisTester.cpp
+        U3SynthesisTester.cpp
+        StatePreparationTest.cpp
+        SingleQubitChainTest.cpp
     INCLUDES
         ${CMAKE_SOURCE_DIR}/runtime
         ${CMAKE_SOURCE_DIR}/cudaq/lib/Optimizer/Transforms
     LINKED_LIBS
         MLIRArithDialect
+        MLIRControlFlowDialect
         MLIRFuncDialect
         MLIRTransforms
         MLIRParser
@@ -51,6 +55,26 @@ add_cudaq_unittest("AnalysisPassUnitTests" "analysis-passes"
 )
 
 create_cudaq_unittest_check_target("AnalysisPassUnitTests" "analysis-passes")
+
+add_cudaq_unittest("OutlinePartitionsTests" "outline-partitions"
+    SOURCES
+        OutlinePartitionsTest.cpp
+    INCLUDES
+        ${CMAKE_SOURCE_DIR}/cudaq/lib/Optimizer/Transforms
+    LINKED_LIBS
+        MLIRArithDialect
+        MLIRFuncDialect
+        MLIRParser
+        MLIRPass
+        MLIRIR
+        QuakeDialect
+        CCDialect
+        OptTransforms
+    COMPILE_OPTS
+      -fno-rtti
+)
+
+create_cudaq_unittest_check_target("OutlinePartitionsTests" "outline-partitions")
 
 add_cudaq_unittest("DeviceUnitTests" "device-unit-tests"
     SOURCES

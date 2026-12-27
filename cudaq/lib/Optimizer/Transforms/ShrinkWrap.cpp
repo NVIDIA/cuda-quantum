@@ -77,6 +77,7 @@ struct SinkTarget {
                                   : loopOp.getElseRegion();
   }
 };
+} // namespace
 
 // The chain of sink targets structurally containing `op`, from outermost to
 // innermost, stopping at (not including) `funcBody`. A `cc.loop`'s
@@ -268,6 +269,8 @@ static void shrinkWrapInto(cudaq::cc::AllocaOp alloca, Region &targetRegion) {
   builder.setInsertionPointToStart(falseBlock);
   cudaq::cc::ContinueOp::create(builder, loc, payload);
 }
+
+namespace {
 
 class ShrinkWrapPass : public cudaq::opt::impl::ShrinkWrapBase<ShrinkWrapPass> {
 public:

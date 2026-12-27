@@ -1,0 +1,100 @@
+// ========================================================================== //
+// Copyright (c) 2026 NVIDIA Corporation & Affiliates.                        //
+// All rights reserved.                                                       //
+//                                                                            //
+// This source code and the accompanying materials are made available under   //
+// the terms of the Apache License 2.0 which accompanies this distribution.   //
+// ========================================================================== //
+
+// RUN: cudaq-opt --dqe %s | FileCheck %s
+
+// Dead quantum elimination has no barrier to respect. An atomic quantum
+// region may not allocate or measure, and a qubit that nothing acts on is dead
+// whether or not atomic regions are present. These tests check that DQE
+// removes dead qubits next to and across atomic regions, and keeps every qubit
+// that an atomic region does act on.
+
+// A dead reference qubit is removed, and the qubit that the atomic region
+// acts on is kept.
+func.func @dead_ref_next_to_atomic_scope() {
+  %dead = quake.alloca !quake.ref
+  %live = quake.alloca !quake.ref
+  cc.scope atomic {
+    quake.h %live : (!quake.ref) -> ()
+    cc.continue
+  }
+  quake.dealloc %live : !quake.ref
+  quake.dealloc %dead : !quake.ref
+  return
+}
+
+// CHECK-LABEL: func.func @dead_ref_next_to_atomic_scope(
+// CHECK:         %[[LIVE:.*]] = quake.alloca !quake.ref
+// CHECK-NOT:     quake.alloca
+// CHECK:         cc.scope atomic {
+// CHECK-NEXT:      quake.h %[[LIVE]]
+// CHECK-NEXT:    }
+// CHECK-NEXT:    quake.dealloc %[[LIVE]]
+// CHECK-NOT:     quake.dealloc
+
+// A dead wire is removed next to an atomic region, and the wire that the
+// region acts on is kept.
+func.func @dead_wire_next_to_atomic_scope(%arg0: !quake.wire) -> !quake.wire {
+  %dead = quake.null_wire
+  %live = cc.scope -> (!quake.wire) atomic {
+    %0 = quake.h %arg0 : (!quake.wire) -> !quake.wire
+    cc.continue %0 : !quake.wire
+  }
+  quake.sink %dead : !quake.wire
+  return %live : !quake.wire
+}
+
+// CHECK-LABEL: func.func @dead_wire_next_to_atomic_scope(
+// CHECK-NOT:     quake.null_wire
+// CHECK:         %[[LIVE:.*]] = cc.scope -> (!quake.wire) atomic {
+// CHECK-NEXT:      %[[H:.*]] = quake.h %arg0
+// CHECK-NEXT:      cc.continue %[[H]]
+// CHECK-NEXT:    }
+// CHECK-NOT:     quake.sink
+// CHECK:         return %[[LIVE]]
+
+// The wire is dead even when its `sink` is inside the atomic region. The
+// region may not allocate, but it may release a wire, and releasing a wire
+// that nothing acted on is not an operation that the region needs.
+func.func @dead_wire_sunk_inside_atomic_scope(%arg0: !quake.wire) -> !quake.wire {
+  %dead = quake.null_wire
+  %live = cc.scope -> (!quake.wire) atomic {
+    %0 = quake.h %arg0 : (!quake.wire) -> !quake.wire
+    quake.sink %dead : !quake.wire
+    cc.continue %0 : !quake.wire
+  }
+  return %live : !quake.wire
+}
+
+// CHECK-LABEL: func.func @dead_wire_sunk_inside_atomic_scope(
+// CHECK-NOT:     quake.null_wire
+// CHECK:         cc.scope -> (!quake.wire) atomic {
+// CHECK-NEXT:      %[[H:.*]] = quake.h %arg0
+// CHECK-NOT:       quake.sink
+// CHECK:           cc.continue %[[H]]
+// CHECK-NEXT:    }
+
+// A wire that an atomic region acts on is live and is kept, even when the
+// region is the only thing that touches it.
+func.func @wire_acted_on_in_atomic_scope_is_kept() {
+  %w = quake.null_wire
+  %r = cc.scope -> (!quake.wire) atomic {
+    %0 = quake.h %w : (!quake.wire) -> !quake.wire
+    cc.continue %0 : !quake.wire
+  }
+  quake.sink %r : !quake.wire
+  return
+}
+
+// CHECK-LABEL: func.func @wire_acted_on_in_atomic_scope_is_kept(
+// CHECK:         %[[W:.*]] = quake.null_wire
+// CHECK:         %[[R:.*]] = cc.scope -> (!quake.wire) atomic {
+// CHECK-NEXT:      %[[H:.*]] = quake.h %[[W]]
+// CHECK-NEXT:      cc.continue %[[H]]
+// CHECK-NEXT:    }
+// CHECK-NEXT:    quake.sink %[[R]]

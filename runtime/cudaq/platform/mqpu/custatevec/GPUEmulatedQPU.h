@@ -22,8 +22,10 @@ public:
 
   void enqueue(QuantumTask &task) override;
 
-  KernelThunkResultType unifiedLaunchModule(const cudaq::AnyModule &module,
-                                            cudaq::KernelArgs args) override;
+  using QPU::launchKernel;
+  KernelThunkResultType launchKernel(const other_policies &policy,
+                                     const CompiledModule &module,
+                                     KernelArgs args) override;
 
   void configureExecutionContext(ExecutionContext &context) const override;
   void beginExecution() override;

@@ -281,11 +281,14 @@ inline sample_result launchAnalogKernel(const std::string &kernel_name,
   sample_policy policy;
   policy.options.shots = shots_count;
   policy.kernelName = kernel_name;
-  ExecutionContext ctx(sample_policy::name, shots_count, qpu_id);
-  return detail::launch(policy, qpu_id, ctx, platform, [&]() {
-    [[maybe_unused]] auto dynamicResult = cudaq::altLaunchKernel(
-        kernel_name.c_str(), KernelThunkType(nullptr),
-        const_cast<char *>(program.c_str()), program.size(), 0);
+  return detail::launch(policy, qpu_id, platform, [&]() {
+    // Analog programs are not JIT-compiled: launch them as they are.
+    const auto invocation = cudaq::claimInvocationContext();
+    [[maybe_unused]] auto dynamicResult = cudaq::launchKernel(
+        CompiledModule{SourceModule{kernel_name, KernelThunkType(nullptr)}},
+        KernelArgs::PackedArgs{const_cast<char *>(program.c_str()),
+                               program.size(), 0},
+        invocation.launchOptions, *invocation.endpoint);
   });
 }
 
@@ -297,14 +300,31 @@ launchAnalogKernelAsync(const std::string &kernel_name,
     throw std::runtime_error("Unexpected type of kernel.");
 
   auto &platform = cudaq::get_platform();
+  if (!platform.is_remote(qpu_id)) {
+    // As for digital emulation, run the synchronous launch on the QPU's
+    // execution queue. The random seed is thread-local, so carry it over.
+    std::size_t seed = cudaq::get_random_seed();
+    KernelExecutionTask task([=]() {
+      // The worker thread keeps its seed between launches: reset it to the
+      // caller's, also when that is unset (0).
+      if (cudaq::get_random_seed() != seed)
+        cudaq::set_random_seed(seed);
+      return launchAnalogKernel(kernel_name, program, shots_count, qpu_id);
+    });
+    return async_sample_result(
+        detail::future(platform.enqueueAsyncTask(qpu_id, task)));
+  }
   async_sample_policy policy;
   policy.inner.options.shots = shots_count;
   policy.inner.kernelName = kernel_name;
-  ExecutionContext ctx(sample_policy::name, shots_count, qpu_id);
-  return detail::launch(policy, qpu_id, ctx, platform, [&]() {
-    [[maybe_unused]] auto dynamicResult = cudaq::altLaunchKernel(
-        kernel_name.c_str(), KernelThunkType(nullptr),
-        const_cast<char *>(program.c_str()), program.size(), 0);
+  return detail::launch(policy, qpu_id, platform, [&]() {
+    // Analog programs are not JIT-compiled: launch them as they are.
+    const auto invocation = cudaq::claimInvocationContext();
+    [[maybe_unused]] auto dynamicResult = cudaq::launchKernel(
+        CompiledModule{SourceModule{kernel_name, KernelThunkType(nullptr)}},
+        KernelArgs::PackedArgs{const_cast<char *>(program.c_str()),
+                               program.size(), 0},
+        invocation.launchOptions, *invocation.endpoint);
   });
 }
 

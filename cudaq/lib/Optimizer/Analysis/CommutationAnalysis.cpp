@@ -21,6 +21,8 @@
 #include "mlir/Interfaces/SideEffectInterfaces.h"
 #include <algorithm>
 #include <functional>
+#include <iterator>
+#include <map>
 #include <optional>
 #include <utility>
 
@@ -61,17 +63,17 @@ struct OperationView {
   // other non-unitary operation views leave it null.
   cudaq::quake::OperatorInterface operatorInterface;
   // Controls in operand order, including their positive or negative polarity.
-  llvm::SmallVector<ControlUse> controls;
+  SmallVector<ControlUse> controls;
   // Targets in operand order, preserving positional gate semantics.
-  llvm::SmallVector<QubitId> targets;
+  SmallVector<QubitId> targets;
   // Unique role and control polarity for each supported qubit.
-  llvm::DenseMap<QubitId, qubit_role> roles;
+  DenseMap<QubitId, qubit_role> roles;
 };
 
 // Analysis-local Pauli product keyed by qubit rather than IR target order.
 // This normalized form makes shared-qubit parity checks order-independent.
 struct PauliAction {
-  llvm::DenseMap<QubitId, Pauli> terms;
+  DenseMap<QubitId, Pauli> terms;
 };
 } // namespace
 
@@ -586,7 +588,7 @@ static CommutationResult dispatchRules(const OperationView &lhs,
   return indeterminate(commutation_reason::no_applicable_rule);
 }
 
-// Populate the normalized view used by commutation rules. Resolve scalar wire
+// Populate the normalized view used by commutation rules. Resolve wire
 // controls and targets to analysis-local qubit IDs, record their roles and
 // control polarities, and reject unmapped or duplicate qubit uses.
 static std::optional<commutation_reason>
@@ -594,7 +596,7 @@ populateOperationView(OperationView &view,
                       const QubitIdentityAnalysis &qubitIdentity) {
   // A supported operation view may use a qubit in only one control or target
   // role, so the role index also rejects duplicates across both groups.
-  llvm::SmallVector<Value> targets;
+  SmallVector<Value> targets;
 
   if (auto quantumOperator = view.operatorInterface) {
     // Operators contribute ordered controls, their polarities, and ordered
@@ -703,7 +705,7 @@ Value CommutationAnalysis::getIdentityBoundaryWire(Operation *operation) {
 }
 
 bool CommutationAnalysis::collectScopeWireCaptures(
-    Operation *operation, llvm::SmallVectorImpl<Value> &captures) {
+    Operation *operation, SmallVectorImpl<Value> &captures) {
   auto scope = dyn_cast<cudaq::cc::ScopeOp>(operation);
   if (!scope || scope.getAtomicQuantumRegionAttr() ||
       !scope.getInitRegion().hasOneBlock())
@@ -717,12 +719,12 @@ bool CommutationAnalysis::collectScopeWireCaptures(
     if (isIgnorableNonQuantumOperation(nested))
       return WalkResult::advance();
 
-    auto isScalarWire = [](Type type) {
+    auto isWireOrClassical = [](Type type) {
       return !cudaq::quake::isQuantumType(type) ||
              isa<cudaq::quake::WireType>(type);
     };
-    if (!llvm::all_of(nested->getOperandTypes(), isScalarWire) ||
-        !llvm::all_of(nested->getResultTypes(), isScalarWire))
+    if (!llvm::all_of(nested->getOperandTypes(), isWireOrClassical) ||
+        !llvm::all_of(nested->getResultTypes(), isWireOrClassical))
       return WalkResult::interrupt();
 
     for (Value operand : nested->getOperands()) {
@@ -733,7 +735,7 @@ bool CommutationAnalysis::collectScopeWireCaptures(
         captures.push_back(operand);
     }
 
-    if (cudaq::quake::detail::getScalarWireFlow(nested) ||
+    if (cudaq::quake::detail::getWireFlow(nested) ||
         isa<cudaq::quake::NullWireOp, cudaq::quake::SinkOp,
             cudaq::cc::ContinueOp>(nested))
       return WalkResult::advance();
@@ -742,11 +744,11 @@ bool CommutationAnalysis::collectScopeWireCaptures(
   return !result.wasInterrupted();
 }
 
-static std::optional<llvm::SmallVector<QubitId>>
+static std::optional<SmallVector<QubitId>>
 resolveQubitSupport(ValueRange values,
                     const QubitIdentityAnalysis &qubitIdentity) {
-  llvm::SmallVector<QubitId> support;
-  llvm::DenseSet<QubitId> seen;
+  SmallVector<QubitId> support;
+  DenseSet<QubitId> seen;
   for (Value value : values) {
     if (!isa<cudaq::quake::WireType>(value.getType()))
       return std::nullopt;
@@ -781,21 +783,19 @@ class cudaq::quake::detail::LogicalQubitOperationIndex {
     unsigned ordinal;
     unsigned segment;
     bool isSegmentBoundary;
-    llvm::SmallVector<QubitId> support;
+    SmallVector<QubitId> support;
   };
 
-  // Store an operation in block order under each logical qubit it may affect.
-  // The copied ordinal makes those ordered lists directly searchable.
-  struct IndexedOperation {
-    Operation *operation;
-    unsigned ordinal;
-  };
+  // Key each operation by its stable block ordinal so erasing a gate in the
+  // middle of a long per-qubit sequence costs logarithmic time. The container
+  // must stay ordered. Every backward walk seeks to an ordinal with
+  // `upper_bound` and then iterates in descending ordinal order.
+  using OrderedOperations = std::map<unsigned, Operation *>;
 
   // Group the per-qubit operation lists within one searchable block interval.
   // A multi-qubit operation appears in every list it affects.
   struct Segment {
-    llvm::DenseMap<QubitId, llvm::SmallVector<IndexedOperation>>
-        operationsByQubit;
+    DenseMap<QubitId, OrderedOperations> operationsByQubit;
   };
 
   // Hold the indexed positions that bound one backward walk.
@@ -806,18 +806,7 @@ class cudaq::quake::detail::LogicalQubitOperationIndex {
 
   // Track one per-qubit operation list during a multi-qubit backward merge.
   struct OperationCursor {
-    llvm::ArrayRef<IndexedOperation> operations;
-    std::ptrdiff_t index;
-
-    const IndexedOperation *current() const {
-      return index < 0 ? nullptr : &operations[index];
-    }
-
-    void advancePast(unsigned ordinal) {
-      if (const IndexedOperation *operation = current();
-          operation && operation->ordinal == ordinal)
-        --index;
-    }
+    OrderedOperations::const_reverse_iterator current, end;
   };
 
 public:
@@ -907,9 +896,8 @@ public:
 
   bool hasPendingInsertions() const { return !pendingInsertions.empty(); }
 
-  bool
-  tryWalkPriorOperations(Operation *anchor, Operation *inclusiveUpperBound,
-                         llvm::function_ref<bool(Operation *)> visitor) const {
+  bool tryWalkPriorOperations(Operation *anchor, Operation *inclusiveUpperBound,
+                              function_ref<bool(Operation *)> visitor) const {
     auto walkPositions = findWalkPositions(anchor, inclusiveUpperBound);
     if (!walkPositions)
       return false;
@@ -917,7 +905,7 @@ public:
     // Reuse the anchor support stored with its index position instead of
     // resolving the same identities for every search. This also keeps QubitId
     // storage private to the index.
-    llvm::ArrayRef<QubitId> anchorSupport = walkPositions->anchor->support;
+    ArrayRef<QubitId> anchorSupport = walkPositions->anchor->support;
     if (walkPositions->anchor->segment != walkPositions->upper->segment)
       return true;
 
@@ -944,71 +932,61 @@ private:
     return WalkPositions{&anchorPosition->second, &upperPosition->second};
   }
 
-  static std::ptrdiff_t
-  findLastOperationAtOrBefore(llvm::ArrayRef<IndexedOperation> operations,
-                              unsigned upperOrdinal) {
-    auto end = std::upper_bound(
-        operations.begin(), operations.end(), upperOrdinal,
-        [](unsigned ordinal, const IndexedOperation &operation) {
-          return ordinal < operation.ordinal;
-        });
-    return std::distance(operations.begin(), end) - 1;
-  }
-
-  void
-  walkQubitOperations(const Segment &segment, QubitId qubitId,
-                      unsigned upperOrdinal,
-                      llvm::function_ref<bool(Operation *)> visitor) const {
+  void walkQubitOperations(const Segment &segment, QubitId qubitId,
+                           unsigned upperOrdinal,
+                           function_ref<bool(Operation *)> visitor) const {
     auto operations = segment.operationsByQubit.find(qubitId);
     if (operations == segment.operationsByQubit.end())
       return;
-    for (std::ptrdiff_t index =
-             findLastOperationAtOrBefore(operations->second, upperOrdinal);
-         index >= 0; --index)
-      if (!visitor(operations->second[index].operation))
+    const auto &ordered = operations->second;
+    for (auto it =
+             std::make_reverse_iterator(ordered.upper_bound(upperOrdinal));
+         it != ordered.rend(); ++it)
+      if (!visitor(it->second))
         break;
   }
 
-  void
-  walkMergedOperations(const Segment &segment,
-                       llvm::ArrayRef<QubitId> anchorSupport,
-                       unsigned upperOrdinal,
-                       llvm::function_ref<bool(Operation *)> visitor) const {
+  void walkMergedOperations(const Segment &segment,
+                            ArrayRef<QubitId> anchorSupport,
+                            unsigned upperOrdinal,
+                            function_ref<bool(Operation *)> visitor) const {
     auto cursors = makeOperationCursors(segment, anchorSupport, upperOrdinal);
-    while (const IndexedOperation *next = findNextOperation(cursors)) {
+    while (const auto *next = findNextOperation(cursors)) {
       // Advance every list at this ordinal because a multi-qubit operation
       // appears in several lists but should be visited only once.
       for (OperationCursor &cursor : cursors)
-        cursor.advancePast(next->ordinal);
-      if (!visitor(next->operation))
+        if (cursor.current != cursor.end &&
+            cursor.current->first == next->first)
+          ++cursor.current;
+      if (!visitor(next->second))
         return;
     }
   }
 
-  llvm::SmallVector<OperationCursor>
-  makeOperationCursors(const Segment &segment,
-                       llvm::ArrayRef<QubitId> anchorSupport,
+  SmallVector<OperationCursor>
+  makeOperationCursors(const Segment &segment, ArrayRef<QubitId> anchorSupport,
                        unsigned upperOrdinal) const {
-    llvm::SmallVector<OperationCursor> cursors;
+    SmallVector<OperationCursor> cursors;
     for (QubitId qubitId : anchorSupport) {
       auto operations = segment.operationsByQubit.find(qubitId);
       if (operations == segment.operationsByQubit.end())
         continue;
-      std::ptrdiff_t index =
-          findLastOperationAtOrBefore(operations->second, upperOrdinal);
-      if (index >= 0)
-        cursors.push_back({operations->second, index});
+      const auto &ordered = operations->second;
+      auto current =
+          std::make_reverse_iterator(ordered.upper_bound(upperOrdinal));
+      if (current != ordered.rend())
+        cursors.push_back({current, ordered.rend()});
     }
     return cursors;
   }
 
-  static const IndexedOperation *
-  findNextOperation(llvm::ArrayRef<OperationCursor> cursors) {
-    const IndexedOperation *next = nullptr;
+  static const OrderedOperations::value_type *
+  findNextOperation(ArrayRef<OperationCursor> cursors) {
+    const OrderedOperations::value_type *next = nullptr;
     for (const OperationCursor &cursor : cursors) {
-      const IndexedOperation *current = cursor.current();
-      if (current && (!next || current->ordinal > next->ordinal))
-        next = current;
+      if (cursor.current != cursor.end &&
+          (!next || cursor.current->first > next->first))
+        next = &*cursor.current;
     }
     return next;
   }
@@ -1017,24 +995,24 @@ private:
   // analysis. Known support adds the operation under every affected qubit.
   // Unknown support starts a new segment because the matcher cannot prove it
   // safe to cross for any anchor with known support.
-  static std::optional<llvm::SmallVector<QubitId>>
+  static std::optional<SmallVector<QubitId>>
   classifyOperationForIndex(Operation *operation,
                             const QubitIdentityAnalysis &qubitIdentity) {
     if (CommutationAnalysis::isIgnorableNonQuantumOperation(operation) ||
         isa<cudaq::quake::AllocaOp, cudaq::quake::NullWireOp>(operation))
-      return llvm::SmallVector<QubitId>{};
+      return SmallVector<QubitId>{};
 
     if (operation->getNumRegions() != 0) {
-      llvm::SmallVector<Value> captures;
+      SmallVector<Value> captures;
       if (!CommutationAnalysis::collectScopeWireCaptures(operation, captures))
         return std::nullopt;
       return resolveQubitSupport(captures, qubitIdentity);
     }
 
-    if (auto flow = cudaq::quake::detail::getScalarWireFlow(operation))
+    if (auto flow = cudaq::quake::detail::getWireFlow(operation))
       return resolveQubitSupport(flow->inputs, qubitIdentity);
 
-    llvm::SmallVector<Value, 1> support;
+    SmallVector<Value, 1> support;
     if (Value wire = CommutationAnalysis::getIdentityBoundaryWire(operation))
       support.push_back(wire);
     else if (auto sink = dyn_cast<cudaq::quake::SinkOp>(operation))
@@ -1053,15 +1031,9 @@ private:
       auto operations = segment.operationsByQubit.find(qubitId);
       assert(operations != segment.operationsByQubit.end() &&
              "operation is missing from its logical-qubit index");
-      auto indexedOperation = std::lower_bound(
-          operations->second.begin(), operations->second.end(),
-          position.ordinal,
-          [](const IndexedOperation &candidate, unsigned ordinal) {
-            return candidate.ordinal < ordinal;
-          });
+      auto indexedOperation = operations->second.find(position.ordinal);
       assert(indexedOperation != operations->second.end() &&
-             indexedOperation->ordinal == position.ordinal &&
-             indexedOperation->operation == operation &&
+             indexedOperation->second == operation &&
              "operation is missing from its logical-qubit index");
       operations->second.erase(indexedOperation);
     }
@@ -1073,23 +1045,19 @@ private:
     Segment &segment = segments[position.segment];
     for (QubitId qubitId : position.support) {
       auto &operations = segment.operationsByQubit[qubitId];
-      auto insertion = std::lower_bound(
-          operations.begin(), operations.end(), position.ordinal,
-          [](const IndexedOperation &operation, unsigned ordinal) {
-            return operation.ordinal < ordinal;
-          });
-      operations.insert(insertion, {operation, position.ordinal});
+      // Index construction appends in block order.
+      operations.emplace_hint(operations.end(), position.ordinal, operation);
     }
   }
 
-  llvm::DenseMap<Operation *, OperationPosition> positions;
-  llvm::SmallVector<Segment> segments;
+  DenseMap<Operation *, OperationPosition> positions;
+  SmallVector<Segment> segments;
   // A relevant insertion has no index position. Remember it so the next walk
   // rebuilds the index before using the old order.
-  llvm::DenseSet<Operation *> pendingInsertions;
+  DenseSet<Operation *> pendingInsertions;
 };
 
-llvm::StringRef
+StringRef
 cudaq::quake::detail::getCommutationReasonId(commutation_reason reason) {
   switch (reason) {
   case commutation_reason::disjoint_support:
@@ -1183,7 +1151,7 @@ bool CommutationAnalysis::haveSameOrderedQuantumOperands(Operation *lhs,
 
 bool CommutationAnalysis::tryWalkPriorOperations(
     Operation *anchor, Operation *inclusiveUpperBound,
-    llvm::function_ref<bool(Operation *)> visitor) {
+    function_ref<bool(Operation *)> visitor) {
   if (!anchor || !inclusiveUpperBound || anchor->getBlock() != block ||
       inclusiveUpperBound->getBlock() != block)
     return false;
@@ -1193,7 +1161,7 @@ bool CommutationAnalysis::tryWalkPriorOperations(
   if (!operationIndex) {
     // Avoid a block-wide build until the anchor has known support that can use
     // the index.
-    auto flow = cudaq::quake::detail::getScalarWireFlow(anchor);
+    auto flow = cudaq::quake::detail::getWireFlow(anchor);
     if (!flow)
       return false;
     auto support = resolveQubitSupport(flow->inputs, *qubitIdentity);

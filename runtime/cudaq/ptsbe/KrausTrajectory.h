@@ -17,6 +17,7 @@
 #include <ranges>
 #include <stdexcept>
 #include <string>
+#include <unordered_map>
 #include <vector>
 
 namespace cudaq {
@@ -58,6 +59,9 @@ struct KrausTrajectory {
 
   /// @brief The measurement results for this specific trajectory
   CountsDictionary measurement_counts;
+  /// @brief Probability of each outcome, given this trajectory. Only filled
+  /// for non-proportional sampling.
+  std::unordered_map<std::string, double> measurement_probabilities;
 
   /// @brief Default constructor
   KrausTrajectory() = default;

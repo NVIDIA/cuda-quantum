@@ -50,12 +50,12 @@ public:
       return;
     }
     // Build the call graph of the module
-    const mlir::CallGraph callGraph(moduleOp);
+    const CallGraph callGraph(moduleOp);
     // Use PostOrderTraversal to get the ordered list of FuncOps and a map of
     // callers for each function.
-    llvm::ReversePostOrderTraversal<const mlir::CallGraph *> rpot(&callGraph);
-    llvm::SmallVector<func::FuncOp> funcOps;
-    llvm::DenseMap<func::FuncOp, llvm::SmallVector<func::FuncOp>> callerOps;
+    llvm::ReversePostOrderTraversal<const CallGraph *> rpot(&callGraph);
+    SmallVector<func::FuncOp> funcOps;
+    DenseMap<func::FuncOp, SmallVector<func::FuncOp>> callerOps;
     for (auto &node : rpot) {
       if (node->isExternal())
         continue;
@@ -94,7 +94,7 @@ public:
       for (auto caller : callers) {
 
         LLVM_DEBUG(llvm::dbgs() << "  Caller: " << caller.getName() << "\n\n");
-        if (auto boolAttr = dyn_cast_if_present<mlir::BoolAttr>(
+        if (auto boolAttr = dyn_cast_if_present<BoolAttr>(
                 callee->getAttr("qubitMeasurementFeedback"))) {
           if (boolAttr.getValue()) {
             LLVM_DEBUG(llvm::dbgs()

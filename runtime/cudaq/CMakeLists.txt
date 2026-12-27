@@ -14,6 +14,7 @@ add_library(${LIBRARY_NAME}
   SHARED
     cudaq.cpp
     CompiledModuleExecution.cpp
+    KernelLaunch.cpp
     realtime.cpp
     target_control.cpp
     algorithms/draw.cpp
@@ -70,14 +71,11 @@ if (CUDA_FOUND)
       $<$<BOOL:${CUDAQ_ENABLE_NLOPT}>:cudaq::cudaq-nlopt>
       $<$<BOOL:${CUDAQ_ENABLE_ENSMALLEN}>:cudaq::cudaq-ensmallen>
       cudaq-logger
-      CUDAQTargetConfig
+      CUDAQTargetCatalog
     PRIVATE
-      cudaqMLIR
       nvqir
       fmt::fmt-header-only
       CUDA::cudart_static
-      CUDAQTargetConfigYaml
-      CUDAQTargetDatabase
   )
 
   target_compile_definitions(${LIBRARY_NAME} PRIVATE CUDAQ_HAS_CUDA)
@@ -98,13 +96,10 @@ else()
       $<$<BOOL:${CUDAQ_ENABLE_NLOPT}>:cudaq::cudaq-nlopt>
       $<$<BOOL:${CUDAQ_ENABLE_ENSMALLEN}>:cudaq::cudaq-ensmallen>
       cudaq-logger
-      CUDAQTargetConfig
+      CUDAQTargetCatalog
     PRIVATE
-      cudaqMLIR
       nvqir
       fmt::fmt-header-only
-      CUDAQTargetConfigYaml
-      CUDAQTargetDatabase
   )
 endif()
 

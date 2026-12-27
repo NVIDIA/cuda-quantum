@@ -34,8 +34,7 @@ using namespace mlir;
 // has the format `array<i1 x N>` where N is the total number of measurement
 // results. The generated call is: `__quantum__rt__array_record_output(N,
 // label)`.
-static LogicalResult insertArrayRecordingCall(OpBuilder &builder,
-                                              mlir::Location loc,
+static LogicalResult insertArrayRecordingCall(OpBuilder &builder, Location loc,
                                               size_t resultCount) {
   if (resultCount == 0)
     return success();

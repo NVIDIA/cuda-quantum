@@ -1,0 +1,81 @@
+// ========================================================================== //
+// Copyright (c) 2026 NVIDIA Corporation & Affiliates.                        //
+// All rights reserved.                                                       //
+//                                                                            //
+// This source code and the accompanying materials are made available under   //
+// the terms of the Apache License 2.0 which accompanies this distribution.   //
+// ========================================================================== //
+
+// The QIR API conversion records the module flags that the program needs. A
+// call to a kernel that the module defines makes the adaptive profile need
+// `user_functions` (QIR 0.1) or `ir_functions` (QIR 1.0), without the user
+// asking for it.
+
+// RUN: cudaq-opt "--convert-to-qir-api=api=adaptive-profile opaque-pointer=true" %s | FileCheck --check-prefix=V01 %s
+// RUN: cudaq-opt "--convert-to-qir-api=api=adaptive-profile:1.0 opaque-pointer=true" %s | FileCheck --check-prefix=V10 %s
+// RUN: cudaq-opt "--convert-to-qir-api=api=adaptive-profile:1.0:int_computations opaque-pointer=true" %s | FileCheck --check-prefix=INT %s
+// RUN: cudaq-opt "--convert-to-qir-api=api=base-profile opaque-pointer=true" %s | FileCheck --check-prefix=BASE %s
+// RUN: cudaq-opt "--convert-to-qir-api=api=base-profile:0.1 opaque-pointer=true" %s | FileCheck --check-prefix=BASE %s
+// RUN: cudaq-opt "--convert-to-qir-api=api=base-profile:1.0 opaque-pointer=true" %s | FileCheck --check-prefix=BASE10 %s
+// RUN: cudaq-opt "--convert-to-qir-api=api=full opaque-pointer=true" %s | FileCheck --check-prefix=FULL %s
+// RUN: cudaq-opt --split-input-file "--convert-to-qir-api=api=adaptive-profile:1.0 opaque-pointer=true" %s | FileCheck --check-prefix=SPLIT %s
+
+func.func @callee(%q: !quake.ref) attributes {"cudaq-kernel"} {
+  quake.x %q : (!quake.ref) -> ()
+  return
+}
+
+func.func @__nvqpp__mlirgen__caller() attributes {"cudaq-entrypoint", "cudaq-kernel"} {
+  %q = quake.alloca !quake.ref
+  call @callee(%q) : (!quake.ref) -> ()
+  %m = quake.mz %q : (!quake.ref) -> !quake.measure
+  return
+}
+
+// V01: cc.qir_module_flags
+// V01-SAME: "qir_major_version", 0 : i32
+// V01-SAME: "dynamic_qubit_management", false
+// V01-SAME: "user_functions", true
+// V01-NOT: ir_functions
+
+// V10: cc.qir_module_flags
+// V10-SAME: "qir_major_version", 1 : i32
+// V10-SAME: "ir_functions", true
+// V10-SAME: "backwards_branching", 0 : i2
+// V10-NOT: user_functions
+
+// INT: "int_computations", "i64"
+// INT-SAME: "ir_functions", true
+
+// The base profile cannot have calls, and has no functions flag.
+// BASE: cc.qir_module_flags
+// BASE-SAME: "qir_major_version", 0 : i32
+// BASE-SAME: "qir_minor_version", 1 : i32
+// BASE-NOT: functions
+
+// The base profile only reports 1.0 when it is asked to.
+// BASE10: cc.qir_module_flags
+// BASE10-SAME: "qir_major_version", 1 : i32
+// BASE10-SAME: "qir_minor_version", 0 : i32
+// BASE10-NOT: functions
+
+// Full QIR has no profile flags.
+// FULL-NOT: cc.qir_module_flags
+
+// -----
+
+// A flat program does not.
+
+func.func @__nvqpp__mlirgen__flat() attributes {"cudaq-entrypoint", "cudaq-kernel"} {
+  %q = quake.alloca !quake.ref
+  quake.x %q : (!quake.ref) -> ()
+  %m = quake.mz %q : (!quake.ref) -> !quake.measure
+  return
+}
+
+// The first program has the flag, then the separator, then the flat one.
+// SPLIT: "ir_functions", true
+// SPLIT: // -----
+// SPLIT: cc.qir_module_flags
+// SPLIT-SAME: "backwards_branching", 0 : i2
+// SPLIT-NOT: ir_functions

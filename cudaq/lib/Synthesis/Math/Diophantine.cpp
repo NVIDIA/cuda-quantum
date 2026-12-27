@@ -12,10 +12,10 @@
 #include "cudaq/Synthesis/Math/Ring/Zomega.h"
 #include "llvm/Support/Debug.h"
 #include "llvm/Support/LogicalResult.h"
-
 #include <cassert>
 #include <chrono>
 #include <cmath>
+#include <cstdint>
 #include <memory>
 #include <random>
 #include <variant>
@@ -67,16 +67,21 @@ namespace {
 struct NoSolution {};
 struct NeedFactoring {};
 using DiophantineResult = std::variant<ZOmega, NoSolution, NeedFactoring>;
+} // namespace
 
-inline bool is_no_solution(const DiophantineResult &r) {
+static inline bool is_no_solution(const DiophantineResult &r) {
   return std::holds_alternative<NoSolution>(r);
 }
-inline bool is_need_factoring(const DiophantineResult &r) {
+
+static inline bool is_need_factoring(const DiophantineResult &r) {
   return std::holds_alternative<NeedFactoring>(r);
 }
-inline bool is_success(const DiophantineResult &r) {
+
+static inline bool is_success(const DiophantineResult &r) {
   return std::holds_alternative<ZOmega>(r);
 }
+
+namespace {
 
 //===----------------------------------------------------------------------===//
 // Random number generator
@@ -105,11 +110,12 @@ struct GmpRng {
   GmpRng(const GmpRng &) = delete;
   GmpRng &operator=(const GmpRng &) = delete;
 };
+} // namespace
 
 /// Returns the thread-local GMP random state. Construction (and therefore
 /// seeding) happens exactly once per thread; destruction (gmp_randclear)
 /// runs at thread exit.
-GmpRng &global_rng() {
+static GmpRng &global_rng() {
   static thread_local GmpRng rng;
   return rng;
 }
@@ -120,7 +126,7 @@ GmpRng &global_rng() {
 
 /// Number of decimal digits in |n|. Wrapper over mpz_sizeinbase used by the
 /// debug-logging paths that report factoring progress.
-size_t num_decimal_digits(const Integer &n) {
+static size_t num_decimal_digits(const Integer &n) {
   return static_cast<size_t>(mpz_sizeinbase(n.get_mpz_t(), 10));
 }
 
@@ -130,8 +136,8 @@ size_t num_decimal_digits(const Integer &n) {
 
 /// Modular exponentiation via GMP. Returns 0 for the trivial moduli m in
 /// {0, 1} so callers do not have to guard the corner cases.
-[[maybe_unused]] Integer mod_pow(const Integer &base, const Integer &exp,
-                                 const Integer &mod) {
+[[maybe_unused]] static Integer mod_pow(const Integer &base, const Integer &exp,
+                                        const Integer &mod) {
   if (mod == 0 || mod == 1)
     return Integer(0);
   Integer b_norm = base;
@@ -147,12 +153,15 @@ size_t num_decimal_digits(const Integer &n) {
 /// mpz_urandomm produces a uniform value in [0, range); shifting by low maps
 /// it into the requested range. `range` is constructed locally so that the
 /// temporary lives for the duration of the mpz_urandomm call.
-Integer urand_between(const Integer &low, const Integer &high, GmpRng &rng) {
+static Integer urand_between(const Integer &low, const Integer &high,
+                             GmpRng &rng) {
   Integer range = high - low + 1;
   Integer result;
   mpz_urandomm(result.get_mpz_t(), rng.state, range.get_mpz_t());
   return result + low;
 }
+
+namespace {
 
 //===----------------------------------------------------------------------===//
 // Extension field F_p^2 = F_p[x] / (x^2 - base)   (for root_mod / Cipolla)
@@ -187,12 +196,13 @@ struct Fp2 {
   Integer a;
   Integer b;
 };
+} // namespace
 
 /// Multiply two F_p^2 elements:
 ///   (a_1 + b_1 x) * (a_2 + b_2 x)
 ///     = (a_1 a_2 + b_1 b_2 delta) + (a_1 b_2 + b_1 a_2) x
 /// All intermediate products are reduced mod p exactly once.
-Fp2 fp2_mul(const Fp2Ctx &ctx, const Fp2 &lhs, const Fp2 &rhs) {
+static Fp2 fp2_mul(const Fp2Ctx &ctx, const Fp2 &lhs, const Fp2 &rhs) {
   Integer bb_mod = lhs.b * rhs.b % ctx.p;
   Integer new_a = (lhs.a * rhs.a + bb_mod * ctx.base) % ctx.p;
   Integer new_b = (lhs.a * rhs.b + lhs.b * rhs.a) % ctx.p;
@@ -204,7 +214,7 @@ Fp2 fp2_mul(const Fp2Ctx &ctx, const Fp2 &lhs, const Fp2 &rhs) {
 ///
 /// Complexity: O(log e) Fp2 multiplications, each O(M(log p)) where M is
 /// GMP's multiplication cost.
-Fp2 fp2_pow(const Fp2Ctx &ctx, Fp2 base_elem, Integer e) {
+static Fp2 fp2_pow(const Fp2Ctx &ctx, Fp2 base_elem, Integer e) {
   assert(!(e < 0) && "fp2_pow: negative exponent");
   Fp2 result{Integer(1), Integer(0)};
   while (e > 0) {
@@ -222,7 +232,7 @@ Fp2 fp2_pow(const Fp2Ctx &ctx, Fp2 base_elem, Integer e) {
 
 /// True once `deadline` has passed. An unset deadline never expires, which is
 /// the default and the only reproducible configuration.
-bool past_deadline(
+static bool past_deadline(
     const std::optional<std::chrono::steady_clock::time_point> &deadline) {
   return deadline && std::chrono::steady_clock::now() >= *deadline;
 }
@@ -237,38 +247,38 @@ bool past_deadline(
 /// Heuristic; the iteration limit is set from a digit-count power law.
 ///
 /// `iterations_out`, if non-null, accumulates the rho iterations spent here.
-llvm::FailureOr<Integer> find_factor(const Integer &n,
-                                     const DiophantineBudget &budget,
-                                     GridsynthStats *stats = nullptr,
-                                     int64_t *iterations_out = nullptr,
-                                     int32_t batch_size = 128) {
+static llvm::FailureOr<Integer>
+find_factor(const Integer &n, const DiophantineBudget &budget,
+            GridsynthStats *stats = nullptr,
+            std::int64_t *iterations_out = nullptr,
+            std::int32_t batch_size = 128) {
   CUDAQ_SYNTH_OPEN_SUB("find_factor");
   if (stats)
     stats->factoring_calls++;
-  LLVM_DEBUG(cudaq::synth::dbgs()
-             << "n has " << num_decimal_digits(n) << " digits, max_iterations="
-             << budget.maxFactoringIterations << "\n");
+  LLVM_DEBUG(dbgs() << "n has " << num_decimal_digits(n)
+                    << " digits, max_iterations="
+                    << budget.maxFactoringIterations << "\n");
   // Quick trial-division pass: catches every n with a tiny prime factor
   // without spinning up the rho machine. Cast to unsigned long matches the
   // GMP mpz_divisible_ui_p ABI; the values fit losslessly on LP64.
-  static constexpr uint64_t small_primes[] = {
+  static constexpr std::uint64_t small_primes[] = {
       2,   3,   5,   7,   11,  13,  17,  19,  23,  29,  31,  37,  41,
       43,  47,  53,  59,  61,  67,  71,  73,  79,  83,  89,  97,  101,
       103, 107, 109, 113, 127, 131, 137, 139, 149, 151, 157, 163, 167,
       173, 179, 181, 191, 193, 197, 199, 211, 223, 227, 229, 233, 239,
       241, 251, 257, 263, 269, 271, 277, 281, 283, 293, 307, 311};
   const auto *n_mpz = n.get_mpz_t();
-  for (uint64_t p : small_primes) {
+  for (std::uint64_t p : small_primes) {
     if (mpz_divisible_ui_p(n_mpz, static_cast<unsigned long>(p))) {
       if (mpz_cmp_ui(n_mpz, static_cast<unsigned long>(p)) > 0) {
         if (stats)
           stats->factoring_successes++;
         CUDAQ_SYNTH_CLOSE_SUCCESS("small prime " + std::to_string(p));
-        return Integer(static_cast<int64_t>(p));
+        return Integer(static_cast<std::int64_t>(p));
       }
     }
   }
-  if (n <= int64_t(3)) {
+  if (n <= std::int64_t(3)) {
     CUDAQ_SYNTH_CLOSE_FAILURE("n <= 3");
     return llvm::failure();
   }
@@ -277,10 +287,10 @@ llvm::FailureOr<Integer> find_factor(const Integer &n,
   // comes from sqrt(pi/log(2)) / 2 in the textbook rho complexity estimate.
   size_t digits = num_decimal_digits(n);
   double pow_term = std::pow(10.0, static_cast<double>(digits) / 4.0);
-  int64_t L = static_cast<int64_t>(pow_term * 1.1774 + 10.0);
+  std::int64_t L = static_cast<std::int64_t>(pow_term * 1.1774 + 10.0);
   // Keep the budget reachable, so the exit below is the budget's rather than
   // the optional clock's. Giving up early on a hard composite is cheap.
-  L = std::min(L, static_cast<int64_t>(budget.maxFactoringIterations));
+  L = std::min(L, static_cast<std::int64_t>(budget.maxFactoringIterations));
 
   GmpRng &rng = global_rng();
   Integer a_int = urand_between(1, n - 1, rng);
@@ -299,7 +309,7 @@ llvm::FailureOr<Integer> find_factor(const Integer &n,
 
   mpz_set(y, a_mpz);
 
-  int64_t r = 1, k = 0;
+  std::int64_t r = 1, k = 0;
 
   auto make_result = [&](mpz_t src) -> llvm::FailureOr<Integer> {
     Integer out;
@@ -311,8 +321,8 @@ llvm::FailureOr<Integer> find_factor(const Integer &n,
   // machine-independent measure of what this attempt spent.
   struct IterationRecorder {
     GridsynthStats *stats;
-    int64_t *iterations_out;
-    const int64_t &k;
+    std::int64_t *iterations_out;
+    const std::int64_t &k;
     ~IterationRecorder() {
       if (stats)
         stats->factoring_iterations_total += k;
@@ -330,7 +340,8 @@ llvm::FailureOr<Integer> find_factor(const Integer &n,
       mpz_set_ui(q, 1);
       mpz_set(y0, y);
 
-      int64_t batch_end = std::min(k + static_cast<int64_t>(batch_size), r);
+      std::int64_t batch_end =
+          std::min(k + static_cast<std::int64_t>(batch_size), r);
       for (; k < batch_end; ++k) {
         // y <- (y^2 + a) mod n
         mpz_mul(t, y, y);
@@ -351,7 +362,7 @@ llvm::FailureOr<Integer> find_factor(const Integer &n,
           // factors at once. Replay the batch step-by-step from the saved
           // y0 to recover the first non-trivial GCD.
           mpz_set(y, y0);
-          for (int64_t j = 0; j < batch_size; ++j) {
+          for (std::int64_t j = 0; j < batch_size; ++j) {
             mpz_mul(t, y, y);
             mpz_add(t, t, a_mpz);
             mpz_mod(y, t, n_mpz);
@@ -385,9 +396,8 @@ llvm::FailureOr<Integer> find_factor(const Integer &n,
       if (budget_spent || clock_spent) {
         if (stats && clock_spent)
           stats->factoring_wall_clock_exits++;
-        LLVM_DEBUG(cudaq::synth::dbgs()
-                   << "exhausted budget for " << digits
-                   << "-digit number (L=" << L << ", k=" << k << ")\n");
+        LLVM_DEBUG(dbgs() << "exhausted budget for " << digits
+                          << "-digit number (L=" << L << ", k=" << k << ")\n");
         CUDAQ_SYNTH_CLOSE_FAILURE("budget exhausted (L=" + std::to_string(L) +
                                   ", k=" + std::to_string(k) + ")");
         return llvm::failure();
@@ -407,8 +417,8 @@ llvm::FailureOr<Integer> find_factor(const Integer &n,
 /// fourth root of unity whose square is -1. Each trial succeeds with
 /// probability >= 1/2 (Lemma C.20 / Remark C.22, citing Rabin [12]). A
 /// non-trivial Fermat witness aborts: it proves p is composite.
-llvm::FailureOr<Integer> sqrt_negative_one(const Integer &p,
-                                           int32_t batch_size = 128) {
+static llvm::FailureOr<Integer>
+sqrt_negative_one(const Integer &p, std::int32_t batch_size = 128) {
   if (p <= 2)
     return llvm::failure();
 
@@ -421,7 +431,7 @@ llvm::FailureOr<Integer> sqrt_negative_one(const Integer &p,
   Integer b, h, r, tmp;
   GmpRng &rng = global_rng();
 
-  for (int32_t i = 0; i < batch_size; ++i) {
+  for (std::int32_t i = 0; i < batch_size; ++i) {
     b = urand_between(1, p_minus_1, rng);
     // h = b^((p-1)/4) mod p; then check r = h^2 == -1 mod p.
     mpz_powm(h.get_mpz_t(), b.get_mpz_t(), exp_mpz, p_mpz);
@@ -442,8 +452,8 @@ llvm::FailureOr<Integer> sqrt_negative_one(const Integer &p,
 /// is a quadratic residue. Then searches for a random b such that b^2 - x
 /// is a non-residue, and computes the answer in F_p[t]/(t^2 - (b^2 - x))
 /// (Rabin [12]).
-llvm::FailureOr<Integer> root_mod(const Integer &x, const Integer &p,
-                                  int32_t batch_size = 128) {
+static llvm::FailureOr<Integer> root_mod(const Integer &x, const Integer &p,
+                                         std::int32_t batch_size = 128) {
   Integer x_norm = x % p;
   if (x_norm < 0)
     x_norm += p;
@@ -473,7 +483,7 @@ llvm::FailureOr<Integer> root_mod(const Integer &x, const Integer &p,
   Integer b, r, candidate_base, check, tmp;
   auto &rng = global_rng();
 
-  for (int32_t i = 0; i < batch_size; ++i) {
+  for (std::int32_t i = 0; i < batch_size; ++i) {
     b = urand_between(1, p_minus_1, rng);
 
     // Fermat test: b^(p-1) must be 1 if p is genuinely prime. A failure
@@ -505,17 +515,20 @@ llvm::FailureOr<Integer> root_mod(const Integer &x, const Integer &p,
   return llvm::failure();
 }
 
+namespace {
+
 //===----------------------------------------------------------------------===//
 // Coprime factorization helpers
 //===----------------------------------------------------------------------===//
 
 using Factor = std::pair<Integer, Integer>;
+} // namespace
 
 /// Rewrite a product prod(b_i ^ k_i) over Z into u * prod(c_j ^ e_j) where
 /// u is a unit (+/-1) and the bases c_j are pairwise coprime. This is *not*
 /// full prime factorization: Lemma C.19 says adj-decomposability factors
 /// over coprime parts, so pairwise coprimality of the bases is sufficient.
-std::pair<Integer, std::vector<Factor>>
+static std::pair<Integer, std::vector<Factor>>
 decompose_into_coprime_factors(const std::vector<Factor> &factors) {
   Integer unit = 1;
 
@@ -584,13 +597,16 @@ decompose_into_coprime_factors(const std::vector<Factor> &factors) {
   return {unit, coprime_factors};
 }
 
+namespace {
+
 using ZSqrt2Factor = std::pair<ZSqrt2, Integer>;
+} // namespace
 
 /// Pairwise-coprime decomposition for Z[sqrt(2)] factors. Structurally
 /// identical to the integer variant above; differences are confined to the
 /// associate-equivalence test (are_associates instead of ==) and the use of
 /// the Z[sqrt(2)] gcd.
-std::pair<ZSqrt2, std::vector<ZSqrt2Factor>>
+static std::pair<ZSqrt2, std::vector<ZSqrt2Factor>>
 decompose_into_coprime_factors(const std::vector<ZSqrt2Factor> &factors) {
   ZSqrt2 unit{1};
   std::vector<ZSqrt2Factor> pending(factors.rbegin(), factors.rend());
@@ -665,7 +681,7 @@ decompose_into_coprime_factors(const std::vector<ZSqrt2Factor> &factors) {
 ///
 /// If the probabilistic primality test is misleading, the function returns
 /// NeedFactoring so the caller can attempt deeper factoring.
-DiophantineResult adj_decompose_prime(Integer p) {
+static DiophantineResult adj_decompose_prime(Integer p) {
   if (p < 0)
     p = -p;
   if (p == 0 || p == 1)
@@ -673,10 +689,10 @@ DiophantineResult adj_decompose_prime(Integer p) {
   if (p == 2)
     return ZOmega(-1, 0, 1, 0);
 
-  LLVM_DEBUG(cudaq::synth::dbgs()
-             << "adj_decompose_prime(int): p mod 8 = "
-             << static_cast<int64_t>(p & 7) << ", " << num_decimal_digits(p)
-             << " digits, prime=" << is_probably_prime(p) << '\n');
+  LLVM_DEBUG(dbgs() << "adj_decompose_prime(int): p mod 8 = "
+                    << static_cast<std::int64_t>(p & 7) << ", "
+                    << num_decimal_digits(p)
+                    << " digits, prime=" << is_probably_prime(p) << '\n');
 
   if (is_probably_prime(p)) {
     if ((p & 0b11) == 1) {
@@ -740,8 +756,8 @@ DiophantineResult adj_decompose_prime(Integer p) {
 ///            conj(p) = p).
 ///   k odd:   t = (t_prime)^k where conj(t_prime) * t_prime ~ p, obtained
 ///            from adj_decompose_prime above.
-DiophantineResult adj_decompose_prime_power(const Integer &p,
-                                            const Integer &k) {
+static DiophantineResult adj_decompose_prime_power(const Integer &p,
+                                                   const Integer &k) {
   if (!(k & 1)) {
     Integer e = k / 2;
     ZOmega z = ZOmega::from_int(1);
@@ -782,20 +798,20 @@ DiophantineResult adj_decompose_prime_power(const Integer &p,
 /// allows the combination over coprime factors). Returns NoSolution if any
 /// prime power has no decomposition; returns NoSolution on diophantine
 /// timeout since an incomplete factorization cannot guarantee solvability.
-DiophantineResult adj_decompose(Integer n, const DiophantineBudget &budget,
-                                GridsynthStats *stats) {
+static DiophantineResult adj_decompose(Integer n,
+                                       const DiophantineBudget &budget,
+                                       GridsynthStats *stats) {
   CUDAQ_SYNTH_OPEN_SUB("adj_decompose(int)");
   if (n < 0)
     n = -n;
-  LLVM_DEBUG(cudaq::synth::dbgs()
-             << "n has " << num_decimal_digits(n) << " digits\n");
+  LLVM_DEBUG(dbgs() << "n has " << num_decimal_digits(n) << " digits\n");
   std::vector<Factor> factors = {{n, 1}};
   ZOmega t = ZOmega::from_int(1);
   // Restart budget for the composite on top of the stack, reset when the top
   // changes so the bound is per composite, not a running total.
   Integer retried_p;
   int retries = 0;
-  int64_t iterations = 0;
+  std::int64_t iterations = 0;
   while (!factors.empty()) {
     auto [p, k] = factors.back();
     factors.pop_back();
@@ -816,13 +832,15 @@ DiophantineResult adj_decompose(Integer n, const DiophantineBudget &budget,
         retried_p = p;
         if (stats && retries > 0)
           stats->factoring_restarts++;
-        if (static_cast<uint32_t>(retries) >= budget.maxFactoringRestarts) {
+        if (static_cast<std::uint32_t>(retries) >=
+            budget.maxFactoringRestarts) {
           if (stats)
             stats->candidates_restart_limited++;
           CUDAQ_SYNTH_CLOSE_FAILURE("factoring restart limit reached");
           return NoSolution{};
         }
-        if (iterations >= static_cast<int64_t>(budget.maxCandidateIterations)) {
+        if (iterations >=
+            static_cast<std::int64_t>(budget.maxCandidateIterations)) {
           if (stats)
             stats->candidates_iteration_limited++;
           CUDAQ_SYNTH_CLOSE_FAILURE("candidate iteration budget exhausted");
@@ -835,10 +853,9 @@ DiophantineResult adj_decompose(Integer n, const DiophantineBudget &budget,
           return NoSolution{};
         }
       } else {
-        LLVM_DEBUG(cudaq::synth::dbgs()
-                   << "found factor (" << num_decimal_digits(*factor)
-                   << " digits) of " << num_decimal_digits(p)
-                   << "-digit number\n");
+        LLVM_DEBUG(dbgs() << "found factor (" << num_decimal_digits(*factor)
+                          << " digits) of " << num_decimal_digits(p)
+                          << "-digit number\n");
         factors.emplace_back(p / *factor, k);
         factors.emplace_back(*factor, k);
         auto decomposed = decompose_into_coprime_factors(factors);
@@ -863,9 +880,9 @@ DiophantineResult adj_decompose(Integer n, const DiophantineBudget &budget,
 /// n = gcd(a, b) (where xi = a + b*sqrt(2)), recurse to adj_decompose on n,
 /// and absorb the residual sqrt(2) factor using delta = 1 + omega
 /// (delta * conj(delta) = lambda * sqrt(2) ~ sqrt(2), Remark 3.6).
-DiophantineResult adj_decompose_selfassociate(const ZSqrt2 &xi,
-                                              const DiophantineBudget &budget,
-                                              GridsynthStats *stats) {
+static DiophantineResult
+adj_decompose_selfassociate(const ZSqrt2 &xi, const DiophantineBudget &budget,
+                            GridsynthStats *stats) {
   if (xi == ZSqrt2{0})
     return ZOmega::from_int(0);
 
@@ -895,7 +912,7 @@ DiophantineResult adj_decompose_selfassociate(const ZSqrt2 &xi,
 /// eta. The case split mirrors the integer-prime case above (Lemma C.20)
 /// but the gcds are computed in Z[omega] against the embedded eta rather
 /// than against p.
-DiophantineResult adj_decompose_prime(const ZSqrt2 &eta) {
+static DiophantineResult adj_decompose_prime(const ZSqrt2 &eta) {
   Integer p = eta.norm();
   if (p < 0)
     p = -p;
@@ -953,8 +970,8 @@ DiophantineResult adj_decompose_prime(const ZSqrt2 &eta) {
 /// conj_sq2(eta). Lemma C.21:
 ///   k even: t = eta^(k/2) embedded into Z[omega].
 ///   k odd:  t = (t_prime)^k where conj(t_prime) * t_prime ~ eta.
-DiophantineResult adj_decompose_prime_power(const ZSqrt2 &eta,
-                                            const Integer &k) {
+static DiophantineResult adj_decompose_prime_power(const ZSqrt2 &eta,
+                                                   const Integer &k) {
   if (!k.is_odd()) {
     Integer e = k / 2;
     ZSqrt2 eta_pow = ZSqrt2{1};
@@ -993,24 +1010,23 @@ DiophantineResult adj_decompose_prime_power(const ZSqrt2 &eta,
 /// conj_sq2(eta) -- they are the split primes from Lemma C.11. We
 /// iteratively factor the norm |conj_sq2(eta) * eta| through Pollard-Brent rho,
 /// adj-decompose each Z[sqrt(2)]-prime power, and combine via Lemma C.19.
-DiophantineResult adj_decompose_selfcoprime(const ZSqrt2 &xi,
-                                            const DiophantineBudget &budget,
-                                            GridsynthStats *stats) {
+static DiophantineResult
+adj_decompose_selfcoprime(const ZSqrt2 &xi, const DiophantineBudget &budget,
+                          GridsynthStats *stats) {
   CUDAQ_SYNTH_OPEN_SUB("adj_decompose_selfcoprime");
-  LLVM_DEBUG(cudaq::synth::dbgs() << "xi=" << xi << '\n');
+  LLVM_DEBUG(dbgs() << "xi=" << xi << '\n');
   std::vector<std::pair<ZSqrt2, Integer>> factors = {{xi, 1}};
   ZOmega t = ZOmega::from_int(1);
   // Per-composite restart budget, as in adj_decompose above.
   Integer retried_n;
   int retries = 0;
-  int64_t iterations = 0;
+  std::int64_t iterations = 0;
   while (!factors.empty()) {
     LLVM_DEBUG({
       std::string flist;
       for (const auto &[f, e] : factors)
         flist += f.to_string() + "^" + e.to_string() + " ";
-      cudaq::synth::dbgs() << factors.size() << " pending factors: [" << flist
-                           << "]\n";
+      dbgs() << factors.size() << " pending factors: [" << flist << "]\n";
     });
 
     auto [eta, k] = factors.back();
@@ -1033,13 +1049,15 @@ DiophantineResult adj_decompose_selfcoprime(const ZSqrt2 &xi,
         retried_n = n;
         if (stats && retries > 0)
           stats->factoring_restarts++;
-        if (static_cast<uint32_t>(retries) >= budget.maxFactoringRestarts) {
+        if (static_cast<std::uint32_t>(retries) >=
+            budget.maxFactoringRestarts) {
           if (stats)
             stats->candidates_restart_limited++;
           CUDAQ_SYNTH_CLOSE_FAILURE("factoring restart limit reached");
           return NoSolution{};
         }
-        if (iterations >= static_cast<int64_t>(budget.maxCandidateIterations)) {
+        if (iterations >=
+            static_cast<std::int64_t>(budget.maxCandidateIterations)) {
           if (stats)
             stats->candidates_iteration_limited++;
           CUDAQ_SYNTH_CLOSE_FAILURE("candidate iteration budget exhausted");
@@ -1052,9 +1070,8 @@ DiophantineResult adj_decompose_selfcoprime(const ZSqrt2 &xi,
           return NoSolution{};
         }
       } else {
-        LLVM_DEBUG(cudaq::synth::dbgs()
-                   << "split eta via " << num_decimal_digits(*fac_n)
-                   << "-digit factor\n");
+        LLVM_DEBUG(dbgs() << "split eta via " << num_decimal_digits(*fac_n)
+                          << "-digit factor\n");
         // Lift the integer factor back into Z[sqrt(2)] via gcd with xi to
         // get the actual split prime, then continue the loop.
         ZSqrt2 fac = gcd(xi, ZSqrt2{*fac_n});
@@ -1081,9 +1098,9 @@ DiophantineResult adj_decompose_selfcoprime(const ZSqrt2 &xi,
 ///   eta = xi / d                     -- the self-coprime part
 /// and adj-decomposing each piece independently (Lemma C.19 allows the
 /// independent treatment). Matches Lemma C.23 / Proposition C.24.
-DiophantineResult adj_decompose(const ZSqrt2 &xi,
-                                const DiophantineBudget &budget,
-                                GridsynthStats *stats) {
+static DiophantineResult adj_decompose(const ZSqrt2 &xi,
+                                       const DiophantineBudget &budget,
+                                       GridsynthStats *stats) {
   CUDAQ_SYNTH_OPEN_SUB("adj_decompose(ZSqrt2)");
   if (xi == ZSqrt2{0}) {
     CUDAQ_SYNTH_CLOSE_SUCCESS("xi == 0");
@@ -1094,8 +1111,8 @@ DiophantineResult adj_decompose(const ZSqrt2 &xi,
   ZSqrt2 d = gcd(xi, xi_bullet);
   ZSqrt2 eta = xi / d;
 
-  LLVM_DEBUG(cudaq::synth::dbgs() << "self-associate d=" << d
-                                  << ", self-coprime eta=" << eta << '\n');
+  LLVM_DEBUG(dbgs() << "self-associate d=" << d << ", self-coprime eta=" << eta
+                    << '\n');
 
   DiophantineResult t1 = adj_decompose_selfassociate(d, budget, stats);
   if (is_no_solution(t1)) {
@@ -1128,10 +1145,11 @@ DiophantineResult adj_decompose(const ZSqrt2 &xi,
 /// residual unit u = xi / (conj(t) * t) is doubly positive (since both xi
 /// and conj(t)*t are), so Lemma C.2 gives u = v^2 for some v in Z[sqrt(2)],
 /// and the exact solution is t' = v * t (Lemma C.16).
-DiophantineResult diophantine(const ZSqrt2 &xi, const DiophantineBudget &budget,
-                              GridsynthStats *stats) {
+static DiophantineResult diophantine(const ZSqrt2 &xi,
+                                     const DiophantineBudget &budget,
+                                     GridsynthStats *stats) {
   CUDAQ_SYNTH_OPEN_SUB("diophantine");
-  LLVM_DEBUG(cudaq::synth::dbgs() << "xi=" << xi << '\n');
+  LLVM_DEBUG(dbgs() << "xi=" << xi << '\n');
 
   if (xi == ZSqrt2{0}) {
     CUDAQ_SYNTH_CLOSE_SUCCESS("xi == 0");
@@ -1168,8 +1186,6 @@ DiophantineResult diophantine(const ZSqrt2 &xi, const DiophantineBudget &budget,
   return v_zomega * t_val;
 }
 
-} // namespace
-
 //===----------------------------------------------------------------------===//
 // Public API: RNG seeding
 //===----------------------------------------------------------------------===//
@@ -1189,7 +1205,7 @@ struct cudaq::synth::ScopedFactoringRngSeed::SavedState {
   SavedState &operator=(const SavedState &) = delete;
 };
 
-cudaq::synth::ScopedFactoringRngSeed::ScopedFactoringRngSeed(uint64_t seed)
+cudaq::synth::ScopedFactoringRngSeed::ScopedFactoringRngSeed(std::uint64_t seed)
     : saved(std::make_unique<SavedState>(global_rng().state)) {
   gmp_randseed_ui(global_rng().state, static_cast<unsigned long>(seed));
 }
@@ -1207,8 +1223,8 @@ cudaq::synth::ScopedFactoringRngSeed::~ScopedFactoringRngSeed() {
 llvm::FailureOr<DOmega> cudaq::synth::diophantine_dyadic(
     const DSqrt2 &xi, const DiophantineBudget &budget, GridsynthStats *stats) {
   CUDAQ_SYNTH_OPEN_SUB("diophantine_dyadic");
-  LLVM_DEBUG(cudaq::synth::dbgs()
-             << "denom_exp=" << static_cast<int64_t>(xi.k())
+  LLVM_DEBUG(
+      dbgs() << "denom_exp=" << static_cast<std::int64_t>(xi.k())
              << ", max_factoring_iterations=" << budget.maxFactoringIterations
              << ", max_candidate_iterations=" << budget.maxCandidateIterations
              << "\n");

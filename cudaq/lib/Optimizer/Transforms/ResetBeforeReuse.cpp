@@ -18,13 +18,12 @@
 namespace cudaq::opt {
 #define GEN_PASS_DEF_QUBITRESETBEFOREREUSE
 #include "cudaq/Optimizer/Transforms/Passes.h.inc"
+#include <cstdint>
 } // namespace cudaq::opt
 
 #define DEBUG_TYPE "reset-before-reuse"
 
 using namespace mlir;
-
-namespace {
 
 static SmallVector<Operation *, 8> sortUsers(const Value::user_range &users,
                                              const DominanceInfo &dom) {
@@ -47,13 +46,15 @@ static SmallVector<Operation *, 8> sortUsers(const Value::user_range &users,
   return orderedUsers;
 }
 
+namespace {
+
 // Track qubit register use chains.
 // This is used to track if a qubit is reused after it has been measured across
 // different extract ops. We cache the sorted order upfront for efficiency, but
 // filter against current users at query time to handle operations that may be
 // erased during pattern rewriting.
 class RegUseTracker {
-  mlir::DenseMap<mlir::Value, SmallVector<Operation *, 8>> regToOrderedUsers;
+  DenseMap<Value, SmallVector<Operation *, 8>> regToOrderedUsers;
   DominanceInfo domInfo;
 
 public:
@@ -67,19 +68,18 @@ public:
   // Returns users in dominance order by iterating through the cached sorted
   // list (regToOrderedUsers) and filtering out any operations that have been
   // erased during rewriting to avoid use-after-free bugs.
-  SmallVector<Operation *, 8> getUsers(mlir::Value qreg) const {
+  SmallVector<Operation *, 8> getUsers(Value qreg) const {
     if (!isa<cudaq::quake::VeqType>(qreg.getType()))
-      mlir::emitError(
-          qreg.getLoc(),
-          "Unexpected type used: expected a cudaq::quake::VeqType.");
+      emitError(qreg.getLoc(),
+                "Unexpected type used: expected a cudaq::quake::VeqType.");
 
     auto iter = regToOrderedUsers.find(qreg);
     if (iter == regToOrderedUsers.end())
       return {};
 
     // Filter cached users against current users to handle erased operations.
-    llvm::DenseSet<Operation *> currentUsers(qreg.getUsers().begin(),
-                                             qreg.getUsers().end());
+    DenseSet<Operation *> currentUsers(qreg.getUsers().begin(),
+                                       qreg.getUsers().end());
     SmallVector<Operation *, 8> validUsers;
     for (auto *op : iter->second) {
       if (currentUsers.contains(op))
@@ -132,7 +132,7 @@ public:
                                       measuredQubit);
         // Insert a conditional X to initialize qubit after reset.
         auto measOut = mz.getMeasOut();
-        mlir::Value measBit = [&]() {
+        Value measBit = [&]() {
           for (auto *out : measOut.getUsers()) {
             // A mz may be accompanied by a store op, find that op.
             if (auto disc =
@@ -183,9 +183,9 @@ private:
               qubit.getDefiningOp())) {
         LLVM_DEBUG(llvm::dbgs() << "Defining op: " << *extractOp << "\n");
         auto reg = extractOp.getVeq();
-        std::optional<int64_t> index =
+        std::optional<std::int64_t> index =
             extractOp.hasConstantIndex()
-                ? std::optional<int64_t>(extractOp.getConstantIndex())
+                ? std::optional<std::int64_t>(extractOp.getConstantIndex())
                 : cudaq::getIndexValueAsInt(extractOp.getIndex());
         LLVM_DEBUG(llvm::dbgs() << "Reg: " << reg
                                 << "; index = " << index.value_or(-1) << "\n");
@@ -197,7 +197,7 @@ private:
               auto nextExtractOp =
                   dyn_cast_if_present<cudaq::quake::ExtractRefOp>(v.value());
               if (nextExtractOp) {
-                std::optional<int64_t> nextIndex =
+                std::optional<std::int64_t> nextIndex =
                     nextExtractOp.hasConstantIndex()
                         ? nextExtractOp.getConstantIndex()
                         : cudaq::getIndexValueAsInt(nextExtractOp.getIndex());

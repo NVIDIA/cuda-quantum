@@ -1,0 +1,17 @@
+# Placeholder so the workflow can be run from a branch with
+# "gh workflow run community_integration_tests.yml --ref <branch>".
+# GitHub only dispatches a workflow whose file exists on the default branch.
+# The real workflow replaces this file. It does nothing on main.
+name: Nightly community integration tests
+
+on:
+  workflow_dispatch:
+
+permissions: {}
+
+jobs:
+  placeholder:
+    name: Placeholder
+    runs-on: ubuntu-latest
+    steps:
+      - run: echo "Placeholder workflow. Run it from a branch that defines the real one."

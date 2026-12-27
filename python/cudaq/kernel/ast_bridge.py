@@ -36,7 +36,8 @@ from .utils import (Color, boundaryDiagnostic, containsMeasureHandle,
                     nvqppPrefix, mlirTypeFromAnnotation, mlirTypeFromPyType,
                     getMLIRContext, is_recovered_value_ok,
                     recover_annotation_of_or_none, recover_value_of_or_none,
-                    cudaq__unique_attr_name, mlirTryCreateStructType)
+                    cudaq__unique_attr_name, mlirTryCreateStructType,
+                    set_optimization_level_attr)
 
 State = cudaq_runtime.State
 
@@ -52,6 +53,18 @@ State = cudaq_runtime.State
 kDynamicPtrIndex: int = -2147483648
 
 ALLOWED_TYPES_IN_A_DATACLASS = [int, float, bool, qview]
+
+_BITWISE_OPS = {
+    ast.LShift: arith.ShLIOp,
+    ast.RShift: arith.ShRSIOp,
+    ast.BitAnd: arith.AndIOp,
+    ast.BitOr: arith.OrIOp,
+    ast.BitXor: arith.XOrIOp,
+}
+
+_QUBIT_ENUMERATE_ERROR = (
+    "`enumerate` over qubits requires a `for` statement that unpacks the index "
+    "and qubit. Use `for i, qubit in enumerate(q):`.")
 
 
 def _get_qualified_name(node) -> str | None:
@@ -692,7 +705,7 @@ class PyASTBridge(ast.NodeVisitor):
         # primary contract; the wider-integer and float cases also automatically
         # discriminate. `i8` also covers element stores into a `list[bool]`,
         # which the bridge backs with `i8` storage but logically owns as bool.
-        if cc.MeasureHandleType.isinstance(
+        if quake.MeasureType.isinstance(
                 operand.type) and (IntegerType.isinstance(ty) or
                                    F32Type.isinstance(ty) or
                                    F64Type.isinstance(ty)):
@@ -701,7 +714,7 @@ class PyASTBridge(ast.NodeVisitor):
         if (cc.SequenceType.isinstance(ty) and
                 cc.SequenceType.getElementType(ty) == i1Type and
                 cc.SequenceType.isinstance(operand.type) and
-                cc.MeasureHandleType.isinstance(
+                quake.MeasureType.isinstance(
                     cc.SequenceType.getElementType(operand.type))):
             return self.__discriminateIfMeasureHandle(operand, self.currentNode)
         if cc.CallableType.isinstance(ty):
@@ -980,19 +993,19 @@ class PyASTBridge(ast.NodeVisitor):
         return sawStore
 
     def __discriminateIfMeasureHandle(self, value, node):
-        """If `value` is a `!cc.measure_handle` (or `sequence` thereof) at a
+        """If `value` is a `!quake.measure` (or `sequence` thereof) at a
         `bool`-coercion context, insert a `quake.discriminate` and return
         the `i1`/`sequence<i1>` result.
         """
         if value is None:
             return value
         ty = value.type
-        if cc.MeasureHandleType.isinstance(ty):
+        if quake.MeasureType.isinstance(ty):
             if self.__isProvablyUnboundHandleSource(value):
                 self.emitFatalError(
                     'discriminating an unbound measurement handle', node)
             return quake.DiscriminateOp(self.getIntegerType(1), value).result
-        if cc.SequenceType.isinstance(ty) and cc.MeasureHandleType.isinstance(
+        if cc.SequenceType.isinstance(ty) and quake.MeasureType.isinstance(
                 cc.SequenceType.getElementType(ty)):
             return quake.DiscriminateOp(
                 cc.SequenceType.get(self.getIntegerType(1)), value).result
@@ -1594,6 +1607,15 @@ class PyASTBridge(ast.NodeVisitor):
         else:
             self.emitFatalError("unsupported target in tuple deconstruction",
                                 self.currentNode)
+
+    # FIXME: handle `start` argument.
+    def __enumerateIterable(self, node):
+        if len(node.args) != 1 or node.keywords:
+            self.emitFatalError(
+                "enumerate takes one positional argument and no keywords "
+                "in CUDA-Q kernels",
+                node.keywords[0] if node.keywords else node)
+        return node.args[0]
 
     def __processRangeLoopIterationBounds(self, pyVals):
         """Analyze `range(...)` bounds and return the start, end, and step
@@ -2585,75 +2607,6 @@ class PyASTBridge(ast.NodeVisitor):
                     return name + ".." + hex(id(result))
         return None
 
-    def __expandCustomOpTargets(self, pyArgs, numTargets, node):
-        """Collect qubit references for a custom operation call, expanding `qvector`
-        arguments into individual references.
-        """
-        # Pass 1: Compute the static qubit count
-        values = []
-        staticCount = 0
-        for arg in pyArgs:
-            if isinstance(arg, ast.Starred):
-                self.visit(arg.value)
-            else:
-                self.visit(arg)
-            val = self.popValue()
-            values.append(val)
-            if quake.RefType.isinstance(val.type):
-                staticCount += 1
-            elif quake.VeqType.isinstance(val.type):
-                if quake.VeqType.hasSpecifiedSize(val.type):
-                    staticCount += quake.VeqType.getSize(val.type)
-            else:
-                self.emitFatalError(
-                    'invalid target operand for custom operation: '
-                    'expected a qubit or qvector', node)
-
-        dynamicExpected = numTargets - staticCount
-
-        # Pass 2: emit runtime size checks
-        targets = []
-        for val in values:
-            if quake.VeqType.isinstance(val.type):
-                if quake.VeqType.hasSpecifiedSize(val.type):
-                    size = quake.VeqType.getSize(val.type)
-                else:
-                    load_intrinsic(self.module, '__nvqpp_customop_size_error')
-                    actualSize = quake.VeqSizeOp(self.getIntegerType(),
-                                                 val).result
-                    expectedSizeVal = self.getConstantInt(dynamicExpected)
-                    eqPred = IntegerAttr.get(self.getIntegerType(), 0)
-                    sizesMatch = arith.CmpIOp(eqPred, actualSize,
-                                              expectedSizeVal).result
-                    ifOp = cc.IfOp([], sizesMatch, [])
-                    thenBlock = Block.create_at_start(ifOp.thenRegion, [])
-                    with InsertionPoint(thenBlock):
-                        cc.ContinueOp([])
-                    elseBlock = Block.create_at_start(ifOp.elseRegion, [])
-                    with InsertionPoint(elseBlock):
-                        totalActual = arith.AddIOp(
-                            actualSize, self.getConstantInt(staticCount)).result
-                        func.CallOp(
-                            [], '__nvqpp_customop_size_error',
-                            [self.getConstantInt(numTargets), totalActual])
-                        cc.ContinueOp([])
-                    size = dynamicExpected
-                for i in range(size):
-                    ref = quake.ExtractRefOp(
-                        self.getRefType(),
-                        val,
-                        -1,
-                        index=self.getConstantInt(i)).result
-                    targets.append(ref)
-            elif quake.RefType.isinstance(val.type):
-                targets.append(val)
-
-        if len(targets) != numTargets:
-            self.emitFatalError(
-                f'custom operation requires {numTargets} qubit target(s), '
-                f'but {len(targets)} were provided', node)
-        return targets
-
     def visit_Call(self, node):
         """Map a Python Call operation to equivalent MLIR. This method handles
         functions that are `ast.Name` and `ast.Attribute` objects.
@@ -2786,7 +2739,7 @@ class PyASTBridge(ast.NodeVisitor):
                 if isCtrl:
                     argGroups = [(numParams, numParams), (1, -1),
                                  (numTargets, numTargets)]
-                    # FIXME: we could allow this as long as we have 1 target
+                    # Controlled gates require explicit target operands.
                     kwargs['broadcast'] = False
                 elif numTargets == 1:
                     # when we have a single target and no controls, we generally
@@ -3160,21 +3113,12 @@ class PyASTBridge(ast.NodeVisitor):
                 return
 
             if node.func.id == 'enumerate':
-                # We have to have something "iterable" on the stack,
-                # could be coming from `range()` or an iterable like `qvector`
-                iterable = self.__groupValues(node.args, [1])
+                self.visit(self.__enumerateIterable(node))
+                iterable = self.popValue()
 
-                # Create a new iterable, `alloca cc.struct<i64, T>`
+                # A `cc.struct` cannot hold the `!quake.ref` in (index, qubit).
                 if quake.VeqType.isinstance(iterable.type):
-                    iterEleTy = self.getRefType()
-                    totalSize = quake.VeqSizeOp(self.getIntegerType(),
-                                                iterable).result
-
-                    def extractFunctor(idxVal):
-                        return quake.ExtractRefOp(iterEleTy,
-                                                  iterable,
-                                                  -1,
-                                                  index=idxVal).result
+                    self.emitFatalError(_QUBIT_ENUMERATE_ERROR, node)
                 elif cc.SequenceType.isinstance(iterable.type):
                     iterEleTy = cc.SequenceType.getElementType(iterable.type)
                     totalSize = cc.SequenceSizeOp(self.getIntegerType(),
@@ -3292,10 +3236,10 @@ class PyASTBridge(ast.NodeVisitor):
                     qubits = groupValues(node.args, [(1, -1)])
                     label = registerName or None
                     # `mx`/`my`/`mz` are the single measurement API: they emit
-                    # `quake.{mx,my,mz}` producing `!cc.measure_handle` (scalar)
-                    # or `!cc.sequence<!cc.measure_handle>` (vector form on a
+                    # `quake.{mx,my,mz}` producing `!quake.measure` (scalar)
+                    # or `!cc.sequence<!quake.measure>` (vector form on a
                     # `qvector`/`qview`).
-                    handleEleTy = cc.MeasureHandleType.get()
+                    handleEleTy = quake.MeasureType.get()
                     if len(qubits) == 1 and quake.RefType.isinstance(
                             qubits[0].type):
                         measTy = handleEleTy
@@ -3365,8 +3309,14 @@ class PyASTBridge(ast.NodeVisitor):
                 with trace.span("ast_bridge.call.emit_custom_operation"):
                     unitary = globalRegisteredOperations[node.func.id]
                     numTargets = int(np.log2(np.sqrt(unitary.size)))
-                    targets = self.__expandCustomOpTargets(
-                        node.args, numTargets, node)
+                    targets = self.__groupValues(node.args,
+                                                 [(numTargets, numTargets)])
+
+                    for i, t in enumerate(targets):
+                        if not quake.RefType.isinstance(t.type):
+                            self.emitFatalError(
+                                f'invalid target operand {i}, broadcasting is not supported on custom operations.'
+                            )
 
                     globalName = f'{nvqppPrefix}{node.func.id}_generator_{numTargets}.rodata'
 
@@ -3396,9 +3346,9 @@ class PyASTBridge(ast.NodeVisitor):
 
             elif node.func.id == 'bool':
                 # explicit `bool(h)` is one of the sanctioned coercion contexts
-                # on a `!cc.measure_handle`, lowering to `quake.discriminate`.
+                # on a `!quake.measure`, lowering to `quake.discriminate`.
                 value = self.__groupValues(node.args, [1])
-                if cc.MeasureHandleType.isinstance(value.type):
+                if quake.MeasureType.isinstance(value.type):
                     self.pushValue(
                         self.__discriminateIfMeasureHandle(value, node))
                     return
@@ -3614,18 +3564,19 @@ class PyASTBridge(ast.NodeVisitor):
                     (namespace == 'math' and
                      self.__isSupportedMathFunction(node.func.attr))):
 
-                    value = self.__groupValues(node.args, [1])
-
                     if node.func.attr == 'array':
-                        # The expected Python behavior is that a constructor
-                        # call to array creates a new array (a shallow copy).
-                        # Additionally, since a new value is created, we need to
-                        # make sure container entries are properly validated. To
-                        # not duplicate the logic, we simply call `copy` here.
+                        if not node.args:
+                            self.emitFatalError("missing value", node)
+                        if len(node.args) > 1:
+                            self.emitFatalError("too many values", node)
+                        # Let copy evaluate the input once and validate the
+                        # entries of the newly created container.
                         self.visit_Call(
                             ast.Call(ast.Attribute(node.args[0], 'copy'), [],
                                      node.keywords))
                         return
+
+                    value = self.__groupValues(node.args, [1])
 
                     if node.func.attr in ['complex128', 'complex64']:
                         if node.func.attr == 'complex128':
@@ -3929,14 +3880,14 @@ class PyASTBridge(ast.NodeVisitor):
                     if node.func.attr == "measure_handle":
                         # `cudaq.measure_handle()`, i.e. the default
                         # constructor produces an unbound handle. Materialize
-                        # a fresh `!cc.measure_handle` SSA value via
+                        # a fresh `!quake.measure` SSA value via
                         # `cc.undef`.
                         if len(node.args) != 0 or node.keywords:
                             self.emitFatalError(
                                 'cudaq.measure_handle() takes no arguments',
                                 node)
                         self.pushValue(
-                            cc.UndefOp(cc.MeasureHandleType.get()).result)
+                            cc.UndefOp(quake.MeasureType.get()).result)
                         return
 
                     if node.func.attr == "to_bools":
@@ -3951,7 +3902,7 @@ class PyASTBridge(ast.NodeVisitor):
                         handle = self.__groupValues(node.args, [1])
                         ty = handle.type
                         if not (cc.SequenceType.isinstance(ty) and
-                                cc.MeasureHandleType.isinstance(
+                                quake.MeasureType.isinstance(
                                     cc.SequenceType.getElementType(ty))):
                             self.emitFatalError(
                                 'cudaq.to_bools expects a '
@@ -4158,7 +4109,7 @@ class PyASTBridge(ast.NodeVisitor):
                         # `cudaq.to_integer` consumes a `list[bool]`
                         boolVec = self.__groupValues(node.args, [1])
                         if (cc.SequenceType.isinstance(boolVec.type) and
-                                cc.MeasureHandleType.isinstance(
+                                quake.MeasureType.isinstance(
                                     cc.SequenceType.getElementType(
                                         boolVec.type))):
                             self.emitFatalError(
@@ -4180,22 +4131,15 @@ class PyASTBridge(ast.NodeVisitor):
                         f'Invalid function or class type requested from '
                         f'the cudaq module ({node.func.attr})', node)
 
-                def maybeProposeOpAttrFix(opName, attrName):
-                    """Check the quantum operation attribute name and propose a
-                    smart fix message if possible.
+                def maybeProposeOpAttrFix():
+                    """Suggest a supported modifier for a misspelled gate call."""
+                    opName = node.func.value.id
+                    attrName = node.func.attr.lower()
+                    if 'control' in attrName or 'ctrl' in attrName:
+                        return f' Did you mean {opName}.ctrl(...)?'
 
-                    For example, if we have
-                    `x.control(...)` then remind the programmer the correct
-                    attribute is `x.ctrl(...)`.
-                    """
-                    # TODO Add more possibilities in the future...
-                    if (attrName == 'control') or ('control' in attrName) or (
-                            'ctrl' in attrName):
-                        return f'Did you mean {opName}.ctrl(...)?'
-
-                    if (attrName == 'adjoint') or ('adjoint' in attrName) or (
-                            'adj' in attrName):
-                        return f'Did you mean {opName}.adj(...)?'
+                    if 'adj' in attrName or attrName in ('dag', 'dagger'):
+                        return f' Did you mean {opName}.adj(...)?'
 
                     return ''
 
@@ -4215,9 +4159,8 @@ class PyASTBridge(ast.NodeVisitor):
                         return
                     self.emitFatalError(
                         f'Unknown attribute on quantum operation '
-                        f'{node.func.value.id} ({node.func.attr}). '
-                        f'{maybeProposeOpAttrFix(node.func.value.id, node.func.attr)}'
-                    )
+                        f'{node.func.value.id} ({node.func.attr}).'
+                        f'{maybeProposeOpAttrFix()}')
 
                 if self.__isRotationGate(node.func.value.id):
                     if node.func.attr == 'ctrl':
@@ -4236,9 +4179,8 @@ class PyASTBridge(ast.NodeVisitor):
                         return
                     self.emitFatalError(
                         f'Unknown attribute on quantum operation '
-                        f'{node.func.value.id} ({node.func.attr}). '
-                        f'{maybeProposeOpAttrFix(node.func.value.id, node.func.attr)}'
-                    )
+                        f'{node.func.value.id} ({node.func.attr}).'
+                        f'{maybeProposeOpAttrFix()}')
 
                 if node.func.value.id == 'swap' and node.func.attr == 'ctrl':
                     processQuakeCtor(node.func.value.id.title(),
@@ -4264,7 +4206,8 @@ class PyASTBridge(ast.NodeVisitor):
                                          numParams=3)
                         return
                     self.emitFatalError(
-                        f'unknown attribute {node.func.attr} on u3', node)
+                        f'unknown attribute {node.func.attr} on u3.'
+                        f'{maybeProposeOpAttrFix()}', node)
 
                 # custom `ctrl` and `adj`
                 if node.func.value.id in globalRegisteredOperations:
@@ -4273,7 +4216,8 @@ class PyASTBridge(ast.NodeVisitor):
                                 not node.func.attr == 'adj'):
                             self.emitFatalError(
                                 f'Unknown attribute on custom operation '
-                                f'{node.func.value.id} ({node.func.attr}).')
+                                f'{node.func.value.id} ({node.func.attr}).'
+                                f'{maybeProposeOpAttrFix()}')
 
                         unitary = globalRegisteredOperations[node.func.value.id]
                         numTargets = int(np.log2(np.sqrt(unitary.size)))
@@ -4402,9 +4346,19 @@ class PyASTBridge(ast.NodeVisitor):
             self.emitWarning(
                 "produced elements in list comprehension contain None - "
                 "expression will be evaluated but no list is generated", node)
+            body = [node.elt]
+            if hasFilter:
+                # Apply the `if` clauses so only the selected elements are
+                # evaluated, matching Python semantics.
+                test = (if_clauses[0] if len(if_clauses) == 1 else ast.BoolOp(
+                    op=ast.And(), values=list(if_clauses)))
+                ifNode = ast.If(test=test, body=body, orelse=[])
+                ast.copy_location(ifNode, node.elt)
+                ast.fix_missing_locations(ifNode)
+                body = [ifNode]
             forNode = ast.For(target=node.generators[0].target,
                               iter=node.generators[0].iter,
-                              body=[node.elt],
+                              body=body,
                               orelse=[])
             forNode.lineno = node.lineno
             # This loop could be marked as invariant if we didn't use
@@ -4446,6 +4400,24 @@ class PyASTBridge(ast.NodeVisitor):
 
         get_target_type(node.generators[0].target, iterTy)
 
+        def get_struct_type(pyval, elts, name="tuple"):
+            structTy = mlirTryCreateStructType(elts, name, context=self.ctx)
+            if structTy is not None:
+                return structTy
+            if any(self.isQuantumType(t) for t in elts):
+                self.emitFatalError(
+                    "Hybrid quantum-classical data types and nested "
+                    "quantum structs are not allowed.", pyval)
+            # Let __validate_container_entry diagnose the pointer at its source.
+            return cc.StructType.getNamed(name, elts)
+
+        def get_list_type(pyval, elementType):
+            if self.isQuantumType(elementType):
+                self.emitFatalError(
+                    "A classical list cannot contain quantum references.",
+                    pyval)
+            return cc.SequenceType.get(elementType)
+
         # We need to know the element type of the list we are creating.
         # Unfortunately, dynamic typing makes this a bit painful. I didn't find
         # a good way to fill in the type only once we have processed the
@@ -4464,13 +4436,7 @@ class PyASTBridge(ast.NodeVisitor):
                 elts = [get_item_type(v) for v in pyval.elts]
                 if None in elts:
                     return None
-                structTy = mlirTryCreateStructType(elts, context=self.ctx)
-                if not structTy:
-                    # we return anything here since, or rather to make sure
-                    # that, a comprehensive error is generated when `elt` is
-                    # walked below.
-                    return cc.StructType.getNamed("tuple", elts)
-                return structTy
+                return get_struct_type(pyval, elts)
             elif (isinstance(pyval, ast.Subscript) and
                   IntegerType.isinstance(get_item_type(pyval.slice))):
                 parentType = get_item_type(pyval.value)
@@ -4499,7 +4465,10 @@ class PyASTBridge(ast.NodeVisitor):
                             self.emitFatalError(
                                 f"non-homogenous list not allowed - must all be "
                                 f"same type: {elts}", node)
-                return cc.SequenceType.get(base_elTy)
+                # `visit_List` combines multiple qubit references into a `veq`.
+                if len(elts) > 1 and quake.RefType.isinstance(base_elTy):
+                    return self.getVeqType()
+                return get_list_type(pyval, base_elTy)
             elif isinstance(pyval, ast.Call):
                 if isinstance(pyval.func, ast.Name):
                     from .kernel_decorator import isa_kernel_decorator
@@ -4561,15 +4530,7 @@ class PyASTBridge(ast.NodeVisitor):
                             mlirTypeFromPyType(v, self.ctx)
                             for _, v in annotations.items()
                         ]
-                        structTy = mlirTryCreateStructType(elts,
-                                                           pyval.func.id,
-                                                           context=self.ctx)
-                        if not structTy:
-                            # we return anything here since, or rather to make
-                            # sure that, a comprehensive error is generated
-                            # when `elt` is walked below.
-                            return cc.StructType.getNamed(pyval.func.id, elts)
-                        return structTy
+                        return get_struct_type(pyval, elts, pyval.func.id)
                     elif pyval.func.id == 'len' or pyval.func.id == 'int':
                         return IntegerType.get_signless(64)
                     elif pyval.func.id == 'complex':
@@ -4586,7 +4547,7 @@ class PyASTBridge(ast.NodeVisitor):
                     if (pyval.func.attr == 'measure_handle' and
                             isinstance(pyval.func.value, ast.Name) and
                             pyval.func.value.id == 'cudaq'):
-                        return cc.MeasureHandleType.get()
+                        return quake.MeasureType.get()
                 self.emitFatalError("unsupported call in list comprehension",
                                     node)
             elif isinstance(pyval, ast.Compare):
@@ -4624,7 +4585,8 @@ class PyASTBridge(ast.NodeVisitor):
         if quake.RefType.isinstance(listElemTy):
             if (not is_range_source and
                     quake.VeqType.isinstance(orig_iterable_type) and
-                    not hasFilter):
+                    not hasFilter and isinstance(node.elt, ast.Name) and
+                    node.elt.id in target_types):
                 self.pushValue(iterable)
                 return
             if (is_range_source or
@@ -4728,7 +4690,7 @@ class PyASTBridge(ast.NodeVisitor):
                 "unsupported list comprehension producing qubit references",
                 node)
 
-        resultVecTy = cc.SequenceType.get(listElemTy)
+        resultVecTy = get_list_type(node.elt, listElemTy)
         if listElemTy == self.getIntegerType(1):
             listElemTy = self.getIntegerType(8)
         listTy = cc.ArrayType.get(listElemTy)
@@ -5256,12 +5218,7 @@ class PyASTBridge(ast.NodeVisitor):
             # just building a for loop over the iterable object L and using the
             # index into that iterable and the element.
             elif node.iter.func.id == 'enumerate':
-                if len(node.iter.args) != 1:
-                    self.emitFatalError(
-                        "invalid number of arguments to enumerate "
-                        "- expecting 1 argument", node)
-
-                innerIterNode = node.iter.args[0]
+                innerIterNode = self.__enumerateIterable(node.iter)
                 if (isinstance(innerIterNode, ast.Call) and
                         isinstance(innerIterNode.func, ast.Name) and
                         innerIterNode.func.id == 'range'):
@@ -5269,7 +5226,7 @@ class PyASTBridge(ast.NodeVisitor):
                     # drive the loop directly off the range bounds (as
                     # above) and derive `enumerate's` 0-based index from the
                     # loop variable arithmetically, since `step` is always a
-                    # compile-time constant. FIXME: handle `start` argument.
+                    # compile-time constant.
                     iterable = None
                     startVal, endVal, stepVal, isDecrementing = \
                         self.__processRangeLoopIterationBounds(
@@ -5284,6 +5241,9 @@ class PyASTBridge(ast.NodeVisitor):
                 else:
                     self.visit(innerIterNode)
                     iterable = self.popValue()
+                    if (isinstance(node.target, ast.Name) and
+                            quake.VeqType.isinstance(iterable.type)):
+                        self.emitFatalError(_QUBIT_ENUMERATE_ERROR, node.iter)
                     getValues = lambda iterVar, v: (iterVar, v)
 
         if not getValues:
@@ -5689,7 +5649,7 @@ class PyASTBridge(ast.NodeVisitor):
         # If we are returning a tuple expression with a struct return type,
         # signal `visit_Tuple` to coerce each element to its expected member
         # type before assembling the struct. Without this, an intermediate
-        # struct whose element types include `!cc.measure_handle` is built
+        # struct whose element types include `!quake.measure` is built
         # and survives to QIR lowering, where it fails to legalize even
         # though the outer struct is later coerced to the expected type.
         expectedRet = self.signature.return_type
@@ -6001,52 +5961,14 @@ class PyASTBridge(ast.NodeVisitor):
                 self.emitFatalError("unhandled BinOp.Mod types",
                                     self.currentNode)
 
-        # FIXME: Refactor. The following error messages are all the same with
-        # minor variation.
-        if issubclass(nodeType, ast.LShift):
-            if IntegerType.isinstance(left.type):
-                self.pushValue(arith.ShLIOp(left, right).result)
-                return
-            else:
+        bitwiseOp = _BITWISE_OPS.get(nodeType)
+        if bitwiseOp is not None:
+            if not IntegerType.isinstance(left.type):
                 self.emitFatalError(
-                    "unsupported operand type(s) for BinOp.LShift; "
+                    f"unsupported operand type(s) for BinOp.{nodeType.__name__}; "
                     "only integers supported", self.currentNode)
-
-        if issubclass(nodeType, ast.RShift):
-            if IntegerType.isinstance(left.type):
-                self.pushValue(arith.ShRSIOp(left, right).result)
-                return
-            else:
-                self.emitFatalError(
-                    "unsupported operand type(s) for BinOp.RShift; "
-                    "only integers supported", self.currentNode)
-
-        if issubclass(nodeType, ast.BitAnd):
-            if IntegerType.isinstance(left.type):
-                self.pushValue(arith.AndIOp(left, right).result)
-                return
-            else:
-                self.emitFatalError(
-                    "unsupported operand type(s) for BinOp.BitAnd; "
-                    "only integers supported", self.currentNode)
-
-        if issubclass(nodeType, ast.BitOr):
-            if IntegerType.isinstance(left.type):
-                self.pushValue(arith.OrIOp(left, right).result)
-                return
-            else:
-                self.emitFatalError(
-                    "unsupported operand type(s) for BinOp.BitOr; "
-                    "only integers supported", self.currentNode)
-
-        if issubclass(nodeType, ast.BitXor):
-            if IntegerType.isinstance(left.type):
-                self.pushValue(arith.XOrIOp(left, right).result)
-                return
-            else:
-                self.emitFatalError(
-                    "unsupported operand type(s) for BinOp.BitXor; "
-                    "only integers supported.", self.currentNode)
+            self.pushValue(bitwiseOp(left, right).result)
+            return
 
         self.emitFatalError("unhandled binary operator", self.currentNode)
 
@@ -6271,8 +6193,7 @@ def compile_to_mlir(uniqueId, astModule, signature: KernelSignature, defFrame,
         cudaq__unique_attr_name, StringAttr.get(bridge.name,
                                                 context=bridge.ctx))
     if disable_quantum_optimization:
-        bridge.module.operation.attributes.__setitem__(
-            'quake.noOptimization', UnitAttr.get(context=bridge.ctx))
+        set_optimization_level_attr(bridge.module, bridge.name, level=0)
     if verbose:
         print(bridge.module)
     # Clear the live operations cache. This avoids python crashing with

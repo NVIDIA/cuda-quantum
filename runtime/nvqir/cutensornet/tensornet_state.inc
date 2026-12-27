@@ -13,6 +13,10 @@
 #include <algorithm>
 #include <bitset>
 #include <cassert>
+#include <cstdint>
+#include <map>
+#include <numeric>
+#include <set>
 
 namespace nvqir {
 template <typename ScalarType>
@@ -22,9 +26,9 @@ std::int32_t TensorNetState<ScalarType>::numHyperSamples = []() {
   // prepare/path optimization time and contraction time). On systems with more
   // CPU cores and/or larger circuits, users may consider increasing this number
   // to improve the path quality.
-  constexpr int32_t defaultNumHyperSamples = 8;
+  constexpr std::int32_t defaultNumHyperSamples = 8;
   if (auto envVal = std::getenv("CUDAQ_TENSORNET_NUM_HYPER_SAMPLES")) {
-    int32_t specifiedNumHyperSamples = 0;
+    std::int32_t specifiedNumHyperSamples = 0;
     try {
       specifiedNumHyperSamples = std::stoi(envVal);
       if (specifiedNumHyperSamples <= 0) {
@@ -55,7 +59,7 @@ TensorNetState<ScalarType>::TensorNetState(std::size_t numQubits,
                                            std::mt19937 &randomEngine)
     : m_numQubits(numQubits), m_cutnHandle(handle), scratchPad(inScratchPad),
       m_randomEngine(randomEngine) {
-  const std::vector<int64_t> qubitDims(m_numQubits, 2);
+  const std::vector<std::int64_t> qubitDims(m_numQubits, 2);
   HANDLE_CUTN_ERROR(cutensornetCreateState(
       m_cutnHandle, CUTENSORNET_STATE_PURITY_PURE, m_numQubits,
       qubitDims.data(), cudaDataType, &m_quantumState));
@@ -74,7 +78,7 @@ TensorNetState<ScalarType>::TensorNetState(const std::vector<int> &basisState,
   HANDLE_CUDA_ERROR(
       cudaMemcpy(d_gate, h_xGate, sizeBytes, cudaMemcpyHostToDevice));
   m_tempDevicePtrs.emplace_back(d_gate, TempDevicePtrDeleter{});
-  for (int32_t qId = 0; const auto &bit : basisState) {
+  for (std::int32_t qId = 0; const auto &bit : basisState) {
     if (bit == 1) {
       applyGate({}, {qId}, d_gate);
     }
@@ -91,16 +95,18 @@ TensorNetState<ScalarType>::clone() const {
 
 template <typename ScalarType>
 void TensorNetState<ScalarType>::applyGate(
-    const std::vector<int32_t> &controlQubits,
-    const std::vector<int32_t> &targetQubits, void *gateDeviceMem,
+    const std::vector<std::int32_t> &controlQubits,
+    const std::vector<std::int32_t> &targetQubits, void *gateDeviceMem,
     bool adjoint) {
   ScopedTraceWithContext("TensorNetState<ScalarType>::applyGate",
                          controlQubits.size(), targetQubits.size());
   if (controlQubits.empty()) {
     HANDLE_CUTN_ERROR(cutensornetStateApplyTensorOperator(
         m_cutnHandle, m_quantumState, targetQubits.size(), targetQubits.data(),
-        gateDeviceMem, nullptr, /*immutable*/ 1,
-        /*adjoint*/ static_cast<int32_t>(adjoint), /*unitary*/ 1, &m_tensorId));
+        gateDeviceMem, nullptr,
+        /*immutable*/ (m_updatable && m_applyMutable) ? 0 : 1,
+        /*adjoint*/ static_cast<std::int32_t>(adjoint), /*unitary*/ 1,
+        &m_tensorId));
   } else {
     HANDLE_CUTN_ERROR(cutensornetStateApplyControlledTensorOperator(
         m_cutnHandle, m_quantumState, /*numControlModes=*/controlQubits.size(),
@@ -108,8 +114,13 @@ void TensorNetState<ScalarType>::applyGate(
         /*stateControlValues=*/nullptr,
         /*numTargetModes*/ targetQubits.size(),
         /*stateTargetModes*/ targetQubits.data(), gateDeviceMem, nullptr,
-        /*immutable*/ 1,
-        /*adjoint*/ static_cast<int32_t>(adjoint), /*unitary*/ 1, &m_tensorId));
+        /*immutable*/ (m_updatable && m_applyMutable) ? 0 : 1,
+        /*adjoint*/ static_cast<std::int32_t>(adjoint), /*unitary*/ 1,
+        &m_tensorId));
+  }
+  if (m_updatable) {
+    m_tensorOpIds.emplace_back(m_tensorId);
+    m_tensorOpMutable.emplace_back(m_applyMutable);
   }
   m_tensorOps.emplace_back(AppliedTensorOp{gateDeviceMem, targetQubits,
                                            controlQubits, adjoint, true});
@@ -117,7 +128,7 @@ void TensorNetState<ScalarType>::applyGate(
 
 template <typename ScalarType>
 void TensorNetState<ScalarType>::applyUnitaryChannel(
-    const std::vector<int32_t> &qubits, const std::vector<void *> &krausOps,
+    const std::vector<std::int32_t> &qubits, const std::vector<void *> &krausOps,
     const std::vector<double> &probabilities) {
   LOG_API_TIME();
   HANDLE_CUTN_ERROR(cutensornetStateApplyUnitaryChannel(
@@ -133,7 +144,7 @@ void TensorNetState<ScalarType>::applyUnitaryChannel(
 
 template <typename ScalarType>
 void TensorNetState<ScalarType>::applyGeneralChannel(
-    const std::vector<int32_t> &qubits, const std::vector<void *> &krausOps) {
+    const std::vector<std::int32_t> &qubits, const std::vector<void *> &krausOps) {
   LOG_API_TIME();
   HANDLE_CUTN_ERROR(cutensornetStateApplyGeneralChannel(
       m_cutnHandle, m_quantumState, /*numStateModes=*/qubits.size(),
@@ -147,13 +158,17 @@ void TensorNetState<ScalarType>::applyGeneralChannel(
 
 template <typename ScalarType>
 void TensorNetState<ScalarType>::applyQubitProjector(
-    void *proj_d, const std::vector<int32_t> &qubitIdx) {
+    void *proj_d, const std::vector<std::int32_t> &qubitIdx) {
   LOG_API_TIME();
   HANDLE_CUTN_ERROR(cutensornetStateApplyTensorOperator(
       m_cutnHandle, m_quantumState, qubitIdx.size(), qubitIdx.data(), proj_d,
       nullptr,
-      /*immutable*/ 1,
+      /*immutable*/ (m_updatable && m_applyMutable) ? 0 : 1,
       /*adjoint*/ 0, /*unitary*/ 0, &m_tensorId));
+  if (m_updatable) {
+    m_tensorOpIds.emplace_back(m_tensorId);
+    m_tensorOpMutable.emplace_back(m_applyMutable);
+  }
   m_tensorOps.emplace_back(AppliedTensorOp{proj_d, qubitIdx, {}, false, false});
 }
 
@@ -163,22 +178,22 @@ void TensorNetState<ScalarType>::addQubits(std::size_t numQubits) {
   // Destroy the current quantum circuit state
   HANDLE_CUTN_ERROR(cutensornetDestroyState(m_quantumState));
   m_numQubits += numQubits;
-  const std::vector<int64_t> qubitDims(m_numQubits, 2);
+  const std::vector<std::int64_t> qubitDims(m_numQubits, 2);
   HANDLE_CUTN_ERROR(cutensornetCreateState(
       m_cutnHandle, CUTENSORNET_STATE_PURITY_PURE, m_numQubits,
       qubitDims.data(), cudaDataType, &m_quantumState));
   // Append any previously-applied gate tensors.
   // These tensors will only be appending to those existing qubit wires, i.e.,
   // the new wires are all empty (zero state).
-  int64_t tensorId = 0;
+  std::int64_t tensorId = 0;
   for (auto &op : m_tensorOps)
     if (op.deviceData) {
       if (op.controlQubitIds.empty()) {
         HANDLE_CUTN_ERROR(cutensornetStateApplyTensorOperator(
             m_cutnHandle, m_quantumState, op.targetQubitIds.size(),
             op.targetQubitIds.data(), op.deviceData, nullptr, /*immutable*/ 1,
-            /*adjoint*/ static_cast<int32_t>(op.isAdjoint),
-            /*unitary*/ static_cast<int32_t>(op.isUnitary), &tensorId));
+            /*adjoint*/ static_cast<std::int32_t>(op.isAdjoint),
+            /*unitary*/ static_cast<std::int32_t>(op.isUnitary), &tensorId));
       } else {
         HANDLE_CUTN_ERROR(cutensornetStateApplyControlledTensorOperator(
             m_cutnHandle, m_quantumState,
@@ -189,8 +204,8 @@ void TensorNetState<ScalarType>::addQubits(std::size_t numQubits) {
             /*stateTargetModes*/ op.targetQubitIds.data(), op.deviceData,
             nullptr,
             /*immutable*/ 1,
-            /*adjoint*/ static_cast<int32_t>(op.isAdjoint),
-            /*unitary*/ static_cast<int32_t>(op.isUnitary), &m_tensorId));
+            /*adjoint*/ static_cast<std::int32_t>(op.isAdjoint),
+            /*unitary*/ static_cast<std::int32_t>(op.isUnitary), &m_tensorId));
       }
     } else if (op.noiseChannel.has_value()) {
       const bool isGeneralChannel = op.noiseChannel->tensorData.size() !=
@@ -244,7 +259,7 @@ void TensorNetState<ScalarType>::addQubits(
                  stateVecProj.size() * sizeof(std::complex<ScalarType>),
                  cudaMemcpyHostToDevice));
 
-  std::vector<int32_t> qubitIdx(numQubits);
+  std::vector<std::int32_t> qubitIdx(numQubits);
   std::iota(qubitIdx.begin(), qubitIdx.end(), m_numQubits);
   // Add qubits in zero state
   addQubits(numQubits);
@@ -257,7 +272,7 @@ void TensorNetState<ScalarType>::addQubits(
 template <typename ScalarType>
 std::pair<cutensornetStateSampler_t, cutensornetWorkspaceDescriptor_t>
 TensorNetState<ScalarType>::prepareSample(
-    const std::vector<int32_t> &measuredBitIds) {
+    const std::vector<std::int32_t> &measuredBitIds) {
   LOG_API_TIME();
   // Create the quantum circuit sampler
   cutensornetStateSampler_t sampler;
@@ -280,44 +295,114 @@ TensorNetState<ScalarType>::prepareSample(
   // limit # of pathfinding threads to 1 and can therefore cause significant
   // performance impact
   if (m_deterministic) {
-    const int32_t rndSeed =
-        1 + (m_randomEngine() % std::numeric_limits<int32_t>::max());
+    const std::int32_t rndSeed =
+        1 + (m_randomEngine() % std::numeric_limits<std::int32_t>::max());
     HANDLE_CUTN_ERROR(cutensornetSamplerConfigure(
         m_cutnHandle, sampler, CUTENSORNET_SAMPLER_CONFIG_DETERMINISTIC,
         &rndSeed, sizeof(rndSeed)));
   }
 
-  // Prepare the quantum circuit sampler
-  cutensornetWorkspaceDescriptor_t workDesc;
-  HANDLE_CUTN_ERROR(
-      cutensornetCreateWorkspaceDescriptor(m_cutnHandle, &workDesc));
-  {
-    ScopedTraceWithContext(cudaq::TIMING_TENSORNET,
-                           "cutensornetSamplerPrepare");
-    HANDLE_CUTN_ERROR(cutensornetSamplerPrepare(m_cutnHandle, sampler,
-                                                scratchPad.scratchSize,
-                                                workDesc, /*cudaStream*/ 0));
-  }
-  // Attach the workspace buffer
-  int64_t worksize{0};
-  HANDLE_CUTN_ERROR(cutensornetWorkspaceGetMemorySize(
-      m_cutnHandle, workDesc, CUTENSORNET_WORKSIZE_PREF_RECOMMENDED,
-      CUTENSORNET_MEMSPACE_DEVICE, CUTENSORNET_WORKSPACE_SCRATCH, &worksize));
-  // This should not happen (cutensornetWorkspaceGetMemorySize would have
-  // returned an error code).
-  if (worksize <= 0)
-    throw std::runtime_error(
-        "INTERNAL ERROR: Invalid workspace size encountered.");
+  // Prepare the quantum circuit sampler. Sets the workspace size it needs,
+  // and returns whether it fits in `sizeLimit`.
+  cutensornetWorkspaceDescriptor_t workDesc = nullptr;
+  cutensornetStatus_t status = CUTENSORNET_STATUS_SUCCESS;
+  std::int64_t worksize{0};
+  const auto prepare = [&](std::size_t sizeLimit) {
+    if (workDesc)
+      HANDLE_CUTN_ERROR(cutensornetDestroyWorkspaceDescriptor(workDesc));
+    workDesc = nullptr;
+    HANDLE_CUTN_ERROR(
+        cutensornetCreateWorkspaceDescriptor(m_cutnHandle, &workDesc));
+    {
+      ScopedTraceWithContext(cudaq::TIMING_TENSORNET,
+                             "cutensornetSamplerPrepare");
+      status = cutensornetSamplerPrepare(m_cutnHandle, sampler, sizeLimit,
+                                         workDesc, /*cudaStream*/ 0);
+    }
+    worksize = 0;
+    if (status != CUTENSORNET_STATUS_SUCCESS)
+      return false;
+    HANDLE_CUTN_ERROR(cutensornetWorkspaceGetMemorySize(
+        m_cutnHandle, workDesc, CUTENSORNET_WORKSIZE_PREF_RECOMMENDED,
+        CUTENSORNET_MEMSPACE_DEVICE, CUTENSORNET_WORKSPACE_SCRATCH, &worksize));
+    // This should not happen (cutensornetWorkspaceGetMemorySize would have
+    // returned an error code).
+    if (worksize <= 0)
+      throw std::runtime_error(
+          "INTERNAL ERROR: Invalid workspace size encountered.");
+    return static_cast<std::size_t>(worksize) <= sizeLimit;
+  };
 
-  if (worksize <= static_cast<int64_t>(scratchPad.scratchSize)) {
-    HANDLE_CUTN_ERROR(cutensornetWorkspaceSetMemory(
-        m_cutnHandle, workDesc, CUTENSORNET_MEMSPACE_DEVICE,
-        CUTENSORNET_WORKSPACE_SCRATCH, scratchPad.d_scratch, worksize));
-  } else {
-    throw std::runtime_error("ERROR: Insufficient workspace size on Device!");
+  // Attach the workspace buffer
+  void *d_workspace = scratchPad.d_scratch;
+  bool fits = prepare(scratchPad.scratchSize);
+  if (!fits) {
+    // The scratch pad is too small: this sampler gets its own workspace.
+    // cuTensorNet has no specific status for this case (it returns
+    // INTERNAL_ERROR or INVALID_VALUE), so any failure is tried again.
+    const std::size_t sizeLimit = usableFreeDeviceMemory();
+    void *d_own = nullptr;
+    if (sizeLimit > scratchPad.scratchSize)
+      fits = prepare(sizeLimit);
+    if (!fits || cudaMalloc(&d_own, worksize) != cudaSuccess) {
+      // A failed prepare is reported with its status: the cause may not be
+      // the memory.
+      const std::string reason =
+          status != CUTENSORNET_STATUS_SUCCESS
+              ? cudaq_fmt::format("Failed to prepare the cuTensorNet sampler "
+                                  "for {} qubits ({}), possibly for lack of "
+                                  "GPU memory.",
+                                  measuredBitIds.size(),
+                                  cutensornetGetErrorString(status))
+              : cudaq_fmt::format("Insufficient GPU memory to sample {} "
+                                  "qubits ({} bytes needed).",
+                                  measuredBitIds.size(), worksize);
+      HANDLE_CUTN_ERROR(cutensornetDestroyWorkspaceDescriptor(workDesc));
+      HANDLE_CUTN_ERROR(cutensornetDestroySampler(sampler));
+      throw std::runtime_error(cudaq_fmt::format(
+          "{} The scratch memory of the simulator is {} bytes, and {} bytes "
+          "can be allocated on the device.",
+          reason, scratchPad.scratchSize, sizeLimit));
+    }
+    CUDAQ_INFO("Sampler workspace of {} bytes allocated: the scratch memory "
+               "({} bytes) is too small.",
+               worksize, scratchPad.scratchSize);
+    d_workspace = d_own;
+    m_samplerWorkspaces[workDesc] =
+        std::shared_ptr<void>(d_own, TempDevicePtrDeleter{});
   }
+  HANDLE_CUTN_ERROR(cutensornetWorkspaceSetMemory(
+      m_cutnHandle, workDesc, CUTENSORNET_MEMSPACE_DEVICE,
+      CUTENSORNET_WORKSPACE_SCRATCH, d_workspace, worksize));
 
   return std::make_pair(sampler, workDesc);
+}
+
+template <typename ScalarType>
+void *TensorNetState<ScalarType>::attachCacheWorkspace(
+    cutensornetWorkspaceDescriptor_t &workDesc) {
+  std::int64_t reqCacheSize{0};
+  void *d_cache{nullptr};
+  ScopedTraceWithContext("Allocate Cache Workspace");
+  HANDLE_CUTN_ERROR(cutensornetWorkspaceGetMemorySize(
+      m_cutnHandle, workDesc, CUTENSORNET_WORKSIZE_PREF_RECOMMENDED,
+      CUTENSORNET_MEMSPACE_DEVICE, CUTENSORNET_WORKSPACE_CACHE, &reqCacheSize));
+
+  // Compute the minimum of [required size, or 90% of the free memory (to
+  // avoid oversubscribing)] (see cutensornet examples)
+  const std::size_t cacheSizeAvailable =
+      std::min(static_cast<size_t>(reqCacheSize), usableFreeDeviceMemory());
+  CUDAQ_INFO("Cache size = {} bytes", cacheSizeAvailable);
+  const auto errCode = cudaMalloc(&d_cache, cacheSizeAvailable);
+  if (errCode == cudaSuccess) {
+    HANDLE_CUTN_ERROR(cutensornetWorkspaceSetMemory(
+        m_cutnHandle, workDesc, CUTENSORNET_MEMSPACE_DEVICE,
+        CUTENSORNET_WORKSPACE_CACHE, d_cache, cacheSizeAvailable));
+  } else {
+    CUDAQ_INFO("Failed to allocate cache workspace memory.");
+    d_cache = nullptr;
+  }
+  return d_cache;
 }
 
 template <typename ScalarType>
@@ -325,45 +410,19 @@ std::unordered_map<std::string, size_t>
 TensorNetState<ScalarType>::executeSample(
     cutensornetStateSampler_t &sampler,
     cutensornetWorkspaceDescriptor_t &workDesc,
-    const std::vector<int32_t> &measuredBitIds, int32_t shots,
+    const std::vector<std::int32_t> &measuredBitIds, std::int32_t shots,
     bool enableCacheWorkspace) {
-  int64_t reqCacheSize{0};
-  void *d_cache{nullptr};
-  if (enableCacheWorkspace) {
-    ScopedTraceWithContext("Allocate Cache Workspace");
-    HANDLE_CUTN_ERROR(cutensornetWorkspaceGetMemorySize(
-        m_cutnHandle, workDesc, CUTENSORNET_WORKSIZE_PREF_RECOMMENDED,
-        CUTENSORNET_MEMSPACE_DEVICE, CUTENSORNET_WORKSPACE_CACHE,
-        &reqCacheSize));
-
-    // Query the GPU memory capacity
-    std::size_t freeSize{0}, totalSize{0};
-    HANDLE_CUDA_ERROR(cudaMemGetInfo(&freeSize, &totalSize));
-    // Compute the minimum of [required size, or 90% of the free memory (to
-    // avoid oversubscribing)] (see cutensornet examples)
-    const std::size_t cacheSizeAvailable =
-        std::min(static_cast<size_t>(reqCacheSize),
-                 size_t(freeSize * 0.9) - (size_t(freeSize * 0.9) % 4096));
-    CUDAQ_INFO("Cache size = {} bytes", cacheSizeAvailable);
-    const auto errCode = cudaMalloc(&d_cache, cacheSizeAvailable);
-    if (errCode == cudaSuccess) {
-      HANDLE_CUTN_ERROR(cutensornetWorkspaceSetMemory(
-          m_cutnHandle, workDesc, CUTENSORNET_MEMSPACE_DEVICE,
-          CUTENSORNET_WORKSPACE_CACHE, d_cache, cacheSizeAvailable));
-    } else {
-      CUDAQ_INFO("Failed to allocate cache workspace memory.");
-      d_cache = nullptr;
-    }
-  }
+  void *d_cache =
+      enableCacheWorkspace ? attachCacheWorkspace(workDesc) : nullptr;
   // Sample the quantum circuit state
   std::unordered_map<std::string, size_t> counts;
   // If this is a trajectory simulation, each shot needs an independent
   // trajectory sampling.
-  const int64_t MAX_SHOTS_PER_RUNS = m_hasNoiseChannel ? 1 : shots;
-  int64_t shotsToRun = shots;
+  const std::int64_t MAX_SHOTS_PER_RUNS = m_hasNoiseChannel ? 1 : shots;
+  std::int64_t shotsToRun = shots;
   while (shotsToRun > 0) {
-    const int64_t numShots = std::min(shotsToRun, MAX_SHOTS_PER_RUNS);
-    std::vector<int64_t> samples(measuredBitIds.size() * numShots);
+    const std::int64_t numShots = std::min(shotsToRun, MAX_SHOTS_PER_RUNS);
+    std::vector<std::int64_t> samples(measuredBitIds.size() * numShots);
     {
       // Generate a random seed from the backend simulator's random engine.
       // Note: Even after a random seed setting at the user's level,
@@ -374,8 +433,8 @@ TensorNetState<ScalarType>::executeSample(
       // threads. If m_deterministic is not set, there is some possibility of a
       // small deviation in sampling results from finite precision on a
       // different contraction path
-      const int32_t rndSeed =
-          1 + (m_randomEngine() % std::numeric_limits<int32_t>::max());
+      const std::int32_t rndSeed =
+          1 + (m_randomEngine() % std::numeric_limits<std::int32_t>::max());
       HANDLE_CUTN_ERROR(cutensornetSamplerConfigure(
           m_cutnHandle, sampler, CUTENSORNET_SAMPLER_CONFIG_DETERMINISTIC,
           &rndSeed, sizeof(rndSeed)));
@@ -391,7 +450,7 @@ TensorNetState<ScalarType>::executeSample(
 
     const auto numMeasuredQubits = measuredBitIds.size();
     std::string bitstring(numMeasuredQubits, '0');
-    for (int64_t i = 0; i < numShots; ++i) {
+    for (std::int64_t i = 0; i < numShots; ++i) {
       constexpr char digits[2] = {'0', '1'};
       for (std::size_t j = 0; j < numMeasuredQubits; ++j)
         bitstring[j] = digits[samples[i * numMeasuredQubits + j]];
@@ -400,7 +459,7 @@ TensorNetState<ScalarType>::executeSample(
     shotsToRun -= numShots;
   }
 
-  if (enableCacheWorkspace && d_cache) {
+  if (d_cache) {
     HANDLE_CUDA_ERROR(cudaFree(d_cache));
   }
   return counts;
@@ -408,35 +467,49 @@ TensorNetState<ScalarType>::executeSample(
 
 template <typename ScalarType>
 std::unordered_map<std::string, size_t>
-TensorNetState<ScalarType>::sample(const std::vector<int32_t> &measuredBitIds,
-                                   int32_t shots, bool enableCacheWorkspace) {
+TensorNetState<ScalarType>::sample(const std::vector<std::int32_t> &measuredBitIds,
+                                   std::int32_t shots, bool enableCacheWorkspace) {
   LOG_API_TIME();
   auto [sampler, workDesc] = prepareSample(measuredBitIds);
   std::unordered_map<std::string, size_t> counts = executeSample(
       sampler, workDesc, measuredBitIds, shots, enableCacheWorkspace);
+  releaseSample(sampler, workDesc);
+  return counts;
+}
+
+template <typename ScalarType>
+void TensorNetState<ScalarType>::releaseSample(
+    cutensornetStateSampler_t sampler,
+    cutensornetWorkspaceDescriptor_t workDesc) {
   // Destroy the workspace descriptor
   HANDLE_CUTN_ERROR(cutensornetDestroyWorkspaceDescriptor(workDesc));
   // Destroy the quantum circuit sampler
   HANDLE_CUTN_ERROR(cutensornetDestroySampler(sampler));
-  return counts;
+  m_samplerWorkspaces.erase(workDesc);
 }
 
 template <typename ScalarType>
 std::pair<void *, std::size_t>
 TensorNetState<ScalarType>::contractStateVectorInternal(
-    const std::vector<int32_t> &projectedModes,
-    const std::vector<int64_t> &in_projectedModeValues) {
+    const std::vector<std::int32_t> &projectedModes,
+    const std::vector<std::int64_t> &in_projectedModeValues) {
   // Make sure that we don't overflow the memory size calculation.
   // Note: the actual limitation will depend on the system memory.
   if ((m_numQubits - projectedModes.size()) > 64 ||
       (1ull << (m_numQubits - projectedModes.size())) >
-          std::numeric_limits<uint64_t>::max() /
+          std::numeric_limits<std::uint64_t>::max() /
               sizeof(std::complex<ScalarType>))
     throw std::runtime_error(
         "Too many qubits are requested for full state vector contraction.");
+  if (!in_projectedModeValues.empty() &&
+      in_projectedModeValues.size() != projectedModes.size())
+    throw std::invalid_argument(cudaq_fmt::format(
+        "The number of projected modes ({}) must equal the number of "
+        "projected values ({}).",
+        projectedModes.size(), in_projectedModeValues.size()));
   LOG_API_TIME();
   void *d_sv{nullptr};
-  const uint64_t svDim = 1ull << (m_numQubits - projectedModes.size());
+  const std::uint64_t svDim = 1ull << (m_numQubits - projectedModes.size());
   {
     ScopedTraceWithContext(
         "TensorNetState<ScalarType>::contractStateVectorInternal "
@@ -470,30 +543,27 @@ TensorNetState<ScalarType>::contractStateVectorInternal(
         m_cutnHandle, accessor, scratchPad.scratchSize, workDesc, 0));
   }
   // Attach the workspace buffer
-  int64_t worksize = 0;
+  std::int64_t worksize = 0;
   HANDLE_CUTN_ERROR(cutensornetWorkspaceGetMemorySize(
       m_cutnHandle, workDesc, CUTENSORNET_WORKSIZE_PREF_RECOMMENDED,
       CUTENSORNET_MEMSPACE_DEVICE, CUTENSORNET_WORKSPACE_SCRATCH, &worksize));
-  if (worksize <= static_cast<int64_t>(scratchPad.scratchSize)) {
+  if (worksize <= static_cast<std::int64_t>(scratchPad.scratchSize)) {
     HANDLE_CUTN_ERROR(cutensornetWorkspaceSetMemory(
         m_cutnHandle, workDesc, CUTENSORNET_MEMSPACE_DEVICE,
         CUTENSORNET_WORKSPACE_SCRATCH, scratchPad.d_scratch, worksize));
   } else {
+    HANDLE_CUTN_ERROR(cutensornetDestroyWorkspaceDescriptor(workDesc));
+    HANDLE_CUTN_ERROR(cutensornetDestroyAccessor(accessor));
+    HANDLE_CUDA_ERROR(cudaFree(d_sv));
     throw std::runtime_error("ERROR: Insufficient workspace size on Device!");
   }
 
   // Compute the quantum state amplitudes
   std::complex<ScalarType> stateNorm{0.0, 0.0};
-  if (!in_projectedModeValues.empty() &&
-      in_projectedModeValues.size() != projectedModes.size())
-    throw std::invalid_argument(cudaq_fmt::format(
-        "The number of projected modes ({}) must equal the number of "
-        "projected values ({}).",
-        projectedModes.size(), in_projectedModeValues.size()));
   // All projected modes are assumed to be projected to 0 if none provided.
-  std::vector<int64_t> projectedModeValues =
+  std::vector<std::int64_t> projectedModeValues =
       in_projectedModeValues.empty()
-          ? std::vector<int64_t>(projectedModes.size(), 0)
+          ? std::vector<std::int64_t>(projectedModes.size(), 0)
           : in_projectedModeValues;
   {
     ScopedTraceWithContext(cudaq::TIMING_TENSORNET,
@@ -511,7 +581,7 @@ TensorNetState<ScalarType>::contractStateVectorInternal(
 
 template <typename ScalarType>
 std::vector<MPSTensor> TensorNetState<ScalarType>::setupMPSFactorize(
-    int64_t maxExtent, double absCutoff, double relCutoff,
+    std::int64_t maxExtent, double absCutoff, double relCutoff,
     cutensornetTensorSVDAlgo_t algo,
     const std::optional<cutensornetStateMPSGaugeOption_t> &gauge) {
   LOG_API_TIME();
@@ -528,7 +598,7 @@ std::vector<MPSTensor> TensorNetState<ScalarType>::setupMPSFactorize(
   }
 
   std::vector<MPSTensor> mpsTensors(m_numQubits);
-  std::vector<int64_t *> extentsPtr(m_numQubits);
+  std::vector<std::int64_t *> extentsPtr(m_numQubits);
   for (std::size_t i = 0; i < m_numQubits; ++i) {
     if (i == 0) {
       mpsTensors[i].extents = {2, maxExtent};
@@ -595,7 +665,7 @@ void TensorNetState<ScalarType>::computeMPSFactorize(
     return;
   }
 
-  std::vector<int64_t *> extentsPtr(mpsTensors.size());
+  std::vector<std::int64_t *> extentsPtr(mpsTensors.size());
   std::vector<void *> allData(mpsTensors.size());
   for (std::size_t i = 0; auto &tensor : mpsTensors) {
     allData[i] = tensor.deviceData;
@@ -613,18 +683,19 @@ void TensorNetState<ScalarType>::computeMPSFactorize(
     HANDLE_CUTN_ERROR(cutensornetStatePrepare(
         m_cutnHandle, m_quantumState, scratchPad.scratchSize, workDesc, 0));
   }
-  int64_t worksize{0};
+  std::int64_t worksize{0};
   HANDLE_CUTN_ERROR(cutensornetWorkspaceGetMemorySize(
       m_cutnHandle, workDesc, CUTENSORNET_WORKSIZE_PREF_RECOMMENDED,
       CUTENSORNET_MEMSPACE_DEVICE, CUTENSORNET_WORKSPACE_SCRATCH, &worksize));
-  if (worksize <= static_cast<int64_t>(scratchPad.scratchSize)) {
+  if (worksize <= static_cast<std::int64_t>(scratchPad.scratchSize)) {
     HANDLE_CUTN_ERROR(cutensornetWorkspaceSetMemory(
         m_cutnHandle, workDesc, CUTENSORNET_MEMSPACE_DEVICE,
         CUTENSORNET_WORKSPACE_SCRATCH, scratchPad.d_scratch, worksize));
   } else {
+    HANDLE_CUTN_ERROR(cutensornetDestroyWorkspaceDescriptor(workDesc));
     throw std::runtime_error("ERROR: Insufficient workspace size on Device!");
   }
-  int64_t hostWorkspaceSize;
+  std::int64_t hostWorkspaceSize;
   HANDLE_CUTN_ERROR(cutensornetWorkspaceGetMemorySize(
       m_cutnHandle, workDesc, CUTENSORNET_WORKSIZE_PREF_RECOMMENDED,
       CUTENSORNET_MEMSPACE_HOST, CUTENSORNET_WORKSPACE_SCRATCH,
@@ -634,6 +705,7 @@ void TensorNetState<ScalarType>::computeMPSFactorize(
   if (hostWorkspaceSize > 0) {
     hostWork = malloc(hostWorkspaceSize);
     if (!hostWork) {
+      HANDLE_CUTN_ERROR(cutensornetDestroyWorkspaceDescriptor(workDesc));
       throw std::runtime_error("Unable to allocate " +
                                std::to_string(hostWorkspaceSize) +
                                " bytes for cuTensorNet host workspace.");
@@ -654,13 +726,14 @@ void TensorNetState<ScalarType>::computeMPSFactorize(
 
   if (hostWork)
     free(hostWork);
+  HANDLE_CUTN_ERROR(cutensornetDestroyWorkspaceDescriptor(workDesc));
 }
 
 template <typename ScalarType>
 std::vector<std::complex<ScalarType>>
 TensorNetState<ScalarType>::getStateVector(
-    const std::vector<int32_t> &projectedModes,
-    const std::vector<int64_t> &projectedModeValues) {
+    const std::vector<std::int32_t> &projectedModes,
+    const std::vector<std::int64_t> &projectedModeValues) {
   auto [d_sv, svDim] =
       contractStateVectorInternal(projectedModes, projectedModeValues);
   std::vector<std::complex<ScalarType>> h_sv(svDim);
@@ -675,18 +748,18 @@ TensorNetState<ScalarType>::getStateVector(
 
 template <typename ScalarType>
 std::vector<std::complex<ScalarType>>
-TensorNetState<ScalarType>::computeRDM(const std::vector<int32_t> &qubits) {
+TensorNetState<ScalarType>::computeRDM(const std::vector<std::int32_t> &qubits) {
   // Make sure that we don't overflow the memory size calculation.
   // Note: the actual limitation will depend on the system memory.
   if (qubits.size() >= 32 ||
-      (1ull << (2 * qubits.size())) > std::numeric_limits<uint64_t>::max() /
+      (1ull << (2 * qubits.size())) > std::numeric_limits<std::uint64_t>::max() /
                                           sizeof(std::complex<ScalarType>))
     throw std::runtime_error("Too many qubits are requested for reduced "
                              "density matrix contraction.");
   LOG_API_TIME();
   void *d_rdm{nullptr};
-  const uint64_t rdmSize = 1ull << (2 * qubits.size());
-  const uint64_t rdmSizeBytes = rdmSize * sizeof(std::complex<ScalarType>);
+  const std::uint64_t rdmSize = 1ull << (2 * qubits.size());
+  const std::uint64_t rdmSizeBytes = rdmSize * sizeof(std::complex<ScalarType>);
   HANDLE_CUDA_ERROR(cudaMalloc(&d_rdm, rdmSizeBytes));
 
   cutensornetStateMarginal_t marginal;
@@ -716,15 +789,18 @@ TensorNetState<ScalarType>::computeRDM(const std::vector<int32_t> &qubits) {
         m_cutnHandle, marginal, scratchPad.scratchSize, workDesc, 0));
   }
   // Attach the workspace buffer
-  int64_t worksize{0};
+  std::int64_t worksize{0};
   HANDLE_CUTN_ERROR(cutensornetWorkspaceGetMemorySize(
       m_cutnHandle, workDesc, CUTENSORNET_WORKSIZE_PREF_RECOMMENDED,
       CUTENSORNET_MEMSPACE_DEVICE, CUTENSORNET_WORKSPACE_SCRATCH, &worksize));
-  if (worksize <= static_cast<int64_t>(scratchPad.scratchSize)) {
+  if (worksize <= static_cast<std::int64_t>(scratchPad.scratchSize)) {
     HANDLE_CUTN_ERROR(cutensornetWorkspaceSetMemory(
         m_cutnHandle, workDesc, CUTENSORNET_MEMSPACE_DEVICE,
         CUTENSORNET_WORKSPACE_SCRATCH, scratchPad.d_scratch, worksize));
   } else {
+    HANDLE_CUTN_ERROR(cutensornetDestroyWorkspaceDescriptor(workDesc));
+    HANDLE_CUTN_ERROR(cutensornetDestroyMarginal(marginal));
+    HANDLE_CUDA_ERROR(cudaFree(d_rdm));
     throw std::runtime_error("ERROR: Insufficient workspace size on Device!");
   }
   {
@@ -750,7 +826,7 @@ TensorNetState<ScalarType>::computeRDM(const std::vector<int32_t> &qubits) {
 // Note: user needs to clean up these tensors
 template <typename ScalarType>
 std::vector<MPSTensor> TensorNetState<ScalarType>::factorizeMPS(
-    int64_t maxExtent, double absCutoff, double relCutoff,
+    std::int64_t maxExtent, double absCutoff, double relCutoff,
     cutensornetTensorSVDAlgo_t algo,
     const std::optional<cutensornetStateMPSGaugeOption_t> &gauge) {
   LOG_API_TIME();
@@ -764,31 +840,12 @@ template <typename ScalarType>
 std::vector<std::complex<ScalarType>>
 TensorNetState<ScalarType>::computeExpVals(
     const std::vector<cudaq::spin_op_term> &product_terms,
-    const std::optional<std::size_t> &numberTrajectories) {
+    const std::optional<std::size_t> &numberTrajectories,
+    bool groupByLightCone) {
   LOG_API_TIME();
   if (product_terms.empty())
     return {};
 
-  const std::size_t numQubits = getNumQubits();
-
-  constexpr int ALIGNMENT_BYTES = 256;
-  const int placeHolderArraySize = ALIGNMENT_BYTES * numQubits;
-
-  void *pauliMats_h = malloc(placeHolderArraySize);
-  void *pauliMats_d{nullptr};
-  HANDLE_CUDA_ERROR(cudaMalloc(&pauliMats_d, placeHolderArraySize));
-  std::vector<const void *> pauliTensorData;
-  std::vector<std::vector<int32_t>> stateModes;
-
-  for (std::size_t i = 0; i < numQubits; ++i) {
-    pauliTensorData.emplace_back(static_cast<char *>(pauliMats_d) +
-                                 ALIGNMENT_BYTES * i);
-    stateModes.emplace_back(std::vector<int32_t>{static_cast<int32_t>(i)});
-  }
-
-  const std::vector<int64_t> qubitDims(numQubits, 2);
-
-  // Initialize device mem for Pauli matrices
   constexpr std::complex<ScalarType> PauliI_h[4] = {
       {1.0, 0.0}, {0.0, 0.0}, {0.0, 0.0}, {1.0, 0.0}};
 
@@ -801,226 +858,238 @@ TensorNetState<ScalarType>::computeExpVals(
   constexpr std::complex<ScalarType> PauliZ_h[4]{
       {1.0, 0.0}, {0.0, 0.0}, {0.0, 0.0}, {-1.0, 0.0}};
 
-  cutensornetNetworkOperator_t cutnNetworkOperator;
+  const auto pauliMatrix = [&](cudaq::pauli p) {
+    switch (p) {
+    case cudaq::pauli::X:
+      return PauliX_h;
+    case cudaq::pauli::Y:
+      return PauliY_h;
+    case cudaq::pauli::Z:
+      return PauliZ_h;
+    default:
+      return PauliI_h;
+    }
+  };
 
-  HANDLE_CUTN_ERROR(cutensornetCreateNetworkOperator(
-      m_cutnHandle, numQubits, qubitDims.data(), cudaDataType,
-      &cutnNetworkOperator));
+  // The path is found once for a placeholder operator on a fixed set of
+  // qubits, then reused for all the terms in the group by replacing the
+  // operator data. Terms whose lightcones (the gates that can affect them)
+  // span the same qubits share a group, so the lightcone simplification is
+  // kept. Otherwise, there is one group on all the qubits.
+  using QubitIds = std::vector<std::int32_t>;
+  struct TermGroup {
+    // Union of the qubits that the terms act on.
+    std::set<std::int32_t> qubits;
+    std::vector<std::size_t> termIds;
+  };
+  // Qubits in the lightcone (a flag for each qubit) -> group
+  std::map<std::vector<bool>, TermGroup> termGroups;
+  std::map<QubitIds, std::vector<bool>> lightConeQubitsOfSupport;
+  const auto lightConeQubits = [&](const QubitIds &support) {
+    std::vector<bool> qubitInCone(getNumQubits(), false);
+    for (const auto q : support)
+      qubitInCone[q] = true;
+    const auto touchesCone = [&](const QubitIds &qubits) {
+      return std::any_of(qubits.begin(), qubits.end(),
+                         [&](auto q) { return qubitInCone[q]; });
+    };
+    for (std::size_t i = m_tensorOps.size(); i-- > 0;) {
+      const auto &op = m_tensorOps[i];
+      if (!touchesCone(op.targetQubitIds) && !touchesCone(op.controlQubitIds))
+        continue;
+      for (const auto q : op.targetQubitIds)
+        qubitInCone[q] = true;
+      for (const auto q : op.controlQubitIds)
+        qubitInCone[q] = true;
+    }
+    return qubitInCone;
+  };
 
-  const std::vector<int32_t> numModes(pauliTensorData.size(), 1);
-  int64_t id;
-  std::vector<const int32_t *> dataStateModes;
-  for (const auto &stateMode : stateModes) {
-    dataStateModes.emplace_back(stateMode.data());
-  }
-  const cuDoubleComplex termCoeff{1.0, 0.0};
-  HANDLE_CUTN_ERROR(cutensornetNetworkOperatorAppendProduct(
-      m_cutnHandle, cutnNetworkOperator, termCoeff, pauliTensorData.size(),
-      numModes.data(), dataStateModes.data(),
-      /*tensorModeStrides*/ nullptr, pauliTensorData.data(), &id));
-
-  // Step 1: create
-  cutensornetStateExpectation_t tensorNetworkExpectation;
-  {
-    ScopedTraceWithContext("cutensornetCreateExpectation");
-    HANDLE_CUTN_ERROR(cutensornetCreateExpectation(m_cutnHandle, m_quantumState,
-                                                   cutnNetworkOperator,
-                                                   &tensorNetworkExpectation));
-  }
-  // Step 2: configure
-  {
-    ScopedTraceWithContext("cutensornetExpectationConfigure");
-    HANDLE_CUTN_ERROR(cutensornetExpectationConfigure(
-        m_cutnHandle, tensorNetworkExpectation,
-        CUTENSORNET_EXPECTATION_CONFIG_NUM_HYPER_SAMPLES, &numHyperSamples,
-        sizeof(numHyperSamples)));
-  }
-
-  // Step 3: Prepare
-  cutensornetWorkspaceDescriptor_t workDesc;
-  HANDLE_CUTN_ERROR(
-      cutensornetCreateWorkspaceDescriptor(m_cutnHandle, &workDesc));
-  {
-    ScopedTraceWithContext(cudaq::TIMING_TENSORNET,
-                           "cutensornetExpectationPrepare");
-    HANDLE_CUTN_ERROR(
-        cutensornetExpectationPrepare(m_cutnHandle, tensorNetworkExpectation,
-                                      scratchPad.scratchSize, workDesc,
-                                      /*cudaStream*/ 0));
-  }
-
-  if (::cudaq::detail::should_log(::cudaq::detail::LogLevel::info)) {
-    double flops = 0.0;
-    HANDLE_CUTN_ERROR(cutensornetExpectationGetInfo(
-        m_cutnHandle, tensorNetworkExpectation,
-        CUTENSORNET_EXPECTATION_INFO_FLOPS, &flops, sizeof(flops)));
-    CUDAQ_INFO("Total flop count = {} GFlop.", (flops / 1e9));
-  }
-
-  // Attach the workspace buffer
-  int64_t worksize{0};
-  HANDLE_CUTN_ERROR(cutensornetWorkspaceGetMemorySize(
-      m_cutnHandle, workDesc, CUTENSORNET_WORKSIZE_PREF_RECOMMENDED,
-      CUTENSORNET_MEMSPACE_DEVICE, CUTENSORNET_WORKSPACE_SCRATCH, &worksize));
-  if (worksize <= static_cast<int64_t>(scratchPad.scratchSize)) {
-    HANDLE_CUTN_ERROR(cutensornetWorkspaceSetMemory(
-        m_cutnHandle, workDesc, CUTENSORNET_MEMSPACE_DEVICE,
-        CUTENSORNET_WORKSPACE_SCRATCH, scratchPad.d_scratch, worksize));
-  } else {
-    throw std::runtime_error("ERROR: Insufficient workspace size on Device!");
-  }
-
-  // Step 4: Compute
-  const std::size_t numObserveTrajectories = [&]() -> std::size_t {
-    if (!m_hasNoiseChannel)
-      return 1;
-    if (numberTrajectories.has_value())
-      return numberTrajectories.value();
-    return g_numberTrajectoriesForObserve;
-  }();
-
-  std::vector<std::complex<ScalarType>> allExpVals;
-  allExpVals.reserve(product_terms.size());
-
-  // NOTE: The logic in the loop below relies on the following:
-  // Spin operator terms are canonically ordered. Specifically, we can
-  // assume that every operator does not act on the same target more than
-  // once. That assumption is only checked via an assertion.
-  // Additionally, the loops that inject identities rely on the ordering
-  // starting with the smallest index/degree. We could write it agnostic
-  // by querying cudaq::operator_handler::canonical_order, but I kept it
-  // at putting an assert in for that one, too.
-  assert(cudaq::operator_handler::canonical_order(0, 1));
-  constexpr int PAULI_ARRAY_SIZE_BYTES = 4 * sizeof(std::complex<ScalarType>);
-  for (const auto &prod : product_terms) {
+  std::vector<std::complex<ScalarType>> allExpVals(product_terms.size());
+  for (std::size_t i = 0; i < product_terms.size(); ++i) {
+    const auto &prod = product_terms[i];
     assert(prod.is_canonicalized());
-    bool allIdOps = true;
-    auto offset = 0;
-    for (const auto &p : prod) {
-      // The Pauli matrix data that we want to load to this slot.
-      // Default is the Identity matrix.
-      const std::complex<ScalarType> *pauliMatrixPtr = PauliI_h;
-      // We need to make sure to populate the identity for all qubits
-      // that are not part of this term
-      while (offset < p.target()) {
-        auto *address =
-            static_cast<char *>(pauliMats_h) + offset++ * ALIGNMENT_BYTES;
-        std::memcpy(address, pauliMatrixPtr, PAULI_ARRAY_SIZE_BYTES);
-      }
-      // Memory address of this Pauli term in the placeholder array.
-      auto *address =
-          static_cast<char *>(pauliMats_h) + offset++ * ALIGNMENT_BYTES;
-      auto pauli = p.as_pauli();
-      if (pauli == cudaq::pauli::Y) {
-        allIdOps = false;
-        pauliMatrixPtr = PauliY_h;
-      } else if (pauli == cudaq::pauli::X) {
-        allIdOps = false;
-        pauliMatrixPtr = PauliX_h;
-      } else if (pauli == cudaq::pauli::Z) {
-        allIdOps = false;
-        pauliMatrixPtr = PauliZ_h;
-      }
-      // Copy the Pauli matrix data to the placeholder array at the appropriate
-      // slot.
-      std::memcpy(address, pauliMatrixPtr, PAULI_ARRAY_SIZE_BYTES);
-    }
-    // Populate the remaining identities.
-    const std::complex<ScalarType> *pauliMatrixPtr = PauliI_h;
-    while (offset < numQubits) {
-      auto *address =
-          static_cast<char *>(pauliMats_h) + offset++ * ALIGNMENT_BYTES;
-      std::memcpy(address, pauliMatrixPtr, PAULI_ARRAY_SIZE_BYTES);
-    }
-    if (allIdOps) {
-      allExpVals.emplace_back(prod.evaluate_coefficient());
-    } else {
-      HANDLE_CUDA_ERROR(cudaMemcpy(pauliMats_d, pauliMats_h,
-                                   placeHolderArraySize,
-                                   cudaMemcpyHostToDevice));
-      std::complex<ScalarType> expVal = 0.0;
-      for (std::size_t trajId = 0; trajId < numObserveTrajectories; ++trajId) {
-        std::complex<ScalarType> result;
-        ScopedTraceWithContext(cudaq::TIMING_TENSORNET,
-                               "cutensornetExpectationCompute");
-        HANDLE_CUTN_ERROR(cutensornetExpectationCompute(
-            m_cutnHandle, tensorNetworkExpectation, workDesc, &result, nullptr,
-            /*cudaStream*/ 0));
-        expVal += (result / static_cast<ScalarType>(numObserveTrajectories));
-      }
+    QubitIds support;
+    for (const auto &p : prod)
+      if (p.as_pauli() != cudaq::pauli::I)
+        support.emplace_back(static_cast<std::int32_t>(p.target()));
+    if (support.empty()) {
+      // Identity term
       const std::complex<double> coeff = prod.evaluate_coefficient();
-      allExpVals.emplace_back(
-          expVal * std::complex<ScalarType>(coeff.real(), coeff.imag()));
+      allExpVals[i] = std::complex<ScalarType>(coeff.real(), coeff.imag());
+      continue;
     }
+    std::vector<bool> groupKey;
+    if (groupByLightCone) {
+      auto iter = lightConeQubitsOfSupport.find(support);
+      if (iter == lightConeQubitsOfSupport.end())
+        iter =
+            lightConeQubitsOfSupport.emplace(support, lightConeQubits(support))
+                .first;
+      groupKey = iter->second;
+    }
+    auto &group = termGroups[groupKey];
+    group.termIds.emplace_back(i);
+    group.qubits.insert(support.begin(), support.end());
+  }
+  if (termGroups.empty())
+    return allExpVals;
+  if (!groupByLightCone) {
+    auto &qubits = termGroups.begin()->second.qubits;
+    for (std::size_t q = 0; q < getNumQubits(); ++q)
+      qubits.insert(q);
   }
 
-  // Clean up cutensornet resources
-  HANDLE_CUTN_ERROR(cutensornetDestroyExpectation(tensorNetworkExpectation));
-  HANDLE_CUTN_ERROR(cutensornetDestroyWorkspaceDescriptor(workDesc));
-  HANDLE_CUTN_ERROR(cutensornetDestroyNetworkOperator(cutnNetworkOperator));
+  std::size_t maxNumQubits = 0;
+  for (const auto &[key, group] : termGroups)
+    maxNumQubits = std::max(maxNumQubits, group.qubits.size());
 
-  free(pauliMats_h);
+  // Placeholder for the Pauli matrices (one slot per qubit), shared by all the
+  // groups.
+  constexpr int ALIGNMENT_BYTES = 256;
+  constexpr int PAULI_ARRAY_SIZE_BYTES = 4 * sizeof(std::complex<ScalarType>);
+  const std::size_t placeHolderArraySize = ALIGNMENT_BYTES * maxNumQubits;
+  std::vector<char> pauliMats_h(placeHolderArraySize);
+  void *pauliMats_d{nullptr};
+  HANDLE_CUDA_ERROR(cudaMalloc(&pauliMats_d, placeHolderArraySize));
+
+  const std::vector<std::int64_t> qubitDims(getNumQubits(), 2);
+  for (const auto &[key, group] : termGroups) {
+    const QubitIds qubits(group.qubits.begin(), group.qubits.end());
+    std::vector<const void *> pauliTensorData;
+    std::vector<const std::int32_t *> dataStateModes;
+    pauliTensorData.reserve(qubits.size());
+    dataStateModes.reserve(qubits.size());
+    for (std::size_t i = 0; i < qubits.size(); ++i) {
+      pauliTensorData.emplace_back(static_cast<char *>(pauliMats_d) +
+                                   ALIGNMENT_BYTES * i);
+      dataStateModes.emplace_back(&qubits[i]);
+    }
+    const std::vector<std::int32_t> numModes(qubits.size(), 1);
+
+    cutensornetNetworkOperator_t cutnNetworkOperator;
+    HANDLE_CUTN_ERROR(cutensornetCreateNetworkOperator(
+        m_cutnHandle, getNumQubits(), qubitDims.data(), cudaDataType,
+        &cutnNetworkOperator));
+    std::int64_t id;
+    const cuDoubleComplex termCoeff{1.0, 0.0};
+    HANDLE_CUTN_ERROR(cutensornetNetworkOperatorAppendProduct(
+        m_cutnHandle, cutnNetworkOperator, termCoeff, pauliTensorData.size(),
+        numModes.data(), dataStateModes.data(),
+        /*tensorModeStrides*/ nullptr, pauliTensorData.data(), &id));
+
+    // A path that is reused is worth a search without a time limit.
+    auto plan = prepareExpVal(cutnNetworkOperator,
+                              /*thoroughPathFinding*/ group.termIds.size() > 1);
+
+    for (const auto termId : group.termIds) {
+      const auto &prod = product_terms[termId];
+      // Load the Pauli matrices of this term (identity where it doesn't act).
+      auto opIter = prod.begin();
+      for (std::size_t i = 0; i < qubits.size(); ++i) {
+        while (opIter != prod.end() &&
+               static_cast<std::int32_t>((*opIter).target()) < qubits[i])
+          ++opIter;
+        const bool actsOnQubit =
+            opIter != prod.end() &&
+            static_cast<std::int32_t>((*opIter).target()) == qubits[i];
+        std::memcpy(
+            pauliMats_h.data() + i * ALIGNMENT_BYTES,
+            pauliMatrix(actsOnQubit ? (*opIter).as_pauli() : cudaq::pauli::I),
+            PAULI_ARRAY_SIZE_BYTES);
+      }
+      HANDLE_CUDA_ERROR(cudaMemcpy(pauliMats_d, pauliMats_h.data(),
+                                   ALIGNMENT_BYTES * qubits.size(),
+                                   cudaMemcpyHostToDevice));
+      const std::complex<double> coeff = prod.evaluate_coefficient();
+      allExpVals[termId] = computeExpVal(plan, numberTrajectories) *
+                           std::complex<ScalarType>(coeff.real(), coeff.imag());
+    }
+
+    destroyExpVal(plan);
+    HANDLE_CUTN_ERROR(cutensornetDestroyNetworkOperator(cutnNetworkOperator));
+  }
+
   HANDLE_CUDA_ERROR(cudaFree(pauliMats_d));
-
   return allExpVals;
 }
 
 template <typename ScalarType>
-std::complex<ScalarType> TensorNetState<ScalarType>::computeExpVal(
+typename TensorNetState<ScalarType>::ExpectationPlan
+TensorNetState<ScalarType>::prepareExpVal(
     cutensornetNetworkOperator_t tensorNetworkOperator,
-    const std::optional<std::size_t> &numberTrajectories) {
+    bool thoroughPathFinding) {
   LOG_API_TIME();
-  cutensornetStateExpectation_t tensorNetworkExpectation;
+  ExpectationPlan plan;
   // Step 1: create
   {
     ScopedTraceWithContext("cutensornetCreateExpectation");
     HANDLE_CUTN_ERROR(cutensornetCreateExpectation(m_cutnHandle, m_quantumState,
                                                    tensorNetworkOperator,
-                                                   &tensorNetworkExpectation));
+                                                   &plan.expectation));
   }
   // Step 2: configure
   {
     ScopedTraceWithContext("cutensornetExpectationConfigure");
     HANDLE_CUTN_ERROR(cutensornetExpectationConfigure(
-        m_cutnHandle, tensorNetworkExpectation,
+        m_cutnHandle, plan.expectation,
         CUTENSORNET_EXPECTATION_CONFIG_NUM_HYPER_SAMPLES, &numHyperSamples,
         sizeof(numHyperSamples)));
   }
 
   // Step 3: Prepare
-  cutensornetWorkspaceDescriptor_t workDesc;
   HANDLE_CUTN_ERROR(
-      cutensornetCreateWorkspaceDescriptor(m_cutnHandle, &workDesc));
+      cutensornetCreateWorkspaceDescriptor(m_cutnHandle, &plan.workDesc));
   {
     ScopedTraceWithContext(cudaq::TIMING_TENSORNET,
                            "cutensornetExpectationPrepare");
-    HANDLE_CUTN_ERROR(cutensornetExpectationPrepare(
-        m_cutnHandle, tensorNetworkExpectation, scratchPad.scratchSize,
-        workDesc, /*cudaStream*/ 0));
+    // The path-finding time limit can only be lifted via this environment
+    // variable.
+    constexpr const char *smartOptionEnv =
+        "CUTENSORNET_CONTRACTION_OPTIMIZER_CONFIG_SMART_OPTION";
+    std::optional<std::string> prevSmartOption;
+    if (thoroughPathFinding) {
+      if (const char *prev = std::getenv(smartOptionEnv))
+        prevSmartOption = prev;
+      setenv(smartOptionEnv, "0", 1);
+    }
+    const auto status = cutensornetExpectationPrepare(
+        m_cutnHandle, plan.expectation, scratchPad.scratchSize, plan.workDesc,
+        /*cudaStream*/ 0);
+    if (thoroughPathFinding) {
+      if (prevSmartOption)
+        setenv(smartOptionEnv, prevSmartOption->c_str(), 1);
+      else
+        unsetenv(smartOptionEnv);
+    }
+    HANDLE_CUTN_ERROR(status);
   }
 
-  if (::cudaq::detail::should_log(::cudaq::detail::LogLevel::info)) {
-    double flops = 0.0;
-    HANDLE_CUTN_ERROR(cutensornetExpectationGetInfo(
-        m_cutnHandle, tensorNetworkExpectation,
-        CUTENSORNET_EXPECTATION_INFO_FLOPS, &flops, sizeof(flops)));
-    CUDAQ_INFO("Total flop count = {} GFlop.", (flops / 1e9));
-  }
+  HANDLE_CUTN_ERROR(cutensornetExpectationGetInfo(
+      m_cutnHandle, plan.expectation, CUTENSORNET_EXPECTATION_INFO_FLOPS,
+      &plan.flops, sizeof(plan.flops)));
+  CUDAQ_INFO("Total flop count = {} GFlop.", (plan.flops / 1e9));
 
   // Attach the workspace buffer
-  int64_t worksize{0};
+  std::int64_t worksize{0};
   HANDLE_CUTN_ERROR(cutensornetWorkspaceGetMemorySize(
-      m_cutnHandle, workDesc, CUTENSORNET_WORKSIZE_PREF_RECOMMENDED,
+      m_cutnHandle, plan.workDesc, CUTENSORNET_WORKSIZE_PREF_RECOMMENDED,
       CUTENSORNET_MEMSPACE_DEVICE, CUTENSORNET_WORKSPACE_SCRATCH, &worksize));
-  if (worksize <= static_cast<int64_t>(scratchPad.scratchSize)) {
+  if (worksize <= static_cast<std::int64_t>(scratchPad.scratchSize)) {
     HANDLE_CUTN_ERROR(cutensornetWorkspaceSetMemory(
-        m_cutnHandle, workDesc, CUTENSORNET_MEMSPACE_DEVICE,
+        m_cutnHandle, plan.workDesc, CUTENSORNET_MEMSPACE_DEVICE,
         CUTENSORNET_WORKSPACE_SCRATCH, scratchPad.d_scratch, worksize));
   } else {
+    destroyExpVal(plan);
     throw std::runtime_error("ERROR: Insufficient workspace size on Device!");
   }
+  return plan;
+}
 
-  // Step 4: Compute
+template <typename ScalarType>
+std::complex<ScalarType> TensorNetState<ScalarType>::computeExpVal(
+    const ExpectationPlan &plan,
+    const std::optional<std::size_t> &numberTrajectories) {
   const std::size_t numObserveTrajectories = [&]() -> std::size_t {
     if (!m_hasNoiseChannel)
       return 1;
@@ -1035,15 +1104,109 @@ std::complex<ScalarType> TensorNetState<ScalarType>::computeExpVal(
     ScopedTraceWithContext(cudaq::TIMING_TENSORNET,
                            "cutensornetExpectationCompute");
     HANDLE_CUTN_ERROR(cutensornetExpectationCompute(
-        m_cutnHandle, tensorNetworkExpectation, workDesc, &result,
+        m_cutnHandle, plan.expectation, plan.workDesc, &result,
         /*stateNorm*/ nullptr,
         /*cudaStream*/ 0));
     expVal += (result / static_cast<ScalarType>(numObserveTrajectories));
   }
-  // Step 5: clean up
-  HANDLE_CUTN_ERROR(cutensornetDestroyExpectation(tensorNetworkExpectation));
-  HANDLE_CUTN_ERROR(cutensornetDestroyWorkspaceDescriptor(workDesc));
   return expVal;
+}
+
+template <typename ScalarType>
+void TensorNetState<ScalarType>::destroyExpVal(ExpectationPlan &plan) {
+  if (plan.expectation)
+    HANDLE_CUTN_ERROR(cutensornetDestroyExpectation(plan.expectation));
+  if (plan.workDesc)
+    HANDLE_CUTN_ERROR(cutensornetDestroyWorkspaceDescriptor(plan.workDesc));
+  plan = ExpectationPlan{};
+}
+
+template <typename ScalarType>
+std::complex<ScalarType> TensorNetState<ScalarType>::computeExpVal(
+    cutensornetNetworkOperator_t tensorNetworkOperator,
+    const std::optional<std::size_t> &numberTrajectories) {
+  auto plan = prepareExpVal(tensorNetworkOperator);
+  const auto expVal = computeExpVal(plan, numberTrajectories);
+  destroyExpVal(plan);
+  return expVal;
+}
+
+template <typename ScalarType>
+std::unique_ptr<TensorNetState<ScalarType>>
+TensorNetState<ScalarType>::createUpdatable(
+    const TensorNetState &other, const std::vector<bool> *mutableOps) {
+  LOG_API_TIME();
+  if (other.m_hasNoiseChannel)
+    throw std::invalid_argument(
+        "Cannot create an updatable state from a state with noise channels.");
+  assert(!mutableOps || mutableOps->size() == other.m_tensorOps.size());
+  auto state = std::make_unique<TensorNetState>(
+      other.m_numQubits, other.scratchPad, other.m_cutnHandle,
+      other.m_randomEngine);
+  state->m_updatable = true;
+  state->m_tensorOps.reserve(other.m_tensorOps.size());
+  state->m_tensorOpIds.reserve(other.m_tensorOps.size());
+  state->m_tensorOpMutable.reserve(other.m_tensorOps.size());
+  for (std::size_t i = 0; i < other.m_tensorOps.size(); ++i) {
+    const auto &op = other.m_tensorOps[i];
+    state->m_applyMutable = !mutableOps || (*mutableOps)[i];
+    if (op.isUnitary)
+      state->applyGate(op.controlQubitIds, op.targetQubitIds, op.deviceData,
+                       op.isAdjoint);
+    else
+      state->applyQubitProjector(op.deviceData, op.targetQubitIds);
+  }
+  // Keep the tensor data alive.
+  state->m_tempDevicePtrs = other.m_tempDevicePtrs;
+  return state;
+}
+
+template <typename ScalarType>
+bool TensorNetState<ScalarType>::canUpdateFrom(
+    const TensorNetState &other) const {
+  if (!m_updatable || !hasSameStructure(other))
+    return false;
+  for (std::size_t i = 0; i < m_tensorOps.size(); ++i)
+    if (!m_tensorOpMutable[i] &&
+        m_tensorOps[i].deviceData != other.m_tensorOps[i].deviceData)
+      return false;
+  return true;
+}
+
+template <typename ScalarType>
+bool TensorNetState<ScalarType>::hasSameStructure(
+    const TensorNetState &other) const {
+  if (m_numQubits != other.m_numQubits ||
+      m_hasNoiseChannel != other.m_hasNoiseChannel ||
+      m_tensorOps.size() != other.m_tensorOps.size())
+    return false;
+  return std::equal(
+      m_tensorOps.begin(), m_tensorOps.end(), other.m_tensorOps.begin(),
+      [](const AppliedTensorOp &a, const AppliedTensorOp &b) {
+        return a.isUnitary == b.isUnitary && a.isAdjoint == b.isAdjoint &&
+               a.noiseChannel.has_value() == b.noiseChannel.has_value() &&
+               a.targetQubitIds == b.targetQubitIds &&
+               a.controlQubitIds == b.controlQubitIds;
+      });
+}
+
+template <typename ScalarType>
+void TensorNetState<ScalarType>::updateOpData(const TensorNetState &other) {
+  assert(canUpdateFrom(other));
+  // Tensor data is never modified while referenced, so an identical pointer
+  // means identical data.
+  for (std::size_t i = 0; i < m_tensorOps.size(); ++i) {
+    auto &op = m_tensorOps[i];
+    void *newData = other.m_tensorOps[i].deviceData;
+    if (op.deviceData == newData)
+      continue;
+    HANDLE_CUTN_ERROR(cutensornetStateUpdateTensorOperator(
+        m_cutnHandle, m_quantumState, m_tensorOpIds[i], newData,
+        static_cast<std::int32_t>(op.isUnitary)));
+    op.deviceData = newData;
+  }
+  // Release the previous data.
+  m_tempDevicePtrs = other.m_tempDevicePtrs;
 }
 
 template <typename ScalarType>
@@ -1056,7 +1219,7 @@ TensorNetState<ScalarType>::createFromMpsTensors(
     throw std::invalid_argument("Empty MPS tensor list");
   auto state = std::make_unique<TensorNetState>(
       in_mpsTensors.size(), inScratchPad, handle, randomEngine);
-  std::vector<const int64_t *> extents;
+  std::vector<const std::int64_t *> extents;
   std::vector<void *> tensorData;
   for (const auto &tensor : in_mpsTensors) {
     extents.emplace_back(tensor.extents.data());
@@ -1131,15 +1294,15 @@ bool TensorNetState<ScalarType>::hasGeneralChannelApplied() const {
 
 template <typename ScalarType>
 void TensorNetState<ScalarType>::applyCachedOps() {
-  int64_t tensorId = 0;
+  std::int64_t tensorId = 0;
   for (auto &op : m_tensorOps)
     if (op.deviceData) {
       if (op.controlQubitIds.empty()) {
         HANDLE_CUTN_ERROR(cutensornetStateApplyTensorOperator(
             m_cutnHandle, m_quantumState, op.targetQubitIds.size(),
             op.targetQubitIds.data(), op.deviceData, nullptr, /*immutable*/ 1,
-            /*adjoint*/ static_cast<int32_t>(op.isAdjoint),
-            /*unitary*/ static_cast<int32_t>(op.isUnitary), &tensorId));
+            /*adjoint*/ static_cast<std::int32_t>(op.isAdjoint),
+            /*unitary*/ static_cast<std::int32_t>(op.isUnitary), &tensorId));
       } else {
         HANDLE_CUTN_ERROR(cutensornetStateApplyControlledTensorOperator(
             m_cutnHandle, m_quantumState,
@@ -1150,8 +1313,8 @@ void TensorNetState<ScalarType>::applyCachedOps() {
             /*stateTargetModes*/ op.targetQubitIds.data(), op.deviceData,
             nullptr,
             /*immutable*/ 1,
-            /*adjoint*/ static_cast<int32_t>(op.isAdjoint),
-            /*unitary*/ static_cast<int32_t>(op.isUnitary), &m_tensorId));
+            /*adjoint*/ static_cast<std::int32_t>(op.isAdjoint),
+            /*unitary*/ static_cast<std::int32_t>(op.isUnitary), &m_tensorId));
       }
     } else if (op.noiseChannel.has_value()) {
       const bool isGeneralChannel = op.noiseChannel->tensorData.size() !=
@@ -1185,7 +1348,7 @@ void TensorNetState<ScalarType>::setZeroState() {
   LOG_API_TIME();
   // Destroy the current quantum circuit state
   HANDLE_CUTN_ERROR(cutensornetDestroyState(m_quantumState));
-  const std::vector<int64_t> qubitDims(m_numQubits, 2);
+  const std::vector<std::int64_t> qubitDims(m_numQubits, 2);
   // Re-create the state
   HANDLE_CUTN_ERROR(cutensornetCreateState(
       m_cutnHandle, CUTENSORNET_STATE_PURITY_PURE, m_numQubits,
@@ -1232,7 +1395,7 @@ TensorNetState<ScalarType>::createFromStateVector(
                  stateVecProj.size() * sizeof(std::complex<ScalarType>),
                  cudaMemcpyHostToDevice));
 
-  std::vector<int32_t> qubitIdx(numQubits);
+  std::vector<std::int32_t> qubitIdx(numQubits);
   std::iota(qubitIdx.begin(), qubitIdx.end(), 0);
   // Project the state to the input state.
   state->applyQubitProjector(d_proj, qubitIdx);

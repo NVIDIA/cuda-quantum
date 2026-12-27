@@ -373,7 +373,7 @@ bool cudaq::opt::isaIndefiniteCountedLoop(cudaq::cc::LoopOp loop,
          isaConstant(c.compareValue);
 }
 
-mlir::Value cudaq::opt::LoopComponents::getCompareInduction() const {
+Value cudaq::opt::LoopComponents::getCompareInduction() const {
   auto cmpOp = cast<arith::CmpIOp>(compareOp);
   return cmpOp.getLhs() == compareValue ? cmpOp.getRhs() : cmpOp.getLhs();
 }
@@ -682,7 +682,7 @@ cudaq::opt::getLoopComponents(cudaq::cc::LoopOp loop) {
   auto &whileEntry = whileRegion.front();
   auto condOp = cast<cc::ConditionOp>(whileRegion.back().back());
   result.compareOp = condOp.getCondition().getDefiningOp();
-  auto cmpOp = dyn_cast<arith::CmpIOp>(result.compareOp);
+  auto cmpOp = dyn_cast_or_null<arith::CmpIOp>(result.compareOp);
   if (!cmpOp)
     return {};
 

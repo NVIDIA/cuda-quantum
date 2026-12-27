@@ -19,13 +19,12 @@ using namespace mlir;
 using QubitIdentityAnalysis = cudaq::quake::detail::QubitIdentityAnalysis;
 using QubitId = QubitIdentityAnalysis::QubitId;
 using BorrowKey = std::pair<Attribute, std::int32_t>;
-using QubitIdMap = llvm::DenseMap<Value, QubitId>;
+using QubitIdMap = DenseMap<Value, QubitId>;
 
 // Initial construction preserves every identity it can prove independently.
 // An unknown input leaves only its corresponding result unidentified.
-static void
-propagateKnownQubitIds(llvm::DenseMap<Value, QubitId> &qubitIds,
-                       const cudaq::quake::detail::ScalarWireFlow &flow) {
+static void propagateKnownQubitIds(DenseMap<Value, QubitId> &qubitIds,
+                                   const cudaq::quake::detail::WireFlow &flow) {
   for (auto [input, result] : llvm::zip(flow.inputs, flow.results)) {
     auto qubitId = qubitIds.find(input);
     if (qubitId != qubitIds.end()) {
@@ -38,9 +37,9 @@ propagateKnownQubitIds(llvm::DenseMap<Value, QubitId> &qubitIds,
 // Incremental maintenance requires every input identity because it cannot
 // revisit existing downstream users after a later lane becomes known. A full
 // block-order rebuild can propagate each independently known lane.
-static bool registerQubitIds(llvm::DenseMap<Value, QubitId> &qubitIds,
-                             const cudaq::quake::detail::ScalarWireFlow &flow) {
-  llvm::SmallVector<QubitId> inputIds;
+static bool registerQubitIds(DenseMap<Value, QubitId> &qubitIds,
+                             const cudaq::quake::detail::WireFlow &flow) {
+  SmallVector<QubitId> inputIds;
   inputIds.reserve(flow.inputs.size());
   for (Value input : flow.inputs) {
     auto qubitId = qubitIds.find(input);
@@ -80,7 +79,7 @@ static void updateWrappedIdentity(QubitIdMap &qubitIds,
 // unknown because valid IR does not guarantee distinct incoming wires.
 static void buildQubitIdMap(Block &block, QubitIdMap &qubitIds) {
   QubitId nextQubitId = 0;
-  llvm::DenseMap<BorrowKey, QubitId> borrowedQubitIds;
+  DenseMap<BorrowKey, QubitId> borrowedQubitIds;
   QubitIdMap referenceQubitIds;
 
   for (Operation &operation : block) {
@@ -118,11 +117,11 @@ static void buildQubitIdMap(Block &block, QubitIdMap &qubitIds) {
       continue;
     }
     if (isa<CallOpInterface>(operation) || operation.getNumRegions() != 0 ||
-        !isMemoryEffectFree(&operation)) {
+        cudaq::quake::detail::mayModifyMemory(&operation)) {
       referenceQubitIds.clear();
       continue;
     }
-    if (auto flow = cudaq::quake::detail::getScalarWireFlow(&operation))
+    if (auto flow = cudaq::quake::detail::getWireFlow(&operation))
       propagateKnownQubitIds(qubitIds, *flow);
   }
 }
@@ -131,8 +130,7 @@ QubitIdentityAnalysis::QubitIdentityAnalysis(Block &block) {
   buildQubitIdMap(block, qubitIds);
 }
 
-std::optional<QubitId>
-QubitIdentityAnalysis::getQubitId(mlir::Value value) const {
+std::optional<QubitId> QubitIdentityAnalysis::getQubitId(Value value) const {
   auto qubitId = qubitIds.find(value);
   if (qubitId == qubitIds.end())
     return std::nullopt;
@@ -154,10 +152,10 @@ bool QubitIdentityAnalysis::haveSameOrderedQubitIdentities(
 
 bool QubitIdentityAnalysis::registerOperation(Operation &operation) {
   if (isa<CallOpInterface>(operation) || operation.getNumRegions() != 0 ||
-      !isMemoryEffectFree(&operation))
+      cudaq::quake::detail::mayModifyMemory(&operation))
     return false;
 
-  if (auto flow = cudaq::quake::detail::getScalarWireFlow(&operation))
+  if (auto flow = cudaq::quake::detail::getWireFlow(&operation))
     return registerQubitIds(qubitIds, *flow);
 
   bool hasQuantumValue =

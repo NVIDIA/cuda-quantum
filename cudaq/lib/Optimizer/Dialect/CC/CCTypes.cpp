@@ -92,15 +92,16 @@ cc::StructType::getTypeSizeInBits(const DataLayout &dataLayout,
   return llvm::TypeSize::getFixed(getBitSize());
 }
 
-uint64_t cc::StructType::getABIAlignment(const DataLayout &dataLayout,
-                                         DataLayoutEntryListRef params) const {
+std::uint64_t
+cc::StructType::getABIAlignment(const DataLayout &dataLayout,
+                                DataLayoutEntryListRef params) const {
   return getAlignment();
 }
 
 LogicalResult
-cc::StructType::verify(llvm::function_ref<mlir::InFlightDiagnostic()> emitError,
-                       mlir::StringAttr, llvm::ArrayRef<mlir::Type> members,
-                       bool, bool, std::uint64_t, unsigned int) {
+cc::StructType::verify(function_ref<mlir::InFlightDiagnostic()> emitError,
+                       StringAttr, ArrayRef<Type> members, bool, bool,
+                       std::uint64_t, unsigned int) {
   for (auto ty : members)
     if (cudaq::quake::isQuantumType(ty))
       return emitError() << "cc.struct may not contain quake types: " << ty;
@@ -169,13 +170,14 @@ cc::SequenceType::verify(function_ref<InFlightDiagnostic()> emitError,
 
 #define GET_TYPEDEF_CLASSES
 #include "cudaq/Optimizer/Dialect/CC/CCTypes.cpp.inc"
+#include <cstdint>
 
 //===----------------------------------------------------------------------===//
 
 namespace cudaq::cc {
 
 Type SpanLikeType::getElementType() const {
-  return llvm::TypeSwitch<Type, Type>(*this).Case<SequenceType, CharspanType>(
+  return TypeSwitch<Type, Type>(*this).Case<SequenceType, CharspanType>(
       [](auto type) { return type.getElementType(); });
 }
 
@@ -222,13 +224,12 @@ bool isDynamicallySizedType(Type ty) {
   return false;
 }
 
-static bool containsMeasureHandleImpl(Type ty,
-                                      llvm::SmallPtrSetImpl<Type> &seen) {
+static bool containsMeasureTypeImpl(Type ty, SmallPtrSetImpl<Type> &seen) {
   if (!ty || !seen.insert(ty).second)
     return false;
-  if (isa<MeasureHandleType>(ty))
+  if (isa<cudaq::quake::MeasureType>(ty))
     return true;
-  auto recurse = [&](Type t) { return containsMeasureHandleImpl(t, seen); };
+  auto recurse = [&](Type t) { return containsMeasureTypeImpl(t, seen); };
   if (auto p = dyn_cast<PointerType>(ty))
     return recurse(p.getElementType());
   if (auto a = dyn_cast<ArrayType>(ty))
@@ -248,14 +249,14 @@ static bool containsMeasureHandleImpl(Type ty,
   return false;
 }
 
-bool containsMeasureHandle(Type ty) {
-  llvm::SmallPtrSet<Type, 8> seen;
-  return containsMeasureHandleImpl(ty, seen);
+bool containsMeasureType(Type ty) {
+  SmallPtrSet<Type, 8> seen;
+  return containsMeasureTypeImpl(ty, seen);
 }
 
 void CCDialect::registerTypes() {
   addTypes<ArrayType, CallableType, CharspanType, IndirectCallableType,
-           MeasureHandleType, PointerType, SequenceType, StructType>();
+           PointerType, SequenceType, StructType>();
 }
 
 } // namespace cudaq::cc

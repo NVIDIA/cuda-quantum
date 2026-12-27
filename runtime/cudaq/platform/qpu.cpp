@@ -24,7 +24,8 @@ using namespace cudaq_internal::compiler;
 using namespace cudaq;
 
 cudaq::KernelThunkResultType
-cudaq::QPU::unifiedLaunchModule(const AnyModule &module, KernelArgs args) {
+cudaq::QPU::launchKernel(const other_policies &policy,
+                         const CompiledModule &module, KernelArgs args) {
   throw std::runtime_error(
       "This QPU does not support launching the other_policies.");
 }

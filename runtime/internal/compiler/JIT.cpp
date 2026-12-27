@@ -7,9 +7,11 @@
  ******************************************************************************/
 
 #include "cudaq_internal/compiler/JIT.h"
+#include "common/CodeGenConfig.h"
 #include "common/CompiledModule.h"
 #include "common/Environment.h"
 #include "common/Timing.h"
+#include "cudaq_internal/compiler/ExecutionEngine.h"
 #include "cudaq_internal/compiler/RuntimeMLIR.h"
 #include "cudaq/Frontend/nvqpp/AttributeNames.h"
 #include "cudaq/Optimizer/Builder/CompilerNames.h"
@@ -22,6 +24,7 @@
 #include "cudaq/Optimizer/Dialect/Quake/QuakeOps.h"
 #include "cudaq/Verifier/QIRLLVMIRDialect.h"
 #include "cudaq/runtime/logger/logger.h"
+#include "cudaq/utils/cudaq_utils.h"
 #include "llvm/ExecutionEngine/Orc/ExecutionUtils.h"
 #include "llvm/ExecutionEngine/Orc/LLJIT.h"
 #include "llvm/ExecutionEngine/Orc/RTDyldObjectLinkingLayer.h"
@@ -43,6 +46,8 @@
 #include "mlir/Target/LLVMIR/Export.h"
 #include <cassert>
 #include <cxxabi.h>
+#include <dlfcn.h>
+#include <filesystem>
 #include <iterator>
 #include <memory>
 #include <stdexcept>
@@ -51,6 +56,101 @@
 #define DEBUG_TYPE "cudaq-qpud"
 
 using namespace mlir;
+
+llvm::Expected<std::unique_ptr<mlir::ExecutionEngine>>
+cudaq_internal::compiler::createExecutionEngine(
+    mlir::ModuleOp module, mlir::ExecutionEngineOptions options) {
+  // Resolve runtime symbols through local handles. sharedLibPaths would load
+  // the library RTLD_GLOBAL and expose its LLVM/MLIR dependencies.
+  auto openRuntimeLibrary = [](const char *name) {
+    auto directory =
+        std::filesystem::path(cudaq::getCUDAQLibraryPath()).parent_path();
+#ifdef __APPLE__
+    auto path = directory / (std::string(name) + ".dylib");
+#else
+    auto path = directory / (std::string(name) + ".so");
+#endif
+    auto *handle = dlopen(path.c_str(), RTLD_NOW | RTLD_LOCAL);
+    if (!handle)
+      throw std::runtime_error("Could not load CUDA-Q JIT runtime: " +
+                               std::string(dlerror()));
+    return handle;
+  };
+  static void *runtimeHandle = openRuntimeLibrary("libcudaq-em-default");
+  // The C API that generated code calls into (see runtime/nvqpp-capi).
+  static void *capiHandle = openRuntimeLibrary("libcudaq-nvqpp-capi");
+
+  llvm::StringMap<void *> runtimeSymbols;
+  auto originalTransformer = options.transformer;
+  auto transformer = [&](llvm::Module *llvmModule) -> llvm::Error {
+    if (originalTransformer)
+      if (auto error = originalTransformer(llvmModule))
+        return error;
+    for (auto &symbol : llvmModule->global_values()) {
+      if (!symbol.isDeclaration())
+        continue;
+      auto name = symbol.getName().str();
+      if (auto *address = dlsym(runtimeHandle, name.c_str()))
+        runtimeSymbols[name] = address;
+      else if (auto *address = dlsym(capiHandle, name.c_str()))
+        runtimeSymbols[name] = address;
+    }
+    return llvm::Error::success();
+  };
+  options.transformer = transformer;
+  auto engine = mlir::ExecutionEngine::create(module, options);
+  if (!engine)
+    return engine.takeError();
+  (*engine)->registerSymbols([&](llvm::orc::MangleAndInterner interner) {
+    llvm::orc::SymbolMap symbols;
+    for (auto &symbol : runtimeSymbols)
+      symbols[interner(symbol.getKey())] = {
+          llvm::orc::ExecutorAddr::fromPtr(symbol.getValue()),
+          llvm::JITSymbolFlags::Exported};
+    return symbols;
+  });
+  return engine;
+}
+
+std::unique_ptr<mlir::ExecutionEngine>
+cudaq_internal::compiler::takeEngineOrThrow(
+    llvm::Expected<std::unique_ptr<mlir::ExecutionEngine>> engine) {
+  if (!engine)
+    throw std::runtime_error("Could not create the JIT engine: " +
+                             llvm::toString(engine.takeError()));
+  return std::move(*engine);
+}
+
+void *cudaq_internal::compiler::lookupOrThrow(
+    const mlir::ExecutionEngine &engine, llvm::StringRef name,
+    llvm::ArrayRef<std::string> declaredExternals) {
+  auto address = engine.lookup(name);
+  if (address)
+    return *address;
+  auto reason = llvm::toString(address.takeError());
+  // Ask about each function that the module calls without defining. The ones
+  // that cannot be found are the cause.
+  std::vector<std::string> unresolved;
+  for (const auto &external : declaredExternals) {
+    auto probe = engine.lookup(external);
+    if (probe)
+      continue;
+    // Converting the error to text consumes it, which is all that is needed.
+    (void)llvm::toString(probe.takeError());
+    unresolved.push_back(external);
+  }
+  if (unresolved.empty())
+    throw std::runtime_error("JIT could not resolve '" + name.str() +
+                             "': " + reason);
+  std::string names;
+  for (const auto &u : unresolved)
+    names += (names.empty() ? "" : ", ") + u;
+  throw std::runtime_error(
+      "The program calls " +
+      std::string(unresolved.size() == 1 ? "a function" : "functions") +
+      " that " + (unresolved.size() == 1 ? "has" : "have") +
+      " no definition, so it cannot be compiled to run: " + names);
+}
 
 static SmallVector<LLVM::LLVMFuncOp>
 collectEntryPointFunctions(Operation *module) {
@@ -169,7 +269,7 @@ insertResultMapCleanupOperations(Operation *module,
 
 cudaq::JitEngine cudaq_internal::compiler::createJITEngine(
     ModuleOp &moduleOp, llvm::StringRef convertTo, bool isEntryPoint,
-    bool disableQuantumOpts) {
+    cudaq::opt::CodegenMode codegenMode) {
   // The "fast" instruction selection compilation algorithm is actually very
   // slow for large quantum circuits. Disable that here.
   ScopedTraceWithContext(cudaq::TIMING_JIT, "createJITEngine");
@@ -180,8 +280,11 @@ cudaq::JitEngine cudaq_internal::compiler::createJITEngine(
   auto transformerTemp = [](llvm::Module *m) { return llvm::ErrorSuccess(); };
   opts.transformer = std::move(transformerTemp);
   opts.jitCodeGenOptLevel = llvm::CodeGenOptLevel::None;
+  // Filled in when the LLVM module is built. See `lookupOrThrow`.
+  auto declaredExternals = std::make_shared<std::vector<std::string>>();
   auto llvmModuleBuilderTemp =
-      [convertTo = convertTo.str(), isEntryPoint, disableQuantumOpts](
+      [convertTo = convertTo.str(), isEntryPoint, codegenMode,
+       declaredExternals](
           Operation *module,
           llvm::LLVMContext &llvmContext) -> std::unique_ptr<llvm::Module> {
     ScopedTraceWithContext(cudaq::TIMING_JIT,
@@ -190,27 +293,26 @@ cudaq::JitEngine cudaq_internal::compiler::createJITEngine(
     auto *context = module->getContext();
     PassManager pm(context);
 
-    bool containsWireSet =
+    // Profile QIR lowers wire sets with its own pipeline. Full QIR, which
+    // simulators run, turns borrowed wires into null wires in its pipeline.
+    const auto codegen = cudaq::parseCodeGenTranslation(convertTo);
+    bool useWireSetPipeline =
+        (codegen.isBaseProfile || codegen.isAdaptiveProfile) &&
         module
             ->walk<WalkOrder::PreOrder>([](cudaq::quake::WireSetOp wireSetOp) {
               return WalkResult::interrupt();
             })
             .wasInterrupted();
 
-    bool noValueSemantics = disableQuantumOpts ||
-                            module->hasAttr(cudaq::runtime::disableQuantumOpts);
-
     // Even though we're not lowering all the way to a real QIR profile for
     // this emulated path, we need to pass in `convertTo` to mimic the
     // non-emulated path.
     std::string profileName;
-    if (containsWireSet) {
+    if (useWireSetPipeline) {
       profileName = convertTo;
       cudaq::opt::addWiresetToProfileQIRPipeline(pm, profileName);
     } else {
-      cudaq::opt::addAOTPipelineConvertToQIR(pm, {},
-                                             /*useValueSemantics=*/
-                                             !noValueSemantics);
+      cudaq::opt::addAOTPipelineConvertToQIR(pm, {}, codegenMode);
     }
 
     std::string error_msg;
@@ -245,7 +347,7 @@ cudaq::JitEngine cudaq_internal::compiler::createJITEngine(
     // Insert necessary calls to qubit allocations and qubit releases if the
     // original module contained WireSetOp's.
     const auto entryPointFuncs = collectEntryPointFunctions(module);
-    if (containsWireSet)
+    if (useWireSetPipeline)
       insertWireSetSetupAndCleanupOperations(module, entryPointFuncs);
     // Direct-callable JIT modules also carry `cudaq-entrypoint` because the
     // lowering pipeline needs a code-generation root. They can nevertheless
@@ -265,24 +367,27 @@ cudaq::JitEngine cudaq_internal::compiler::createJITEngine(
         mlir::ExecutionEngine::setupTargetTripleAndDataLayout(
             llvmModule.get(), tmOrError.get().get());
     }
+    // Remember what the program calls but does not define.
+    for (auto &function : llvmModule->functions())
+      if (function.isDeclaration() && !function.isIntrinsic())
+        declaredExternals->push_back(function.getName().str());
     return llvmModule;
   };
   opts.llvmModuleBuilder = std::move(llvmModuleBuilderTemp);
 
-  auto jitOrError = ExecutionEngine::create(moduleOp, opts);
-  assert(!!jitOrError && "ExecutionEngine creation failed.");
-  return cudaq::JitEngine(std::move(jitOrError.get()));
+  auto engine = takeEngineOrThrow(createExecutionEngine(moduleOp, opts));
+  return cudaq::JitEngine(std::move(engine), std::move(*declaredExternals));
 }
 
 class cudaq::JitEngine::Impl : public cudaq::JitEngine::Base {
 public:
-  Impl(std::unique_ptr<ExecutionEngine> jitEngine)
-      : jitEngine(std::move(jitEngine)) {
+  Impl(std::unique_ptr<ExecutionEngine> jitEngine,
+       std::vector<std::string> declaredExternals)
+      : jitEngine(std::move(jitEngine)),
+        declaredExternals(std::move(declaredExternals)) {
     lookupFn = [this](const std::string &name) -> RawFnPtr {
-      auto funcPtr = this->jitEngine->lookup(name);
-      if (!funcPtr)
-        throw std::runtime_error("Failed looking function up in jitted module");
-      return reinterpret_cast<RawFnPtr>(*funcPtr);
+      return reinterpret_cast<RawFnPtr>(cudaq_internal::compiler::lookupOrThrow(
+          *this->jitEngine, name, this->declaredExternals));
     };
     runFn = [this](const std::string &kernelName) {
       auto funcPtr = lookupFn(std::string(cudaq::runtime::cudaqGenPrefixName) +
@@ -297,10 +402,13 @@ public:
 
 private:
   std::unique_ptr<ExecutionEngine> jitEngine;
+  std::vector<std::string> declaredExternals;
 };
 
-cudaq::JitEngine::JitEngine(std::unique_ptr<ExecutionEngine> jitEngine)
-    : impl(std::make_shared<cudaq::JitEngine::Impl>(std::move(jitEngine))) {}
+cudaq::JitEngine::JitEngine(std::unique_ptr<ExecutionEngine> jitEngine,
+                            std::vector<std::string> declaredExternals)
+    : impl(std::make_shared<cudaq::JitEngine::Impl>(
+          std::move(jitEngine), std::move(declaredExternals))) {}
 
 std::size_t cudaq::JitEngine::getKey() const {
   return static_cast<const Impl *>(impl.get())->getKey();

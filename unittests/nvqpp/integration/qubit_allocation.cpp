@@ -120,21 +120,6 @@ struct test_allocation {
   }
 };
 
-struct test_resizing {
-  void operator()() __qpu__ {
-    // Start with an initial allocation of 2 qubits.
-    cudaq::qvector q(2);
-    cudaq::x(q);
-    auto result = mz(q[0]);
-    auto result1 = mz(q[1]);
-    if (result && result1) {
-      // Allocate two more qubits mid-circuit.
-      cudaq::qvector q2(2);
-      auto result2 = mz(q2);
-    }
-  }
-};
-
 struct test_bell_init {
   void operator()() __qpu__ {
     // Start with an initial allocation of 2 qubits in a specific state.
@@ -189,25 +174,6 @@ CUDAQ_TEST(AllocationTester, checkSetStateExpandRegister) {
   }
   EXPECT_EQ(c, 1000);
 }
-
-#ifdef CUDAQ_BACKEND_DM
-// Tests for a previous bug in the density simulator, where
-// the qubit ordering flipped after resizing the density matrix
-// with new qubits.
-CUDAQ_TEST(AllocationTester, checkDensityOrderingBug) {
-  test_resizing{}();
-
-  auto counts = cudaq::sample(100, test_resizing{});
-  counts.dump();
-  EXPECT_EQ(1, counts.size());
-  int c = 0;
-  for (auto &[bits, count] : counts) {
-    c += count;
-    EXPECT_TRUE(bits == "1100");
-  }
-  EXPECT_EQ(c, 100);
-}
-#endif
 
 struct test_allocation_from_state {
   void operator()(cudaq::state *state) __qpu__ {

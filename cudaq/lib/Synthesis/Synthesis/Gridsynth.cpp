@@ -7,7 +7,6 @@
  ******************************************************************************/
 
 #include "cudaq/Synthesis/Synthesis/Gridsynth.h"
-
 #include "Support/StreamOps.h"
 #include "llvm/Support/Debug.h"
 
@@ -20,12 +19,12 @@
 #include "cudaq/Synthesis/Math/Real.h"
 #include "cudaq/Synthesis/Math/Unitary.h"
 #include "cudaq/Synthesis/Synthesis/KmmSynthesize.h"
-
 #include <algorithm>
 #include <chrono>
 #include <cstdint>
 #include <optional>
 #include <string>
+#include <utility>
 
 #define DEBUG_TYPE "cudaq-synth"
 
@@ -234,6 +233,7 @@ public:
     return std::string(prefix) + bounding_ellipse.to_string();
   }
 };
+} // namespace
 
 //===----------------------------------------------------------------------===//
 // Zero-T shortcut
@@ -259,14 +259,14 @@ public:
 /// = 2*sin(pi/16) ~= 0.39018. We test the candidate's actual error instead of
 /// that threshold, so the shortcut also fires for the (T-optimal) tighter
 /// cases where theta happens to sit near a multiple of pi/2.
-std::optional<DOmegaUnitary> nearest_zero_t_unitary(const Real &theta,
-                                                    const Real &epsilon) {
+static std::optional<DOmegaUnitary>
+nearest_zero_t_unitary(const Real &theta, const Real &epsilon) {
   Integer m = round_to_integer(theta / (Real::pi() / 2));
 
   // R_z has period 4*pi, so only m mod 8 matters for omega^m. Reducing before
   // narrowing as theta may be arbitrarily large.
-  int32_t m_mod8 = static_cast<int32_t>(m % Integer(8));
-  int32_t exponent = (-m_mod8) & 0b111;
+  std::int32_t m_mod8 = static_cast<std::int32_t>(m % Integer(8));
+  std::int32_t exponent = (-m_mod8) & 0b111;
 
   DOmegaUnitary candidate(mul_by_omega_power(DOmega::from_int(1), exponent),
                           DOmega::from_int(0), 0);
@@ -275,29 +275,27 @@ std::optional<DOmegaUnitary> nearest_zero_t_unitary(const Real &theta,
   return std::nullopt;
 }
 
-} // namespace
-
 namespace cudaq::synth {
 
 //===----------------------------------------------------------------------===//
 // Search bound
 //===----------------------------------------------------------------------===//
 
-int64_t details::max_denominator_exponent(const Real &epsilon) {
+std::int64_t details::max_denominator_exponent(const Real &epsilon) {
   // Slack above the expected k, leaving generous room for the probabilistic
   // tail of the Diophantine step before the search is called off.
-  constexpr int64_t kSlack = 30;
+  constexpr std::int64_t kSlack = 30;
 
   // log2(1/epsilon) is read off the MPFR exponent rather than computed: for
   // epsilon = m * 2^e with 0.5 <= m < 1, floor(log2(epsilon)) is e - 1. That
   // stays exact for arbitrarily small epsilon, where converting to a double
   // first would flush to zero and hand back an unusable bound.
   const mpfr_exp_t e = mpfr_get_exp(epsilon.get_mpfr());
-  const int64_t log2_inv_epsilon = 1 - static_cast<int64_t>(e);
+  const std::int64_t log2_inv_epsilon = 1 - static_cast<std::int64_t>(e);
 
   // A loose epsilon (>= 1) makes log2(1/epsilon) negative; the slack alone is
   // the floor there.
-  return std::max<int64_t>(0, 2 * log2_inv_epsilon) + kSlack;
+  return std::max<std::int64_t>(0, 2 * log2_inv_epsilon) + kSlack;
 }
 
 mpfr_prec_t details::required_precision(const Real &epsilon) {
@@ -308,7 +306,7 @@ mpfr_prec_t details::required_precision(const Real &epsilon) {
   // epsilon below the double range yields a large precision rather than an
   // infinity that would be undefined to convert.
   const mpfr_exp_t e = mpfr_get_exp(epsilon.get_mpfr());
-  const int64_t log2_inv_epsilon = 1 - static_cast<int64_t>(e);
+  const std::int64_t log2_inv_epsilon = 1 - static_cast<std::int64_t>(e);
 
   return std::max<mpfr_prec_t>(
       kFloor,
@@ -331,18 +329,16 @@ gridsynth_unitary(const Real &theta, const Real &epsilon,
   GridsynthStats scratch;
   GridsynthStats &local = stats ? *stats : scratch;
   auto publish = [&](GridsynthOutcome outcome) { local.outcome = outcome; };
-  LLVM_DEBUG(cudaq::synth::dbgs() << "theta=" << theta << "\n";
-             cudaq::synth::dbgs() << "eps=" << epsilon << "\n";
-             cudaq::synth::dbgs() << "max_factoring_iterations="
-                                  << options.maxFactoringIterations << "\n";
-             cudaq::synth::dbgs() << "max_candidate_iterations="
-                                  << options.maxCandidateIterations << "\n";
-             cudaq::synth::dbgs() << "max_factoring_restarts="
-                                  << options.maxFactoringRestarts << "\n";
-             cudaq::synth::dbgs()
-             << "max_odgp_scan_steps=" << options.maxOdgpScanSteps << "\n";
-             cudaq::synth::dbgs()
-             << "seed="
+  LLVM_DEBUG(
+      dbgs() << "theta=" << theta << "\n"; dbgs() << "eps=" << epsilon << "\n";
+      dbgs() << "max_factoring_iterations=" << options.maxFactoringIterations
+             << "\n";
+      dbgs() << "max_candidate_iterations=" << options.maxCandidateIterations
+             << "\n";
+      dbgs() << "max_factoring_restarts=" << options.maxFactoringRestarts
+             << "\n";
+      dbgs() << "max_odgp_scan_steps=" << options.maxOdgpScanSteps << "\n";
+      dbgs() << "seed="
              << (options.seed ? std::to_string(*options.seed) : "unset")
              << "\n");
 
@@ -394,8 +390,7 @@ gridsynth_unitary(const Real &theta, const Real &epsilon,
     CUDAQ_SYNTH_CLOSE_FAILURE("degenerate epsilon-region");
     return llvm::failure();
   }
-  LLVM_DEBUG(cudaq::synth::dbgs()
-             << "epsilon-region: " << region_or->to_string() << '\n');
+  LLVM_DEBUG(dbgs() << "epsilon-region: " << region_or->to_string() << '\n');
 
   UnitDisk unit_disk;
 
@@ -426,14 +421,12 @@ gridsynth_unitary(const Real &theta, const Real &epsilon,
 
   // Log the bounding-box widths once, outside the k-loop, so each iteration's
   // log block stays focused on its own per-k data.
-  LLVM_DEBUG(cudaq::synth::dbgs()
-             << "bboxA=" << transformed.bboxA.I_x().width() << " x "
-             << transformed.bboxA.I_y().width()
-             << ", bboxB=" << transformed.bboxB.I_x().width() << " x "
-             << transformed.bboxB.I_y().width() << '\n');
-  LLVM_DEBUG(cudaq::synth::dbgs()
-             << "bboxA_y_fat=" << bboxA_y_fattened.width()
-             << ", bboxB_y_fat=" << bboxB_y_fattened.width() << '\n');
+  LLVM_DEBUG(dbgs() << "bboxA=" << transformed.bboxA.I_x().width() << " x "
+                    << transformed.bboxA.I_y().width()
+                    << ", bboxB=" << transformed.bboxB.I_x().width() << " x "
+                    << transformed.bboxB.I_y().width() << '\n');
+  LLVM_DEBUG(dbgs() << "bboxA_y_fat=" << bboxA_y_fattened.width()
+                    << ", bboxB_y_fat=" << bboxB_y_fattened.width() << '\n');
 
   llvm::FailureOr<GridOp> opG_inv_or = inv(transformed.opG);
   if (llvm::failed(opG_inv_or)) {
@@ -450,10 +443,10 @@ gridsynth_unitary(const Real &theta, const Real &epsilon,
   // (Definition 5.20). The T-count of the final circuit is 2k-2 or 2k
   // (Lemma 7.3), so scanning k from 0 upwards finds the T-optimal
   // approximation.
-  const int64_t k_max = details::max_denominator_exponent(epsilon);
+  const std::int64_t k_max = details::max_denominator_exponent(epsilon);
   local.k_max = k_max;
   local.working_precision_bits =
-      static_cast<int64_t>(Real::get_default_precision());
+      static_cast<std::int64_t>(Real::get_default_precision());
 
   // Enumeration time is a residual: k-loop time minus solve time. The stepper
   // cannot be timed directly, as it advances inside the range-for.
@@ -463,17 +456,17 @@ gridsynth_unitary(const Real &theta, const Real &epsilon,
                                                                 loop_start)
         .count();
   };
-  LLVM_DEBUG(cudaq::synth::dbgs() << "k_max=" << k_max << '\n');
+  LLVM_DEBUG(dbgs() << "k_max=" << k_max << '\n');
 
   Integer k = 0;
   for (; k <= k_max; k++) {
     CUDAQ_SYNTH_FENCE();
-    CUDAQ_SYNTH_OPEN_SUB("k = " + std::to_string(static_cast<int64_t>(k)));
+    CUDAQ_SYNTH_OPEN_SUB("k = " + std::to_string(static_cast<std::int64_t>(k)));
 
     TdgpStepper stepper(k, *region_or, unit_disk, opG_inv, transformed.bboxA,
                         transformed.bboxB, bboxA_y_fattened, bboxB_y_fattened,
                         options.maxOdgpScanSteps);
-    local.k_reached = static_cast<int64_t>(k);
+    local.k_reached = static_cast<std::int64_t>(k);
     local.enumeration_ns = elapsed_ns() - local.diophantine_ns;
     for (const DOmega &z : stepper) {
       // The deadline has to end the search itself: a solver that gives up
@@ -530,19 +523,36 @@ gridsynth_unitary(const Real &theta, const Real &epsilon,
         else if (z_reduced.k() < w_reduced.k())
           z_reduced = with_denom_exp(z_reduced, w_reduced.k());
 
-        // Pick between two equivalent unitary representations that differ
-        // by one T-gate (Lemma 7.3): if z + w admits a smaller LDE, the
-        // straight pair (z, w) wins. Otherwise rotating w by omega gains
-        // one denominator slot.
-        DOmegaUnitary u_approx(DOmega::from_int(0), DOmega::from_int(0), 0);
-        if (to_lde(z_reduced + w_reduced).k() < z_reduced.k())
-          u_approx = DOmegaUnitary(z_reduced, w_reduced, 0);
-        else
-          u_approx = DOmegaUnitary(z_reduced, mul_by_omega(w_reduced), 0);
+        // Every omega^j * w solves the same equation as w, and the error
+        // depends on z alone (equation (13)), so all eight approximate
+        // R_z(theta) equally well. They differ in Clifford content, and by up
+        // to one T gate (Lemma 7.3). Left to the solver's RNG that choice
+        // costs gates at random. Score the orbit on (T-count, gate count):
+        // T-count leads, so it cannot regress.
+        DOmegaUnitary u_approx(z_reduced, w_reduced, 0);
+        Circuit best = kmm_synthesize(u_approx);
+        std::int64_t t_count_ties = 0;
+        for (std::int32_t j = 1; j < 8; j++) {
+          DOmegaUnitary candidate(z_reduced, mul_by_omega_power(w_reduced, j),
+                                  0);
+          Circuit circuit = kmm_synthesize(candidate);
+          if (circuit.t_count() > best.t_count())
+            continue;
+          if (circuit.t_count() < best.t_count())
+            t_count_ties = 0;
+          else
+            t_count_ties++;
+          if (std::make_pair(circuit.t_count(), circuit.size()) <
+              std::make_pair(best.t_count(), best.size())) {
+            u_approx = candidate;
+            best = std::move(circuit);
+          }
+        }
+        local.orbit_t_count_ties = t_count_ties;
 
         local.enumeration_ns = elapsed_ns() - local.diophantine_ns;
         publish(GridsynthOutcome::Success);
-        std::string k_str = std::to_string(static_cast<int64_t>(k));
+        std::string k_str = std::to_string(static_cast<std::int64_t>(k));
         CUDAQ_SYNTH_CLOSE_SUCCESS("Diophantine succeeded at k=" + k_str);
         CUDAQ_SYNTH_CLOSE_SUCCESS("synthesized at k=" + k_str);
         return u_approx;
@@ -573,8 +583,7 @@ llvm::FailureOr<Circuit> gridsynth(const Real &theta, const Real &epsilon,
                                    const GridsynthOptions &options,
                                    GridsynthStats *stats) {
   CUDAQ_SYNTH_OPEN("gridsynth");
-  LLVM_DEBUG(cudaq::synth::dbgs()
-             << "theta=" << theta << ", eps=" << epsilon << '\n');
+  LLVM_DEBUG(dbgs() << "theta=" << theta << ", eps=" << epsilon << '\n');
 
   // The search runs at Real's global default precision, which belongs to the
   // caller. Too low for the requested epsilon it fails, hangs, or returns a

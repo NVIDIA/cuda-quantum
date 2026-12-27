@@ -10,8 +10,8 @@
 #include "common/CompiledModule.h"
 #include "common/ExecutionContext.h"
 #include "common/Timing.h"
-#include "nvqir/resourcecounter/ResourceCounterScope.h"
 #include "cudaq/algorithms/policies.h"
+#include "cudaq/nvqir_launch.h"
 #include "cudaq/platform.h"
 #include "cudaq/runtime/logger/logger.h"
 
@@ -29,14 +29,18 @@ void cudaq::DefaultQPU::onRandomSeedSet(std::size_t seed) {
   // QPP's random generator is thread-local. Seed it on the QPU execution
   // thread as well, which is where asynchronous algorithm tasks run.
   if (std::this_thread::get_id() == getExecutionThreadId()) {
+    cudaq::get_platform().prepareExecution(qpu_id);
     nvqir::setRandomSeed(seed);
     return;
   }
 
   std::promise<void> seeded;
   auto completed = seeded.get_future();
-  QuantumTask task = [seed, &seeded]() {
+  auto &platform = cudaq::get_platform();
+  const std::size_t qpuId = qpu_id;
+  QuantumTask task = [seed, qpuId, &platform, &seeded]() {
     try {
+      platform.prepareExecution(qpuId);
       nvqir::setRandomSeed(seed);
       seeded.set_value();
     } catch (...) {
@@ -48,18 +52,18 @@ void cudaq::DefaultQPU::onRandomSeedSet(std::size_t seed) {
 }
 
 cudaq::KernelThunkResultType
-cudaq::DefaultQPU::unifiedLaunchModule(const cudaq::AnyModule &module,
-                                       cudaq::KernelArgs args) {
-  ScopedTraceWithContext(cudaq::TIMING_LAUNCH, "QPU::unifiedLaunchModule");
+cudaq::DefaultQPU::launchKernel(const other_policies &policy,
+                                const cudaq::CompiledModule &compiled,
+                                cudaq::KernelArgs args) {
+  ScopedTraceWithContext(cudaq::TIMING_LAUNCH, "DefaultQPU::launchKernel");
 
-  if (std::holds_alternative<SourceModule>(module)) {
-    auto rawFn = std::get<SourceModule>(module).getFunctionPtr();
-    assert(rawFn && "SourceModule must have a valid AOT-compiled thunk");
+  // Propagate data to context for context-based launches (draw, trace).
+  if (auto *ctx = getExecutionContext())
+    ctx->hasConditionalsOnMeasureResults =
+        compiled.getMetadata().hasConditionalsOnMeasureResults;
+  if (auto rawFn = compiled.getFunctionPtr())
     return executeFunctionPtrBinary(*rawFn, args);
-  }
-
-  auto &compiled = std::get<CompiledModule>(module);
-  return executeCompiledModule(compiled, args);
+  return executeJitBinary(compiled, args);
 }
 
 cudaq::sample_result
@@ -67,9 +71,7 @@ cudaq::DefaultQPU::launchKernel(const cudaq::sample_policy &policy,
                                 const cudaq::CompiledModule &module,
                                 cudaq::KernelArgs args) {
   CUDAQ_INFO("DefaultQPU::launchKernel {}", policy.name);
-  return cudaq::ExecutionManager::with_default_em(policy, [&module, &args]() {
-    [[maybe_unused]] auto res = executeCompiledModule(module, args);
-  });
+  return nvqir::launch(policy, module, args, qpu_id);
 }
 
 cudaq::async_sample_result
@@ -85,9 +87,7 @@ cudaq::DefaultQPU::launchKernel(const cudaq::observe_policy &policy,
                                 const cudaq::CompiledModule &module,
                                 cudaq::KernelArgs args) {
   CUDAQ_INFO("DefaultQPU::launchKernel {}", policy.name);
-  return cudaq::ExecutionManager::with_default_em(policy, [&module, &args]() {
-    [[maybe_unused]] auto res = executeCompiledModule(module, args);
-  });
+  return nvqir::launch(policy, module, args, qpu_id);
 }
 
 cudaq::run_result
@@ -95,9 +95,7 @@ cudaq::DefaultQPU::launchKernel(const cudaq::run_policy &policy,
                                 const cudaq::CompiledModule &module,
                                 cudaq::KernelArgs args) {
   CUDAQ_INFO("DefaultQPU::launchKernel {}", policy.name);
-  return cudaq::ExecutionManager::with_default_em(policy, [&module, &args]() {
-    [[maybe_unused]] auto res = executeCompiledModule(module, args);
-  });
+  return nvqir::launch(policy, module, args, qpu_id);
 }
 
 cudaq::async_run_policy::result_type
@@ -113,9 +111,7 @@ cudaq::DefaultQPU::launchKernel(const cudaq::msm_size_policy &policy,
                                 const cudaq::CompiledModule &module,
                                 cudaq::KernelArgs args) {
   CUDAQ_INFO("DefaultQPU::launchKernel {}", policy.name);
-  return cudaq::ExecutionManager::with_default_em(policy, [&module, &args]() {
-    [[maybe_unused]] auto res = executeCompiledModule(module, args);
-  });
+  return nvqir::launch(policy, module, args, qpu_id);
 }
 
 cudaq::msm_result
@@ -123,9 +119,7 @@ cudaq::DefaultQPU::launchKernel(const cudaq::msm_policy &policy,
                                 const cudaq::CompiledModule &module,
                                 cudaq::KernelArgs args) {
   CUDAQ_INFO("DefaultQPU::launchKernel {}", policy.name);
-  return cudaq::ExecutionManager::with_default_em(policy, [&module, &args]() {
-    [[maybe_unused]] auto res = executeCompiledModule(module, args);
-  });
+  return nvqir::launch(policy, module, args, qpu_id);
 }
 
 cudaq::async_observe_result
@@ -141,9 +135,7 @@ cudaq::DefaultQPU::launchKernel(const cudaq::dem_policy &policy,
                                 const cudaq::CompiledModule &module,
                                 cudaq::KernelArgs args) {
   CUDAQ_INFO("DefaultQPU::launchKernel {}", policy.name);
-  return cudaq::ExecutionManager::with_default_em(policy, [&module, &args]() {
-    [[maybe_unused]] auto res = executeCompiledModule(module, args);
-  });
+  return nvqir::launch(policy, module, args, qpu_id);
 }
 
 cudaq::estimate_result
@@ -151,12 +143,7 @@ cudaq::DefaultQPU::launchKernel(const cudaq::estimate_policy &policy,
                                 const cudaq::CompiledModule &module,
                                 cudaq::KernelArgs args) {
   CUDAQ_INFO("DefaultQPU::launchKernel {}", policy.name);
-  // RAII: the scope is released (and the resource-counter state cleared) on
-  // every exit path, including exceptions thrown from the kernel.
-  auto rcScope = nvqir::resource_counter::make_scope(policy.choice);
-  return cudaq::ExecutionManager::with_default_em(policy, [&module, &args]() {
-    [[maybe_unused]] auto res = executeCompiledModule(module, args);
-  });
+  return nvqir::launch(policy, module, args, qpu_id);
 }
 
 cudaq::ptsbe::sample_policy::result_type
@@ -164,9 +151,7 @@ cudaq::DefaultQPU::launchKernel(const cudaq::ptsbe::sample_policy &policy,
                                 const cudaq::CompiledModule &module,
                                 cudaq::KernelArgs args) {
   CUDAQ_INFO("DefaultQPU::launchKernel {}", policy.name);
-  return cudaq::ExecutionManager::with_default_em(policy, [&module, &args]() {
-    [[maybe_unused]] auto res = executeCompiledModule(module, args);
-  });
+  return nvqir::launch(policy, module, args, qpu_id);
 }
 
 cudaq::CompileTarget

@@ -102,7 +102,7 @@ struct QuakeToCCPrepPass
 };
 } // namespace
 
-void cudaq::opt::addLowerToCCPipeline(mlir::OpPassManager &pm) {
+void cudaq::opt::addLowerToCCPipeline(OpPassManager &pm) {
   cudaq::opt::addPhaseLifecycle(pm);
   pm.addNestedPass<func::FuncOp>(cudaq::opt::createExpandControlNegations());
   pm.addPass(cudaq::opt::createQuakeToCCPrep());

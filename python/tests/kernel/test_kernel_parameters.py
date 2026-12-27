@@ -6,6 +6,7 @@
 # the terms of the Apache License 2.0 which accompanies this distribution.     #
 # ============================================================================ #
 
+import operator
 import os
 import platform
 
@@ -29,6 +30,90 @@ def run_and_clear_registries():
     cudaq.__clearKernelRegistries()
 
 
+@pytest.fixture
+def rotation_kernel():
+
+    @cudaq.kernel
+    def rotate(theta: float):
+        q = cudaq.qubit()
+        rx(theta, q)
+
+    return rotate
+
+
+@pytest.mark.parametrize("args", [(), (0.1, 0.2)])
+@pytest.mark.parametrize("launch", [
+    operator.call, cudaq.sample, cudaq.get_state, cudaq.get_state_async,
+    cudaq.get_unitary, cudaq.estimate
+])
+def test_kernel_argument_count(rotation_kernel, launch, args):
+    # A previous valid launch can leave a compiled entry point in the cache.
+    result = launch(rotation_kernel, np.pi)
+    if launch is cudaq.get_state_async:
+        result.get()
+    message = f"Invalid number of arguments.*{len(args)} given and 1 expected"
+    with pytest.raises(RuntimeError, match=message):
+        launch(rotation_kernel, *args)
+
+
+def test_sample_argument_count_without_launch(rotation_kernel):
+    builder, theta = cudaq.make_kernel(float)
+    q = builder.qalloc(1)
+    builder.rx(theta, q[0])
+    for kernel in (rotation_kernel, builder):
+        assert cudaq.sample(kernel, []) == []
+        with pytest.raises(RuntimeError, match="0 given and 1 expected"):
+            cudaq.sample(kernel, shots_count=0)
+        with pytest.raises(RuntimeError, match="2 given and 1 expected"):
+            cudaq.sample(kernel, [], [])
+
+
+@pytest.mark.parametrize("get_state", [cudaq.get_state, cudaq.get_state_async])
+def test_builder_state_argument_count(get_state):
+    kernel, theta = cudaq.make_kernel(float)
+    q = kernel.qalloc(1)
+    kernel.rx(theta, q[0])
+    with pytest.raises(RuntimeError, match="0 given and 1 expected"):
+        get_state(kernel)
+    with pytest.raises(RuntimeError, match="2 given and 1 expected"):
+        get_state(kernel, 0.1, 0.2)
+
+
+def test_synthesized_kernel_argument_count(rotation_kernel):
+    specialized = cudaq.synthesize(rotation_kernel, np.pi)
+    assert cudaq.sample(specialized, shots_count=10)["1"] == 10
+    assert np.isclose(abs(cudaq.get_state(specialized)[1]), 1.0)
+    with pytest.raises(RuntimeError, match="2 given and 1 expected"):
+        cudaq.get_state(specialized, 0.1, 0.2)
+
+
+@pytest.mark.parametrize("args", [(), (np.pi,)])
+def test_kernel_argument_count_includes_unused_parameters(args):
+
+    @cudaq.kernel
+    def rotate(unused: float, theta: float):
+        q = cudaq.qubit()
+        rx(theta, q)
+
+    with pytest.raises(RuntimeError, match=f"{len(args)} given and 2 expected"):
+        cudaq.get_state(rotate, *args)
+    assert np.isclose(abs(cudaq.get_state(rotate, 0.0, np.pi)[1]), 1.0)
+
+
+def test_kernel_argument_count_all_parameters_unused():
+
+    @cudaq.kernel
+    def flip(unused: float):
+        q = cudaq.qubit()
+        x(q)
+
+    flip()
+    assert cudaq.sample(flip, shots_count=10)["1"] == 10
+    assert np.isclose(abs(cudaq.get_state(flip)[1]), 1.0)
+    with pytest.raises(RuntimeError, match="2 given and 1 expected"):
+        cudaq.get_state(flip, 0.1, 0.2)
+
+
 def test_list_bool():
 
     @cudaq.kernel
@@ -41,6 +126,23 @@ def test_list_bool():
     counts = cudaq.sample(kernel5, [True, False, True, False])
     assert len(counts) == 1
     assert '1010' in counts
+
+
+def test_numpy_bool():
+
+    @cudaq.kernel
+    def kernel(flip: bool, myList: list[bool]):
+        q = cudaq.qvector(len(myList) + 1)
+        if flip:
+            x(q[0])
+        for i, b in enumerate(myList):
+            if b:
+                x(q[i + 1])
+
+    counts = cudaq.sample(kernel, np.bool_(True),
+                          np.array([1.0, -1.0, 2.0]) > 0)
+    assert len(counts) == 1
+    assert '1101' in counts
 
 
 def test_list_pauli():
@@ -69,6 +171,36 @@ def test_list_pauli_str():
 
     words = ['YZXI', 'XZYI']
     counts = cudaq.sample(kernel, 4, words, 0.5)
+    assert len(counts) == 2
+    assert '0000' in counts
+    assert '1010' in counts
+
+
+def test_list_subclass():
+    # A `list` subclass is accepted wherever a `list` is, on both the path that
+    # converts pauli strings and the path that skips the conversion.
+
+    class MyList(list):
+        pass
+
+    @cudaq.kernel
+    def kernel8(myList: list[float]):
+        q = cudaq.qvector(len(myList))
+        for i in myList:
+            j = int(i)
+            x(q[j])
+
+    counts = cudaq.sample(kernel8, MyList([0., 1., 2., 3.]))
+    assert len(counts) == 1
+    assert '1111' in counts
+
+    @cudaq.kernel
+    def kernel9(n: int, words: list[cudaq.pauli_word], theta: float):
+        qubits = cudaq.qvector(n)
+        for term in words:
+            exp_pauli(theta, qubits, term)
+
+    counts = cudaq.sample(kernel9, 4, MyList(['YZXI', 'XZYI']), 0.5)
     assert len(counts) == 2
     assert '0000' in counts
     assert '1010' in counts
@@ -166,6 +298,66 @@ def test_nested_list_pauli_str():
     assert '0101' in counts
     assert '1010' in counts
     assert '1111' in counts
+
+
+def test_nested_list_subclass():
+    # The subclass may be the outer list or an inner one.
+
+    class MyList(list):
+        pass
+
+    @cudaq.kernel
+    def kernel10(n: int, myList: list[list[float]]):
+        q = cudaq.qvector(n)
+        for inner in myList:
+            for i in inner:
+                j = int(i)
+                x(q[j])
+
+    counts = cudaq.sample(kernel10, 8,
+                          MyList([[0., 1., 2., 3.], [4., 5., 6., 7.]]))
+    assert len(counts) == 1
+    assert '11111111' in counts
+
+    counts = cudaq.sample(kernel10, 8,
+                          [MyList([0., 1., 2., 3.]),
+                           MyList([4., 5., 6., 7.])])
+    assert len(counts) == 1
+    assert '11111111' in counts
+
+
+def test_list_subclass_iteration_order():
+    # A subclass that redefines iteration is read in iteration order, at any
+    # level, because argument processing rebuilds the list by iterating it.
+
+    class ReverseList(list):
+
+        def __iter__(self):
+            return reversed(self)
+
+    @cudaq.kernel
+    def kernel11(myList: list[float]):
+        q = cudaq.qubit()
+        if myList[0] > 0.5:
+            x(q)
+
+    counts = cudaq.sample(kernel11, ReverseList([0., 1.]))
+    assert len(counts) == 1
+    assert '1' in counts
+
+    @cudaq.kernel
+    def kernel12(myList: list[list[float]]):
+        q = cudaq.qubit()
+        if myList[0][0] > 0.5:
+            x(q)
+
+    counts = cudaq.sample(kernel12, [ReverseList([0., 1.])])
+    assert len(counts) == 1
+    assert '1' in counts
+
+    counts = cudaq.sample(kernel12, ReverseList([[0., 1.], [1., 0.]]))
+    assert len(counts) == 1
+    assert '1' in counts
 
 
 @skip_arm64_nested_list

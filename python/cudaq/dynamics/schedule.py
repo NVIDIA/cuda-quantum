@@ -9,6 +9,8 @@
 from __future__ import annotations
 from typing import Any, Callable, Iterable, Iterator, Optional
 
+import numpy
+
 from ..operators import NumericType
 
 
@@ -60,7 +62,9 @@ class Schedule(Iterator):
 
         def resolve_parameter(name: str, value: Any) -> NumericType:
             if name in self._parameters:
-                if isinstance(value, (complex, float, int)):
+                numpy_scalar = isinstance(
+                    value, numpy.generic) and value.dtype.kind in ("i", "f")
+                if isinstance(value, (complex, float, int)) or numpy_scalar:
                     return value
                 else:
                     raise TypeError(
@@ -107,8 +111,8 @@ class Schedule(Iterator):
 
     def __next__(self: Schedule) -> Mapping[str, NumericType]:
         self._current_idx += 1
-        current_step = self.current_step
-        if current_step is None:
+        if self._current_idx >= len(self._steps):
             raise StopIteration
+        current_step = self.current_step
         return dict(((parameter, self._get_value(parameter, current_step))
                      for parameter in self._parameters))

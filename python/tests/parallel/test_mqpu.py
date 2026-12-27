@@ -299,6 +299,51 @@ def test_race_condition_1108_kernel():
     check_race_condition(kernel)
 
 
+@skipIfNoMQPU
+def test_observe_parallel_with_random_seed():
+
+    @cudaq.kernel
+    def kernel(theta: float):
+        qreg = cudaq.qvector(2)
+        x(qreg[0])
+        ry(theta, qreg[1])
+        x.ctrl(qreg[1], qreg[0])
+
+    hamiltonian = (5.907 - 2.1433 * spin.x(0) * spin.x(1) -
+                   2.1433 * spin.y(0) * spin.y(1) + 0.21829 * spin.z(0) -
+                   6.125 * spin.z(1))
+    want_expectation_value = -1.7487948611472093
+
+    try:
+        cudaq.set_random_seed(13)
+        for _ in range(5):
+            result = cudaq.observe(kernel,
+                                   hamiltonian,
+                                   0.59,
+                                   execution=cudaq.parallel.thread)
+            assert assert_close(want_expectation_value, result.expectation())
+
+        result_shots = cudaq.observe(kernel,
+                                     hamiltonian,
+                                     0.59,
+                                     shots_count=10000,
+                                     execution=cudaq.parallel.thread)
+        assert abs(want_expectation_value - result_shots.expectation()) < 0.2
+
+        cudaq.reset_target()
+        cudaq.set_random_seed(13)
+        cudaq.set_target('nvidia-mqpu')
+        result_after_reset = cudaq.observe(kernel,
+                                           hamiltonian,
+                                           0.59,
+                                           shots_count=10000,
+                                           execution=cudaq.parallel.thread)
+        assert abs(want_expectation_value -
+                   result_after_reset.expectation()) < 0.2
+    finally:
+        cudaq.set_random_seed(0)
+
+
 # leave for gdb debugging
 if __name__ == "__main__":
     loc = os.path.abspath(__file__)

@@ -10,9 +10,10 @@
 #include "common/ExecutionContext.h"
 #include "common/KernelArgs.h"
 #include "common/Timing.h"
-#include "nvqir/resourcecounter/ResourceCounterScope.h"
 #include "cudaq/runtime/logger/logger.h"
 #include <cstring>
+
+extern "C" void __quantum__rt__clear_result_maps();
 
 namespace {
 
@@ -37,28 +38,10 @@ struct InKernelLaunchScope {
 
 using namespace cudaq;
 
-KernelThunkResultType cudaq::executeCompiledModule(const CompiledModule &module,
-                                                   KernelArgs args) {
-  auto rawFn = module.getFunctionPtr();
-  if (rawFn)
-    return executeFunctionPtrBinary(*rawFn, args);
-  return executeJitBinary(module, args);
-}
-
 KernelThunkResultType cudaq::executeJitBinary(const CompiledModule &module,
                                               KernelArgs args) {
   ScopedTraceWithContext(cudaq::TIMING_LAUNCH, "executeJitBinary",
                          module.getName());
-
-  // Propagate metadata from the compiled artifact to the execution context.
-  if (auto ctx = getExecutionContext()) {
-    ctx->hasConditionalsOnMeasureResults =
-        module.getMetadata().hasConditionalsOnMeasureResults;
-
-    if (ctx->name == "resource-count" && module.getResources()) {
-      nvqir::resource_counter::prepopulate(*module.getResources());
-    }
-  }
 
   auto rawArgs = args.getTypeErased().value_or(std::span<void *const>{});
   auto funcPtr = module.getJit()->getFn();
@@ -108,7 +91,15 @@ KernelThunkResultType cudaq::executeFunctionPtrBinary(
   // exceptions while the AOT kernel runs; rethrowDeferredKernelException()
   // below surfaces any such error from this C++ frame.
   InKernelLaunchScope kernelFrame;
-  auto result = artifact.getFn()(argData, /*isRemote=*/false);
+  // A function-pointer artifact (an nvq++ AOT thunk or a C++ `kernel_builder`
+  // thunk) carries no result-map cleanup. This launch clears NVQIR's result
+  // maps before and after the kernel runs, as the JIT does for its entry points
+  // (`insertResultMapCleanupOperations`), even when the kernel throws. Nested
+  // kernel calls run inside the launch and keep their measurement handles.
+  __quantum__rt__clear_result_maps();
+  auto result = detail::try_finally(
+      [&] { return artifact.getFn()(argData, /*isRemote=*/false); },
+      [] { __quantum__rt__clear_result_maps(); });
   rethrowDeferredKernelException();
   return result;
 }

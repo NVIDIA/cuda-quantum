@@ -138,7 +138,10 @@ def _launch_analog_hamiltonian_kernel(target_name: str,
                                       shots_count: int,
                                       is_async: bool = False):
     # Get the operators to generate time series
+    schedule.reset()
     tlist = [schedule.current_step for _ in schedule]
+    if len(tlist) == 0:
+        raise ValueError("schedule must contain at least one time step")
     amp_ts = []
     ph_ts = []
     dg_ts = []
@@ -246,6 +249,16 @@ def _evolution_kernel(
         yield evolution
 
 
+def _collect_schedule(schedule: Schedule):
+    schedule.reset()
+    parameters = []
+    times = []
+    for mapping in schedule:
+        parameters.append(mapping)
+        times.append(schedule.current_step)
+    return parameters, times
+
+
 def evolve_single(
         hamiltonian: Operator,
         dimensions: Mapping[int, int],
@@ -296,9 +309,7 @@ def evolve_single(
     ]
     for observable in observables:
         _validate_operator_degrees(observable, dimensions)
-    parameters = [mapping for mapping in schedule]
-    schedule.reset()
-    tlist = [schedule.current_step for _ in schedule]
+    parameters, tlist = _collect_schedule(schedule)
     observable_spinops = [
         lambda step_parameters, op=op: op.evaluate(**step_parameters)
         for op in observables
@@ -529,7 +540,6 @@ def evolve(
         if isinstance(initial_state, Sequence):
 
             def evolve_one(ham, state, collapse_ops):
-                schedule.reset()
                 return evolve_single(ham, dimensions, schedule, state,
                                      collapse_ops, observables,
                                      store_intermediate_results, integrator,
@@ -613,9 +623,7 @@ def evolve_single_async(
     ]
     for observable in observables:
         _validate_operator_degrees(observable, dimensions)
-    parameters = [mapping for mapping in schedule]
-    schedule.reset()
-    tlist = [schedule.current_step for _ in schedule]
+    parameters, tlist = _collect_schedule(schedule)
     observable_spinops = [
         lambda step_parameters, op=op: op.evaluate(**step_parameters)
         for op in observables

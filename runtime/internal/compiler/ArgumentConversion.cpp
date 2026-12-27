@@ -10,6 +10,7 @@
 #include "common/ArgumentWrapper.h"
 #include "common/DeviceCodeRegistry.h"
 #include "cudaq.h"
+#include "cudaq_internal/compiler/ArgumentLayout.h"
 #include "cudaq/Optimizer/Builder/Intrinsics.h"
 #include "cudaq/Optimizer/Builder/Runtime.h"
 #include "cudaq/Optimizer/Dialect/Quake/QuakeOps.h"
@@ -21,14 +22,16 @@
 #include "mlir/Dialect/Complex/IR/Complex.h"
 #include "mlir/IR/BuiltinAttributes.h"
 #include "mlir/Parser/Parser.h"
+#include <cstdint>
 
 using namespace mlir;
+using cudaq_internal::compiler::ArgumentLayouts;
 
 template <typename A>
 Value genIntegerConstant(OpBuilder &builder, A v, unsigned bits) {
   return arith::ConstantIntOp::create(builder, builder.getUnknownLoc(),
                                       builder.getIntegerType(bits),
-                                      static_cast<int64_t>(v));
+                                      static_cast<std::int64_t>(v));
 }
 
 static Value genConstant(OpBuilder &builder, bool v) {
@@ -99,13 +102,13 @@ static Value genConstant(OpBuilder &builder, const std::string &v,
 static Value genRecursiveSpan(OpBuilder &, cudaq::cc::SequenceType, void *,
                               ModuleOp, llvm::DataLayout &);
 static Value genConstant(OpBuilder &, cudaq::cc::SequenceType, void *, ModuleOp,
-                         llvm::DataLayout &);
+                         llvm::DataLayout &, ArgumentLayouts &);
 static Value genConstant(OpBuilder &, cudaq::cc::StructType, void *, ModuleOp,
-                         llvm::DataLayout &);
+                         llvm::DataLayout &, ArgumentLayouts &);
 static Value genConstant(OpBuilder &, cudaq::cc::ArrayType, void *, ModuleOp,
-                         llvm::DataLayout &);
+                         llvm::DataLayout &, ArgumentLayouts &);
 static Value genConstant(OpBuilder &, cudaq::cc::CallableType, void *, ModuleOp,
-                         llvm::DataLayout &);
+                         llvm::DataLayout &, ArgumentLayouts &);
 
 /// Create callee.init_N that initializes the state
 ///
@@ -233,6 +236,39 @@ static Value genConstant(OpBuilder &, cudaq::cc::CallableType, void *, ModuleOp,
 
   // Process the function body
   process(initFunc.getRegion().front());
+
+  // Trace \p v back through the state and veq view operations to the value it
+  // is a view of.
+  auto traceToAllocation = [](Value v) {
+    while (Operation *def = v.getDefiningOp()) {
+      if (auto init = dyn_cast<cudaq::quake::InitializeStateOp>(def))
+        v = init.getTargets();
+      else if (auto sub = dyn_cast<cudaq::quake::SubVeqOp>(def))
+        v = sub.getVeq();
+      else if (auto relax = dyn_cast<cudaq::quake::RelaxSizeOp>(def))
+        v = relax.getInputVec();
+      else
+        break;
+    }
+    return v;
+  };
+
+  // The caller owns the qubits, so drop deallocations of the argument.
+  initFunc.walk([&](cudaq::quake::DeallocOp dealloc) {
+    if (isa<BlockArgument>(traceToAllocation(dealloc.getReference())))
+      dealloc.erase();
+  });
+
+  // The caller is also responsible for making its own qubits observable. Drop
+  // the compiler-generated evince ops on the argument, which would otherwise
+  // be observation points in the middle of the caller's circuit.
+  initFunc.walk([&](cudaq::quake::EvinceOp evince) {
+    if (evince.getCompilerGenerated() &&
+        llvm::all_of(evince.getArgs(), [&](Value v) {
+          return isa<BlockArgument>(traceToAllocation(v));
+        }))
+      evince.erase();
+  });
 }
 
 /// Create callee.num_qubits_N that calculates the number of qubits to
@@ -275,7 +311,7 @@ createNumQubitsFunc(OpBuilder &builder, ModuleOp moduleOp,
   auto *entryBlock = &numQubitsFunc.getRegion().front();
   newBuilder.setInsertionPointToStart(entryBlock);
   Value size = arith::ConstantIntOp::create(newBuilder, loc, retType,
-                                            static_cast<int64_t>(0));
+                                            static_cast<std::int64_t>(0));
 
   // Process block recursively to calculate and return allocation size
   // and remove everything else.
@@ -524,7 +560,7 @@ static bool isSupportedRecursiveSpan(cudaq::cc::SequenceType ty) {
 
 // Recursive step processing of aggregates.
 Value dispatchSubtype(OpBuilder &builder, Type ty, void *p, ModuleOp substMod,
-                      llvm::DataLayout &layout) {
+                      llvm::DataLayout &layout, ArgumentLayouts &layouts) {
   auto *ctx = builder.getContext();
   return TypeSwitch<Type, Value>(ty)
       .Case([&](IntegerType intTy) -> Value {
@@ -567,33 +603,18 @@ Value dispatchSubtype(OpBuilder &builder, Type ty, void *p, ModuleOp substMod,
                            substMod);
       })
       .Case([&](cudaq::cc::SequenceType ty) {
-        return genConstant(builder, ty, p, substMod, layout);
+        return genConstant(builder, ty, p, substMod, layout, layouts);
       })
       .Case([&](cudaq::cc::StructType ty) {
-        return genConstant(builder, ty, p, substMod, layout);
+        return genConstant(builder, ty, p, substMod, layout, layouts);
       })
       .Case([&](cudaq::cc::ArrayType ty) {
-        return genConstant(builder, ty, p, substMod, layout);
+        return genConstant(builder, ty, p, substMod, layout, layouts);
       })
       .Case([&](cudaq::cc::CallableType ty) {
-        return genConstant(builder, ty, p, substMod, layout);
+        return genConstant(builder, ty, p, substMod, layout, layouts);
       })
       .Default({});
-}
-
-// Get the size of \p eleTy on the host side in bytes.
-static std::size_t getHostSideElementSize(Type eleTy,
-                                          llvm::DataLayout &layout) {
-  if (isa<cudaq::cc::SequenceType>(eleTy))
-    return sizeof(std::vector<int>);
-  if (isa<cudaq::cc::CharspanType>(eleTy)) {
-    // char span type is a std::string on host side.
-    return sizeof(std::string);
-  }
-  // Note: we want the size on the host side, but `getDataSize()` returns the
-  // size on the device side. This is ok for now since they are the same for
-  // most types and the special cases are handled above.
-  return cudaq::opt::getDataSize(layout, eleTy);
 }
 
 /// Recursively builds an `ArrayAttr` containing the constants.
@@ -603,8 +624,10 @@ ArrayAttr genRecursiveConstantArray(OpBuilder &builder,
   typedef const char *VectorType[3];
   VectorType *vecPtr = static_cast<VectorType *>(p);
   auto delta = (*vecPtr)[1] - (*vecPtr)[0];
-  if (!delta)
-    return {};
+  if (!delta) {
+    // An empty vector. It may be nested, so it must still be an attribute.
+    return ArrayAttr::get(builder.getContext(), {});
+  }
   auto eleTy = vecTy.getElementType();
   unsigned stepBy = 0;
   std::function<Attribute(char *)> genAttr;
@@ -687,9 +710,8 @@ static Type convertRecursiveSpanType(Type ty) {
 /// `cc.reify_span` operation. This higher level semantics helps facilitate
 /// constant propagation through the recursive span structure. The reify
 /// operation will be lowered to more primitive ops on an as-needed basis.
-Value genRecursiveSpan(OpBuilder &builder, cudaq::cc::SequenceType ty, void *p,
-                       ModuleOp substMod, llvm::DataLayout &layout) {
-  ArrayAttr constants = genRecursiveConstantArray(builder, ty, p, layout);
+static Value genSpan(OpBuilder &builder, cudaq::cc::SequenceType ty,
+                     ArrayAttr constants) {
   auto loc = builder.getUnknownLoc();
   if (!constants) {
     // Empty vector. Not much to contemplate here.
@@ -704,8 +726,15 @@ Value genRecursiveSpan(OpBuilder &builder, cudaq::cc::SequenceType ty, void *p,
   return cudaq::cc::ReifySpanOp::create(builder, loc, ty, conArr);
 }
 
+Value genRecursiveSpan(OpBuilder &builder, cudaq::cc::SequenceType ty, void *p,
+                       ModuleOp substMod, llvm::DataLayout &layout) {
+  ArrayAttr constants = genRecursiveConstantArray(builder, ty, p, layout);
+  return genSpan(builder, ty, constants.empty() ? ArrayAttr{} : constants);
+}
+
 Value genConstant(OpBuilder &builder, cudaq::cc::SequenceType vecTy, void *p,
-                  ModuleOp substMod, llvm::DataLayout &layout) {
+                  ModuleOp substMod, llvm::DataLayout &layout,
+                  ArgumentLayouts &layouts) {
   if (isSupportedRecursiveSpan(vecTy))
     return genRecursiveSpan(builder, vecTy, p, substMod, layout);
   typedef const char *VectorType[3];
@@ -715,7 +744,7 @@ Value genConstant(OpBuilder &builder, cudaq::cc::SequenceType vecTy, void *p,
     return {};
   auto eleTy = vecTy.getElementType();
   auto elePtrTy = cudaq::cc::PointerType::get(eleTy);
-  auto eleSize = getHostSideElementSize(eleTy, layout);
+  auto eleSize = layouts.getSize(eleTy);
 
   assert(eleSize && "element must have a size");
   auto loc = builder.getUnknownLoc();
@@ -727,7 +756,7 @@ Value genConstant(OpBuilder &builder, cudaq::cc::SequenceType vecTy, void *p,
   for (std::int32_t i = 0; i < vecSize; ++i) {
     if (Value val = dispatchSubtype(
             builder, eleTy, static_cast<void *>(const_cast<char *>(cursor)),
-            substMod, layout)) {
+            substMod, layout, layouts)) {
       auto atLoc = cudaq::cc::ComputePtrOp::create(
           builder, loc, elePtrTy, buffer,
           ArrayRef<cudaq::cc::ComputePtrArg>{i});
@@ -740,19 +769,20 @@ Value genConstant(OpBuilder &builder, cudaq::cc::SequenceType vecTy, void *p,
 }
 
 Value genConstant(OpBuilder &builder, cudaq::cc::StructType strTy, void *p,
-                  ModuleOp substMod, llvm::DataLayout &layout) {
+                  ModuleOp substMod, llvm::DataLayout &layout,
+                  ArgumentLayouts &layouts) {
   if (strTy.getMembers().empty())
     return {};
+  const llvm::StructLayout &strLayout = layouts.getStructLayout(strTy);
   const char *cursor = static_cast<const char *>(p);
   auto loc = builder.getUnknownLoc();
   Value aggie = cudaq::cc::UndefOp::create(builder, loc, strTy);
   for (auto iter : llvm::enumerate(strTy.getMembers())) {
     auto i = iter.index();
-    if (Value v = dispatchSubtype(
-            builder, iter.value(),
-            static_cast<void *>(const_cast<char *>(
-                cursor + cudaq::opt::getDataOffset(layout, strTy, i))),
-            substMod, layout))
+    if (Value v = dispatchSubtype(builder, iter.value(),
+                                  static_cast<void *>(const_cast<char *>(
+                                      cursor + strLayout.getElementOffset(i))),
+                                  substMod, layout, layouts))
       aggie =
           cudaq::cc::InsertValueOp::create(builder, loc, strTy, aggie, v, i);
   }
@@ -760,7 +790,8 @@ Value genConstant(OpBuilder &builder, cudaq::cc::StructType strTy, void *p,
 }
 
 Value genConstant(OpBuilder &builder, cudaq::cc::CallableType callTy, void *p,
-                  ModuleOp substMod, llvm::DataLayout &layout) {
+                  ModuleOp substMod, llvm::DataLayout &layout,
+                  ArgumentLayouts &layouts) {
   if (!p)
     return {};
   auto loc = builder.getUnknownLoc();
@@ -787,7 +818,7 @@ Value genConstant(OpBuilder &builder, cudaq::cc::CallableType callTy, void *p,
         if (hasLiftedArgs) {
           for (unsigned i = liftedPos, j = 0; i < liftedArity; ++i, ++j) {
             Value v = dispatchSubtype(builder, calleeInpTys[i], closureArgs[j],
-                                      substMod, layout);
+                                      substMod, layout, layouts);
             assert(v && "lifted argument must be handled");
             args.push_back(v);
           }
@@ -806,19 +837,20 @@ Value genConstant(OpBuilder &builder, cudaq::cc::CallableType callTy, void *p,
 }
 
 Value genConstant(OpBuilder &builder, cudaq::cc::ArrayType arrTy, void *p,
-                  ModuleOp substMod, llvm::DataLayout &layout) {
+                  ModuleOp substMod, llvm::DataLayout &layout,
+                  ArgumentLayouts &layouts) {
   if (arrTy.isUnknownSize())
     return {};
   auto eleTy = arrTy.getElementType();
   auto loc = builder.getUnknownLoc();
-  auto eleSize = cudaq::opt::getDataSize(layout, eleTy);
+  auto eleSize = layouts.getSize(eleTy);
   Value aggie = cudaq::cc::UndefOp::create(builder, loc, arrTy);
   std::size_t arrSize = arrTy.getSize();
   const char *cursor = static_cast<const char *>(p);
   for (std::size_t i = 0; i < arrSize; ++i) {
     if (Value v = dispatchSubtype(
             builder, eleTy, static_cast<void *>(const_cast<char *>(cursor)),
-            substMod, layout))
+            substMod, layout, layouts))
       aggie =
           cudaq::cc::InsertValueOp::create(builder, loc, arrTy, aggie, v, i);
     cursor += eleSize;
@@ -828,26 +860,23 @@ Value genConstant(OpBuilder &builder, cudaq::cc::ArrayType arrTy, void *p,
 
 Value genConstant(OpBuilder &builder, cudaq::cc::IndirectCallableType indCallTy,
                   void *p, ModuleOp substMod, llvm::DataLayout &layout) {
-  auto key = cudaq::registry::__cudaq_getLinkableKernelKey(p);
+  auto key = cudaq::registry::getLinkableKernelKey(p);
   auto *name = cudaq::registry::getLinkableKernelNameOrNull(key);
   if (!name)
     return {};
-  auto code = cudaq::get_quake_by_name(name, /*throwException=*/false);
-  auto *ctx = builder.getContext();
-  auto fromModule = parseSourceString<ModuleOp>(code, ctx);
-  OpBuilder cloneBuilder(ctx);
-  cloneBuilder.setInsertionPointToStart(substMod.getBody());
-  for (auto &i : *fromModule->getBody()) {
-    auto s = dyn_cast_if_present<SymbolOpInterface>(i);
-    if (!s || substMod.lookupSymbol(s.getNameAttr()))
-      continue;
-    auto clone = cloneBuilder.clone(i);
-    cast<SymbolOpInterface>(clone).setPrivate();
+  // Only refer to the kernel. The compiler finds the definition of a kernel
+  // that the module lacks.
+  auto longName = std::string{cudaq::runtime::cudaqGenPrefixName} + name;
+  if (!substMod.lookupSymbol<func::FuncOp>(longName)) {
+    OpBuilder::InsertionGuard guard(builder);
+    builder.setInsertionPointToEnd(substMod.getBody());
+    auto fd = func::FuncOp::create(builder, builder.getUnknownLoc(), longName,
+                                   indCallTy.getSignature());
+    fd.setPrivate();
   }
   auto loc = builder.getUnknownLoc();
-  auto func = func::ConstantOp::create(
-      builder, loc, indCallTy.getSignature(),
-      std::string{cudaq::runtime::cudaqGenPrefixName} + name);
+  auto func = func::ConstantOp::create(builder, loc, indCallTy.getSignature(),
+                                       longName);
   return cudaq::cc::CastOp::create(builder, loc, indCallTy, func);
 }
 
@@ -867,8 +896,7 @@ void cudaq_internal::compiler::ArgumentConverter::gen(
     std::span<void *const> arguments) {
   auto *ctx = sourceModule.getContext();
   OpBuilder builder(ctx);
-  ModuleOp substModule =
-      mlir::ModuleOp::create(builder, builder.getUnknownLoc());
+  ModuleOp substModule = ModuleOp::create(builder, builder.getUnknownLoc());
   auto *kernelInfo = addKernelInfo(kernelName, substModule);
 
   // Find the kernel in the module.
@@ -877,6 +905,14 @@ void cudaq_internal::compiler::ArgumentConverter::gen(
   if (!fun)
     throw std::runtime_error("missing fun in argument conversion: " +
                              kernelName.str());
+
+  StringRef dataLayoutSpec = "";
+  if (auto attr =
+          sourceModule->getAttr(cudaq::opt::factory::targetDataLayoutAttrName))
+    dataLayoutSpec = cast<StringAttr>(attr);
+  llvm::DataLayout dataLayout{dataLayoutSpec};
+  // Shared by all the arguments, so a type is laid out once per kernel.
+  ArgumentLayouts layouts(sourceModule, dataLayout);
 
   // Look up the kernel's type signature.
   FunctionType fromFuncTy = fun.getFunctionType();
@@ -897,12 +933,6 @@ void cudaq_internal::compiler::ArgumentConverter::gen(
       [[maybe_unused]] auto val = genConstant(builder, std::forward<Ts>(ts)...);
       return result;
     };
-
-    StringRef dataLayoutSpec = "";
-    if (auto attr = sourceModule->getAttr(
-            cudaq::opt::factory::targetDataLayoutAttrName))
-      dataLayoutSpec = cast<StringAttr>(attr);
-    llvm::DataLayout dataLayout{dataLayoutSpec};
 
     auto subst =
         TypeSwitch<Type, cudaq::cc::ArgumentSubstitutionOp>(argTy)
@@ -954,19 +984,19 @@ void cudaq_internal::compiler::ArgumentConverter::gen(
               return {};
             })
             .Case([&](cudaq::cc::SequenceType ty) {
-              return buildSubst(ty, argPtr, substModule, dataLayout);
+              return buildSubst(ty, argPtr, substModule, dataLayout, layouts);
             })
             .Case([&](cudaq::cc::StructType ty) {
-              return buildSubst(ty, argPtr, substModule, dataLayout);
+              return buildSubst(ty, argPtr, substModule, dataLayout, layouts);
             })
             .Case([&](cudaq::cc::ArrayType ty) {
-              return buildSubst(ty, argPtr, substModule, dataLayout);
+              return buildSubst(ty, argPtr, substModule, dataLayout, layouts);
             })
             .Case([&](cudaq::cc::IndirectCallableType ty) {
               return buildSubst(ty, argPtr, substModule, dataLayout);
             })
             .Case([&](cudaq::cc::CallableType ty) {
-              return buildSubst(ty, argPtr, substModule, dataLayout);
+              return buildSubst(ty, argPtr, substModule, dataLayout, layouts);
             })
             .Default({});
     if (subst)
@@ -1083,7 +1113,7 @@ bool cudaq_internal::compiler::mergeAllCallableClosures(
 
 bool cudaq_internal::compiler::retainCallableArguments(
     std::span<void *const> &rawArgs, std::vector<void *> &closureArgs,
-    mlir::func::FuncOp funcOp) {
+    func::FuncOp funcOp) {
   bool isFullySpecialized = true;
 
   FunctionType fromFuncTy = funcOp.getFunctionType();

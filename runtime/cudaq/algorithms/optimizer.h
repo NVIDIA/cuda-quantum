@@ -104,6 +104,12 @@ public:
   /// iteration gradient vector (dF / dx_i, for all i parameters). This function
   /// must return a scalar double, the value of this function at the
   /// current input parameters.
+  ///
+  /// Use `cudaq::optimizers::cobyla` or `cudaq::optimizers::neldermead` for
+  /// bounded optimization. Supply one value per parameter in each bound vector.
+  /// Ensmallen optimizers (`lbfgs`, `gradient_descent`, `adam`, `sgd`, and
+  /// `spsa`) throw `std::invalid_argument` before evaluating the objective if
+  /// either `lower_bounds` or `upper_bounds` is set.
   virtual optimization_result optimize(const int dim,
                                        optimizable_function &&opt_function) = 0;
 };

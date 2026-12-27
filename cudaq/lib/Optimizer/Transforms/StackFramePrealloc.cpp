@@ -78,7 +78,7 @@ static Region &getRootBody(Operation *root) {
 // create_lambda is an entirely separate allocation scope and is analyzed
 // independently, as if it were a distinct func.func.
 static void walkOwnScope(Operation *root,
-                         llvm::function_ref<void(Operation *)> callback) {
+                         function_ref<void(Operation *)> callback) {
   for (Region &region : root->getRegions())
     for (Block &block : region)
       for (Operation &op : block) {
@@ -268,7 +268,7 @@ struct SFPAnalysis {
     SmallVector<Block *> stack;
     dfs_build(&region.front(), finishTimes, stack);
     for (Block *visit : llvm::reverse(stack)) {
-      llvm::SmallPtrSet<Block *, 4> scc;
+      SmallPtrSet<Block *, 4> scc;
       reverse_dfs(scc, visit, finishTimes[visit], finishTimes);
       if (!scc.empty()) {
         LLVM_DEBUG({
@@ -297,7 +297,7 @@ struct SFPAnalysis {
   }
 
   // Step 2 of Kosaraju.
-  void reverse_dfs(llvm::SmallPtrSet<Block *, 4> &scc, Block *block,
+  void reverse_dfs(SmallPtrSet<Block *, 4> &scc, Block *block,
                    unsigned currentTime,
                    DenseMap<Block *, unsigned> &finishTimes) {
     for (Block *succ : block->getSuccessors()) {
@@ -413,7 +413,7 @@ struct SFPAnalysis {
   SmallVector<cudaq::cc::AllocaOp> pinned;
   SmallVector<func::CallOp> stackSaveCalls;
   SmallVector<Operation *> regionFences;
-  SmallVector<llvm::SmallPtrSet<Block *, 4>> sccList;
+  SmallVector<SmallPtrSet<Block *, 4>> sccList;
 };
 
 class StackFramePreallocPass

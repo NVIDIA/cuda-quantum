@@ -136,9 +136,8 @@ public:
     auto result = irBuilder.loadIntrinsic(module, cudaq::deleteCudaqState);
     assert(succeeded(result) && "loading intrinsic should never fail");
 
-    rewriter.replaceOpWithNewOp<func::CallOp>(deleteStateOp, mlir::TypeRange{},
-                                              cudaq::deleteCudaqState,
-                                              mlir::ValueRange{state});
+    rewriter.replaceOpWithNewOp<func::CallOp>(
+        deleteStateOp, TypeRange{}, cudaq::deleteCudaqState, ValueRange{state});
     return success();
   }
 };
@@ -171,7 +170,7 @@ public:
 } // namespace
 
 void cudaq::codegen::populateQuakeToCodegenPatterns(
-    mlir::RewritePatternSet &patterns) {
+    RewritePatternSet &patterns) {
   auto *ctx = patterns.getContext();
   patterns
       .insert<CodeGenRAIIPattern, CreateStateOpPattern, DeleteStateOpPattern,

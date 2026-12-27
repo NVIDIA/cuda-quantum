@@ -16,11 +16,12 @@ using namespace cudaq;
 namespace {
 
 using Qubit = Device::Qubit;
+} // namespace
 
 /// Round-trip a topology description through a temporary file. `Device::file`
 /// is the only public constructor for an arbitrary (in particular,
 /// disconnected) coupling graph, so the disconnected cases go through it.
-Device deviceFromTopology(llvm::StringRef topology) {
+static Device deviceFromTopology(llvm::StringRef topology) {
   llvm::SmallString<128> path;
   int fd = -1;
   EXPECT_FALSE(llvm::sys::fs::createTemporaryFile("topology", "txt", fd, path));
@@ -35,8 +36,6 @@ Device deviceFromTopology(llvm::StringRef topology) {
   llvm::sys::fs::remove(path);
   return device;
 }
-
-} // namespace
 
 TEST(DeviceTest, ConnectedPathDistances) {
   // A simple 4-qubit path: 0--1--2--3.

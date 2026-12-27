@@ -7,7 +7,6 @@
  ******************************************************************************/
 
 #include <gtest/gtest.h>
-
 #include <set>
 #include <utility>
 
@@ -31,6 +30,7 @@ using cudaq::synth::OdgpWithParityStepper;
 using cudaq::synth::Real;
 using cudaq::synth::to_vector;
 using cudaq::synth::ZSqrt2;
+} // namespace
 
 // ============================================================
 // Helper: verify a ZSqrt2 element is in the interval pair (I, J)
@@ -41,6 +41,8 @@ static bool in_intervals(const ZSqrt2 &z, const Interval &I,
   Real rc = to_real(z.conj_sq2());
   return I.l() <= r && r <= I.r() && J.l() <= rc && rc <= J.r();
 }
+
+namespace {
 
 // ============================================================
 // Empty result tests
@@ -481,5 +483,4 @@ TEST(OdgpScaledWithParityStepperTest, EarlyDestructionDoesNotLeak) {
     [[maybe_unused]] const DSqrt2 *first = stepper.next();
   }
 }
-
 } // namespace

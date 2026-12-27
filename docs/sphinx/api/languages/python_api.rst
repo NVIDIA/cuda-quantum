@@ -73,6 +73,7 @@ Kernel Execution
 .. autofunction:: cudaq::vqe
 .. autofunction:: cudaq::draw
 .. autofunction:: cudaq::translate
+.. autofunction:: cudaq::compile
 .. autofunction:: cudaq::estimate
 .. autofunction:: cudaq::estimate_resources
 .. autofunction:: cudaq::dem_from_kernel
@@ -85,6 +86,27 @@ Quantum Embeddings
 
 .. autofunction:: cudaq.contrib.amplitude_encode
 .. autofunction:: cudaq.contrib.angular_encode
+
+Qiskit and OpenQASM Interoperability
+------------------------------------
+
+.. warning::
+
+   **Deprecated.** ``cudaq.contrib.from_qiskit`` and
+   ``cudaq.contrib.from_qasm`` are deprecated and will be removed in a
+   future release. Calling either one now emits a ``DeprecationWarning``.
+
+   Use the standalone `cudaq-convert <https://github.com/QuantumRaul/cudaq-convert>`__
+   package instead, which supports OpenQASM 3.0 in addition to OpenQASM 2.0
+   and can convert QASM source strings directly:
+
+   .. code:: bash
+
+       pip install cudaq-convert
+
+   .. code:: python
+
+       from cudaq_convert import from_qasm, from_qasm_str, from_qiskit
 
 Quantum Error Correction
 =============================
@@ -339,6 +361,9 @@ Optimizers
    :`param` dimensions: The number of parameters to optimize
    :`param` function: The objective function to minimize
    :returns: tuple of (optimal_value, optimal_parameters)
+   :raises ValueError: If ``lower_bounds`` or ``upper_bounds`` is set on an optimizer
+      that does not support bounds. Use ``COBYLA`` or ``NelderMead`` for bounded
+      optimization.
 
 .. py:method:: requires_gradients() -> bool
    :noindex:

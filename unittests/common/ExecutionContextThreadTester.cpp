@@ -51,9 +51,9 @@ public:
 
   void enqueue(cudaq::QuantumTask &task) override {}
 
-  cudaq::KernelThunkResultType
-  unifiedLaunchModule(const cudaq::AnyModule &module,
-                      cudaq::KernelArgs args) override {
+  cudaq::KernelThunkResultType launchKernel(const cudaq::other_policies &,
+                                            const cudaq::CompiledModule &,
+                                            cudaq::KernelArgs) override {
     return {};
   }
 };

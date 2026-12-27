@@ -7,9 +7,11 @@
  ******************************************************************************/
 
 #include "PassDetails.h"
+#include "cudaq/Frontend/nvqpp/AttributeNames.h"
 #include "cudaq/Optimizer/Builder/CompilerNames.h"
 #include "cudaq/Optimizer/Builder/RuntimeNames.h"
 #include "cudaq/Optimizer/Dialect/CC/CCOps.h"
+#include "cudaq/Optimizer/Dialect/Characteristics.h"
 #include "cudaq/Optimizer/Transforms/AddMetadata.h"
 #include "cudaq/Optimizer/Transforms/Passes.h"
 #include "cudaq/Support/Device.h"
@@ -24,6 +26,7 @@
 #include "mlir/Analysis/TopologicalSortUtils.h"
 #include "mlir/Dialect/Func/IR/FuncOps.h"
 #include "mlir/IR/Diagnostics.h"
+#include <cstdint>
 #include <iterator>
 
 namespace cudaq::opt {
@@ -36,9 +39,9 @@ namespace cudaq::opt {
 
 using namespace mlir;
 
-namespace {
+static constexpr StringRef mappedWireSetName("mapped_wireset");
 
-constexpr StringRef mappedWireSetName("mapped_wireset");
+namespace {
 
 //===----------------------------------------------------------------------===//
 // Placement
@@ -46,15 +49,18 @@ constexpr StringRef mappedWireSetName("mapped_wireset");
 
 /// Initial-layout strategy selected by the `placement` pass option.
 enum class PlacementStrategy { Auto, Identity, Greedy };
+} // namespace
 
 /// Parse the `placement` option string, or nullopt for an unknown value.
-std::optional<PlacementStrategy> parsePlacementStrategy(llvm::StringRef name) {
-  return llvm::StringSwitch<std::optional<PlacementStrategy>>(name)
+static std::optional<PlacementStrategy> parsePlacementStrategy(StringRef name) {
+  return StringSwitch<std::optional<PlacementStrategy>>(name)
       .Case("auto", PlacementStrategy::Auto)
       .Case("identity", PlacementStrategy::Identity)
       .Case("greedy", PlacementStrategy::Greedy)
       .Default(std::nullopt);
 }
+
+namespace {
 
 /// A symmetric weighted interaction graph over virtual qubits. Each edge counts
 /// the two-qubit gates acting on a pair of virtual qubits. It is stored as
@@ -345,6 +351,7 @@ private:
   SmallVector<unsigned> freePhysicals;
   SmallVector<unsigned> unplacedUserVirtuals;
 };
+} // namespace
 
 /// One generic flood-fill so the device graph and the virtual interaction
 /// graph are decomposed by the same code path instead of two near-copies.
@@ -382,7 +389,7 @@ computeComponents(unsigned n, IsActive isActive, ForNeighbors forNeighbors) {
 /// Physical islands of mutually reachable qubits. A two-qubit gate can never be
 /// routed (even with swaps) across different islands, so placement and
 /// rejection both reason in terms of these.
-SmallVector<SmallVector<unsigned>>
+static SmallVector<SmallVector<unsigned>>
 computeDeviceIslands(const cudaq::Device &device) {
   using Qubit = cudaq::Device::Qubit;
   const unsigned n = device.getNumQubits();
@@ -397,7 +404,7 @@ computeDeviceIslands(const cudaq::Device &device) {
 /// Groups of qubits that must be co-located because they interact, directly or
 /// transitively. Idle and single-qubit-only qubits are excluded: they add no
 /// placement constraint and must not consume island capacity.
-SmallVector<SmallVector<unsigned>>
+static SmallVector<SmallVector<unsigned>>
 computeVirtualComponents(const VirtualInteractionGraph &interactions,
                          ArrayRef<bool> userVirtualQubits) {
   const unsigned n = userVirtualQubits.size();
@@ -412,6 +419,8 @@ computeVirtualComponents(const VirtualInteractionGraph &interactions,
       });
 }
 
+namespace {
+
 /// One device island (its physical qubits) and the interacting virtual qubits
 /// packed onto it. Idle and single-qubit-only virtuals impose no island
 /// constraint and are assigned separately, so they never appear here.
@@ -419,13 +428,14 @@ struct IslandPlan {
   SmallVector<unsigned> physicalQubits;
   SmallVector<unsigned> virtualQubits;
 };
+} // namespace
 
 /// Assign each interacting virtual component wholly to one device island.
 /// Components are packed largest-first into the smallest remaining capacity
 /// that fits. This best-fit-decreasing heuristic is deterministic but not
 /// complete: it can fail even when a different packing exists. When it does,
 /// `buildFeasibleIslandPlan` is used as a complete fallback.
-std::optional<SmallVector<IslandPlan>>
+static std::optional<SmallVector<IslandPlan>>
 buildBestFitIslandPlan(SmallVector<SmallVector<unsigned>> deviceIslands,
                        SmallVector<SmallVector<unsigned>> virtualComponents) {
   llvm::sort(virtualComponents, [](const auto &lhs, const auto &rhs) {
@@ -479,7 +489,7 @@ buildBestFitIslandPlan(SmallVector<SmallVector<unsigned>> deviceIslands,
 /// packing. `budget` bounds the number of placement attempts so a pathological
 /// input can never make the compiler hang; it is decremented on every attempt
 /// and, once exhausted, unwinds the search as if no packing were found.
-bool packComponentsBacktracking(
+static bool packComponentsBacktracking(
     unsigned componentId,
     const SmallVector<SmallVector<unsigned>> &virtualComponents,
     SmallVector<IslandPlan> &plan, SmallVector<std::size_t> &remaining,
@@ -541,7 +551,7 @@ bool packComponentsBacktracking(
 /// the search completed - i.e. the instance is genuinely infeasible - or the
 /// fallback was disabled. This lets the caller tell "increase the budget" apart
 /// from "this topology cannot be packed".
-std::optional<SmallVector<IslandPlan>>
+static std::optional<SmallVector<IslandPlan>>
 buildFeasibleIslandPlan(SmallVector<SmallVector<unsigned>> deviceIslands,
                         SmallVector<SmallVector<unsigned>> virtualComponents,
                         std::size_t attemptBudget, bool &budgetExhausted) {
@@ -595,7 +605,7 @@ buildFeasibleIslandPlan(SmallVector<SmallVector<unsigned>> deviceIslands,
 /// multi-island (disconnected) device, each interacting virtual component is
 /// packed onto one island first, then the same greedy heuristic runs again
 /// restricted to that island's qubits.
-std::optional<SmallVector<unsigned>>
+static std::optional<SmallVector<unsigned>>
 buildGreedySeed(unsigned numV, const cudaq::Device &device,
                 const VirtualInteractionGraph &interactions,
                 ArrayRef<bool> userVirtualQubits,
@@ -651,8 +661,8 @@ buildGreedySeed(unsigned numV, const cudaq::Device &device,
 
 /// The identity and greedy seeds can coincide; de-dupe so the router never pays
 /// to route the same layout twice.
-void pushSeedIfNew(SmallVector<SmallVector<unsigned>> &seeds,
-                   SmallVector<unsigned> seed) {
+static void pushSeedIfNew(SmallVector<SmallVector<unsigned>> &seeds,
+                          SmallVector<unsigned> seed) {
   if (llvm::find(seeds, seed) == seeds.end())
     seeds.push_back(std::move(seed));
 }
@@ -662,7 +672,7 @@ void pushSeedIfNew(SmallVector<SmallVector<unsigned>> &seeds,
 /// the rest. `islandPackingBudgetExhausted` is set when the greedy seed is
 /// missing specifically because the island-packing fallback hit its attempt
 /// budget, so the caller can distinguish that from an unroutable topology.
-SmallVector<SmallVector<unsigned>> buildPlacementSeeds(
+static SmallVector<SmallVector<unsigned>> buildPlacementSeeds(
     PlacementStrategy strategy, unsigned numV, const cudaq::Device &device,
     const VirtualInteractionGraph &interactions,
     ArrayRef<bool> userVirtualQubits, std::size_t islandPackingAttemptBudget,
@@ -699,7 +709,7 @@ SmallVector<SmallVector<unsigned>> buildPlacementSeeds(
 /// A seed is usable only if every active two-qubit interaction has both
 /// endpoints in the same device island. Returns the first offending virtual
 /// pair so a doomed seed is rejected with a precise diagnostic.
-std::optional<std::pair<unsigned, unsigned>>
+static std::optional<std::pair<unsigned, unsigned>>
 findUnroutableInteraction(ArrayRef<unsigned> seed, const cudaq::Device &device,
                           const VirtualInteractionGraph &interactions) {
   using Qubit = cudaq::Device::Qubit;
@@ -719,6 +729,8 @@ findUnroutableInteraction(ArrayRef<unsigned> seed, const cudaq::Device &device,
   return std::nullopt;
 }
 
+namespace {
+
 //===----------------------------------------------------------------------===//
 // Routing
 //===----------------------------------------------------------------------===//
@@ -734,7 +746,7 @@ struct RoutingProblem {
   };
 
   struct Node {
-    mlir::Operation *op;
+    Operation *op;
     /// Virtual qubits used by `op`, in quantum-operand order.
     SmallVector<cudaq::Placement::VirtualQ, 2> qubits;
     /// Routable users of `op`'s result wires, in use-list order. A user appears
@@ -771,7 +783,7 @@ struct RoutingEvent {
   enum class Kind { Gate, Swap, If, Loop, Scope };
 
   /// A gate mapped onto the physical qubits `phys`, in operand order.
-  static RoutingEvent gate(mlir::Operation *op,
+  static RoutingEvent gate(Operation *op,
                            ArrayRef<cudaq::Placement::DeviceQ> phys) {
     return RoutingEvent{
         Kind::Gate, op,
@@ -784,7 +796,7 @@ struct RoutingEvent {
   }
   /// An if-op. `phys` holds the physical qubit for each wire linear arg at the
   /// point the if is reached; branch results are in the caller's block map.
-  static RoutingEvent makeIf(mlir::Operation *op,
+  static RoutingEvent makeIf(Operation *op,
                              ArrayRef<cudaq::Placement::DeviceQ> phys) {
     return RoutingEvent{
         Kind::If, op,
@@ -792,7 +804,7 @@ struct RoutingEvent {
   }
   /// A loop-op. `phys` holds the physical qubit for each wire initialArg at
   /// the point the loop is reached; body results are in the caller's block map.
-  static RoutingEvent makeLoop(mlir::Operation *op,
+  static RoutingEvent makeLoop(Operation *op,
                                ArrayRef<cudaq::Placement::DeviceQ> phys) {
     return RoutingEvent{
         Kind::Loop, op,
@@ -800,12 +812,12 @@ struct RoutingEvent {
   }
   /// A scope. Its body has one normal exit, whose layout becomes the
   /// entry layout of the following parent-block routing segment.
-  static RoutingEvent makeScope(mlir::Operation *op) {
+  static RoutingEvent makeScope(Operation *op) {
     return RoutingEvent{Kind::Scope, op, {}};
   }
 
   Kind kind;
-  mlir::Operation *op;
+  Operation *op;
   SmallVector<cudaq::Placement::DeviceQ, 2> phys;
 };
 
@@ -854,10 +866,11 @@ struct RestoreToEntryStrategy : JoinPointStrategy {
     }
   }
 };
+} // namespace
 
 /// Look up a wire without letting DenseMap default a missing entry to virtual
 /// qubit 0.
-std::optional<cudaq::Placement::VirtualQ> lookupVirtualQ(
+static std::optional<cudaq::Placement::VirtualQ> lookupVirtualQ(
     const DenseMap<Value, cudaq::Placement::VirtualQ> &wireToVirtualQ,
     Value wire) {
   auto it = wireToVirtualQ.find(wire);
@@ -866,7 +879,7 @@ std::optional<cudaq::Placement::VirtualQ> lookupVirtualQ(
   return it->second;
 }
 
-cudaq::Placement::VirtualQ requireVirtualQ(
+static cudaq::Placement::VirtualQ requireVirtualQ(
     const DenseMap<Value, cudaq::Placement::VirtualQ> &wireToVirtualQ,
     Value wire) {
   if (auto virtualQ = lookupVirtualQ(wireToVirtualQ, wire))
@@ -946,7 +959,7 @@ static RoutingProblem::Node makeRoutingNode(
 /// operations that `isSupportedMappingOperation` accepts, other than the source
 /// borrows. Edges and source successors are captured in MLIR use-list order so
 /// the walk visits successors in the same order as the SSA use-def chains.
-RoutingProblem buildRoutingProblem(
+static RoutingProblem buildRoutingProblem(
     Block &block, Block::iterator first, Block::iterator last,
     const DenseMap<Value, cudaq::Placement::VirtualQ> &wireToVirtualQ) {
   RoutingProblem problem;
@@ -998,7 +1011,7 @@ RoutingProblem buildRoutingProblem(
 /// bodies execute once in program order, so virtual-qubit dependencies preserve
 /// their ordering across the lexical boundary. Other structured control flow
 /// remains opaque because its regions do not have one unconditional order.
-RoutingProblem buildScopeTransparentRoutingProblem(
+static RoutingProblem buildScopeTransparentRoutingProblem(
     Block &block,
     const DenseMap<Value, cudaq::Placement::VirtualQ> &wireToVirtualQ) {
   RoutingProblem problem;
@@ -1032,14 +1045,14 @@ RoutingProblem buildScopeTransparentRoutingProblem(
 
 /// Only unitary gates take part in the reverse-traversal pass. See
 /// `buildReverseProblem` for why measurements, sinks, and returns drop out.
-bool shouldIncludeInReverse(const RoutingProblem::Node &node) {
+static bool shouldIncludeInReverse(const RoutingProblem::Node &node) {
   return node.isUnitary;
 }
 
 /// Copy the routing-relevant fields of a forward unitary node into its reverse
 /// counterpart. Successor and source-user edges are filled in afterwards, once
 /// every included node has been assigned a reverse handle.
-RoutingProblem::Node makeReverseNode(const RoutingProblem::Node &node) {
+static RoutingProblem::Node makeReverseNode(const RoutingProblem::Node &node) {
   RoutingProblem::Node rev;
   rev.op = node.op;
   rev.qubits = node.qubits;
@@ -1056,7 +1069,7 @@ RoutingProblem::Node makeReverseNode(const RoutingProblem::Node &node) {
 /// unitary nodes, so they drop out, which is the paper's "skip measurements in
 /// the reverse pass". Readiness is unchanged: a unitary has equal operand and
 /// result arity, so its threshold is `qubits.size()` in both directions.
-RoutingProblem buildReverseProblem(const RoutingProblem &forward) {
+static RoutingProblem buildReverseProblem(const RoutingProblem &forward) {
   RoutingProblem reverse;
   SmallVector<RoutingProblem::NodeRef> fwdToRev(forward.nodes.size());
   for (unsigned i = 0, end = forward.nodes.size(); i < end; ++i) {
@@ -1096,6 +1109,8 @@ RoutingProblem buildReverseProblem(const RoutingProblem &forward) {
   }
   return reverse;
 }
+
+namespace {
 
 /// SABRE heuristic tuning parameters, threaded unchanged from the pass options
 /// through ControlFlowRouter and RoutingSearchStrategy into each SabreRouter.
@@ -1567,14 +1582,17 @@ RoutingResult SabreRouter::route() {
 
 /// Layout search strategy selected by the `search` pass option.
 enum class SearchStrategy { Sabre, None };
+} // namespace
 
 /// Parse the `search` option string, or nullopt for an unknown value.
-std::optional<SearchStrategy> parseSearchStrategy(llvm::StringRef name) {
-  return llvm::StringSwitch<std::optional<SearchStrategy>>(name)
+static std::optional<SearchStrategy> parseSearchStrategy(StringRef name) {
+  return StringSwitch<std::optional<SearchStrategy>>(name)
       .Case("sabre", SearchStrategy::Sabre)
       .Case("none", SearchStrategy::None)
       .Default(std::nullopt);
 }
+
+namespace {
 
 /// Owns layout routing and SABRE reverse-traversal refinement. The recursive
 /// router scores each unrefined and refined candidate against the complete
@@ -2216,9 +2234,11 @@ private:
   SmallVector<Value> phyToWire;
   const DenseMap<Block *, RoutingResult> &blockResults;
 };
+} // namespace
 
-llvm::Error deviceFromString(llvm::StringRef deviceString, bool &deviceBypass,
-                             std::optional<cudaq::Device> &deviceInstance) {
+static llvm::Error
+deviceFromString(StringRef deviceString, bool &deviceBypass,
+                 std::optional<cudaq::Device> &deviceInstance) {
   deviceBypass = false;
   deviceInstance.reset();
   std::size_t deviceDim[2];
@@ -2315,9 +2335,10 @@ llvm::Error deviceFromString(llvm::StringRef deviceString, bool &deviceBypass,
   }
 }
 
-LogicalResult initializeDevice(llvm::StringRef deviceString, bool nonComposable,
-                               MLIRContext *context, bool &deviceBypass,
-                               std::optional<cudaq::Device> &deviceInstance) {
+static LogicalResult
+initializeDevice(StringRef deviceString, bool nonComposable,
+                 MLIRContext *context, bool &deviceBypass,
+                 std::optional<cudaq::Device> &deviceInstance) {
   if (llvm::Error error =
           deviceFromString(deviceString, deviceBypass, deviceInstance)) {
     emitError(UnknownLoc::get(context), llvm::toString(std::move(error)));
@@ -2325,6 +2346,8 @@ LogicalResult initializeDevice(llvm::StringRef deviceString, bool nonComposable,
   }
   return success(deviceInstance || deviceBypass || !nonComposable);
 }
+
+namespace {
 
 //===----------------------------------------------------------------------===//
 // Pass implementation
@@ -2363,8 +2386,8 @@ struct MappingPrep : public cudaq::opt::impl::MappingPrepBase<MappingPrep> {
     auto indicesType =
         RankedTensorType::get({numEdges, 2}, IntegerType::get(ctx, 64));
     auto indices = DenseIntElementsAttr::get(indicesType, edgeVector);
-    auto intValue = mlir::DenseIntElementsAttr::get(
-        mlir::RankedTensorType::get({static_cast<int64_t>(numEdges)}, boolTy),
+    auto intValue = DenseIntElementsAttr::get(
+        RankedTensorType::get({static_cast<std::int64_t>(numEdges)}, boolTy),
         true);
     auto sparseInt = SparseElementsAttr::get(tensorI1, indices, intValue);
 
@@ -2402,6 +2425,7 @@ struct MappingPrep : public cudaq::opt::impl::MappingPrepBase<MappingPrep> {
     insertWireSetOpForDevice(*deviceInstance, mod);
   }
 };
+} // namespace
 
 //===----------------------------------------------------------------------===//
 // Measurement preconditions
@@ -2413,7 +2437,7 @@ struct MappingPrep : public cudaq::opt::impl::MappingPrepBase<MappingPrep> {
 /// or `sink`). Any other use is a mid-circuit measurement the deferral cannot
 /// preserve. Classical measurement feedback is detected separately, via
 /// `QuakeFunctionAnalysis`.
-Operation *findNonTerminalMeasuredWireUse(func::FuncOp func) {
+static Operation *findNonTerminalMeasuredWireUse(func::FuncOp func) {
   Operation *found = nullptr;
   func.walk([&](cudaq::quake::MeasurementInterface meas) {
     Operation *measOp = meas.getOperation();
@@ -2434,6 +2458,8 @@ Operation *findNonTerminalMeasuredWireUse(func::FuncOp func) {
   });
   return found;
 }
+
+namespace {
 
 struct MappingFunc : public cudaq::opt::impl::MappingFuncBase<MappingFunc> {
   using MappingFuncBase::MappingFuncBase;
@@ -2783,6 +2809,17 @@ struct MappingFunc : public cudaq::opt::impl::MappingFuncBase<MappingFunc> {
           analysisOk = false;
           return;
         }
+        if (auto meas = dyn_cast<cudaq::quake::MeasurementInterface>(op);
+            meas && meas.isJointMeasurement() && meas.getTargets().size() > 1) {
+          op.emitOpError(
+              "qubit mapping is defined over a two-qubit coupling graph; "
+              "decompose joint measurements before mapping");
+          signalPassFailure();
+          LLVM_DEBUG(llvm::dbgs() << "joint measurement of >1 qubit not "
+                                     "expected");
+          analysisOk = false;
+          return;
+        }
         if (isa<cudaq::quake::MeasurementInterface>(op))
           for (auto virtualQ : virtualOperands)
             userQubitsMeasured.push_back(virtualQ.index);
@@ -2875,7 +2912,11 @@ struct MappingFunc : public cudaq::opt::impl::MappingFuncBase<MappingFunc> {
       return;
     }
     if (!highestIdentity) {
-      if (nonComposable) {
+      // Only an entry point that applies a gate or measures has to be mapped.
+      // A callee kernel whose qubits are its arguments is mapped through the
+      // entry point it is inlined into, so it is left alone.
+      if (nonComposable && func->hasAttr(cudaq::entryPointAttrName) &&
+          (cudaq::opt::hasQuantum(*func) || cudaq::opt::hasMeasureOp(*func))) {
         func.emitOpError("no borrow_wire ops found in " + func.getName());
         signalPassFailure();
       }
@@ -3221,34 +3262,11 @@ struct MappingFunc : public cudaq::opt::impl::MappingFuncBase<MappingFunc> {
     auto wireTy = builder.getType<cudaq::quake::WireType>();
     auto unknownLoc = builder.getUnknownLoc();
 
-    // Add implicit measurements if necessary
-    if (userQubitsMeasured.empty()) {
-      builder.setInsertionPoint(block.getTerminator());
-      auto measTy = cudaq::quake::MeasureType::get(builder.getContext());
-      Type resTy = builder.getI1Type();
-      for (unsigned i = 0; i < sources.size(); i++) {
-        if (sources[i] != nullptr) {
-          auto measureOp = cudaq::quake::MzOp::create(
-              builder, finalQubitWire[i].getLoc(), TypeRange{measTy, wireTy},
-              finalQubitWire[i]);
-          cudaq::quake::DiscriminateOp::create(builder,
-                                               finalQubitWire[i].getLoc(),
-                                               resTy, measureOp.getMeasOut());
-
-          wireToVirtualQ.insert(
-              {measureOp.getWires()[0],
-               requireVirtualQ(wireToVirtualQ, finalQubitWire[i])});
-
-          userQubitsMeasured.push_back(i);
-        }
-      }
-    }
-
     // Save the order of the measurements. They are not allowed to change. For
     // `run` this ordering does not matter (results are recorded by index), and
     // the measurements may live inside branch/loop regions where moving them
     // out of their region would be invalid, so leave them in place.
-    SmallVector<mlir::Operation *> measureOrder;
+    SmallVector<Operation *> measureOrder;
     if (!isRunEntry)
       func.walk([&](cudaq::quake::MeasurementInterface measure) {
         measureOrder.push_back(measure);
@@ -3298,6 +3316,18 @@ struct MappingFunc : public cudaq::opt::impl::MappingFuncBase<MappingFunc> {
                                      block.getOperations(), op->getIterator());
     }
 
+    // The result of a `cudaq::run` kernel is published by `quake.evince`. It
+    // reads the measurement results through memory, so it is not a user of
+    // the measurements and was not moved with them above. It must stay behind
+    // the stores that it reads.
+    SmallVector<Operation *> evinces;
+    for (Operation &op : block)
+      if (isa<cudaq::quake::EvinceOp>(op))
+        evinces.push_back(&op);
+    for (Operation *op : evinces)
+      block.getOperations().splice(std::prev(block.end()),
+                                   block.getOperations(), op->getIterator());
+
     // Remove any unused BorrowWireOps and add ReturnWireOp's where needed. Each
     // source starts on physical qubit `initialLayout[i]`, so its final wire is
     // the one threaded onto that track.
@@ -3319,7 +3349,7 @@ struct MappingFunc : public cudaq::opt::impl::MappingFuncBase<MappingFunc> {
     // this pass), run something like this:
     //   for (int v = 0; v < numQubits; v++)
     //     dataForOriginalQubit[v] = dataFromBackendQubit[mapping_v2p[v]];
-    llvm::SmallVector<Attribute> attrs(*highestIdentity + 1);
+    SmallVector<Attribute> attrs(*highestIdentity + 1);
     for (unsigned int v = 0; v < *highestIdentity + 1; v++)
       attrs[v] = IntegerAttr::get(
           builder.getIntegerType(64),
@@ -3336,7 +3366,7 @@ struct MappingFunc : public cudaq::opt::impl::MappingFuncBase<MappingFunc> {
 
     // pair is <first=virtual, second=physical>
     using VirtPhyPairType = std::pair<std::size_t, std::size_t>;
-    llvm::SmallVector<VirtPhyPairType> measuredQubits;
+    SmallVector<VirtPhyPairType> measuredQubits;
     measuredQubits.reserve(userQubitsMeasured.size());
     for (auto mq : userQubitsMeasured) {
       measuredQubits.emplace_back(
@@ -3349,7 +3379,7 @@ struct MappingFunc : public cudaq::opt::impl::MappingFuncBase<MappingFunc> {
                });
     // Now find out how to reorder `measuredQubits` such that the elements are
     // ordered based on the *virtual* qubits (i.e. measuredQubits[].first).
-    llvm::SmallVector<std::size_t> reorder_idx(measuredQubits.size());
+    SmallVector<std::size_t> reorder_idx(measuredQubits.size());
     for (std::size_t ix = 0; auto &element : reorder_idx)
       element = ix++;
     llvm::sort(reorder_idx, [&](const std::size_t &i1, const std::size_t &i2) {
@@ -3358,7 +3388,7 @@ struct MappingFunc : public cudaq::opt::impl::MappingFuncBase<MappingFunc> {
     // After kernel execution is complete, you can pass reorder_idx[] into
     // sample_result::reorder() in order to undo the ordering change to the
     // global register that the mapping pass induced.
-    llvm::SmallVector<Attribute> mapping_reorder_idx(reorder_idx.size());
+    SmallVector<Attribute> mapping_reorder_idx(reorder_idx.size());
     for (std::size_t ix = 0; auto &element : mapping_reorder_idx)
       element = IntegerAttr::get(builder.getIntegerType(64), reorder_idx[ix++]);
 
@@ -3366,7 +3396,6 @@ struct MappingFunc : public cudaq::opt::impl::MappingFuncBase<MappingFunc> {
                   builder.getArrayAttr(mapping_reorder_idx));
   }
 };
-
 } // namespace
 
 namespace cudaq::opt {
@@ -3396,6 +3425,14 @@ struct MappingPipelineOptions
   PassOptions::Option<bool> nonComposable{*this, "raise-fatal-errors"};
 };
 
+void addMappingPipeline(OpPassManager &pm, const MappingFuncOptions &options) {
+  MappingPrepOptions prepOpts;
+  prepOpts.device = options.device;
+  prepOpts.nonComposable = options.nonComposable;
+  pm.addPass(cudaq::opt::createMappingPrep(prepOpts));
+  pm.addNestedPass<func::FuncOp>(cudaq::opt::createMappingFunc(options));
+}
+
 /// Register the mapping pipeline. Route the appropriate options to the
 /// appropriate pass in the pass pipeline.
 void registerMappingPipeline() {
@@ -3407,13 +3444,6 @@ void registerMappingPipeline() {
             to = from;
         };
 
-        // Add the prep pass
-        MappingPrepOptions prepOpts;
-        setIt(prepOpts.device, opt.device);
-        setIt(prepOpts.nonComposable, opt.nonComposable);
-        pm.addPass(cudaq::opt::createMappingPrep(prepOpts));
-
-        // Add the per-function pass
         MappingFuncOptions funcOpts;
         setIt(funcOpts.device, opt.device);
         setIt(funcOpts.extendedLayerSize, opt.extendedLayerSize);
@@ -3427,7 +3457,7 @@ void registerMappingPipeline() {
         setIt(funcOpts.islandPackingAttemptBudget,
               opt.islandPackingAttemptBudget);
         setIt(funcOpts.nonComposable, opt.nonComposable);
-        pm.addNestedPass<func::FuncOp>(cudaq::opt::createMappingFunc(funcOpts));
+        addMappingPipeline(pm, funcOpts);
       });
 }
 } // namespace cudaq::opt

@@ -38,7 +38,7 @@ public:
 
     // First save the op's that contain a registerName attribute
     DenseMap<StringRef, SmallVector<Operation *>> regOps;
-    mod->walk([&](mlir::Operation *walkOp) {
+    mod->walk([&](Operation *walkOp) {
       if (auto prevAttr = walkOp->getAttr("registerName")) {
         auto registerName = cast<StringAttr>(prevAttr).getValue();
         regOps[registerName].push_back(walkOp);
