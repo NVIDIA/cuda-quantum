@@ -139,6 +139,7 @@ else()
   # `lit.site.cfg.py` before `lit.cfg.py`
   add_lit_testsuites(core ${CMAKE_CURRENT_SOURCE_DIR}
     BINARY_DIR ${CMAKE_CURRENT_BINARY_DIR}
+    SKIP "^(plugin|Unit)$"
     PARAMS ${CUDAQ_TEST_PARAMS}
     DEPENDS ${CUDAQ_TEST_DEPENDS}
     FOLDER "Tests/Subdirectories"
