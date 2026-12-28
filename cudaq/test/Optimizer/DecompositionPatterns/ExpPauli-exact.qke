@@ -12,12 +12,15 @@
 // RUN: split-file %s %t
 
 // Check the decomposition's structure and exact circuit equivalence.
-// RUN: cudaq-opt -pass-pipeline='builtin.module(decomposition{enable-patterns=ExpPauliDecomposition})' %t/input.qke | tee %t.actual | FileCheck %s --check-prefix=DECOMP
+// RUN: cudaq-opt -pass-pipeline='builtin.module(decomposition{enable-patterns=ExpPauliDecomposition})' %t/input.qke > %t.actual
+// RUN: FileCheck %s --check-prefix=DECOMP < %t.actual
 // RUN: CircuitCheck --input=%t.actual %t/reference.qke
 
 // Check phase lowering's structure and exact circuit equivalence.
-// RUN: cudaq-opt -pass-pipeline='builtin.module(func.func(cse,normalize-phase-placement,lower-phase,canonicalize))' %t.actual | tee %t.lower.actual | FileCheck %s --check-prefix=LOWER --implicit-check-not='quake.phase ('
-// RUN: cudaq-opt -pass-pipeline='builtin.module(func.func(cse,normalize-phase-placement,lower-phase,canonicalize))' %t/reference.qke | tee %t.lower.reference | FileCheck %s --check-prefix=LOWER-REFERENCE --implicit-check-not=quake.phase
+// RUN: cudaq-opt -pass-pipeline='builtin.module(func.func(cse,normalize-phase-placement,lower-phase,canonicalize))' %t.actual > %t.lower.actual
+// RUN: FileCheck %s --check-prefix=LOWER --implicit-check-not='quake.phase (' < %t.lower.actual
+// RUN: cudaq-opt -pass-pipeline='builtin.module(func.func(cse,normalize-phase-placement,lower-phase,canonicalize))' %t/reference.qke > %t.lower.reference
+// RUN: FileCheck %s --check-prefix=LOWER-REFERENCE --implicit-check-not=quake.phase < %t.lower.reference
 // RUN: CircuitCheck --input=%t.lower.actual %t.lower.reference
 
 //--- input.qke
