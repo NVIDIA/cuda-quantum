@@ -884,6 +884,26 @@ TEST(OperatorExpressions, checkMatrixOpsDegreeVerification) {
   ASSERT_ANY_THROW(custom_op3.to_matrix(dimensions)); // degree 1 needs to be 2
 }
 
+TEST(OperatorExpressions, rejectNonpositiveMatrixDimensions) {
+  const std::string name = "check_positive_dimensions";
+  cudaq::matrix_handler::define(
+      name, {2, 0},
+      [](const auto &, const auto &) { return cudaq::complex_matrix{}; },
+      [](const auto &, const auto &) { return cudaq::mdiag_sparse_matrix{}; });
+  const cudaq::matrix_handler op(name, {0, 1});
+  for (auto dim : {-2, -1, 0}) {
+    cudaq::dimension_map dimensions = {{1, dim}};
+    EXPECT_THROW(op.to_matrix(dimensions), std::runtime_error);
+    EXPECT_THROW(op.to_diagonal_matrix(dimensions), std::runtime_error);
+  }
+
+  cudaq::dimension_map valid = {{1, 1}};
+  EXPECT_NO_THROW(op.to_matrix(valid));
+  EXPECT_EQ(valid.at(0), 2);
+  EXPECT_NO_THROW(op.to_diagonal_matrix(valid));
+  cudaq::matrix_handler::remove_definition(name);
+}
+
 TEST(OperatorExpressions, checkMatrixOpsParameterVerification) {
 
   std::unordered_map<std::string, std::complex<double>> parameters = {

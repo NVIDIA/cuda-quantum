@@ -84,6 +84,12 @@ def test_definitions():
     assert displace_params["displacement"] != ""
 
 
+@pytest.mark.parametrize("dimension", [-2, -1, 0])
+def test_nonpositive_dimension(dimension):
+    with pytest.raises(RuntimeError, match="invalid dimension for degree 1"):
+        operators.number(1).to_matrix({1: dimension})
+
+
 def test_construction():
     prod = identity()
     assert np.allclose(prod.to_matrix(), identity_matrix(1))
