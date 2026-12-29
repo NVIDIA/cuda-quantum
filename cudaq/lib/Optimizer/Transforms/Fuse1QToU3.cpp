@@ -256,16 +256,16 @@ struct MultiQubitGatePort {
   /// A gate on at least 2 qubits, implementing the `getWireFlow` interface.
   Operation *gate;
   /// An index into the inputs and results of `gate`.
-  unsigned qubit_position;
+  unsigned qubitPosition;
   /// Whether the qubit at the given position on `gate` commutes with `X` or
   /// `Z`.
   Pauli commutationBasis;
 
-  /// The wire produced at `qubit_position`.
+  /// The wire produced at `qubitPosition`.
   Value getWireDef() const {
     auto flow = cudaq::quake::detail::getWireFlow(gate);
     assert(flow && "gate implements `getWireFlow`");
-    return flow->results[qubit_position];
+    return flow->results[qubitPosition];
   }
 };
 
@@ -273,7 +273,7 @@ struct MultiQubitGatePort {
 struct Fused1QChain {
   /// The single-qubit unitary that corresponds to the whole chain of gates,
   /// expressed as three rotations, either in ZXZ or XZX form.
-  EulerDecomposition angles;
+  EulerDecomposition rotations;
   /// Whether the last rotation of `angles` should be commuted past the next
   /// multi-qubit gate.
   bool commuted;
@@ -284,10 +284,10 @@ struct Fused1QChain {
   /// multi-qubit gate, and a rotation that comes after.
   std::pair<EulerDecomposition, std::optional<double>> splitOnCommuted() const {
     if (!commuted)
-      return {angles, std::nullopt};
-    EulerDecomposition inPlace = angles;
+      return {rotations, std::nullopt};
+    EulerDecomposition inPlace = rotations;
     inPlace.angles[2] = 0.0;
-    return {inPlace, angles.angles[2]};
+    return {inPlace, rotations.angles[2]};
   }
 
   /// Key to order decompositions in order of preference (lower is better).
@@ -301,13 +301,13 @@ static Pauli swapXandZ(Pauli p) {
   return p == Pauli::Z ? Pauli::X : Pauli::Z;
 }
 
-/// Return the Pauli that `gate` commutes with at index `qubit_position`.
+/// Return the Pauli that `gate` commutes with at index `qubitPosition`.
 ///
 /// Currently supports X and Z commutation. Returns I when no commutation basis
 /// could be inferred.
 static Pauli getPortCommutationBasis(cudaq::quake::OperatorInterface gate,
-                                     unsigned qubit_position) {
-  if (qubit_position < gate.getControls().size())
+                                     unsigned qubitPosition) {
+  if (qubitPosition < gate.getControls().size())
     return Pauli::Z;
   if (gate.getTargets().size() != 1)
     return Pauli::I;
@@ -335,11 +335,11 @@ static std::optional<MultiQubitGatePort> getMultiQbWireUse(Value wire,
   const auto *input = llvm::find(flow->inputs, wire);
   if (input == flow->inputs.end())
     return std::nullopt;
-  const unsigned qubit_position = input - flow->inputs.begin();
-  auto basis = getPortCommutationBasis(gate, qubit_position);
+  const unsigned qubitPosition = input - flow->inputs.begin();
+  auto basis = getPortCommutationBasis(gate, qubitPosition);
   if (basis != Pauli::X && basis != Pauli::Z)
     return std::nullopt;
-  return MultiQubitGatePort{user, qubit_position, basis};
+  return MultiQubitGatePort{user, qubitPosition, basis};
 }
 
 /// The multi-qubit gate that ends the `chain` of single-qubit gates, along with
@@ -402,9 +402,10 @@ static Cost getChainCostDelta(ArrayRef<Operation *> chain,
 static Fused1QChain makeChainNoCommutation(const Eigen::Matrix2cd &matrix,
                                            Pauli outer,
                                            const CostModel &costModel) {
-  EulerDecomposition form =
+  EulerDecomposition rotations =
       EulerDecomposition::get(matrix, outer, swapXandZ(outer));
-  return {form, /*commuted=*/false, costModel.getDecompositionCost(form)};
+  return {rotations, /*commuted=*/false,
+          costModel.getDecompositionCost(rotations)};
 }
 
 static std::optional<Fused1QChain>
@@ -412,9 +413,9 @@ makeChainWithCommutation(const Eigen::Matrix2cd &matrix,
                          const MultiQubitGatePort &port,
                          const CostModel &costModel) {
   const Pauli outer = port.commutationBasis;
-  EulerDecomposition form =
+  EulerDecomposition rotations =
       EulerDecomposition::get(matrix, outer, swapXandZ(outer));
-  std::array<double, 3> &angles = form.angles;
+  std::array<double, 3> &angles = rotations.angles;
   // Normalize angles, so that as much as possible can be commuted through
   if (std::fabs(angles[1]) <= roundoffTolerance)
     angles = {0.0, 0.0, angles[0] + angles[2]};
@@ -423,7 +424,7 @@ makeChainWithCommutation(const Eigen::Matrix2cd &matrix,
     angles = {0.0, std::numbers::pi, -angles[0]};
   if (std::fabs(angles[2]) <= roundoffTolerance)
     return std::nullopt;
-  Fused1QChain fusion{form, /*commuted=*/true, {}};
+  Fused1QChain fusion{rotations, /*commuted=*/true, {}};
   fusion.cost = costModel.getDecompositionCost(fusion.splitOnCommuted().first);
   return fusion;
 }
@@ -469,9 +470,10 @@ findFusion(ArrayRef<Operation *> operations,
       makeChainNoCommutation(product, Pauli::X, costModel)};
   if (port) {
     if (auto commuting = makeChainWithCommutation(product, *port, costModel)) {
-      const EulerDecomposition &form = commuting->angles;
+      const EulerDecomposition &rotations = commuting->rotations;
       if (auto next = getNextChain(*port, lookahead)) {
-        auto rot = cudaq::opt::getRotationMatrix(form.outer, form.angles[2]);
+        auto rot =
+            cudaq::opt::getRotationMatrix(rotations.outer, rotations.angles[2]);
         auto delta = getChainCostDelta(*next, rot, costModel);
         commuting->cost += delta;
       }
@@ -491,10 +493,10 @@ findFusion(ArrayRef<Operation *> operations,
 /// otherwise unchanged.
 static void recordPreferredForm(cudaq::quake::U3Op u3,
                                 const CostModel &costModel) {
-  EulerDecomposition form = costModel.getCheapestForm(getMatrix(u3)).first;
-  if (form.outer == Pauli::X)
+  EulerDecomposition rotations = costModel.getCheapestForm(getMatrix(u3)).first;
+  if (rotations.outer == Pauli::X)
     u3->setAttr(cudaq::opt::eulerFormAttrName,
-                StringAttr::get(u3.getContext(), form.formName()));
+                StringAttr::get(u3.getContext(), rotations.formName()));
   else
     u3->removeAttr(cudaq::opt::eulerFormAttrName);
 }
@@ -506,9 +508,9 @@ static void recordPreferredForm(cudaq::quake::U3Op u3,
 /// has the rotations of the ZXZ form of `angles`, so the `u3` needs a phase
 /// correction of `zxz.phase - (phi+lambda)/2`. `U3ToRotations` later expands
 /// the `u3` with its own correction `p = getU3GlobalPhase(phi, lambda)`, and
-/// `canonicalize` adds the two. The
-/// correction emitted here is therefore the total, snapped to a multiple of
-/// pi/4 within roundoff, minus `p`, so that a total of zero cancels.
+/// `canonicalize` adds the two. The correction emitted here is therefore the
+/// total, snapped to a multiple of pi/4 within roundoff, minus `p`, so that a
+/// total of zero cancels.
 static Value emitFusion(OpBuilder &builder, Location location, Value input,
                         const EulerDecomposition &angles) {
   constexpr double twoPi = 2 * std::numbers::pi;
@@ -545,7 +547,7 @@ static Value emitFusion(OpBuilder &builder, Location location, Value input,
 }
 
 /// Insert a rotation by `angle` around the `port.commutationBasis` axis right
-/// after `port.gate`, on qubit `port.qubit_position`.
+/// after `port.gate`, on qubit `port.qubitPosition`.
 static void emitRotationPastMultiQubitGate(const MultiQubitGatePort &port,
                                            double angle) {
   Value result = port.getWireDef();
