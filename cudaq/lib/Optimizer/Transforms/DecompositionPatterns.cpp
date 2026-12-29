@@ -525,9 +525,7 @@ struct ExpPauliDecomposition
     }
 
     decomposeNonIdentity(loc, signedTheta, paulis, qubits, rewriter);
-    QuakeOperatorCreator(rewriter).selectWiresAndReplaceUses(expPauliOp,
-                                                             qubits);
-    rewriter.eraseOp(expPauliOp);
+    rewriter.replaceOp(expPauliOp, cudaq::quake::getWireValues({}, qubits));
     return success();
   }
 
@@ -536,7 +534,6 @@ private:
                                    ArrayRef<cudaq::quake::Pauli> paulis,
                                    SmallVectorImpl<Value> &qubits,
                                    PatternRewriter &rewriter) {
-    QuakeOperatorCreator qRewriter(rewriter);
     SmallVector<Value> noControls;
     // Keep indices so each gate uses the latest scalar wire value.
     SmallVector<std::size_t> qubitSupport;
@@ -547,39 +544,40 @@ private:
       if (pauli == cudaq::quake::Pauli::Y) {
         Value param =
             createConstant(loc, M_PI_2, rewriter.getF64Type(), rewriter);
-        qRewriter.create<cudaq::quake::RxOp>(loc, ValueRange{param}, noControls,
-                                             qubits[i]);
+        cudaq::quake::createGate<cudaq::quake::RxOp>(
+            rewriter, loc, ValueRange{param}, noControls, qubits[i]);
       } else if (pauli == cudaq::quake::Pauli::X) {
-        qRewriter.create<cudaq::quake::HOp>(loc, qubits[i]);
+        cudaq::quake::createGate<cudaq::quake::HOp>(rewriter, loc, qubits[i]);
       }
     }
 
     assert(!qubitSupport.empty() && "expected a non-identity Pauli word");
     for (std::size_t i = 1; i < qubitSupport.size(); ++i)
-      qRewriter.create<cudaq::quake::XOp>(loc, qubits[qubitSupport[i - 1]],
-                                          qubits[qubitSupport[i]]);
+      cudaq::quake::createGate<cudaq::quake::XOp>(
+          rewriter, loc, qubits[qubitSupport[i - 1]], qubits[qubitSupport[i]]);
 
     // Rz(-2 theta) implements exp(i theta Z) under Quake's Rz convention.
     Value negTwoTheta = arith::MulFOp::create(
         rewriter, loc,
         createConstant(loc, -2.0, signedTheta.getType(), rewriter),
         signedTheta);
-    qRewriter.create<cudaq::quake::RzOp>(
-        loc, ValueRange{negTwoTheta}, noControls, qubits[qubitSupport.back()]);
+    cudaq::quake::createGate<cudaq::quake::RzOp>(
+        rewriter, loc, ValueRange{negTwoTheta}, noControls,
+        qubits[qubitSupport.back()]);
 
     for (std::size_t i = qubitSupport.size() - 1; i > 0; --i)
-      qRewriter.create<cudaq::quake::XOp>(loc, qubits[qubitSupport[i - 1]],
-                                          qubits[qubitSupport[i]]);
+      cudaq::quake::createGate<cudaq::quake::XOp>(
+          rewriter, loc, qubits[qubitSupport[i - 1]], qubits[qubitSupport[i]]);
 
     for (std::size_t i = 0; i < paulis.size(); i++) {
       std::size_t k = paulis.size() - 1 - i;
       if (paulis[k] == cudaq::quake::Pauli::Y) {
         Value param =
             createConstant(loc, -M_PI_2, rewriter.getF64Type(), rewriter);
-        qRewriter.create<cudaq::quake::RxOp>(loc, ValueRange{param}, noControls,
-                                             qubits[k]);
+        cudaq::quake::createGate<cudaq::quake::RxOp>(
+            rewriter, loc, ValueRange{param}, noControls, qubits[k]);
       } else if (paulis[k] == cudaq::quake::Pauli::X) {
-        qRewriter.create<cudaq::quake::HOp>(loc, qubits[k]);
+        cudaq::quake::createGate<cudaq::quake::HOp>(rewriter, loc, qubits[k]);
       }
     }
   }
