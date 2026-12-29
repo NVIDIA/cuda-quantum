@@ -61,6 +61,9 @@ struct gpu_roce_session {
   bool use_inline; ///< Frame fits in an inline WQE
 
   volatile int *shutdown_flag;
+  /// Completion polls so far, across requests: poll_receive reads the
+  /// shutdown flag once every kShutdownPollInterval of them.
+  std::uint32_t polls;
 
   doca_gpu_dev_verbs_ticket_t cq_ticket;
   std::uint64_t sq_wqe_idx;
@@ -75,27 +78,35 @@ static_assert(sizeof(gpu_roce_session) <= GPU_ROCE_DEV_SESSION_BYTES &&
                   alignof(gpu_roce_session) <= GPU_ROCE_DEV_SESSION_ALIGN,
               "gpu_roce_session must fit the kernel's session storage");
 
+/// Completion polls between two reads of the shutdown flag, which the host
+/// writes.
+constexpr std::uint32_t kShutdownPollInterval = 1024;
+
 /// Spin-poll the CQE owner bit with periodic shutdown_flag checks.  Inlines
 /// the DOCA CQ state update (fence + consumer-index advance) to avoid the
 /// double CQE read that calling poll_cq_at would cause.  Returns UINT32_MAX
-/// on shutdown; otherwise returns the stride from the CQE immediate field.
+/// on shutdown or on an error CQE; otherwise returns the stride from the CQE
+/// immediate field.
 __device__ inline std::uint32_t poll_receive(gpu_roce_session &s) {
   auto *cqe64 = reinterpret_cast<struct mlx5_cqe64 *>(
       s.cqe + ((s.cq_ticket & s.cqe_mask) * DOCA_GPUNETIO_VERBS_CQE_SIZE));
   std::uint32_t cqe_num = s.cqe_mask + 1;
-  int spin = 0;
   std::uint8_t opown;
   do {
+    // Count every poll, the ones that find a request too, and read the flag
+    // before the CQE: with a request ready at every poll, the kernel still
+    // sees the flag, and leaves without taking the request.
+    if ((++s.polls % kShutdownPollInterval) == 0 && *s.shutdown_flag)
+      return UINT32_MAX;
     opown = doca_gpu_dev_verbs_load_relaxed_sys_global(
         reinterpret_cast<std::uint8_t *>(&cqe64->op_own));
-    if (!((opown & MLX5_CQE_OWNER_MASK) ^ !!(s.cq_ticket & cqe_num)))
-      break;
-    if (++spin >= 1024) {
-      spin = 0;
-      if (*s.shutdown_flag)
-        return UINT32_MAX;
-    }
-  } while (true);
+  } while ((opown & MLX5_CQE_OWNER_MASK) ^ !!(s.cq_ticket & cqe_num));
+  // An error CQE: the QP is in the error state, which completes every receive
+  // posted from now on with an error too, so no request can come anymore.
+  // Its immediate is not a page index.  Leave as on shutdown, without taking
+  // the CQE.
+  if ((opown >> DOCA_GPUNETIO_VERBS_MLX5_CQE_OPCODE_SHIFT) == MLX5_CQE_RESP_ERR)
+    return UINT32_MAX;
   doca_gpu_dev_verbs_fence_acquire<DOCA_GPUNETIO_VERBS_SYNC_SCOPE_SYS>();
   doca_gpu_dev_verbs_atomic_max<std::uint64_t,
                                 DOCA_GPUNETIO_VERBS_RESOURCE_SHARING_MODE_GPU>(
@@ -112,6 +123,17 @@ __device__ inline void recycle_receive(gpu_roce_session &s) {
   s.sq_wqe_idx++;
   repost_receive(s.qp, s.sq_wqe_idx + WQE_NUM - 1);
   s.cq_ticket = s.sq_wqe_idx;
+}
+
+/// Post a NOP at the send index of a request that has no response.  The sends
+/// go out in index order: doca_gpu_dev_verbs_mark_wqes_ready(), in send_bf()
+/// and send(), waits until the index before is posted.  Only this thread
+/// posts, so a send index left out would block every later send forever.
+__device__ inline void post_nop(gpu_roce_session &s) {
+  if (s.use_bf)
+    send_bf_nop(s.qp, s.wqe_sh, s.sq_wqe_idx);
+  else
+    send_nop(s.qp, s.sq_wqe_idx);
 }
 
 } // namespace
@@ -154,18 +176,28 @@ gpu_roce_dev_enter_kernel(void *storage, void *ctx,
   s.use_bf = tctx->use_bf;
   s.use_inline = (tctx->frame_size <= MAX_SEND_INLINE_WQE);
   s.shutdown_flag = shutdown_flag;
+  s.polls = 0;
 
-  s.cq_ticket = 0;
-  s.sq_wqe_idx = 0;
+  // start() after stop() launches the kernel again on the same QP, so resume
+  // where the last launch left: 0 on the first one.  Each request taken got
+  // one send or one NOP, at the send index equal to its completion index,
+  // and poll_receive() leaves without taking a CQE.  So the sends posted,
+  // which the QP counts in sq_ready_index, are also the CQEs taken.
+  s.sq_wqe_idx = qp->sq_ready_index;
+  s.cq_ticket = s.sq_wqe_idx;
 
   // Receive WQEs are pre-posted by the host (GpuRoceTransceiverPrepareKernel
-  // in start() on dGPU, or gpu_roce_prepare_receive_send() on iGPU); only the
-  // send side is prepared here.  Sends read from the TX ring, so its key is
-  // the one the WQE needs.
+  // in start() on dGPU, or gpu_roce_prepare_receive_send() on iGPU).  Sends
+  // read from the TX ring, so its key is the one the WQE needs: the BlueFlame
+  // WQE in shared memory gets it here, and on iGPU,
+  // gpu_roce_prepare_receive_send() gave it to the WQEs of the send queue.
+  // Do not call prepare_receive_send() here: it would post a 65th receive to
+  // the queue of 64.  DOCA waits for the first request before it posts that
+  // receive, so the kernel could not stop without traffic, and 65 requests
+  // could then complete before the kernel reads the first completion, which
+  // the 65th would overwrite.
   if (s.use_bf)
     prepare_send_shared(qp, s.wqe_sh, s.frame_size, tctx->tx_ring_mkey);
-  else
-    prepare_receive_send(qp, s.frame_size, tctx->tx_ring_mkey);
 
   return &s;
 }
@@ -176,15 +208,16 @@ gpu_roce_dev_rx_poll(void *session, void **out_request, void **out_response) {
 
   while (true) {
     std::uint32_t stride = poll_receive(s);
-    // Only reachable once the shutdown flag is set; poll_receive spins
-    // otherwise.
+    // Only reachable once the shutdown flag is set, or once the QP has failed
+    // and no request can come anymore; poll_receive spins otherwise.
     if (stride == UINT32_MAX)
       return GPU_ROCE_DEV_RX_SHUTDOWN;
 
     // An out-of-range stride addresses no slot, so there is nothing to
-    // dispatch: recycle the receive WQE and keep waiting rather than surface
-    // a frame the caller could not read.
+    // dispatch: post a NOP at its send index, recycle the receive WQE and
+    // keep waiting rather than surface a frame the caller could not read.
     if (stride >= s.rx_stride_num) {
+      post_nop(s);
       recycle_receive(s);
       continue;
     }
