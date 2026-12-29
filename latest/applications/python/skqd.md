@@ -2593,7 +2593,7 @@ scales exponentially with k. For higher k values, GPU acceleration
 transforms previously intractable postprocessing into feasible
 computation times.
 
-![3fd08c1ae33d4f65adcba454981d1a71](../../_images/speedup.png){.no-scaled-link
+![45bc958ca9b449dcb66196e9bc074279](../../_images/speedup.png){.no-scaled-link
 style="width: 500px;"}
 :::
 
@@ -2607,9 +2607,9 @@ behavior on a problem with a much larger computational subspace than the
 22-qubit demo above.
 
 ::: {style="display: flex; gap: 10px;"}
-![744a2a1820724804b73142493761c95e](../../_images/strong_scaling_timing.jpeg){.no-scaled-link
+![5dfa207ce5aa4affb685281cc9d01a7c](../../_images/strong_scaling_timing.jpeg){.no-scaled-link
 style="width: 450px;"}
-![ff892b52798d4568a43cbebdb7e9e55a](../../_images/efficiency.jpeg){.no-scaled-link
+![af7d03455c5e4cd194ffb57c79a79c5e](../../_images/efficiency.jpeg){.no-scaled-link
 style="width: 450px;"}
 :::
 
