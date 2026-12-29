@@ -1135,6 +1135,26 @@ def GlobalizeArrayValues : Pass<"globalize-array-values", "mlir::ModuleOp"> {
   }];
 }
 
+def HoistPhaseInvariantOps
+    : Pass<"hoist-phase-invariant-ops", "mlir::func::FuncOp"> {
+  let summary = "Hoist phase-invariant loop bodies out of their loops.";
+
+  let description = [{
+    A `cc.loop` body built from Swap, NOT, CNOT, `quake.rz` and `quake.phase`
+    ops is phase invariant if every loop-carried wire ends each iteration with
+    the phase it started with. The body is then a diagonal unitary, and its
+    iterations commute. The body's quantum ops are applied once after the loop,
+    with each rotation angle replaced by its sum over the iterations, which is
+    carried by the loop.
+
+    Operates on `!quake.wire` SSA values. Loops whose body contains named
+    Z-axis rotations (`quake.s`, `quake.t`, `quake.z`) are left unchanged.
+  }];
+
+  let dependentDialects = ["cudaq::cc::CCDialect",
+    "cudaq::quake::QuakeDialect", "mlir::arith::ArithDialect"];
+}
+
 def InjectImplicitOutput : Pass<"inject-implicit-output", "mlir::func::FuncOp"> {
   let summary = "Inject quake.evince ops for implicitly output quantum values.";
   let description = [{

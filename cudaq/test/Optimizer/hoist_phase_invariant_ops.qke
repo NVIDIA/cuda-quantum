@@ -1,0 +1,468 @@
+// ========================================================================== //
+// Copyright (c) 2026 NVIDIA Corporation & Affiliates.                        //
+// All rights reserved.                                                       //
+//                                                                            //
+// This source code and the accompanying materials are made available under   //
+// the terms of the Apache License 2.0 which accompanies this distribution.   //
+// ========================================================================== //
+
+// RUN: cudaq-opt --hoist-phase-invariant-ops %s | FileCheck %s
+
+// The CNOTs cancel, so the body is diagonal. Its quantum ops move after the
+// loop and each angle, including one computed from the induction variable, is
+// summed by the loop.
+func.func @hoisted(%theta: f64, %w0: !quake.wire, %w1: !quake.wire) -> (!quake.wire, !quake.wire) {
+  %c0 = arith.constant 0 : i64
+  %c1 = arith.constant 1 : i64
+  %c5 = arith.constant 5 : i64
+  %r:3 = cc.loop while ((%i = %c0, %a = %w0, %b = %w1) -> (i64, !quake.wire, !quake.wire)) {
+    %cmp = arith.cmpi slt, %i, %c5 : i64
+    cc.condition %cmp(%i, %a, %b : i64, !quake.wire, !quake.wire)
+  } do {
+  ^bb0(%i: i64, %a: !quake.wire, %b: !quake.wire):
+    %phi = arith.sitofp %i : i64 to f64
+    %0:2 = quake.x [%a] %b : (!quake.wire, !quake.wire) -> (!quake.wire, !quake.wire)
+    %1 = quake.rz (%theta) %0#1 : (f64, !quake.wire) -> !quake.wire
+    %2:2 = quake.x [%0#0] %1 : (!quake.wire, !quake.wire) -> (!quake.wire, !quake.wire)
+    %3 = quake.rz (%phi) %2#0 : (f64, !quake.wire) -> !quake.wire
+    %4 = quake.phase (%phi) %3 : (f64, !quake.wire) -> !quake.wire
+    cc.continue %i, %4, %2#1 : i64, !quake.wire, !quake.wire
+  } step {
+  ^bb0(%i: i64, %a: !quake.wire, %b: !quake.wire):
+    %n = arith.addi %i, %c1 : i64
+    cc.continue %n, %a, %b : i64, !quake.wire, !quake.wire
+  }
+  return %r#1, %r#2 : !quake.wire, !quake.wire
+}
+
+// CHECK-LABEL:   func.func @hoisted(
+// CHECK-SAME:      %[[THETA:.*]]: f64, %[[W0:.*]]: !quake.wire, %[[W1:.*]]: !quake.wire)
+// CHECK:           %[[Z0:.*]] = arith.constant 0.000000e+00 : f64
+// CHECK:           %[[Z1:.*]] = arith.constant 0.000000e+00 : f64
+// CHECK:           %[[Z2:.*]] = arith.constant 0.000000e+00 : f64
+// CHECK:           %[[LOOP:.*]]:6 = cc.loop while ((%[[I:.*]] = %{{.*}}, %[[A:.*]] = %[[W0]], %[[B:.*]] = %[[W1]], %[[S0:.*]] = %[[Z0]], %[[S1:.*]] = %[[Z1]], %[[S2:.*]] = %[[Z2]]) -> (i64, !quake.wire, !quake.wire, f64, f64, f64)) {
+// CHECK:             cc.condition %{{.*}}(%[[I]], %[[A]], %[[B]], %[[S0]], %[[S1]], %[[S2]] :
+// CHECK:           } do {
+// CHECK:           ^bb0(%[[BI:.*]]: i64, %[[BA:.*]]: !quake.wire, %[[BB:.*]]: !quake.wire, %[[BS0:.*]]: f64, %[[BS1:.*]]: f64, %[[BS2:.*]]: f64):
+// CHECK:             %[[PHI:.*]] = arith.sitofp %[[BI]] : i64 to f64
+// CHECK:             %[[N0:.*]] = arith.addf %[[BS0]], %[[THETA]] : f64
+// CHECK:             %[[N1:.*]] = arith.addf %[[BS1]], %[[PHI]] : f64
+// CHECK:             %[[N2:.*]] = arith.addf %[[BS2]], %[[PHI]] : f64
+// CHECK:             cc.continue %[[BI]], %[[BA]], %[[BB]], %[[N0]], %[[N1]], %[[N2]] :
+// CHECK:           } step {
+// CHECK:             cc.continue %{{.*}}, %{{.*}}, %{{.*}}, %{{.*}}, %{{.*}}, %{{.*}} :
+// CHECK:           }
+// CHECK:           %[[X0:.*]]:2 = quake.x {{\[}}%[[LOOP]]#1] %[[LOOP]]#2
+// CHECK:           %[[RZ0:.*]] = quake.rz (%[[LOOP]]#3) %[[X0]]#1
+// CHECK:           %[[X1:.*]]:2 = quake.x {{\[}}%[[X0]]#0] %[[RZ0]]
+// CHECK:           %[[RZ1:.*]] = quake.rz (%[[LOOP]]#4) %[[X1]]#0
+// CHECK:           %[[PH:.*]] = quake.phase (%[[LOOP]]#5) %[[RZ1]]
+// CHECK:           return %[[PH]], %[[X1]]#1 : !quake.wire, !quake.wire
+
+// One CNOT changes the phase of %b, so the loop stays.
+func.func @not_invariant(%theta: f64, %w0: !quake.wire, %w1: !quake.wire) -> (!quake.wire, !quake.wire) {
+  %c0 = arith.constant 0 : i64
+  %c1 = arith.constant 1 : i64
+  %c5 = arith.constant 5 : i64
+  %r:3 = cc.loop while ((%i = %c0, %a = %w0, %b = %w1) -> (i64, !quake.wire, !quake.wire)) {
+    %cmp = arith.cmpi slt, %i, %c5 : i64
+    cc.condition %cmp(%i, %a, %b : i64, !quake.wire, !quake.wire)
+  } do {
+  ^bb0(%i: i64, %a: !quake.wire, %b: !quake.wire):
+    %0:2 = quake.x [%a] %b : (!quake.wire, !quake.wire) -> (!quake.wire, !quake.wire)
+    %1 = quake.rz (%theta) %0#1 : (f64, !quake.wire) -> !quake.wire
+    cc.continue %i, %0#0, %1 : i64, !quake.wire, !quake.wire
+  } step {
+  ^bb0(%i: i64, %a: !quake.wire, %b: !quake.wire):
+    %n = arith.addi %i, %c1 : i64
+    cc.continue %n, %a, %b : i64, !quake.wire, !quake.wire
+  }
+  return %r#1, %r#2 : !quake.wire, !quake.wire
+}
+
+// CHECK-LABEL:   func.func @not_invariant(
+// CHECK:           cc.loop while {{.*}} -> (i64, !quake.wire, !quake.wire)
+// CHECK:             quake.x
+// CHECK:             quake.rz
+// CHECK:           } step {
+
+// A named rotation would be applied once instead of once per iteration, so the
+// loop stays.
+func.func @named_rotation(%w0: !quake.wire) -> !quake.wire {
+  %c0 = arith.constant 0 : i64
+  %c1 = arith.constant 1 : i64
+  %c5 = arith.constant 5 : i64
+  %r:2 = cc.loop while ((%i = %c0, %a = %w0) -> (i64, !quake.wire)) {
+    %cmp = arith.cmpi slt, %i, %c5 : i64
+    cc.condition %cmp(%i, %a : i64, !quake.wire)
+  } do {
+  ^bb0(%i: i64, %a: !quake.wire):
+    %0 = quake.t %a : (!quake.wire) -> !quake.wire
+    cc.continue %i, %0 : i64, !quake.wire
+  } step {
+  ^bb0(%i: i64, %a: !quake.wire):
+    %n = arith.addi %i, %c1 : i64
+    cc.continue %n, %a : i64, !quake.wire
+  }
+  return %r#1 : !quake.wire
+}
+
+// CHECK-LABEL:   func.func @named_rotation(
+// CHECK:           cc.loop while {{.*}} -> (i64, !quake.wire)
+// CHECK:             quake.t
+// CHECK:           } step {
+
+// H is not phase-tractable, so the loop stays.
+func.func @hadamard(%theta: f64, %w0: !quake.wire) -> !quake.wire {
+  %c0 = arith.constant 0 : i64
+  %c1 = arith.constant 1 : i64
+  %c5 = arith.constant 5 : i64
+  %r:2 = cc.loop while ((%i = %c0, %a = %w0) -> (i64, !quake.wire)) {
+    %cmp = arith.cmpi slt, %i, %c5 : i64
+    cc.condition %cmp(%i, %a : i64, !quake.wire)
+  } do {
+  ^bb0(%i: i64, %a: !quake.wire):
+    %0 = quake.h %a : (!quake.wire) -> !quake.wire
+    %1 = quake.rz (%theta) %0 : (f64, !quake.wire) -> !quake.wire
+    cc.continue %i, %1 : i64, !quake.wire
+  } step {
+  ^bb0(%i: i64, %a: !quake.wire):
+    %n = arith.addi %i, %c1 : i64
+    cc.continue %n, %a : i64, !quake.wire
+  }
+  return %r#1 : !quake.wire
+}
+
+// CHECK-LABEL:   func.func @hadamard(
+// CHECK:           cc.loop while {{.*}} -> (i64, !quake.wire)
+// CHECK:             quake.h
+// CHECK:             quake.rz
+// CHECK:           } step {
+
+// The step region swaps the wires, so the loop stays.
+func.func @step_swaps_wires(%theta: f64, %w0: !quake.wire, %w1: !quake.wire) -> (!quake.wire, !quake.wire) {
+  %c0 = arith.constant 0 : i64
+  %c1 = arith.constant 1 : i64
+  %c5 = arith.constant 5 : i64
+  %r:3 = cc.loop while ((%i = %c0, %a = %w0, %b = %w1) -> (i64, !quake.wire, !quake.wire)) {
+    %cmp = arith.cmpi slt, %i, %c5 : i64
+    cc.condition %cmp(%i, %a, %b : i64, !quake.wire, !quake.wire)
+  } do {
+  ^bb0(%i: i64, %a: !quake.wire, %b: !quake.wire):
+    %0 = quake.rz (%theta) %a : (f64, !quake.wire) -> !quake.wire
+    cc.continue %i, %0, %b : i64, !quake.wire, !quake.wire
+  } step {
+  ^bb0(%i: i64, %a: !quake.wire, %b: !quake.wire):
+    %n = arith.addi %i, %c1 : i64
+    cc.continue %n, %b, %a : i64, !quake.wire, !quake.wire
+  }
+  return %r#1, %r#2 : !quake.wire, !quake.wire
+}
+
+// CHECK-LABEL:   func.func @step_swaps_wires(
+// CHECK:           cc.loop while {{.*}} -> (i64, !quake.wire, !quake.wire)
+// CHECK:             quake.rz
+// CHECK:           } step {
+
+// Two NOTs restore the phase, so the loop is hoisted.
+func.func @x_pair(%theta: f64, %w0: !quake.wire) -> !quake.wire {
+  %c0 = arith.constant 0 : i64
+  %c1 = arith.constant 1 : i64
+  %c5 = arith.constant 5 : i64
+  %r:2 = cc.loop while ((%i = %c0, %a = %w0) -> (i64, !quake.wire)) {
+    %cmp = arith.cmpi slt, %i, %c5 : i64
+    cc.condition %cmp(%i, %a : i64, !quake.wire)
+  } do {
+  ^bb0(%i: i64, %a: !quake.wire):
+    %0 = quake.x %a : (!quake.wire) -> !quake.wire
+    %1 = quake.rz (%theta) %0 : (f64, !quake.wire) -> !quake.wire
+    %2 = quake.x %1 : (!quake.wire) -> !quake.wire
+    cc.continue %i, %2 : i64, !quake.wire
+  } step {
+  ^bb0(%i: i64, %a: !quake.wire):
+    %n = arith.addi %i, %c1 : i64
+    cc.continue %n, %a : i64, !quake.wire
+  }
+  return %r#1 : !quake.wire
+}
+
+// CHECK-LABEL:   func.func @x_pair(
+// CHECK:           %[[LOOP:.*]]:3 = cc.loop while {{.*}} -> (i64, !quake.wire, f64)
+// CHECK:           } do {
+// CHECK-NOT:         = quake.
+// CHECK:           } step {
+// CHECK:           %[[X0:.*]] = quake.x %[[LOOP]]#1
+// CHECK:           %[[RZ:.*]] = quake.rz (%[[LOOP]]#2) %[[X0]]
+// CHECK:           %[[X1:.*]] = quake.x %[[RZ]]
+// CHECK:           return %[[X1]]
+
+// One NOT inverts the phase, so the loop stays.
+func.func @single_x(%theta: f64, %w0: !quake.wire) -> !quake.wire {
+  %c0 = arith.constant 0 : i64
+  %c1 = arith.constant 1 : i64
+  %c5 = arith.constant 5 : i64
+  %r:2 = cc.loop while ((%i = %c0, %a = %w0) -> (i64, !quake.wire)) {
+    %cmp = arith.cmpi slt, %i, %c5 : i64
+    cc.condition %cmp(%i, %a : i64, !quake.wire)
+  } do {
+  ^bb0(%i: i64, %a: !quake.wire):
+    %0 = quake.rz (%theta) %a : (f64, !quake.wire) -> !quake.wire
+    %1 = quake.x %0 : (!quake.wire) -> !quake.wire
+    cc.continue %i, %1 : i64, !quake.wire
+  } step {
+  ^bb0(%i: i64, %a: !quake.wire):
+    %n = arith.addi %i, %c1 : i64
+    cc.continue %n, %a : i64, !quake.wire
+  }
+  return %r#1 : !quake.wire
+}
+
+// CHECK-LABEL:   func.func @single_x(
+// CHECK:           cc.loop while {{.*}} -> (i64, !quake.wire)
+// CHECK:             quake.rz
+// CHECK:             quake.x
+// CHECK:           } step {
+
+// A swap and its undo restore both phases, so the loop is hoisted.
+func.func @swap_pair(%theta: f64, %w0: !quake.wire, %w1: !quake.wire) -> (!quake.wire, !quake.wire) {
+  %c0 = arith.constant 0 : i64
+  %c1 = arith.constant 1 : i64
+  %c5 = arith.constant 5 : i64
+  %r:3 = cc.loop while ((%i = %c0, %a = %w0, %b = %w1) -> (i64, !quake.wire, !quake.wire)) {
+    %cmp = arith.cmpi slt, %i, %c5 : i64
+    cc.condition %cmp(%i, %a, %b : i64, !quake.wire, !quake.wire)
+  } do {
+  ^bb0(%i: i64, %a: !quake.wire, %b: !quake.wire):
+    %0:2 = quake.swap %a, %b : (!quake.wire, !quake.wire) -> (!quake.wire, !quake.wire)
+    %1 = quake.rz (%theta) %0#0 : (f64, !quake.wire) -> !quake.wire
+    %2:2 = quake.swap %1, %0#1 : (!quake.wire, !quake.wire) -> (!quake.wire, !quake.wire)
+    cc.continue %i, %2#0, %2#1 : i64, !quake.wire, !quake.wire
+  } step {
+  ^bb0(%i: i64, %a: !quake.wire, %b: !quake.wire):
+    %n = arith.addi %i, %c1 : i64
+    cc.continue %n, %a, %b : i64, !quake.wire, !quake.wire
+  }
+  return %r#1, %r#2 : !quake.wire, !quake.wire
+}
+
+// CHECK-LABEL:   func.func @swap_pair(
+// CHECK:           %[[LOOP:.*]]:4 = cc.loop while {{.*}} -> (i64, !quake.wire, !quake.wire, f64)
+// CHECK:           } do {
+// CHECK-NOT:         = quake.
+// CHECK:           } step {
+// CHECK:           %[[S0:.*]]:2 = quake.swap %[[LOOP]]#1, %[[LOOP]]#2
+// CHECK:           %[[RZ:.*]] = quake.rz (%[[LOOP]]#3) %[[S0]]#0
+// CHECK:           %[[S1:.*]]:2 = quake.swap %[[RZ]], %[[S0]]#1
+// CHECK:           return %[[S1]]#0, %[[S1]]#1
+
+// One swap exchanges the phases, so the loop stays.
+func.func @single_swap(%theta: f64, %w0: !quake.wire, %w1: !quake.wire) -> (!quake.wire, !quake.wire) {
+  %c0 = arith.constant 0 : i64
+  %c1 = arith.constant 1 : i64
+  %c5 = arith.constant 5 : i64
+  %r:3 = cc.loop while ((%i = %c0, %a = %w0, %b = %w1) -> (i64, !quake.wire, !quake.wire)) {
+    %cmp = arith.cmpi slt, %i, %c5 : i64
+    cc.condition %cmp(%i, %a, %b : i64, !quake.wire, !quake.wire)
+  } do {
+  ^bb0(%i: i64, %a: !quake.wire, %b: !quake.wire):
+    %0 = quake.rz (%theta) %a : (f64, !quake.wire) -> !quake.wire
+    %1:2 = quake.swap %0, %b : (!quake.wire, !quake.wire) -> (!quake.wire, !quake.wire)
+    cc.continue %i, %1#0, %1#1 : i64, !quake.wire, !quake.wire
+  } step {
+  ^bb0(%i: i64, %a: !quake.wire, %b: !quake.wire):
+    %n = arith.addi %i, %c1 : i64
+    cc.continue %n, %a, %b : i64, !quake.wire, !quake.wire
+  }
+  return %r#1, %r#2 : !quake.wire, !quake.wire
+}
+
+// CHECK-LABEL:   func.func @single_swap(
+// CHECK:           cc.loop while {{.*}} -> (i64, !quake.wire, !quake.wire)
+// CHECK:             quake.rz
+// CHECK:             quake.swap
+// CHECK:           } step {
+
+// A pair of CNOTs with a negated control restores the target's phase.
+func.func @negated_control_pair(%theta: f64, %w0: !quake.wire, %w1: !quake.wire) -> (!quake.wire, !quake.wire) {
+  %c0 = arith.constant 0 : i64
+  %c1 = arith.constant 1 : i64
+  %c5 = arith.constant 5 : i64
+  %r:3 = cc.loop while ((%i = %c0, %a = %w0, %b = %w1) -> (i64, !quake.wire, !quake.wire)) {
+    %cmp = arith.cmpi slt, %i, %c5 : i64
+    cc.condition %cmp(%i, %a, %b : i64, !quake.wire, !quake.wire)
+  } do {
+  ^bb0(%i: i64, %a: !quake.wire, %b: !quake.wire):
+    %0:2 = quake.x [%a neg [true]] %b : (!quake.wire, !quake.wire) -> (!quake.wire, !quake.wire)
+    %1 = quake.rz (%theta) %0#1 : (f64, !quake.wire) -> !quake.wire
+    %2:2 = quake.x [%0#0 neg [true]] %1 : (!quake.wire, !quake.wire) -> (!quake.wire, !quake.wire)
+    cc.continue %i, %2#0, %2#1 : i64, !quake.wire, !quake.wire
+  } step {
+  ^bb0(%i: i64, %a: !quake.wire, %b: !quake.wire):
+    %n = arith.addi %i, %c1 : i64
+    cc.continue %n, %a, %b : i64, !quake.wire, !quake.wire
+  }
+  return %r#1, %r#2 : !quake.wire, !quake.wire
+}
+
+// CHECK-LABEL:   func.func @negated_control_pair(
+// CHECK:           %[[LOOP:.*]]:4 = cc.loop while {{.*}} -> (i64, !quake.wire, !quake.wire, f64)
+// CHECK:           } do {
+// CHECK-NOT:         = quake.
+// CHECK:           } step {
+// CHECK:           quake.x {{\[}}%[[LOOP]]#1 neg [true]] %[[LOOP]]#2
+// CHECK:           quake.rz (%[[LOOP]]#3)
+// CHECK:           quake.x {{\[}}%{{.*}} neg [true]]
+
+// A wire the body does not touch passes through, and an adjoint rotation keeps
+// its adjoint flag with the summed angle.
+func.func @untouched_wire_adjoint(%theta: f64, %w0: !quake.wire, %w1: !quake.wire) -> (!quake.wire, !quake.wire) {
+  %c0 = arith.constant 0 : i64
+  %c1 = arith.constant 1 : i64
+  %c5 = arith.constant 5 : i64
+  %r:3 = cc.loop while ((%i = %c0, %a = %w0, %b = %w1) -> (i64, !quake.wire, !quake.wire)) {
+    %cmp = arith.cmpi slt, %i, %c5 : i64
+    cc.condition %cmp(%i, %a, %b : i64, !quake.wire, !quake.wire)
+  } do {
+  ^bb0(%i: i64, %a: !quake.wire, %b: !quake.wire):
+    %0 = quake.rz<adj> (%theta) %a : (f64, !quake.wire) -> !quake.wire
+    cc.continue %i, %0, %b : i64, !quake.wire, !quake.wire
+  } step {
+  ^bb0(%i: i64, %a: !quake.wire, %b: !quake.wire):
+    %n = arith.addi %i, %c1 : i64
+    cc.continue %n, %a, %b : i64, !quake.wire, !quake.wire
+  }
+  return %r#1, %r#2 : !quake.wire, !quake.wire
+}
+
+// CHECK-LABEL:   func.func @untouched_wire_adjoint(
+// CHECK:           %[[LOOP:.*]]:4 = cc.loop while {{.*}} -> (i64, !quake.wire, !quake.wire, f64)
+// CHECK:           } do {
+// CHECK-NOT:         = quake.
+// CHECK:           } step {
+// CHECK:           %[[RZ:.*]] = quake.rz<adj> (%[[LOOP]]#3) %[[LOOP]]#1
+// CHECK:           return %[[RZ]], %[[LOOP]]#2
+
+// A do-while loop without a step region is hoisted too.
+func.func @do_while(%theta: f64, %w0: !quake.wire) -> !quake.wire {
+  %c0 = arith.constant 0 : i64
+  %c1 = arith.constant 1 : i64
+  %c5 = arith.constant 5 : i64
+  %r:2 = cc.loop do ((%i = %c0, %a = %w0) -> (i64, !quake.wire)) {
+    %0 = quake.rz (%theta) %a : (f64, !quake.wire) -> !quake.wire
+    %n = arith.addi %i, %c1 : i64
+    cc.continue %n, %0 : i64, !quake.wire
+  } while {
+  ^bb0(%i: i64, %a: !quake.wire):
+    %cmp = arith.cmpi slt, %i, %c5 : i64
+    cc.condition %cmp(%i, %a : i64, !quake.wire)
+  }
+  return %r#1 : !quake.wire
+}
+
+// CHECK-LABEL:   func.func @do_while(
+// CHECK:           %[[LOOP:.*]]:3 = cc.loop do {{.*}} -> (i64, !quake.wire, f64)
+// CHECK-NOT:         = quake.
+// CHECK:           } while {
+// CHECK:           %[[RZ:.*]] = quake.rz (%[[LOOP]]#2) %[[LOOP]]#1
+// CHECK:           return %[[RZ]]
+
+// The inner loop is hoisted. The outer body then holds a loop, so the outer
+// loop stays.
+func.func @nested(%theta: f64, %w0: !quake.wire) -> !quake.wire {
+  %c0 = arith.constant 0 : i64
+  %c1 = arith.constant 1 : i64
+  %c5 = arith.constant 5 : i64
+  %r:2 = cc.loop while ((%i = %c0, %a = %w0) -> (i64, !quake.wire)) {
+    %cmp = arith.cmpi slt, %i, %c5 : i64
+    cc.condition %cmp(%i, %a : i64, !quake.wire)
+  } do {
+  ^bb0(%i: i64, %a: !quake.wire):
+    %s:2 = cc.loop while ((%j = %c0, %b = %a) -> (i64, !quake.wire)) {
+      %cmp = arith.cmpi slt, %j, %c5 : i64
+      cc.condition %cmp(%j, %b : i64, !quake.wire)
+    } do {
+    ^bb0(%j: i64, %b: !quake.wire):
+      %0 = quake.rz (%theta) %b : (f64, !quake.wire) -> !quake.wire
+      cc.continue %j, %0 : i64, !quake.wire
+    } step {
+    ^bb0(%j: i64, %b: !quake.wire):
+      %n = arith.addi %j, %c1 : i64
+      cc.continue %n, %b : i64, !quake.wire
+    }
+    cc.continue %i, %s#1 : i64, !quake.wire
+  } step {
+  ^bb0(%i: i64, %a: !quake.wire):
+    %n = arith.addi %i, %c1 : i64
+    cc.continue %n, %a : i64, !quake.wire
+  }
+  return %r#1 : !quake.wire
+}
+
+// CHECK-LABEL:   func.func @nested(
+// CHECK:           cc.loop while {{.*}} -> (i64, !quake.wire)
+// CHECK:           } do {
+// CHECK:             %[[INNER:.*]]:3 = cc.loop while {{.*}} -> (i64, !quake.wire, f64)
+// CHECK:             } do {
+// CHECK-NOT:           = quake.
+// CHECK:             } step {
+// CHECK:             quake.rz (%[[INNER]]#2) %[[INNER]]#1
+// CHECK:           } step {
+
+// A measurement is not phase-tractable, so the loop stays.
+func.func @measurement(%theta: f64, %w0: !quake.wire) -> !quake.wire {
+  %c0 = arith.constant 0 : i64
+  %c1 = arith.constant 1 : i64
+  %c5 = arith.constant 5 : i64
+  %r:2 = cc.loop while ((%i = %c0, %a = %w0) -> (i64, !quake.wire)) {
+    %cmp = arith.cmpi slt, %i, %c5 : i64
+    cc.condition %cmp(%i, %a : i64, !quake.wire)
+  } do {
+  ^bb0(%i: i64, %a: !quake.wire):
+    %0 = quake.rz (%theta) %a : (f64, !quake.wire) -> !quake.wire
+    %m, %1 = quake.mz %0 : (!quake.wire) -> (!quake.measure, !quake.wire)
+    cc.continue %i, %1 : i64, !quake.wire
+  } step {
+  ^bb0(%i: i64, %a: !quake.wire):
+    %n = arith.addi %i, %c1 : i64
+    cc.continue %n, %a : i64, !quake.wire
+  }
+  return %r#1 : !quake.wire
+}
+
+// CHECK-LABEL:   func.func @measurement(
+// CHECK:           cc.loop while {{.*}} -> (i64, !quake.wire)
+// CHECK:             quake.rz
+// CHECK:             quake.mz
+// CHECK:           } step {
+
+// An op with regions in the body, even a classical one, keeps the loop.
+func.func @classical_if(%theta: f64, %flag: i1, %w0: !quake.wire) -> !quake.wire {
+  %c0 = arith.constant 0 : i64
+  %c1 = arith.constant 1 : i64
+  %c5 = arith.constant 5 : i64
+  %r:2 = cc.loop while ((%i = %c0, %a = %w0) -> (i64, !quake.wire)) {
+    %cmp = arith.cmpi slt, %i, %c5 : i64
+    cc.condition %cmp(%i, %a : i64, !quake.wire)
+  } do {
+  ^bb0(%i: i64, %a: !quake.wire):
+    %angle = cc.if(%flag) -> f64 {
+      cc.continue %theta : f64
+    } else {
+      %neg = arith.negf %theta : f64
+      cc.continue %neg : f64
+    }
+    %0 = quake.rz (%angle) %a : (f64, !quake.wire) -> !quake.wire
+    cc.continue %i, %0 : i64, !quake.wire
+  } step {
+  ^bb0(%i: i64, %a: !quake.wire):
+    %n = arith.addi %i, %c1 : i64
+    cc.continue %n, %a : i64, !quake.wire
+  }
+  return %r#1 : !quake.wire
+}
+
+// CHECK-LABEL:   func.func @classical_if(
+// CHECK:           cc.loop while {{.*}} -> (i64, !quake.wire)
+// CHECK:             cc.if
+// CHECK:             quake.rz
+// CHECK:           } step {
