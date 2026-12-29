@@ -1400,6 +1400,77 @@ def test_var_capture_updates():
     assert kernel7() == MyTuple(2, 5) and mtp == MyTuple(1, 5)
 
 
+def test_tuple_assignment_evaluates_value_first():
+    # Python evaluates the entire right-hand side before it assigns any target.
+
+    @cudaq.kernel
+    def swap() -> list[int]:
+        a = 1
+        b = 2
+        a, b = b, a
+        return [a, b]
+
+    assert swap() == [2, 1]
+
+    @cudaq.kernel
+    def fibonacci(n: int) -> int:
+        a = 0
+        b = 1
+        for _ in range(n):
+            a, b = b, a + b
+        return a
+
+    assert fibonacci(10) == 55
+
+    @cudaq.kernel
+    def swap_list_value() -> list[int]:
+        a = 1
+        b = 2
+        a, b = [b, a]
+        return [a, b]
+
+    assert swap_list_value() == [2, 1]
+
+    @cudaq.kernel
+    def nested() -> list[int]:
+        a = 1
+        b = 2
+        c = 3
+        c, (a, b) = b, (c, a)
+        return [a, b, c]
+
+    assert nested() == [3, 1, 2]
+
+    @cudaq.kernel
+    def nested_tuple_value() -> list[int]:
+        t = (1, 2)
+        t, (a, b) = (3, 4), t
+        return [t[0], t[1], a, b]
+
+    assert nested_tuple_value() == [3, 4, 1, 2]
+
+    @cudaq.kernel
+    def swap_items() -> list[int]:
+        l = [1, 2, 3]
+        l[0], l[2] = l[2], l[0]
+        return l
+
+    assert swap_items() == [3, 2, 1]
+
+    @dataclass(slots=True)
+    class MyTuple:
+        first: int
+        second: int
+
+    @cudaq.kernel
+    def swap_fields() -> MyTuple:
+        t = MyTuple(1, 2)
+        t.first, t.second = t.second, t.first
+        return t
+
+    assert swap_fields() == MyTuple(2, 1)
+
+
 def test_inner_functions():
 
     @cudaq.kernel
