@@ -80,6 +80,27 @@ def test_amplitude_encode_list_and_ndarray():
     assert np.allclose(np.asarray(from_list), np.asarray(from_array))
 
 
+@pytest.mark.parametrize("magnitude", ["one", "max", "tiny"])
+def test_amplitude_encode_scale_invariance(magnitude):
+    # Squaring entries near the largest float overflows and squaring entries
+    # near the smallest normal float underflows; the encoded state must not
+    # depend on the overall scale of the input.
+    finfo = np.finfo(cudaq.complex())
+    factor = 1.0 if magnitude == "one" else getattr(finfo, magnitude)
+    got = np.asarray(cudaq.contrib.amplitude_encode([0.25j * factor]))
+    assert np.allclose(got, [1j])
+    got = np.asarray(
+        cudaq.contrib.amplitude_encode([0.3 * factor, 0.4j * factor]))
+    assert np.allclose(got, [0.6, 0.8j])
+
+
+def test_amplitude_encode_complex_near_max():
+    # abs() of this entry overflows to inf although both parts are finite.
+    big = 0.9 * np.finfo(cudaq.complex()).max
+    got = np.asarray(cudaq.contrib.amplitude_encode([complex(big, big), 0.0]))
+    assert np.allclose(got, [(1 + 1j) / np.sqrt(2), 0.0])
+
+
 def test_amplitude_encode_state_round_trip():
     state = cudaq.contrib.amplitude_encode([0.5, 0.5, 0.5], pad=0)
     again = cudaq.contrib.amplitude_encode(state, pad=0)
