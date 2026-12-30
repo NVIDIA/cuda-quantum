@@ -41,7 +41,10 @@ struct KrausTrajectory {
 
   /// @brief Computed probability of this trajectory occurring
   /// This is the product of the probabilities of its selections (the residual
-  /// probability for a residual token).
+  /// probability for a residual token). With a reset or a mid-circuit
+  /// measurement, it also includes the probabilities of their outcomes. With
+  /// general noise, it is the sum over the sampled routes to this trajectory:
+  /// a lower bound until every route is sampled.
   double probability = 0.0;
 
   /// @brief Number of measurement shots allocated to this trajectory

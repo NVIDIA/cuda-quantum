@@ -351,6 +351,12 @@ channel in two steps:
   state. A trajectory whose choices differ is divided into one trajectory per
   operator.
 
+The same operators can be reached in more than one way: selected before the
+simulation, or chosen during it. The ``probability`` of a trajectory in the
+execution data is the sum over the ways that were sampled, so it is a lower
+bound of the trajectory's probability and reaches it once every way is
+sampled. Use ``estimated_probability`` to weight counts.
+
 The call is the same as for any other noise model. By default, the counts
 follow the statistics of the noisy circuit, as for a mixture of unitary
 operators. In the example below, about 20% of the shots give ``00``.
