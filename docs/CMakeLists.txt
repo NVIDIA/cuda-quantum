@@ -196,6 +196,7 @@ if (CUDAQ_ENABLE_PYTHON)
   endfunction()
 
   add_pycudaq_test(Intro intro.py)
+  add_pycudaq_test(FTQC_MBU_Arithmetic ftqc_mbu_arithmetic.py)
   add_pycudaq_test(CompileTargets using/examples/compile_targets.py
     SOURCE_DIR ${CMAKE_CURRENT_SOURCE_DIR}/sphinx/snippets/python)
   add_pycudaq_test(CompileKernel using/compile_kernel.py
