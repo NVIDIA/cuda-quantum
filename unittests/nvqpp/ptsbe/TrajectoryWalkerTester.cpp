@@ -610,6 +610,32 @@ CUDAQ_TEST(TrajectoryWalkerTest, ExhaustiveAndOrderedStrategiesWithMCM) {
   }
 }
 
+/// A trajectory with zero probability is not walked, for every allocation.
+CUDAQ_TEST(TrajectoryWalkerTest, ZeroProbabilityTrajectoryIsSkipped) {
+  auto kernel = []() __qpu__ {
+    cudaq::qubit q;
+    x(q);
+    reset(q);
+    mz(q);
+  };
+  cudaq::noise_model noise;
+  noise.add_all_qubit_channel("x", cudaq::bit_flip_channel(0.0));
+
+  using Type = ShotAllocationStrategy::Type;
+  for (auto type : {Type::PROPORTIONAL, Type::UNIFORM, Type::HIGH_WEIGHT_BIAS,
+                    Type::LOW_WEIGHT_BIAS}) {
+    sample_options opts{.shots = 100, .noise = noise};
+    opts.ptsbe.return_execution_data = true;
+    opts.ptsbe.strategy = std::make_shared<ExhaustiveSamplingStrategy>();
+    opts.ptsbe.shot_allocation = ShotAllocationStrategy(type);
+    const auto res = sample(opts, kernel);
+    EXPECT_EQ(res.count("0"), 100);
+    const auto &trajectories = res.execution_data().trajectories;
+    ASSERT_EQ(trajectories.size(), 1);
+    EXPECT_DOUBLE_EQ(trajectories[0].estimated_probability, 1.0);
+  }
+}
+
 /// `kraus_remixing` and `max_trajectories` match unremixed statistics.
 CUDAQ_TEST(TrajectoryWalkerTest, KrausRemixingAndMaxTrajectories) {
   auto adKernel = []() __qpu__ {

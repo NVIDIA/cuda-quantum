@@ -1204,17 +1204,28 @@ runWalkerTyped(nvqir::CircuitSimulatorBase<ScalarType> &simulator,
   out.trackShots = isProportional;
   out.immediateReadout = immediateReadout;
 
+  // A trajectory with zero weight cannot occur, so it is not walked. When no
+  // trajectory has a weight, the weights are unset and all are walked.
+  const bool hasWeights = std::ranges::any_of(
+      batch.trajectories, [](const auto &tape) { return tape.weight > 0.0; });
+  const auto cannotOccur = [&](const cudaq::KrausTrajectory &tape) {
+    return hasWeights && tape.weight <= 0.0;
+  };
+
   double totalInputWeight = 0.0;
-  for (const auto &tape : batch.trajectories)
+  for (const auto &tape : batch.trajectories) {
+    if (cannotOccur(tape))
+      continue;
     totalInputWeight +=
         tape.weight > 0.0
             ? tape.weight
             : static_cast<double>(std::max<std::size_t>(
                   1, isProportional ? tape.num_shots : tape.multiplicity));
+  }
 
   if (isProportional) {
     for (const auto &tape : batch.trajectories) {
-      if (tape.num_shots == 0)
+      if (tape.num_shots == 0 || cannotOccur(tape))
         continue;
       const double weight =
           tape.weight > 0.0 ? tape.weight : static_cast<double>(tape.num_shots);
@@ -1225,6 +1236,8 @@ runWalkerTyped(nvqir::CircuitSimulatorBase<ScalarType> &simulator,
     // before allocating shots, so walk first and replay afterwards.
     const std::size_t targetDraws = options.max_trajectories.value_or(shots);
     for (const auto &tape : batch.trajectories) {
+      if (cannotOccur(tape))
+        continue;
       const double weight =
           noiseSites.empty() ? 1.0 : (tape.weight > 0.0 ? tape.weight : 1.0);
       const double frac =
