@@ -20,7 +20,7 @@ def hwe(kernel, qubits, numQubits, numLayers, parameters, cnotCoupling=None):
 
     Args:
         kernel (:class:`Kernel`): The existing `cudaq.Kernel` to append to
-        qubits (:class:`qview`): Pre-allocated qubits
+        qubits (``cudaq.qview``): Pre-allocated qubits
         `numQubits` (int): Number of qubits
         `numLayers` (int): Number of layers
         parameters (List[float]): The list of parameters

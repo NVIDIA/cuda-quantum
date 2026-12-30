@@ -76,16 +76,16 @@ depending on the gate operands and gate parameters if any.
 
 .. tab:: Python
 
-    See :download:`noise_callback.py <../../snippets/python/using/extending/noise_callback.py>` for a complete example:
+    See :download:`noise_callback.py <../../examples/python/noise_callback.py>` for a complete example:
 
-    .. literalinclude:: ../../snippets/python/using/extending/noise_callback.py
+    .. literalinclude:: ../../examples/python/noise_callback.py
        :language: python
 
 .. tab:: C++
 
-    See :download:`noise_callback.cpp <../../snippets/cpp/using/extending/noise_callback.cpp>` for a complete example:
+    See :download:`noise_callback.cpp <../../examples/cpp/basics/noise_callback.cpp>` for a complete example:
 
-    .. literalinclude:: ../../snippets/cpp/using/extending/noise_callback.cpp
+    .. literalinclude:: ../../examples/cpp/basics/noise_callback.cpp
        :language: cpp
 
 
