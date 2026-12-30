@@ -114,6 +114,13 @@ estimate_result cudaq::QPU::launchKernel(const estimate_policy &policy,
       "This QPU does not support launching the estimate_policy.");
 }
 
+tracer_result cudaq::QPU::launchKernel(const tracer_policy &policy,
+                                       const CompiledModule &module,
+                                       KernelArgs args) {
+  throw std::runtime_error(
+      "This QPU does not support launching the tracer_policy.");
+}
+
 ptsbe::sample_policy::result_type
 cudaq::QPU::launchKernel(const ptsbe::sample_policy &policy,
                          const CompiledModule &module, KernelArgs args) {

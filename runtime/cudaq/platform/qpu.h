@@ -170,6 +170,10 @@ public:
                                        const CompiledModule &module,
                                        KernelArgs args);
 
+  virtual tracer_result launchKernel(const tracer_policy &policy,
+                                     const CompiledModule &module,
+                                     KernelArgs args);
+
   virtual ptsbe::sample_policy::result_type
   launchKernel(const ptsbe::sample_policy &policy, const CompiledModule &module,
                KernelArgs args);

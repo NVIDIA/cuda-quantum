@@ -8,15 +8,14 @@
 
 #pragma once
 
-#include "cudaq/qis/execution_manager.h"
+#include "common/QuditInfo.h"
 #include <cstdint>
 #include <optional>
 #include <string>
+#include <string_view>
 #include <vector>
 
 namespace cudaq {
-
-struct QuditInfo;
 
 /// @brief Instruction kind in the trace. Default is Gate for backwards
 /// compatibility.

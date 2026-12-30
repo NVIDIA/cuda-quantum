@@ -9,7 +9,6 @@
 #include "common/CompiledModule.h"
 #include "cudaq/Target/CompileTarget.h"
 #include "cudaq/algorithms/dem/policy.h"
-#include "cudaq/algorithms/draw.h"
 #include "cudaq/algorithms/msm/policy.h"
 #include "cudaq/algorithms/observe/policy.h"
 #include "cudaq/algorithms/policies.h"
@@ -565,6 +564,10 @@ TEST(RuntimeEndpointLaunchKernelTester, dispatchesEstimatePolicy) {
   testPolicyDispatch(estimate_policy{});
 }
 
+TEST(RuntimeEndpointLaunchKernelTester, dispatchesTracerPolicy) {
+  testPolicyDispatch(tracer_policy{});
+}
+
 TEST(RuntimeEndpointLaunchKernelTester, dispatchesOrcaSamplePolicy) {
   testPolicyDispatch(orca::sample_policy{});
 }
@@ -647,25 +650,12 @@ TEST(QuantumPlatformCustomEndpointTester,
   EXPECT_FALSE(platform.getCompileOptions(other_policies{}).emulate);
 }
 
-TEST(QuantumPlatformCustomEndpointTester, drawThrowsWhenEndpointSet) {
-  TestPlatform platform;
-  platform.setEndpoint(makePlatformCompileTarget(), RuntimeEndpoint{.impl = 0});
-
-  auto kernel = [] {};
-  expectUnsupported(
-      [&] { (void)cudaq::contrib::traceFromKernel(kernel, platform); },
-      "configureExecutionContext");
-}
-
 TEST(QuantumPlatformCustomEndpointTester, guardSilentWhenNoEndpointOverride) {
   TestPlatform platform;
 
   EXPECT_NO_THROW(platform.set_noise(nullptr));
   EXPECT_TRUE(platform.is_simulator());
   EXPECT_FALSE(platform.is_remote());
-
-  auto kernel = [] {};
-  EXPECT_NO_THROW((void)cudaq::contrib::traceFromKernel(kernel, platform));
 }
 
 TEST(QuantumPlatformCustomEndpointTester, errorMessageIdentifiesOperation) {

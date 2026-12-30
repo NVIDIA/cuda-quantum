@@ -22,8 +22,8 @@
 namespace cudaq::ptsbe::detail {
 
 void validatePTSBEKernel(const std::string &kernelName,
-                         const ExecutionContext &ctx) {
-  if (cudaq::detail::hasConditionalFeedback(kernelName, &ctx)) {
+                         const tracer_result &traced) {
+  if (traced.hasConditionalsOnMeasureResults) {
     throw std::runtime_error(
         "PTSBE does not support mid-circuit measurements or dynamic circuits. "
         "Kernel '" +
@@ -33,8 +33,8 @@ void validatePTSBEKernel(const std::string &kernelName,
   }
 }
 
-bool warnNamedRegisters(const std::string &kernelName, ExecutionContext &ctx) {
-  for (const auto &inst : ctx.kernelTrace) {
+bool warnNamedRegisters(const std::string &kernelName, const Trace &trace) {
+  for (const auto &inst : trace) {
     if (inst.type == cudaq::TraceInstructionType::Measurement &&
         inst.register_name && *inst.register_name != "__global__") {
       std::cerr << "WARNING: Kernel \"" << kernelName
