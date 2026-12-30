@@ -2236,8 +2236,9 @@ def SplitSpinTerms : Pass<"split-spin-terms", "mlir::ModuleOp"> {
     For each Pauli term in `terms` and for each entry point in the module op,
     create a clone of the entry point named `<entry point>.term<k>`, where all
     `quake.mz` measurements are replaced by the measurements specified by the
-    k-th Pauli term. The i-th `quake.mz` target in program order is identified
-    with qubit i in the term.
+    k-th Pauli term. Measurement targets are numbered in program order, 
+    starting at zero. The i-th target corresponds to the i-th character of the 
+    Pauli word.
 
     Each term is a Pauli word, such as `XIZ`: its i-th character is the Pauli
     operator on qubit i, one of `I`, `X`, `Y` and `Z`. A qubit under `I`, or
