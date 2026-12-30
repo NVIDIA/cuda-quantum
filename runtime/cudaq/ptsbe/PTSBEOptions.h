@@ -107,11 +107,6 @@ struct PTSBEOptions {
   /// (default), only aggregated counts are produced.
   bool include_sequential_data = false;
 
-  /// List every measurement in the order it happened, as in `cudaq::sample`,
-  /// instead of one bit per measured qubit by qubit index. Also populates the
-  /// sequential data. Required for a mid-circuit measurement. Default false.
-  bool explicit_measurements = false;
-
   /// Maximum number of unique trajectories to generate. When `nullopt`,
   /// defaults to the number of shots.
   std::optional<std::size_t> max_trajectories = std::nullopt;
@@ -151,6 +146,11 @@ struct PTSBEOptions {
   /// Remixing is off by default because it can change trajectory probabilities
   /// and proportional shot allocations even though it preserves the channel.
   std::optional<KrausRemixingOptions> kraus_remixing = std::nullopt;
+
+  /// List every measurement in the order it happened, as in `cudaq::sample`,
+  /// instead of one bit per measured qubit by qubit index. Also populates the
+  /// sequential data. Required for a mid-circuit measurement. Default false.
+  bool explicit_measurements = false;
 };
 
 } // namespace cudaq::ptsbe
