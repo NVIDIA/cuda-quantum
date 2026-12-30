@@ -1157,6 +1157,21 @@ CUDAQ_TEST(PTSBESampleTest, InlineApplyNoise) {
   EXPECT_GE(noiseCount, 1u);
 }
 
+// `apply_noise` acts after the gates before it: a phase flip between two
+// Hadamard gates flips the qubit.
+CUDAQ_TEST(PTSBESampleTest, InlineApplyNoiseKeepsItsPlace) {
+  auto kernel = []() __qpu__ {
+    cudaq::qubit q;
+    h(q);
+    cudaq::apply_noise<cudaq::phase_flip_channel>(1.0, q);
+    h(q);
+    mz(q);
+  };
+
+  auto result = sample(sample_options{.shots = 50}, kernel);
+  EXPECT_EQ(result.count("1"), 50);
+}
+
 // ============================================================================
 // SEQUENTIAL DATA TESTS
 // ============================================================================
