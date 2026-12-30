@@ -1,0 +1,155 @@
+// ========================================================================== //
+// Copyright (c) 2026 NVIDIA Corporation & Affiliates.                        //
+// All rights reserved.                                                       //
+//                                                                            //
+// This source code and the accompanying materials are made available under   //
+// the terms of the Apache License 2.0 which accompanies this distribution.   //
+// ========================================================================== //
+
+// RUN: cudaq-opt --hoist-phase-invariant-ops %s | FileCheck --check-prefixes=CHECK,DEFAULT %s
+// RUN: cudaq-opt --hoist-phase-invariant-ops=constant-angles-only %s | FileCheck --check-prefixes=CHECK,CONST %s
+// RUN: cudaq-opt --hoist-phase-invariant-ops=non-empty-loops-only %s | FileCheck --check-prefixes=CHECK,NONEMPTY %s
+
+// A constant angle in a loop with a constant trip count becomes the constant
+// product.
+func.func @constant_count(%w0: !quake.wire) -> !quake.wire {
+  %c0 = arith.constant 0 : i64
+  %c1 = arith.constant 1 : i64
+  %c5 = arith.constant 5 : i64
+  %half = arith.constant 0.5 : f64
+  %r:2 = cc.loop while ((%i = %c0, %a = %w0) -> (i64, !quake.wire)) {
+    %cmp = arith.cmpi slt, %i, %c5 : i64
+    cc.condition %cmp(%i, %a : i64, !quake.wire)
+  } do {
+  ^bb0(%i: i64, %a: !quake.wire):
+    %0 = quake.rz (%half) %a : (f64, !quake.wire) -> !quake.wire
+    cc.continue %i, %0 : i64, !quake.wire
+  } step {
+  ^bb0(%i: i64, %a: !quake.wire):
+    %n = arith.addi %i, %c1 : i64
+    cc.continue %n, %a : i64, !quake.wire
+  }
+  return %r#1 : !quake.wire
+}
+
+// CHECK-LABEL:   func.func @constant_count(
+// CHECK:           %[[ANGLE:.*]] = arith.constant 2.500000e+00 : f64
+// CHECK:           %[[LOOP:.*]]:2 = cc.loop while {{.*}} -> (i64, !quake.wire)
+// CHECK-NOT:         = quake.
+// CHECK:           } step {
+// CHECK:           %[[RZ:.*]] = quake.rz (%[[ANGLE]]) %[[LOOP]]#1
+// CHECK:           return %[[RZ]]
+
+// With a runtime trip count, the constant angle's sum is not a constant, and
+// the loop may not run.
+func.func @runtime_count(%m: i64, %w0: !quake.wire) -> !quake.wire {
+  %c0 = arith.constant 0 : i64
+  %c1 = arith.constant 1 : i64
+  %half = arith.constant 0.5 : f64
+  %r:2 = cc.loop while ((%i = %c0, %a = %w0) -> (i64, !quake.wire)) {
+    %cmp = arith.cmpi slt, %i, %m : i64
+    cc.condition %cmp(%i, %a : i64, !quake.wire)
+  } do {
+  ^bb0(%i: i64, %a: !quake.wire):
+    %0 = quake.rz (%half) %a : (f64, !quake.wire) -> !quake.wire
+    cc.continue %i, %0 : i64, !quake.wire
+  } step {
+  ^bb0(%i: i64, %a: !quake.wire):
+    %n = arith.addi %i, %c1 : i64
+    cc.continue %n, %a : i64, !quake.wire
+  }
+  return %r#1 : !quake.wire
+}
+
+// CHECK-LABEL:   func.func @runtime_count(
+// DEFAULT:         %[[LOOP:.*]]:3 = cc.loop while {{.*}} -> (i64, !quake.wire, f64)
+// DEFAULT:         %[[RZ:.*]] = quake.rz (%[[LOOP]]#2) %[[LOOP]]#1
+// DEFAULT:         return %[[RZ]]
+// CONST:           cc.loop while {{.*}} -> (i64, !quake.wire)
+// CONST:             quake.rz
+// CONST:           } step {
+// NONEMPTY:        cc.loop while {{.*}} -> (i64, !quake.wire)
+// NONEMPTY:          quake.rz
+// NONEMPTY:        } step {
+
+// A loop that runs no iterations.
+func.func @zero_count(%w0: !quake.wire) -> !quake.wire {
+  %c0 = arith.constant 0 : i64
+  %c1 = arith.constant 1 : i64
+  %half = arith.constant 0.5 : f64
+  %r:2 = cc.loop while ((%i = %c0, %a = %w0) -> (i64, !quake.wire)) {
+    %cmp = arith.cmpi slt, %i, %c0 : i64
+    cc.condition %cmp(%i, %a : i64, !quake.wire)
+  } do {
+  ^bb0(%i: i64, %a: !quake.wire):
+    %0 = quake.rz (%half) %a : (f64, !quake.wire) -> !quake.wire
+    cc.continue %i, %0 : i64, !quake.wire
+  } step {
+  ^bb0(%i: i64, %a: !quake.wire):
+    %n = arith.addi %i, %c1 : i64
+    cc.continue %n, %a : i64, !quake.wire
+  }
+  return %r#1 : !quake.wire
+}
+
+// CHECK-LABEL:   func.func @zero_count(
+// DEFAULT:         %[[ANGLE:.*]] = arith.constant 0.000000e+00 : f64
+// DEFAULT:         %[[LOOP:.*]]:2 = cc.loop while
+// DEFAULT:         quake.rz (%[[ANGLE]]) %[[LOOP]]#1
+// CONST:           %[[ANGLE:.*]] = arith.constant 0.000000e+00 : f64
+// CONST:           %[[LOOP:.*]]:2 = cc.loop while
+// CONST:           quake.rz (%[[ANGLE]]) %[[LOOP]]#1
+// NONEMPTY:        cc.loop while {{.*}} -> (i64, !quake.wire)
+// NONEMPTY:          quake.rz
+// NONEMPTY:        } step {
+
+// A do-while loop with a runtime trip count runs at least once.
+func.func @runtime_do_while(%m: i64, %theta: f64, %w0: !quake.wire) -> !quake.wire {
+  %c0 = arith.constant 0 : i64
+  %c1 = arith.constant 1 : i64
+  %r:2 = cc.loop do ((%i = %c0, %a = %w0) -> (i64, !quake.wire)) {
+    %0 = quake.rz (%theta) %a : (f64, !quake.wire) -> !quake.wire
+    %n = arith.addi %i, %c1 : i64
+    cc.continue %n, %0 : i64, !quake.wire
+  } while {
+  ^bb0(%i: i64, %a: !quake.wire):
+    %cmp = arith.cmpi slt, %i, %m : i64
+    cc.condition %cmp(%i, %a : i64, !quake.wire)
+  }
+  return %r#1 : !quake.wire
+}
+
+// CHECK-LABEL:   func.func @runtime_do_while(
+// CHECK:           %[[LOOP:.*]]:3 = cc.loop do {{.*}} -> (i64, !quake.wire, f64)
+// CHECK:           %[[RZ:.*]] = quake.rz (%[[LOOP]]#2) %[[LOOP]]#1
+// CHECK:           return %[[RZ]]
+
+// Without rotations the body is the identity and is dropped, even when the
+// loop may not run.
+func.func @no_rotations(%m: i64, %w0: !quake.wire, %w1: !quake.wire) -> (!quake.wire, !quake.wire) {
+  %c0 = arith.constant 0 : i64
+  %c1 = arith.constant 1 : i64
+  %r:3 = cc.loop while ((%i = %c0, %a = %w0, %b = %w1) -> (i64, !quake.wire, !quake.wire)) {
+    %cmp = arith.cmpi slt, %i, %m : i64
+    cc.condition %cmp(%i, %a, %b : i64, !quake.wire, !quake.wire)
+  } do {
+  ^bb0(%i: i64, %a: !quake.wire, %b: !quake.wire):
+    %0:2 = quake.x [%a] %b : (!quake.wire, !quake.wire) -> (!quake.wire, !quake.wire)
+    %1 = quake.x %0#0 : (!quake.wire) -> !quake.wire
+    %2:2 = quake.swap %1, %0#1 : (!quake.wire, !quake.wire) -> (!quake.wire, !quake.wire)
+    %3:2 = quake.swap %2#0, %2#1 : (!quake.wire, !quake.wire) -> (!quake.wire, !quake.wire)
+    %4 = quake.x %3#0 : (!quake.wire) -> !quake.wire
+    %5:2 = quake.x [%4] %3#1 : (!quake.wire, !quake.wire) -> (!quake.wire, !quake.wire)
+    cc.continue %i, %5#0, %5#1 : i64, !quake.wire, !quake.wire
+  } step {
+  ^bb0(%i: i64, %a: !quake.wire, %b: !quake.wire):
+    %n = arith.addi %i, %c1 : i64
+    cc.continue %n, %a, %b : i64, !quake.wire, !quake.wire
+  }
+  return %r#1, %r#2 : !quake.wire, !quake.wire
+}
+
+// CHECK-LABEL:   func.func @no_rotations(
+// CHECK:           %[[LOOP:.*]]:3 = cc.loop while {{.*}} -> (i64, !quake.wire, !quake.wire)
+// CHECK-NOT:       = quake.
+// CHECK:           return %[[LOOP]]#1, %[[LOOP]]#2
