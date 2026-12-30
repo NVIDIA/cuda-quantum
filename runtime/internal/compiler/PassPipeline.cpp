@@ -54,6 +54,14 @@ static std::string removeCombineMeasurements(const std::string &pipeline) {
   return std::regex_replace(pipeline, combine, "");
 }
 
+/// Create a function that appends pipeline \p text to a pass manager.
+static cudaq_internal::compiler::AddPassesFn
+createAddPassesFn(std::string text) {
+  return [text = std::move(text)](mlir::OpPassManager &pm) {
+    (void)mlir::parsePassPipeline(text, pm);
+  };
+}
+
 /// Prepare (and adjust) the string pipeline \p text for MLIR parsing.
 ///
 /// Records metadata into \p plan, defers `combine-measurements` if required
@@ -91,7 +99,7 @@ preprocessTextPipeline(const std::string &text,
   for (auto element : elements) {
     element = element.trim();
     if (element.ends_with("-gate-set-mapping")) {
-      plan.gateSetMappingPasses = element;
+      plan.postSplitSpinTermsPasses = createAddPassesFn(element.str());
       break;
     }
   }
@@ -103,12 +111,23 @@ preprocessTextPipeline(const std::string &text,
   return pipeline;
 }
 
-/// Create a function that appends pipeline \p text to a pass manager.
+/// A pass converting to the output gate basis of \p profile, if specified.
 static cudaq_internal::compiler::AddPassesFn
-createAddPassesFn(std::string text) {
-  return [text = std::move(text)](mlir::OpPassManager &pm) {
-    (void)mlir::parsePassPipeline(text, pm);
-  };
+getTargetBasisConversionPass(const cudaq::config::Profile &profile) {
+  cudaq_internal::compiler::AddPassesFn basisChange;
+  std::visit(
+      [&](const auto &profile) {
+        if constexpr (requires { profile.basisGates; })
+          if (!profile.basisGates.empty())
+            basisChange = [basis =
+                               profile.basisGates](mlir::OpPassManager &pm) {
+              cudaq::opt::BasisConversionOptions basisOptions;
+              basisOptions.basis.assign(basis.begin(), basis.end());
+              pm.addPass(cudaq::opt::createBasisConversion(basisOptions));
+            };
+      },
+      profile);
+  return basisChange;
 }
 
 /// Name of the profile kind, for diagnostics.
@@ -183,10 +202,11 @@ static bool collectStages(
       const auto *handler =
           selectLoweringHandler(handlers, inputProfile, stage.irOutputProfile);
       std::optional<StagePasses> inferredPasses;
+      const auto outputProfile =
+          getInferredOutputProfile(stage.irOutputProfile, target);
       if (handler)
-        inferredPasses = handler->getStagePasses(
-            inputProfile,
-            getInferredOutputProfile(stage.irOutputProfile, target), options);
+        inferredPasses =
+            handler->getStagePasses(inputProfile, outputProfile, options);
       if (!inferredPasses)
         return failStage(
             std::string(handler ? "the selected lowering handler failed to "
@@ -196,6 +216,8 @@ static bool collectStages(
             std::string(getProfileName(inputProfile)) + " to " +
             std::string(getProfileName(stage.irOutputProfile)));
       passes = std::move(*inferredPasses);
+      plan.postSplitSpinTermsPasses =
+          getTargetBasisConversionPass(outputProfile);
     }
 
     // A later stage's passes before deploy would run before the earlier
@@ -227,16 +249,76 @@ void PassPipelinePlan::addStagePasses(
 mlir::OpPassManager PassPipelinePlan::instantiate() const {
   mlir::OpPassManager pm{mlir::ModuleOp::getOperationName()};
 
-  pm.addPass(mlir::createCanonicalizerPass());
-  cudaq::opt::addJITPrepPipeline(pm, prep);
-  addStagePasses(pm, &StagePasses::preDeployPasses);
-  if (anyStageNeedsGateLowering)
-    cudaq::opt::addJITDeployPipeline(pm, deploy);
-  addStagePasses(pm, &StagePasses::postDeployPasses);
-  cudaq::opt::addJITFinalizePipeline(pm, finalize);
-  addStagePasses(pm, &StagePasses::postFinalizePasses);
+  if (addMeasurements)
+    pm.addNestedPass<mlir::func::FuncOp>(
+        cudaq::opt::createAddMeasurements({.useEvince = true}));
+
+  if (overridePasses) {
+    overridePasses(pm);
+  } else if (!stages.empty()) {
+    pm.addPass(mlir::createCanonicalizerPass());
+    cudaq::opt::addJITPrepPipeline(pm, prep);
+    addStagePasses(pm, &StagePasses::preDeployPasses);
+    if (anyStageNeedsGateLowering)
+      cudaq::opt::addJITDeployPipeline(pm, deploy);
+    addStagePasses(pm, &StagePasses::postDeployPasses);
+    cudaq::opt::addJITFinalizePipeline(pm, finalize);
+    addStagePasses(pm, &StagePasses::postFinalizePasses);
+  }
+
+  if (!splitSpinTerms.empty()) {
+    // `split-spin-terms` needs each register's size in its type.
+    pm.addPass(mlir::createCanonicalizerPass());
+    pm.addPass(mlir::createCSEPass());
+    pm.addPass(cudaq::opt::createSplitSpinTermsPass(splitSpinTerms));
+    // The basis changes of the terms may use gates that the target lacks.
+    if (postSplitSpinTermsPasses)
+      postSplitSpinTermsPasses(pm);
+  }
 
   return pm;
+}
+
+/// Whether a stage of \p target may erase or move qubits, so that `sample` has
+/// to measure every qubit before the pipeline instead of letting the simulator
+/// read out whatever qubits are left at the end. A cost model's optimization
+/// runs `dqe` from level 1, which erases a qubit that no gate uses, and mapping
+/// moves qubits to device positions. The mapper uses the measurements to
+/// record how to put results back in the kernel's qubit order. The `gate-count`
+/// cost model is the exception: its stage keeps the implicit output, so `dqe`
+/// erases no qubit, and the stage does not map qubits.
+// TODO: NVIDIA/cuda-quantum#5875 adds `sample`'s measurements after the
+// pipeline. When it lands, this check can go, and the reorder index can come
+// from the compiler.
+static bool mayMoveQubits(const cudaq::CompileTarget &target) {
+  return llvm::any_of(target.stages, [](const auto &stage) {
+    const auto &profile = stage.irOutputProfile;
+    const auto *unmapped =
+        std::get_if<cudaq::config::QuakeUnmappedProfile>(&profile);
+    return std::holds_alternative<cudaq::config::QuakeMappedProfile>(profile) ||
+           (unmapped && unmapped->costModel &&
+            !cudaq_internal::compiler::compilesForSimulator(*unmapped));
+  });
+}
+
+void PassPipelinePlan::configureMeasurementPasses(
+    const cudaq::CompileTarget &target, const cudaq::CompileOptions &options) {
+  splitSpinTerms.clear();
+  if (!target.supportObservableMeasurements && options.measureObservable)
+    for (const auto &term : *options.measureObservable)
+      if (!term.is_identity()) {
+        // Pad the word to the largest qubit, so that character i is qubit i.
+        const auto degrees = term.degrees();
+        splitSpinTerms.push_back(
+            term.get_pauli_word(*llvm::max_element(degrees) + 1));
+      }
+  // `sample` needs no measurements only to remove them eventually.
+  const bool sampleMeasurements =
+      options.addSampleMeasurements &&
+      (!target.supportSampleWithoutMeasurements || mayMoveQubits(target)) &&
+      target.codegen.postCodegenPasses.find("remove-measurements") ==
+          std::string::npos;
+  addMeasurements = sampleMeasurements || !splitSpinTerms.empty();
 }
 
 std::optional<PassPipelinePlan> cudaq_internal::compiler::getPassPipelinePlan(
@@ -280,6 +362,7 @@ std::optional<PassPipelinePlan> cudaq_internal::compiler::getPassPipelinePlan(
 
   if (!collectStages(target, options, handlers, plan, diagnostic))
     return std::nullopt;
+  plan.configureMeasurementPasses(target, options);
 
   // When no stage needs gates lowered, the target applies custom unitaries
   // and state initialization directly, so prep does not rewrite them as
@@ -302,39 +385,33 @@ std::optional<PassPipeline> cudaq_internal::compiler::getPassPipeline(
     const cudaq::CompileTarget &target, const cudaq::CompileOptions &options,
     const std::vector<std::unique_ptr<LoweringHandler>> &handlers,
     std::string &diagnostic) {
-  PassPipeline result;
-  if (target.stages.empty())
-    return result;
-
   PassPipelinePlan plan;
-  if (const auto *override = target.getOverridePassPipeline()) {
-    // An override pipeline replaces the whole pipeline, so it must be the
-    // target's only stage.
-    auto pipeline =
-        preprocessTextPipeline(*override, target, options, plan, diagnostic);
-    if (!pipeline) {
-      diagnostic = "compile target stage 1: " + diagnostic;
-      return std::nullopt;
-    }
-    if (mlir::failed(
-            mlir::parsePassPipeline(std::move(*pipeline), result.passes))) {
-      // Shouldn't happen, `preprocessTextPipeline` above handles verification
-      CUDAQ_ERROR("Unexpected invalid MLIR pipeline");
+  if (target.hasPassPipeline() && !options.skipTargetLoweringPipeline) {
+    if (const auto *override = target.getOverridePassPipeline()) {
+      // An override pipeline replaces the whole pipeline, so it must be the
+      // target's only stage.
+      auto pipeline =
+          preprocessTextPipeline(*override, target, options, plan, diagnostic);
+      if (!pipeline) {
+        diagnostic = "compile target stage 1: " + diagnostic;
+        return std::nullopt;
+      }
+      plan.overridePasses = createAddPassesFn(std::move(*pipeline));
+      plan.configureMeasurementPasses(target, options);
+    } else {
+      auto inferred =
+          getPassPipelinePlan(target, options, handlers, diagnostic);
+      if (!inferred)
+        return std::nullopt;
+      plan = std::move(*inferred);
     }
   } else {
-    auto inferred = getPassPipelinePlan(target, options, handlers, diagnostic);
-    if (!inferred)
-      return std::nullopt;
-    plan = std::move(*inferred);
-    result.passes = plan.instantiate();
+    plan.configureMeasurementPasses(target, options);
   }
 
+  PassPipeline result;
+  result.passes = plan.instantiate();
   result.deferCombineMeasurements = plan.deferCombineMeasurements;
-  if (mlir::failed(mlir::parsePassPipeline(plan.gateSetMappingPasses,
-                                           result.gateSetMappingPasses))) {
-    // Shouldn't happen, `preprocessTextPipeline` above handles verification
-    CUDAQ_ERROR("Unexpected invalid MLIR pipeline");
-  }
   result.everyStageNormalizesKernel = plan.everyStageNormalizesKernel;
   return result;
 }

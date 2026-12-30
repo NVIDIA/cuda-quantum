@@ -485,14 +485,13 @@ cudaq_internal::compiler::PassPipeline
 cudaq_internal::compiler::Compiler::executeMainPipeline(
     ModuleOp moduleOp, const std::string &kernelName,
     const cudaq::CompileOptions &resolvedOptions) {
-  if (resolvedOptions.skipTargetLoweringPipeline || !target.hasPassPipeline())
-    return {};
   std::string diagnostic;
   auto pipeline =
       getPassPipeline(target, resolvedOptions, handlers, diagnostic);
   if (!pipeline)
     throw std::runtime_error(diagnostic);
-  applyPipeline(pipeline->passes, moduleOp, kernelName);
+  if (!pipeline->passes.empty())
+    applyPipeline(pipeline->passes, moduleOp, kernelName);
   return std::move(*pipeline);
 }
 
@@ -517,7 +516,7 @@ cudaq_internal::compiler::Compiler::assembleCompiledModule(
     const std::string &kernelName,
     std::vector<std::pair<std::string, ModuleOp>> &modules,
     const AssemblyRequest &request,
-    std::optional<cudaq::Resources> resourceCounts,
+    std::vector<std::optional<cudaq::Resources>> resourceCounts,
     cudaq::CompiledModule::CompilationMetadata metadata,
     std::shared_ptr<MLIRContext> context) {
   const auto mode = codegenMode(metadata);
@@ -526,7 +525,8 @@ cudaq_internal::compiler::Compiler::assembleCompiledModule(
       artifacts;
   cudaq::ResultInfo resultInfo;
   if (request.needsJit) {
-    for (auto &[name, module] : modules) {
+    for (auto [i, nameModule] : llvm::enumerate(modules)) {
+      auto &[name, module] = nameModule;
       auto clonedModule = module.clone();
       // The host functions that marshal the kernel's arguments and result are
       // only called through the JIT, so they are generated on the module that
@@ -556,10 +556,10 @@ cudaq_internal::compiler::Compiler::assembleCompiledModule(
       jitArtifacts[0].first = name;
       for (auto &jitArtifact : jitArtifacts)
         artifacts.push_back(std::move(jitArtifact));
-      if (resourceCounts)
+      if (i < resourceCounts.size() && resourceCounts[i])
         artifacts.push_back(
             cudaq_internal::compiler::CompiledModuleHelper::
-                createResourcesArtifact(name, std::move(*resourceCounts)));
+                createResourcesArtifact(name, std::move(*resourceCounts[i])));
     }
   }
 
@@ -607,26 +607,26 @@ static void disableQuantumOptimization(ModuleOp moduleOp) {
     cudaq::runtime::setOptimizationLevel(func, 0);
 }
 
-/// Whether a stage of \p target may erase or move qubits, so that `sample` has
-/// to measure every qubit before the pipeline instead of letting the simulator
-/// read out whatever qubits are left at the end. A cost model's optimization
-/// runs `dqe` from level 1, which erases a qubit that no gate uses, and mapping
-/// moves qubits to device positions. The mapper uses the measurements to
-/// record how to put results back in the kernel's qubit order. The `gate-count`
-/// cost model is the exception: its stage keeps the implicit output, so `dqe`
-/// erases no qubit, and the stage does not map qubits.
-// TODO: NVIDIA/cuda-quantum#5875 adds `sample`'s measurements after the
-// pipeline. When it lands, this check can go, and the reorder index can come
-// from the compiler.
-static bool mayMoveQubits(const cudaq::CompileTarget &target) {
-  return llvm::any_of(target.stages, [](const auto &stage) {
-    const auto &profile = stage.irOutputProfile;
-    const auto *unmapped =
-        std::get_if<cudaq::config::QuakeUnmappedProfile>(&profile);
-    return std::holds_alternative<cudaq::config::QuakeMappedProfile>(profile) ||
-           (unmapped && unmapped->costModel &&
-            !cudaq_internal::compiler::compilesForSimulator(*unmapped));
-  });
+/// Whether \p epFunc, or a function that it calls, measures a qubit.
+static bool measuresQubits(func::FuncOp epFunc) {
+  llvm::SmallPtrSet<Operation *, 8> visited;
+  llvm::SmallVector<Operation *> worklist{epFunc};
+  while (!worklist.empty()) {
+    Operation *callable = worklist.pop_back_val();
+    if (!visited.insert(callable).second)
+      continue;
+    auto result = callable->walk([&](Operation *op) {
+      if (op->hasTrait<cudaq::QuantumMeasure>())
+        return WalkResult::interrupt();
+      if (auto call = dyn_cast<CallOpInterface>(op))
+        if (Operation *callee = call.resolveCallable())
+          worklist.push_back(callee);
+      return WalkResult::advance();
+    });
+    if (result.wasInterrupted())
+      return true;
+  }
+  return false;
 }
 
 static bool hasConditionalsOnMeasureResults(ModuleOp moduleOp) {
@@ -683,35 +683,15 @@ cudaq::CompiledModule cudaq_internal::compiler::Compiler::compile(
     }
   }
 
-  if (options.addSampleMeasurements &&
-      (!target.supportSampleWithoutMeasurements || mayMoveQubits(target))) {
-    // No need to add measurements only to remove them eventually
-    if (target.codegen.postCodegenPasses.find("remove-measurements") ==
-        std::string::npos) {
-      OpPassManager addMeasurements(ModuleOp::getOperationName());
-      addMeasurements.addNestedPass<func::FuncOp>(
-          cudaq::opt::createAddMeasurements({.useEvince = true}));
-      applyPipeline(addMeasurements, moduleOp, kernelName);
-    }
+  const bool splitObserveTerms =
+      !target.supportObservableMeasurements && options.measureObservable;
+  if (splitObserveTerms && measuresQubits(epFunc)) {
+    epFunc.emitOpError("Cannot observe kernel with measures in it.");
+    throw std::runtime_error("Could not apply measurements to ansatz.");
   }
 
   const auto executedPipeline =
       executeMainPipeline(moduleOp, kernelName, resolvedOptions);
-
-  // We need to run resource counting preprocessing after the pass pipeline as
-  // the pre-processing might change the IR structure (may interfere with
-  // other passes).
-  std::optional<cudaq::Resources> resourceCounts;
-  bool emitResourceCounts =
-      options.emitResourceCounts && target.supportResourceCounts;
-  if (emitResourceCounts) {
-    auto result = cudaq::opt::countResourcesFromIR(moduleOp);
-    if (succeeded(result))
-      resourceCounts = std::move(*result);
-  } else if (options.emitResourceCounts) {
-    CUDAQ_INFO(
-        "Skipping counting resources from IR as target does not support it.");
-  }
 
   std::vector<std::size_t> mapping_reorder_idx;
   if (options.storeReorderIdx)
@@ -741,47 +721,48 @@ cudaq::CompiledModule cudaq_internal::compiler::Compiler::compile(
     }
   }
 
-  // Apply observations if necessary
+  // When splitting terms, the compiled module contains one kernel per observe
+  // term. Move each term into its own module.
   std::vector<std::pair<std::string, ModuleOp>> modules;
-  if (!target.supportObservableMeasurements && options.measureObservable) {
-    OpPassManager cleanup(ModuleOp::getOperationName());
-    cleanup.addPass(createCanonicalizerPass());
-    cleanup.addPass(createCSEPass());
-    applyPipeline(cleanup, moduleOp, kernelName);
+  if (splitObserveTerms) {
+    std::vector<std::pair<std::string, func::FuncOp>> termFuncs;
     for (const auto &term : *options.measureObservable) {
       if (term.is_identity())
         continue;
-
-      // Get the ansatz
-      [[maybe_unused]] auto ansatz =
-          moduleOp.template lookupSymbol<func::FuncOp>(
-              cudaq::runtime::cudaqGenPrefixName + kernelName);
-      assert(ansatz && "could not find the ansatz kernel");
-
-      // Create a new Module to clone the ansatz into it
-      auto tmpModuleOp = moduleOp.clone();
-
-      // Create the pass manager, add the quake observe ansatz pass and run it
-      // followed by the canonicalizer
-      auto *contextPtr = moduleOp.getContext();
-      PassManager pm(contextPtr);
-      pm.addNestedPass<func::FuncOp>(cudaq::opt::createObserveAnsatzPass(
-          term.get_binary_symplectic_form()));
-      if (failed(cudaq_internal::compiler::runPassManager(
-              pm, tmpModuleOp.getOperation())))
+      auto name =
+          cudaq::opt::getSpinTermName(epFunc.getSymName(), termFuncs.size());
+      auto termFunc = moduleOp.lookupSymbol<func::FuncOp>(name);
+      if (!termFunc)
         throw std::runtime_error("Could not apply measurements to ansatz.");
-      // The full pass pipeline was run above, but the ansatz pass can
-      // introduce gates that aren't supported by the backend, so we need to
-      // re-run the gate set mapping if that existed in the original pass
-      // pipeline.
-      if (executedPipeline.gateSetMappingPasses.size() > 0)
-        applyPipeline(executedPipeline.gateSetMappingPasses, tmpModuleOp,
-                      kernelName);
-      modules.emplace_back(term.get_term_id(), tmpModuleOp);
+      termFunc->remove();
+      termFuncs.emplace_back(term.get_term_id(), termFunc);
+    }
+    for (auto &[termId, termFunc] : termFuncs) {
+      auto termModule = moduleOp.clone();
+      auto entryPoint =
+          termModule.lookupSymbol<func::FuncOp>(epFunc.getSymName());
+      termFunc.setSymName(epFunc.getSymName());
+      termModule.getBody()->getOperations().insert(entryPoint->getIterator(),
+                                                   termFunc);
+      entryPoint.erase();
+      modules.emplace_back(termId, termModule);
     }
   } else {
     modules.emplace_back(kernelName, moduleOp);
   }
+
+  std::vector<std::optional<cudaq::Resources>> moduleResourceCounts;
+  bool emitResourceCounts =
+      options.emitResourceCounts && target.supportResourceCounts;
+  if (!emitResourceCounts && options.emitResourceCounts)
+    CUDAQ_INFO(
+        "Skipping counting resources from IR as target does not support it.");
+  if (emitResourceCounts)
+    for (auto &[name, module] : modules) {
+      auto result = cudaq::opt::countResourcesFromIR(module);
+      moduleResourceCounts.push_back(
+          succeeded(result) ? std::optional(std::move(*result)) : std::nullopt);
+    }
 
   return assembleCompiledModule(
       kernelName, modules,
@@ -790,7 +771,7 @@ cudaq::CompiledModule cudaq_internal::compiler::Compiler::compile(
        .isFullySpecialized = isFullySpecialized,
        .isEntryPoint = isEntryPoint,
        .combineMeasurements = executedPipeline.deferCombineMeasurements},
-      std::move(resourceCounts),
+      std::move(moduleResourceCounts),
       {.reorderIdx = mapping_reorder_idx,
        .hasConditionalsOnMeasureResults = hasConditionalsOnMeasRes,
        .optimizationLevel = resolvedOptions.optimizationLevel,

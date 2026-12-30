@@ -1,0 +1,51 @@
+// ========================================================================== //
+// Copyright (c) 2022 - 2026 NVIDIA Corporation & Affiliates.                 //
+// All rights reserved.                                                       //
+//                                                                            //
+// This source code and the accompanying materials are made available under   //
+// the terms of the Apache License 2.0 which accompanies this distribution.   //
+// ========================================================================== //
+
+// Check error cases of the split-spin-terms pass.
+
+// RUN: cudaq-opt --split-spin-terms=terms=XX --split-input-file --verify-diagnostics %s
+
+// Named measurements are not supported.
+func.func @named() attributes {"cudaq-entrypoint"} {
+  %0 = quake.alloca !quake.ref
+  // expected-error@+1 {{could not replace unsupported measurement}}
+  %1 = quake.mz %0 name "r0" : (!quake.ref) -> !quake.measure
+  return
+}
+
+// -----
+
+// Measurement results with used results are not supported.
+func.func private @sink(!quake.measure)
+
+func.func @used() attributes {"cudaq-entrypoint"} {
+  %0 = quake.alloca !quake.ref
+  // expected-error@+1 {{could not replace measurement with a used result}}
+  %1 = quake.mz %0 : (!quake.ref) -> !quake.measure
+  func.call @sink(%1) : (!quake.measure) -> ()
+  return
+}
+
+// -----
+
+// A register of unknown size cannot be split into individual measurements.
+func.func @unsized(%arg0: !quake.veq<?>) attributes {"cudaq-entrypoint"} {
+  // expected-error@+1 {{measures a register of unknown size}}
+  %0 = quake.mz %arg0 : (!quake.veq<?>) -> !cc.sequence<!quake.measure>
+  return
+}
+
+// -----
+
+// The term acts on more qubits than the kernel measures.
+// expected-error@+1 {{observe term acts on 2 qubits, but the kernel has 1}}
+func.func @too_small() attributes {"cudaq-entrypoint"} {
+  %0 = quake.alloca !quake.ref
+  %1 = quake.mz %0 : (!quake.ref) -> !quake.measure
+  return
+}

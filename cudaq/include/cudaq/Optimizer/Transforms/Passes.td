@@ -1709,19 +1709,6 @@ def NormalizeSingleQubitCliffordT
                            "quake::QuakeDialect"];
 }
 
-def ObserveAnsatz : Pass<"observe-ansatz", "mlir::func::FuncOp"> {
- let summary = "Given spin_op input, append measures to the FuncOp";
-  let description = [{
-    Given an unmeasured Quake representation (i.e. a state prep ansatz), append
-    measures based on the given spin_op specified in binary symplectic form.
-  }];
-  let options = [
-    ListOption<"termBSF", "term-bsf", "unsigned",
-      "The measurement bases as a Pauli tensor product represented in binary "
-      "symplectic form.">
-  ];
-}
-
 def OutlineUnitaries : Pass<"outline-unitaries", "mlir::func::FuncOp"> {
   let summary = "Outline groups of unitary operations into lambdas.";
   let description = [{
@@ -2256,6 +2243,29 @@ def ShrinkWrap : Pass<"shrink-wrap", "mlir::func::FuncOp"> {
     scope their uses actually require, is what gives `variable-coalesce`
     disjoint-lifetime candidates to work with in the first place.
   }];
+}
+
+def SplitSpinTerms : Pass<"split-spin-terms", "mlir::ModuleOp"> {
+  let summary = "Split each entry point into one kernel per Pauli term.";
+  let description = [{
+    For each Pauli term in `terms` and for each entry point in the module op,
+    create a clone of the entry point named `<entry point>.term<k>`, where all
+    `quake.mz` measurements are replaced by the measurements specified by the
+    k-th Pauli term.
+
+    Each term is a Pauli word, such as `XIZ`: its i-th character is the Pauli
+    operator on qubit i, one of `I`, `X`, `Y` and `Z`. A qubit under `I`, or
+    past the end of the word, is not measured.
+
+    All measurements must be unnamed `quake.mz` with unused results, otherwise the
+    pass fails. The program order of the measurements is used to number the target
+    qubits, starting at zero: the i-th measurement corresponds to the i-th
+    character of each Pauli word.
+  }];
+  let options = [
+    ListOption<"terms", "terms", "std::string",
+      "The Pauli terms, each one a Pauli word with one character per qubit.">
+  ];
 }
 
 def StackFramePrealloc : Pass<"stack-frame-prealloc", "mlir::func::FuncOp"> {
