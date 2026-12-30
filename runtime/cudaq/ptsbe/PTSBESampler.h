@@ -50,12 +50,6 @@ struct PTSBatch {
   std::vector<std::unordered_map<std::string, double>> *outcomeProbabilities =
       nullptr;
 
-  /// @brief For gate-attached noise on controlled gates, maps the Noise entry's
-  /// trace index to the number of trailing control qubits in `targets`.
-  /// Used by the trajectory walker to restore `[controls..., targets...]` MSB
-  /// order for `WalkerSimulator`.
-  std::unordered_map<std::size_t, std::size_t> gateNoiseControlCounts;
-
   /// @brief Calculate total shots across all trajectories
   std::size_t totalShots() const;
 };
@@ -102,9 +96,9 @@ std::vector<cudaq::sample_result> samplePTSBE(const PTSBatch &batch);
 /// mid-circuit measurement, or a non-unitary-mixture noise channel).
 bool needsTrajectoryWalker(std::span<const TraceInstruction> trace);
 
-/// @brief Execute `batch` through the trajectory walker, resolving residual
-/// tokens, mid-circuit measurements and `reset` instructions in-place on
-/// `batch.trajectories`.
+/// @brief Run `batch` through the trajectory walker. Replaces
+/// `batch.trajectories` with the resolved trajectories and returns one result
+/// for each. Needs an active ExecutionContext.
 std::vector<cudaq::sample_result>
 runTrajectoryWalker(PTSBatch &batch, std::size_t shots,
                     const PTSBEOptions &options);

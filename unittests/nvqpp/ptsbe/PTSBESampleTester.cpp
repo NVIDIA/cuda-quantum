@@ -105,6 +105,48 @@ using namespace ptsbe_sample_tester;
 // TRACE CAPTURE TESTS
 // ============================================================================
 
+// The warning is emitted once per process, so this test must run before any
+// other test that calls `execution_data()`: on macOS all tests of this
+// executable run in one process.
+CUDAQ_TEST(PTSBESampleTest, ExecutionDataWarningEmittedOnceOnlyWhenAccessed) {
+  cudaq::noise_model noise;
+  noise.add_all_qubit_channel("h", cudaq::depolarization_channel(0.01));
+
+  sample_options noDataOptions;
+  noDataOptions.shots = 1;
+  noDataOptions.noise = noise;
+
+  testing::internal::CaptureStdout();
+  auto noDataResult = sample(noDataOptions, bellKernel);
+  EXPECT_FALSE(noDataResult.has_execution_data());
+  auto noWarning = testing::internal::GetCapturedStdout();
+  constexpr std::string_view warningToken = "PTSBE execution data API is "
+                                            "experimental";
+  EXPECT_EQ(noWarning.find(warningToken), std::string::npos);
+
+  sample_options withDataOptions;
+  withDataOptions.shots = 1;
+  withDataOptions.noise = noise;
+  withDataOptions.ptsbe.return_execution_data = true;
+
+  testing::internal::CaptureStdout();
+  auto withDataResult1 = sample(withDataOptions, bellKernel);
+  ASSERT_TRUE(withDataResult1.has_execution_data());
+  EXPECT_NO_THROW((void)withDataResult1.execution_data());
+  EXPECT_NO_THROW((void)withDataResult1.execution_data());
+
+  auto withDataResult2 = sample(withDataOptions, bellKernel);
+  ASSERT_TRUE(withDataResult2.has_execution_data());
+  EXPECT_NO_THROW((void)withDataResult2.execution_data());
+  auto warningOutput = testing::internal::GetCapturedStdout();
+
+  const auto first = warningOutput.find(warningToken);
+  ASSERT_NE(first, std::string::npos) << "Expected warning was not emitted.";
+  const auto second =
+      warningOutput.find(warningToken, first + warningToken.size());
+  EXPECT_EQ(second, std::string::npos) << "Warning emitted more than once.";
+}
+
 CUDAQ_TEST(PTSBESampleTest, TracePTSBatchCapturesBellCircuit) {
   auto batch = detail::tracePTSBatch(bellKernel);
   // Bell circuit: h, x gates + mz measurements
@@ -235,8 +277,8 @@ CUDAQ_TEST(PTSBESampleTest, SampleSupportsReset) {
   cudaq::noise_model noise;
   noise.add_all_qubit_channel("h", cudaq::depolarization_channel(0.01));
   const auto result = sample(noise, 50, resetKernel);
-  EXPECT_EQ(result.get_total_shots(), 50u);
-  EXPECT_EQ(result.count("00"), 50u);
+  EXPECT_EQ(result.get_total_shots(), 50);
+  EXPECT_EQ(result.count("00"), 50);
 }
 
 CUDAQ_TEST(PTSBESampleTest, SampleMidCircuitNeedsExplicitMeasurements) {
@@ -248,10 +290,10 @@ CUDAQ_TEST(PTSBESampleTest, SampleMidCircuitNeedsExplicitMeasurements) {
   sample_options options{.shots = 40, .noise = noise};
   options.ptsbe.explicit_measurements = true;
   const auto result = sample(options, measureTwiceKernel);
-  EXPECT_EQ(result.get_total_shots(), 40u);
-  EXPECT_EQ(result.sequential_data().size(), 40u);
+  EXPECT_EQ(result.get_total_shots(), 40);
+  EXPECT_EQ(result.sequential_data().size(), 40);
   for (const auto &bits : result.sequential_data())
-    EXPECT_EQ(bits.size(), 2u);
+    EXPECT_EQ(bits.size(), 2);
 }
 
 /// `explicit_measurements` gives the bits in measurement order, as in
@@ -564,46 +606,6 @@ CUDAQ_TEST(PTSBESampleTest, EstimatedProbabilityIsShareOfWeight) {
   EXPECT_DOUBLE_EQ(trajectories[0].estimated_probability, 0.6);
   EXPECT_DOUBLE_EQ(trajectories[1].estimated_probability, 0.3);
   EXPECT_DOUBLE_EQ(trajectories[2].estimated_probability, 0.1);
-}
-
-// Must run before any other test that calls `execution_data()`.
-CUDAQ_TEST(PTSBESampleTest, ExecutionDataWarningEmittedOnceOnlyWhenAccessed) {
-  cudaq::noise_model noise;
-  noise.add_all_qubit_channel("h", cudaq::depolarization_channel(0.01));
-
-  sample_options noDataOptions;
-  noDataOptions.shots = 1;
-  noDataOptions.noise = noise;
-
-  testing::internal::CaptureStdout();
-  auto noDataResult = sample(noDataOptions, bellKernel);
-  EXPECT_FALSE(noDataResult.has_execution_data());
-  auto noWarning = testing::internal::GetCapturedStdout();
-  constexpr std::string_view warningToken = "PTSBE execution data API is "
-                                            "experimental";
-  EXPECT_EQ(noWarning.find(warningToken), std::string::npos);
-
-  sample_options withDataOptions;
-  withDataOptions.shots = 1;
-  withDataOptions.noise = noise;
-  withDataOptions.ptsbe.return_execution_data = true;
-
-  testing::internal::CaptureStdout();
-  auto withDataResult1 = sample(withDataOptions, bellKernel);
-  ASSERT_TRUE(withDataResult1.has_execution_data());
-  EXPECT_NO_THROW((void)withDataResult1.execution_data());
-  EXPECT_NO_THROW((void)withDataResult1.execution_data());
-
-  auto withDataResult2 = sample(withDataOptions, bellKernel);
-  ASSERT_TRUE(withDataResult2.has_execution_data());
-  EXPECT_NO_THROW((void)withDataResult2.execution_data());
-  auto warningOutput = testing::internal::GetCapturedStdout();
-
-  const auto first = warningOutput.find(warningToken);
-  ASSERT_NE(first, std::string::npos) << "Expected warning was not emitted.";
-  const auto second =
-      warningOutput.find(warningToken, first + warningToken.size());
-  EXPECT_EQ(second, std::string::npos) << "Warning emitted more than once.";
 }
 
 /// Reweighting UNIFORM counts gives back the circuit's statistics.

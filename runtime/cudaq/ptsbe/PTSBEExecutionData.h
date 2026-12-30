@@ -61,7 +61,9 @@ struct TraceInstruction {
   /// @brief Target qubit indices
   std::vector<std::size_t> targets;
 
-  /// @brief Control qubit indices (empty for non-controlled operations)
+  /// @brief Control qubit indices (empty for non-controlled operations). The
+  /// noise of a controlled gate lists the gate's controls here and also at the
+  /// end of `targets`.
   std::vector<std::size_t> controls;
 
   /// @brief Parameters (gate angles or noise channel parameters)

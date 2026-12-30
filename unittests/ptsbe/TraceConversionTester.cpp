@@ -112,6 +112,9 @@ CUDAQ_TEST(TraceConversionTest, OpenControlsRestoreBeforeNoise) {
   EXPECT_EQ(converted[1].targets, (std::vector<std::size_t>{0}));
   EXPECT_EQ(converted[1].params, (std::vector<double>{0.37}));
   EXPECT_EQ(converted[3].type, ptsbe::TraceInstructionType::Noise);
+  // The noise acts on the target then the control, and names the control.
+  EXPECT_EQ(converted[3].targets, (std::vector<std::size_t>{0, 1}));
+  EXPECT_EQ(converted[3].controls, (std::vector<std::size_t>{1}));
   EXPECT_EQ(converted[4].type, ptsbe::TraceInstructionType::Measurement);
 }
 
