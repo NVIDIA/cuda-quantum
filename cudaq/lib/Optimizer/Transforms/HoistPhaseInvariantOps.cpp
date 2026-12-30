@@ -6,6 +6,7 @@
  * the terms of the Apache License 2.0 which accompanies this distribution.    *
  ******************************************************************************/
 
+#include "LoopAnalysis.h"
 #include "PassDetails.h"
 #include "PhaseAnalysis.h"
 #include "cudaq/Optimizer/Builder/Factory.h"
@@ -29,8 +30,6 @@ using namespace mlir;
 /// unchanged, after its first \p skip operands.
 static bool forwardsWires(Block &block, unsigned skip) {
   auto *term = block.getTerminator();
-  if (term->getNumOperands() != block.getNumArguments() + skip)
-    return false;
   for (auto arg : block.getArguments())
     if (isa<cudaq::quake::WireType>(arg.getType()) &&
         term->getOperand(arg.getArgNumber() + skip) != arg)
@@ -38,22 +37,43 @@ static bool forwardsWires(Block &block, unsigned skip) {
   return true;
 }
 
+/// Return whether \p loop has the shape the rewrite handles and a
+/// phase-invariant body.
+static bool isHoistable(cudaq::cc::LoopOp loop) {
+  if (loop.hasPythonElse() || !loop.getBodyRegion().hasOneBlock() ||
+      cudaq::opt::loopContainsBreak(loop))
+    return false;
+  // The condition and step regions only pass the wires along.
+  if (!forwardsWires(*loop.getWhileBlock(), /*skip=*/1))
+    return false;
+  if (loop.hasStep() && !forwardsWires(*loop.getStepBlock(), /*skip=*/0))
+    return false;
+  return cudaq::opt::isPhaseInvariant(loop.getBodyRegion().front());
+}
+
+/// Return the compile-time trip count of \p loop, if known.
+static std::optional<std::size_t> getTripCount(cudaq::cc::LoopOp loop) {
+  cudaq::opt::LoopComponents c;
+  if (!cudaq::opt::isaMonotonicLoop(loop, /*allowEarlyExit=*/false, &c))
+    return std::nullopt;
+  return c.getIterationsConstant();
+}
+
 /// Apply the body of a phase-invariant \p loop once, after the loop, with each
-/// rotation angle replaced by its sum over the iterations.
-static void hoistPhaseInvariantBody(cudaq::cc::LoopOp loop) {
-  if (loop.hasPythonElse() || !loop.getBodyRegion().hasOneBlock())
+/// rotation angle replaced by its sum over the iterations. A constant angle in
+/// a loop with a constant trip count becomes the constant product.
+static void hoistPhaseInvariantBody(cudaq::cc::LoopOp loop,
+                                    bool constantAnglesOnly,
+                                    bool nonEmptyLoopsOnly) {
+  if (!isHoistable(loop))
     return;
+  auto tripCount = getTripCount(loop);
   Block &body = loop.getBodyRegion().front();
   unsigned numResults = loop.getNumResults();
-  if (body.getNumArguments() != numResults ||
-      !isa<cudaq::cc::ContinueOp>(body.getTerminator()) ||
-      !forwardsWires(*loop.getWhileBlock(), 1) ||
-      (loop.hasStep() && !forwardsWires(*loop.getStepBlock(), 0)) ||
-      !cudaq::opt::isPhaseInvariant(body))
-    return;
 
   SmallVector<Operation *> quantumOps;
   SmallVector<OpOperand *> angles;
+  SmallVector<std::pair<OpOperand *, double>> constantAngles;
   for (auto &op : body.without_terminator()) {
     if (!cudaq::opt::hasQuantumValues(&op))
       continue;
@@ -63,10 +83,33 @@ static void hoistPhaseInvariantBody(cudaq::cc::LoopOp loop) {
       return;
     quantumOps.push_back(&op);
     auto params = cast<cudaq::quake::OperatorInterface>(op).getParameters();
-    for (unsigned i = 0; i < params.size(); ++i)
-      angles.push_back(&op.getOpOperand(params.getBeginOperandIndex() + i));
+    for (unsigned i = 0; i < params.size(); ++i) {
+      auto *angle = &op.getOpOperand(params.getBeginOperandIndex() + i);
+      auto value = cudaq::opt::factory::maybeValueOfFloatConstant(angle->get());
+      if (value && tripCount)
+        constantAngles.emplace_back(angle, *value * *tripCount);
+      else if (value && constantAnglesOnly)
+        return;
+      else
+        angles.push_back(angle);
+    }
   }
   if (quantumOps.empty())
+    return;
+
+  // Without rotations the body is the identity, whatever the trip count.
+  if (angles.empty() && constantAngles.empty()) {
+    auto *cont = body.getTerminator();
+    for (auto arg : body.getArguments())
+      if (isa<cudaq::quake::WireType>(arg.getType()))
+        cont->setOperand(arg.getArgNumber(), arg);
+    for (auto *op : llvm::reverse(quantumOps))
+      op->erase();
+    return;
+  }
+
+  if (nonEmptyLoopsOnly && !loop.isPostConditional() &&
+      tripCount.value_or(0) == 0)
     return;
 
   // Rebuild the loop with one more loop-carried value per angle, its sum.
@@ -128,6 +171,10 @@ static void hoistPhaseInvariantBody(cudaq::cc::LoopOp loop) {
   }
   for (auto [i, angle] : llvm::enumerate(angles))
     angle->set(newLoop.getResult(numResults + i));
+  builder.setInsertionPoint(newLoop);
+  for (auto [angle, value] : constantAngles)
+    angle->set(cudaq::opt::factory::createFloatConstant(
+        loc, builder, value, cast<FloatType>(angle->get().getType())));
 
   for (unsigned i = 0; i < numResults; ++i) {
     Value replacement = newLoop.getResult(i);
@@ -158,7 +205,7 @@ public:
     SmallVector<cudaq::cc::LoopOp> loops;
     func.walk([&](cudaq::cc::LoopOp loop) { loops.push_back(loop); });
     for (auto loop : loops)
-      hoistPhaseInvariantBody(loop);
+      hoistPhaseInvariantBody(loop, constantAnglesOnly, nonEmptyLoopsOnly);
   }
 };
 } // namespace

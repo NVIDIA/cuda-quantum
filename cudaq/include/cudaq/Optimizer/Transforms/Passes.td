@@ -1140,16 +1140,29 @@ def HoistPhaseInvariantOps
   let summary = "Hoist phase-invariant loop bodies out of their loops.";
 
   let description = [{
-    A `cc.loop` body built from Swap, NOT, CNOT, `quake.rz` and `quake.phase`
-    ops is phase invariant if every loop-carried wire ends each iteration with
-    the phase it started with. The body is then a diagonal unitary, and its
-    iterations commute. The body's quantum ops are applied once after the loop,
-    with each rotation angle replaced by its sum over the iterations, which is
-    carried by the loop.
+    A `cc.loop` body is phase invariant if every loop-carried wire has the same
+    phase after an iteration as before. Each iteration is then a diagonal
+    unitary, and the iterations commute, so the body's quantum ops can be
+    applied once after the loop with each rotation angle replaced by its sum
+    over the iterations. The loop carries these sums; a constant angle in a
+    loop with a constant trip count becomes a single constant instead. A body
+    without rotations is the identity and is removed.
 
-    Operates on `!quake.wire` SSA values. Loops whose body contains named
-    Z-axis rotations (`quake.s`, `quake.t`, `quake.z`) are left unchanged.
+    The loop is left forwarding its wires unchanged; run canonicalization
+    afterwards to remove them.
+
+    Operates on `!quake.wire` value semantics.
   }];
+
+  let options = [
+    Option<"constantAnglesOnly", "constant-angles-only", "bool",
+      /*default=*/"false",
+      "Skip loops where hoisting would make a constant angle non-constant, "
+      "i.e., whose trip count is not a compile-time constant.">,
+    Option<"nonEmptyLoopsOnly", "non-empty-loops-only", "bool",
+      /*default=*/"false",
+      "Skip loops not guaranteed to run at least one iteration.">
+  ];
 
   let dependentDialects = ["cudaq::cc::CCDialect",
     "cudaq::quake::QuakeDialect", "mlir::arith::ArithDialect"];
