@@ -636,6 +636,31 @@ CUDAQ_TEST(TrajectoryWalkerTest, ZeroProbabilityTrajectoryIsSkipped) {
   }
 }
 
+/// A rare measurement outcome is kept on fp32.
+CUDAQ_TEST(TrajectoryWalkerTest, RareMeasurementOutcomeIsKept) {
+  // P(1) = sin^2(0.00065), about 4.2e-7, in each of the 64 rounds.
+  auto kernel = []() __qpu__ {
+    cudaq::qubit q;
+    for (int i = 0; i < 64; ++i) {
+      ry(0.0013, q);
+      mz(q);
+      reset(q);
+    }
+  };
+
+  cudaq::set_random_seed(42);
+  sample_options opts{.shots = 1000000, .noise = cudaq::noise_model{}};
+  opts.ptsbe.explicit_measurements = true;
+  const auto res = sample(opts, kernel);
+
+  // About 27 ones are expected.
+  std::size_t ones = 0;
+  for (const auto &[bits, count] : res.to_map())
+    ones += count * std::ranges::count(bits, '1');
+  EXPECT_GT(ones, 5);
+  EXPECT_LT(ones, 80);
+}
+
 /// `kraus_remixing` and `max_trajectories` match unremixed statistics.
 CUDAQ_TEST(TrajectoryWalkerTest, KrausRemixingAndMaxTrajectories) {
   auto adKernel = []() __qpu__ {

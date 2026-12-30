@@ -719,6 +719,14 @@ private:
            static_cast<double>(std::numeric_limits<ScalarType>::epsilon());
   }
 
+  // A measurement probability is a sum of squared amplitudes, so its rounding
+  // error is of the order of epsilon squared.
+  static double measurementZeroFloor() {
+    const double eps =
+        static_cast<double>(std::numeric_limits<ScalarType>::epsilon());
+    return eps * eps;
+  }
+
   // Apply queued gates and Kraus operators and flush the simulator queue.
   // Raw jump operators (`pbar <= 1e-12`, which can underflow) and scaled
   // non-unitary ops whose cumulative log norm gain exceeds `kMaxLogNormGain`
@@ -954,7 +962,7 @@ private:
     flushQueue(node.queuedOperators);
     const auto probs = walker_.expectations(kZProjectors, {qubit});
     const auto occupied =
-        splitDraws(probs, node.draws, projectorZeroFloor(), splitRng_, [&] {
+        splitDraws(probs, node.draws, measurementZeroFloor(), splitRng_, [&] {
           return std::string(isReset ? "reset" : "mid-circuit measurement") +
                  " at trace index " + std::to_string(ti) + " qubit " +
                  std::to_string(qubit);
