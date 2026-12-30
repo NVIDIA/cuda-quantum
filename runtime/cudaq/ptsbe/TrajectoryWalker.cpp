@@ -14,6 +14,7 @@
 #include "common/ExecutionContext.h"
 #include "cudaq/runtime/logger/logger.h"
 #include "cudaq/simulators.h"
+#include <Eigen/Dense>
 #include <algorithm>
 #include <cassert>
 #include <charconv>
@@ -30,6 +31,7 @@
 #include <string>
 #include <string_view>
 #include <tuple>
+#include <type_traits>
 #include <unordered_map>
 #include <unordered_set>
 #include <utility>
@@ -189,6 +191,32 @@ private:
   std::deque<std::size_t> fifoOrder_;
 };
 
+// A residual operator R = U D U^dagger, with D diagonal and >= 0.
+struct ResidualEigenbasis {
+  // U^dagger
+  std::vector<std::complex<double>> toBasis;
+  // U
+  std::vector<std::complex<double>> fromBasis;
+  // D
+  std::vector<std::complex<double>> spectrum;
+};
+
+ResidualEigenbasis
+makeResidualEigenbasis(const std::vector<std::complex<double>> &matrix) {
+  using Matrix = Eigen::Matrix<std::complex<double>, Eigen::Dynamic,
+                               Eigen::Dynamic, Eigen::RowMajor>;
+  const auto dim = static_cast<Eigen::Index>(std::sqrt(matrix.size()));
+  const Eigen::Map<const Matrix> r(matrix.data(), dim, dim);
+  const Eigen::SelfAdjointEigenSolver<Matrix> solver(r);
+  const Matrix u = solver.eigenvectors();
+  const Matrix uDagger = u.adjoint();
+  const Matrix d = solver.eigenvalues().cwiseMax(0.0).asDiagonal();
+  const auto toVector = [](const Matrix &m) {
+    return std::vector<std::complex<double>>(m.data(), m.data() + m.size());
+  };
+  return {toVector(uDagger), toVector(u), toVector(d)};
+}
+
 struct PreparedNoiseSite {
   std::size_t circuitLocation = 0;
   std::vector<std::size_t> walkerTargets;
@@ -204,6 +232,8 @@ struct PreparedNoiseSite {
   std::vector<std::vector<std::complex<double>>> residualPovm;
   // Whether every residual operator is diagonal with entries >= 0.
   bool residualIsDiagonal = false;
+  // Eigenbasis of each residual operator, filled when one is not diagonal.
+  std::vector<ResidualEigenbasis> residualEigenbases;
 };
 
 // Whether `matrix` (row-major, `dim` x `dim`) is diagonal with entries >= 0.
@@ -300,6 +330,9 @@ prepareNoiseSites(std::span<const TraceInstruction> trace,
           item.residualPovm.push_back(op.data);
         item.residualIsDiagonal =
             std::ranges::all_of(item.residualPovm, isNonNegativeDiagonal);
+        if (!item.residualIsDiagonal)
+          for (const auto &op : item.residualPovm)
+            item.residualEigenbases.push_back(makeResidualEigenbasis(op));
       }
     }
 
@@ -743,6 +776,26 @@ private:
     return eps * eps;
   }
 
+  // On fp32, the expectation of a non-diagonal operator is only good to
+  // about epsilon. Compute the small ones again in the eigenbasis of the
+  // operator, where they are sums of squared amplitudes. Returns whether the
+  // values in `raw` are now that accurate.
+  bool refineSmallExpectations(const PreparedNoiseSite &site,
+                               std::vector<double> &raw) {
+    if (!std::is_same_v<ScalarType, float>)
+      return false;
+    const double floor = projectorZeroFloor();
+    for (std::size_t i = 0; i < raw.size(); ++i) {
+      if (std::abs(raw[i]) > floor)
+        continue;
+      const auto &basis = site.residualEigenbases[i];
+      walker_.applyOperator(basis.toBasis, site.walkerTargets);
+      raw[i] = walker_.expectations({basis.spectrum}, site.walkerTargets)[0];
+      walker_.applyOperator(basis.fromBasis, site.walkerTargets);
+    }
+    return true;
+  }
+
   // Apply queued gates and Kraus operators and flush the simulator queue.
   // Raw jump operators (`pbar <= 1e-12`, which can underflow) and scaled
   // non-unitary ops whose cumulative log norm gain exceeds `kMaxLogNormGain`
@@ -1133,13 +1186,13 @@ private:
           throw std::runtime_error("[ptsbe] Residual token at trace index " +
                                    std::to_string(ti) +
                                    " has no residual POVM operators.");
-        const auto raw =
-            walker_.expectations(site.residualPovm, site.walkerTargets);
+        auto raw = walker_.expectations(site.residualPovm, site.walkerTargets);
         // A diagonal operator gives a sum of squared amplitudes, as a
         // measurement does.
-        const double zeroFloor = site.residualIsDiagonal
-                                     ? measurementZeroFloor()
-                                     : projectorZeroFloor();
+        const bool accurate =
+            site.residualIsDiagonal || refineSmallExpectations(site, raw);
+        const double zeroFloor =
+            accurate ? measurementZeroFloor() : projectorZeroFloor();
         const auto occupied =
             splitDraws(raw, node.draws, zeroFloor, splitRng_, [&] {
               return "residual site at trace index " + std::to_string(ti);

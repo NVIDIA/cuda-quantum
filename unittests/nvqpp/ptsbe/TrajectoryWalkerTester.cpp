@@ -751,6 +751,46 @@ CUDAQ_TEST(TrajectoryWalkerTest, RareOutcomeIsKeptWithFullDephasing) {
   }
 }
 
+/// A rare outcome is kept on fp32 when the residual operators are not
+/// diagonal.
+CUDAQ_TEST(TrajectoryWalkerTest, RareOutcomeIsKeptWithXDephasing) {
+  // P(1) = sin^2(0.00065), about 4.2e-7, in each of the 64 rounds.
+  auto kernel = []() __qpu__ {
+    cudaq::qubit q;
+    for (int i = 0; i < 64; ++i) {
+      h(q);
+      rz(0.0013, q);
+      h(q);
+      mz(q);
+      reset(q);
+    }
+  };
+  // Dephasing in the X basis: projectors on |+> and |->. It keeps the
+  // probabilities of the X measurement that follows.
+  cudaq::noise_model dephasing;
+  dephasing.add_all_qubit_channel(
+      "rz", cudaq::kraus_channel(std::vector<cudaq::kraus_op>{
+                cudaq::kraus_op({0.5, 0.5, 0.5, 0.5}),
+                cudaq::kraus_op({0.5, -0.5, -0.5, 0.5})}));
+
+  const auto countOnes = [&](const cudaq::noise_model &noise) {
+    cudaq::set_random_seed(42);
+    sample_options opts{.shots = 1000000, .noise = noise};
+    opts.ptsbe.explicit_measurements = true;
+    std::size_t ones = 0;
+    for (const auto &[bits, count] : sample(opts, kernel).to_map())
+      ones += count * std::ranges::count(bits, '1');
+    return ones;
+  };
+
+  // About 27 ones are expected.
+  for (const auto ones :
+       {countOnes(cudaq::noise_model{}), countOnes(dephasing)}) {
+    EXPECT_GT(ones, 5);
+    EXPECT_LT(ones, 80);
+  }
+}
+
 /// `kraus_remixing` and `max_trajectories` match unremixed statistics.
 CUDAQ_TEST(TrajectoryWalkerTest, KrausRemixingAndMaxTrajectories) {
   auto adKernel = []() __qpu__ {
