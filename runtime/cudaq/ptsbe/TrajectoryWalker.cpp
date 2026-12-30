@@ -1263,7 +1263,8 @@ runWalkerTyped(nvqir::CircuitSimulatorBase<ScalarType> &simulator,
   } else {
     // Non-proportional allocation (UNIFORM / biased) needs all merged leaves
     // before allocating shots, so walk first and replay afterwards.
-    const std::size_t targetDraws = options.max_trajectories.value_or(shots);
+    // `max_trajectories` does not limit the draws of the walk.
+    const std::size_t targetDraws = shots;
     for (const auto &tape : batch.trajectories) {
       if (cannotOccur(tape))
         continue;

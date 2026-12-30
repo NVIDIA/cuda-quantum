@@ -636,6 +636,33 @@ CUDAQ_TEST(TrajectoryWalkerTest, ZeroProbabilityTrajectoryIsSkipped) {
   }
 }
 
+/// `max_trajectories` does not hide a mid-circuit measurement outcome.
+CUDAQ_TEST(TrajectoryWalkerTest, MaxTrajectoriesKeepsMeasurementOutcomes) {
+  auto kernel = []() __qpu__ {
+    cudaq::qubit q;
+    h(q);
+    mz(q);
+    reset(q);
+    mz(q);
+  };
+
+  using Type = ShotAllocationStrategy::Type;
+  for (auto type : {Type::PROPORTIONAL, Type::UNIFORM, Type::HIGH_WEIGHT_BIAS,
+                    Type::LOW_WEIGHT_BIAS}) {
+    cudaq::set_random_seed(42);
+    sample_options opts{.shots = 1000, .noise = cudaq::noise_model{}};
+    opts.ptsbe.max_trajectories = 1;
+    opts.ptsbe.explicit_measurements = true;
+    opts.ptsbe.return_execution_data = true;
+    opts.ptsbe.shot_allocation = ShotAllocationStrategy(type);
+    const auto res = sample(opts, kernel);
+    EXPECT_GT(res.count("00"), 300);
+    EXPECT_GT(res.count("10"), 300);
+    EXPECT_EQ(res.count("00") + res.count("10"), 1000);
+    EXPECT_EQ(res.execution_data().trajectories.size(), 2);
+  }
+}
+
 /// A rare measurement outcome is kept on fp32.
 CUDAQ_TEST(TrajectoryWalkerTest, RareMeasurementOutcomeIsKept) {
   // P(1) = sin^2(0.00065), about 4.2e-7, in each of the 64 rounds.
