@@ -424,9 +424,10 @@ without a measurement is rejected with this option.
 Mid-Circuit Measurement and Reset
 ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
 
-A measurement is mid-circuit when a later gate, ``reset`` or measurement acts
-on its qubit. PTSBE supports mid-circuit measurements and ``reset``, for
-example to measure and reuse an ancilla qubit over several rounds:
+A measurement is mid-circuit when a later gate, ``reset``, measurement or
+``apply_noise`` acts on its qubit. PTSBE supports mid-circuit measurements
+and ``reset``, for example to measure and reuse an ancilla qubit over several
+rounds:
 
 - A mid-circuit measurement collapses the state. Its outcome is drawn at
   random from the state at that point. A trajectory whose outcomes differ is
