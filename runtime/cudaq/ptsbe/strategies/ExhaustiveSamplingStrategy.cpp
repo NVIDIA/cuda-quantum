@@ -20,10 +20,23 @@ cudaq::ptsbe::detail::enumerateLexicographic(
 
   const bool has_mapping = !index_mapping.empty();
 
-  std::vector<std::size_t> operator_counts;
-  operator_counts.reserve(noise_points.size());
-  for (const auto &np : noise_points)
-    operator_counts.push_back(np.channel.size());
+  // An operator with zero probability cannot occur, so it is left out.
+  std::vector<std::vector<std::size_t>> allowed(noise_points.size());
+  std::size_t total = 1;
+  for (std::size_t i = 0; i < noise_points.size(); ++i) {
+    const auto &channel = noise_points[i].channel;
+    for (std::size_t pos = 0; pos < channel.size(); ++pos) {
+      const std::size_t op_idx = has_mapping ? index_mapping[i][pos] : pos;
+      if (channel.probabilities[op_idx] > 0.0)
+        allowed[i].push_back(op_idx);
+    }
+    if (allowed[i].empty())
+      return results;
+    // Number of trajectories left, capped at the limit.
+    total =
+        total > limit / allowed[i].size() ? limit : total * allowed[i].size();
+  }
+  limit = std::min(limit, total);
 
   results.reserve(limit);
   std::vector<std::size_t> indices(noise_points.size(), 0);
@@ -35,8 +48,7 @@ cudaq::ptsbe::detail::enumerateLexicographic(
 
     for (std::size_t i = 0; i < noise_points.size(); ++i) {
       const auto &np = noise_points[i];
-      std::size_t op_idx =
-          has_mapping ? index_mapping[i][indices[i]] : indices[i];
+      std::size_t op_idx = allowed[i][indices[i]];
 
       bool error = !np.channel.is_identity_op(op_idx);
       selections.push_back(KrausSelection{np.circuit_location, np.qubits,
@@ -52,7 +64,7 @@ cudaq::ptsbe::detail::enumerateLexicographic(
 
     for (std::size_t i = 0; i < indices.size(); ++i) {
       indices[i]++;
-      if (indices[i] < operator_counts[i])
+      if (indices[i] < allowed[i].size())
         break;
       indices[i] = 0;
     }

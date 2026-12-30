@@ -608,6 +608,42 @@ TEST(ExhaustiveSamplingStrategyTest, CapsAtMaxTrajectories) {
   EXPECT_EQ(trajectories.size(), 2);
 }
 
+// A bit flip with probability 1 leaves only the X operator.
+static std::vector<NoisePoint> createCertainFlipNoisePoints() {
+  std::vector<NoisePoint> noise_points;
+  for (std::size_t q = 0; q < 2; ++q) {
+    NoisePoint np;
+    np.circuit_location = q;
+    np.qubits = {q};
+    np.op_name = "x";
+    np.channel = cudaq::bit_flip_channel(1.0);
+    noise_points.push_back(np);
+  }
+  return noise_points;
+}
+
+TEST(ExhaustiveSamplingStrategyTest, SkipsZeroProbabilityOperators) {
+  auto noise_points = createCertainFlipNoisePoints();
+  ExhaustiveSamplingStrategy strategy;
+
+  for (std::size_t cap : {1, 100}) {
+    auto trajectories = strategy.generateTrajectories(noise_points, cap);
+    ASSERT_EQ(trajectories.size(), 1);
+    EXPECT_DOUBLE_EQ(trajectories[0].probability, 1.0);
+    for (const auto &selection : trajectories[0].kraus_selections)
+      EXPECT_EQ(selection.kraus_operator_index, 1);
+  }
+}
+
+TEST(OrderedSamplingStrategyTest, SkipsZeroProbabilityOperators) {
+  auto noise_points = createCertainFlipNoisePoints();
+  OrderedSamplingStrategy strategy;
+
+  auto trajectories = strategy.generateTrajectories(noise_points, 100);
+  ASSERT_EQ(trajectories.size(), 1);
+  EXPECT_DOUBLE_EQ(trajectories[0].probability, 1.0);
+}
+
 TEST(ExhaustiveSamplingStrategyTest, ThreeOperators) {
   auto noise_points = createThreeOperatorNoisePoints();
   ExhaustiveSamplingStrategy strategy;
