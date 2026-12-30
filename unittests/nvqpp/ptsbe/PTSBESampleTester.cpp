@@ -1172,6 +1172,20 @@ CUDAQ_TEST(PTSBESampleTest, InlineApplyNoiseKeepsItsPlace) {
   EXPECT_EQ(result.count("1"), 50);
 }
 
+// Qubits allocated from an initial state are rejected.
+CUDAQ_TEST(PTSBESampleTest, RejectsInitialState) {
+  auto kernel = []() __qpu__ {
+    cudaq::qvector q(std::vector<cudaq::complex>{0.0, 1.0});
+    mz(q);
+  };
+  try {
+    sample(sample_options{.shots = 10}, kernel);
+    FAIL() << "Expected an error for the initial state.";
+  } catch (const std::runtime_error &e) {
+    EXPECT_NE(std::string(e.what()).find("initial state"), std::string::npos);
+  }
+}
+
 // ============================================================================
 // SEQUENTIAL DATA TESTS
 // ============================================================================

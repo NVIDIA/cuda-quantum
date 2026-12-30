@@ -91,6 +91,12 @@ public:
     numAllocatedQudits = std::max(numAllocatedQudits, id + 1);
   }
 
+  /// @brief Record that qudits were allocated from an initial state.
+  void recordInitialState() { initialState = true; }
+
+  /// @brief Whether any qudit was allocated from an initial state.
+  bool hasInitialState() const { return initialState; }
+
   /// @brief Number of qudits, counting allocated ones no instruction uses.
   auto getNumAllocatedQudits() const {
     return std::max(numQudits, numAllocatedQudits);
@@ -105,6 +111,7 @@ public:
 private:
   std::size_t numQudits = 0;
   std::size_t numAllocatedQudits = 0;
+  bool initialState = false;
   std::vector<Instruction> instructions;
 };
 

@@ -37,6 +37,12 @@ void validatePTSBEKernel(const std::string &kernelName,
         "' contains conditional logic based on measurement outcomes. "
         "The gate sequence must be deterministic for pre-trajectory sampling.");
   }
+  if (traced.trace.hasInitialState())
+    throw std::runtime_error(
+        "PTSBE does not support qubits allocated from an initial state. "
+        "Kernel '" +
+        displayName(kernelName) +
+        "' allocates qubits from a state. Prepare the state with gates.");
 }
 
 void validatePTSBETrace(const std::string &kernelName,

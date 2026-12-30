@@ -178,6 +178,17 @@ def test_ptsbe_sample_non_proportional_needs_batches(depol_noise, bell_kernel):
                            qubit_batch_sizes=0)
 
 
+def test_ptsbe_sample_rejects_initial_state():
+
+    @cudaq.kernel
+    def kernel():
+        q = cudaq.qvector([0.0, 1.0])
+        mz(q)
+
+    with pytest.raises(RuntimeError, match="initial state"):
+        cudaq.ptsbe.sample(kernel, noise_model=cudaq.NoiseModel())
+
+
 def test_ptsbe_sample_non_proportional_not_supported(depol_noise, bell_kernel):
     # Only the `tensornet` target has the non-proportional mode.
     with pytest.raises(RuntimeError, match="not supported on this target"):

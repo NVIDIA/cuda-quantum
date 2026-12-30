@@ -526,6 +526,9 @@ PTSBE rejects the following with an error that names the cause:
    * - A measurement result stored in a variable
      - For example ``r = mz(q[0])`` (``auto r = mz(q[0]);``), even if it is
        not used. PTSBE returns a single global register.
+   * - Qubits allocated from an initial state
+     - For example ``cudaq.qvector([0.0, 1.0])``. Prepare the state with
+       gates.
    * - A mid-circuit measurement without ``explicit_measurements=True``
      - Set ``explicit_measurements=True`` so every measurement is recorded in
        order.

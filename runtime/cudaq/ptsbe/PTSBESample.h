@@ -51,7 +51,8 @@ namespace cudaq::ptsbe::detail {
 
 /// @brief Validate kernel eligibility for PTSBE execution
 ///
-/// Rejects operations that depend on a measurement result.
+/// Rejects operations that depend on a measurement result and qubits
+/// allocated from an initial state.
 ///
 /// @param kernelName Name of the kernel being validated
 /// @param traced Result of tracing the kernel with the `tracer_policy`
