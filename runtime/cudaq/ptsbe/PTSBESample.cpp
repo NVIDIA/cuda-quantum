@@ -146,6 +146,11 @@ findMidCircuitMeasurements(std::span<const TraceInstruction> trace) {
     const auto &inst = trace[i];
     switch (inst.type) {
     case TraceInstructionType::Noise:
+      // Only `apply_noise` counts as a later use.
+      if (!inst.from_apply_noise)
+        break;
+      usedLater.insert(inst.targets.begin(), inst.targets.end());
+      usedLater.insert(inst.controls.begin(), inst.controls.end());
       break;
     case TraceInstructionType::Measurement:
       if (std::ranges::any_of(inst.targets,
@@ -195,7 +200,8 @@ static void convertTraceInstruction(const cudaq::Trace::Instruction &inst,
       if (!channel.is_unitary_mixture())
         channel.generateUnitaryParameters();
       result.push_back({TraceInstructionType::Noise, inst.name, targets,
-                        controls, inst.params, std::move(channel)});
+                        controls, inst.params, std::move(channel),
+                        /*from_apply_noise=*/true});
     }
     return;
   }

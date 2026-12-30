@@ -136,8 +136,8 @@ extractMeasureQubits(std::span<const TraceInstruction> trace,
 
 /// @brief Find the mid-circuit measurements in a PTSBE trace
 ///
-/// A measurement is mid-circuit when a later gate, reset or measurement acts
-/// on one of its qubits. Noise entries are ignored.
+/// A measurement is mid-circuit when a later gate, reset, measurement or
+/// `apply_noise` acts on one of its qubits.
 ///
 /// @param trace PTSBE trace
 /// @return Trace indices of the mid-circuit measurements, in order

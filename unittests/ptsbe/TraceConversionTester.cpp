@@ -380,6 +380,43 @@ CUDAQ_TEST(TraceConversionTest, ApplyNoiseAfterMidCircuitMeasurementStays) {
   EXPECT_EQ(names, expected);
 }
 
+/// `apply_noise` after the last measurement makes it mid-circuit.
+CUDAQ_TEST(TraceConversionTest, ApplyNoiseAfterLastMeasurementIsMidCircuit) {
+  cudaq::Trace trace;
+  trace.appendInstruction("x", {}, {}, {{2, 0}});
+  trace.appendMeasurement("mz", {{2, 0}});
+  trace.appendNoiseInstruction(cudaq::phase_flip_channel::get_key(),
+                               "phase_flip_channel", {0.2}, {}, {{2, 0}});
+  cudaq::noise_model noise;
+  noise.add_all_qubit_channel("mz", cudaq::bit_flip_channel(0.1));
+  const auto converted = cudaq::ptsbe::detail::buildPTSBETrace(trace, noise);
+
+  // Only the `mz` noise moves before the measurement.
+  std::vector<std::string> names;
+  for (const auto &inst : converted)
+    names.push_back(inst.name);
+  const std::vector<std::string> expected{"x", "bit_flip_channel", "mz",
+                                          "phase_flip_channel"};
+  EXPECT_EQ(names, expected);
+  EXPECT_FALSE(converted[1].from_apply_noise);
+  EXPECT_TRUE(converted[3].from_apply_noise);
+  EXPECT_EQ(cudaq::ptsbe::detail::findMidCircuitMeasurements(converted),
+            (std::vector<std::size_t>{2}));
+}
+
+/// `apply_noise` on another qubit leaves a final measurement final.
+CUDAQ_TEST(TraceConversionTest, ApplyNoiseOnOtherQubitKeepsFinalMeasurement) {
+  cudaq::Trace trace;
+  trace.appendMeasurement("mz", {{2, 0}});
+  trace.appendNoiseInstruction(cudaq::phase_flip_channel::get_key(),
+                               "phase_flip_channel", {0.2}, {}, {{2, 1}});
+  trace.appendMeasurement("mz", {{2, 1}});
+  cudaq::noise_model noise;
+  const auto converted = cudaq::ptsbe::detail::buildPTSBETrace(trace, noise);
+  EXPECT_TRUE(
+      cudaq::ptsbe::detail::findMidCircuitMeasurements(converted).empty());
+}
+
 /// `mx` and `my` reach the trace as a basis change and `mz`.
 CUDAQ_TEST(TraceConversionTest, MxMyAreBasisChangeAndMz) {
   const auto trace = ptsbeTraceOf([]() {

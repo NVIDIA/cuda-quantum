@@ -72,6 +72,9 @@ struct TraceInstruction {
   /// @brief Noise channel (populated only for Noise instructions)
   std::optional<cudaq::kraus_channel> channel;
 
+  /// @brief True for noise added with `apply_noise` in the kernel
+  bool from_apply_noise = false;
+
   /// @brief Default constructor
   TraceInstruction() = default;
 
@@ -80,10 +83,11 @@ struct TraceInstruction {
                    std::vector<std::size_t> targets,
                    std::vector<std::size_t> controls,
                    std::vector<double> params,
-                   std::optional<cudaq::kraus_channel> channel = std::nullopt)
+                   std::optional<cudaq::kraus_channel> channel = std::nullopt,
+                   bool from_apply_noise = false)
       : type(type), name(std::move(name)), targets(std::move(targets)),
         controls(std::move(controls)), params(std::move(params)),
-        channel(std::move(channel)) {}
+        channel(std::move(channel)), from_apply_noise(from_apply_noise) {}
 };
 
 /// @brief Alias for the PTSBE instruction sequence.

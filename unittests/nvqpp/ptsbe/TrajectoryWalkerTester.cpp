@@ -300,6 +300,26 @@ CUDAQ_TEST(TrajectoryWalkerTest, MidCircuitMeasurementWithNoTerminalMeasure) {
   EXPECT_EQ(res.sequential_data().size(), shots);
 }
 
+/// `apply_noise` after the last measurement does not change the recorded bit.
+CUDAQ_TEST(TrajectoryWalkerTest, AppliedNoiseAfterLastMeasurementKeepsBit) {
+  auto kernel = []() __qpu__ {
+    cudaq::qubit q;
+    x(q);
+    mz(q);
+    cudaq::apply_noise<cudaq::amplitude_damping_channel>(1.0, q);
+  };
+
+  const std::size_t shots = 200;
+  sample_options opts{.shots = shots};
+  opts.ptsbe.explicit_measurements = true;
+  const auto res = sample(opts, kernel);
+  EXPECT_EQ(res.get_total_shots(), shots);
+  EXPECT_EQ(res.count("1"), shots);
+
+  // Mid-circuit, so it needs `explicit_measurements`.
+  EXPECT_ANY_THROW(sample(sample_options{.shots = shots}, kernel));
+}
+
 /// Snapshot cache hit, tight-budget FIFO eviction, oversized-state fallback,
 /// and zero-budget prefix replay produce consistent seeded results on a noisy
 /// multi-split tree with MCM and reset.
