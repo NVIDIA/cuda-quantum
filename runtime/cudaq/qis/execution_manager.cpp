@@ -105,8 +105,8 @@ void ExecutionManager::finalizeExecutionContext(ExecutionContext &ctx) {
   // The execution context is no longer a result channel: every result-bearing
   // policy returns its result by value from the typed launch path. This
   // adapter therefore only serves the policies that have no result to deliver
-  // (tracer, extract-state, resource counting, ...). Throw an error if a policy
-  // object other than `other_policies` reaches here.
+  // (extract-state, evolve). Throw an error if a policy object other than
+  // `other_policies` reaches here.
   policies::withPolicy(ctx.name, [&](auto policy) {
     if constexpr (std::is_same_v<decltype(policy), other_policies>) {
       cudaq::finalize_execution_manager(*this, policy, ctx);

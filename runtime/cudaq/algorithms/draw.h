@@ -41,7 +41,12 @@ cudaq::Trace traceFromKernel(KernelFunctor &&kernel, quantum_platform &platform,
     return Trace();
   }
 
-  return detail::launch(tracer_policy{}, /*qpu_id=*/0, platform,
+  // Passing the noise makes no difference to the output of draw (apply_noise is
+  // never printed anyway), but suppresses an otherwise misleading warning.
+  tracer_policy policy;
+  policy.noiseModel = platform.get_noise(/*qpu_id=*/0);
+
+  return detail::launch(std::move(policy), /*qpu_id=*/0, platform,
                         std::forward<KernelFunctor>(kernel),
                         std::forward<Args>(args)...)
       .trace;
@@ -85,7 +90,7 @@ std::string extractTraceLatex(KernelFunctor &&kernel) {
 /// ...
 /// std::cout << cudaq::contrib::draw(bell_pair);
 /// /* Output:
-///      ╭───╮     
+///      ╭───╮
 /// q0 : ┤ h ├──●──
 ///      ╰───╯╭─┴─╮
 /// q1 : ─────┤ x ├
@@ -103,7 +108,7 @@ std::string extractTraceLatex(KernelFunctor &&kernel) {
 ///      ╭───╮╭──────────╮
 /// q0 : ┤ h ├┤ ry(0.59) ├
 ///      ╰───╯╰──────────╯
-/// */      
+/// */
 /// \endcode
 ///
 /// @note This function is only available when using simulator backends.

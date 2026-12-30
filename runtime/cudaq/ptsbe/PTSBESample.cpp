@@ -23,8 +23,7 @@ namespace cudaq::ptsbe::detail {
 
 void validatePTSBEKernel(const std::string &kernelName,
                          const tracer_result &traced) {
-  if (cudaq::kernelHasConditionalFeedback(kernelName) ||
-      traced.hasConditionalsOnMeasureResults) {
+  if (traced.hasConditionalsOnMeasureResults) {
     throw std::runtime_error(
         "PTSBE does not support mid-circuit measurements or dynamic circuits. "
         "Kernel '" +

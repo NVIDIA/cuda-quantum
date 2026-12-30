@@ -33,7 +33,7 @@ struct tracer_policy {
   std::string kernelName;
 
   /// Noise model used to resolve the channels of `apply_noise` calls within the
-  /// kernel. Only used by PTSBE.
+  /// kernel.
   const noise_model *noiseModel = nullptr;
 
   friend CompileOptions get_compile_options_impl(const tracer_policy &);
