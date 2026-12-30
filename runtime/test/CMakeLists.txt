@@ -53,7 +53,6 @@ add_executable(profile_stages Regress/profile_stages.cpp
                ${CMAKE_SOURCE_DIR}/runtime/internal/compiler/PassPipeline.cpp
                ${CMAKE_SOURCE_DIR}/runtime/internal/compiler/LoweringHandler.cpp
                ${CMAKE_SOURCE_DIR}/runtime/internal/compiler/QuakeMappedHandler.cpp
-               ${CMAKE_SOURCE_DIR}/runtime/internal/compiler/QuakeReferenceSemanticsHandler.cpp
                ${CMAKE_SOURCE_DIR}/runtime/internal/compiler/QuakeUnmappedHandler.cpp)
 target_include_directories(profile_stages PRIVATE
                            ${CMAKE_SOURCE_DIR}/runtime/internal/compiler/include
@@ -74,7 +73,6 @@ add_executable(profile_providers Regress/profile_providers.cpp
                ${CMAKE_SOURCE_DIR}/runtime/internal/compiler/PassPipeline.cpp
                ${CMAKE_SOURCE_DIR}/runtime/internal/compiler/LoweringHandler.cpp
                ${CMAKE_SOURCE_DIR}/runtime/internal/compiler/QuakeMappedHandler.cpp
-               ${CMAKE_SOURCE_DIR}/runtime/internal/compiler/QuakeReferenceSemanticsHandler.cpp
                ${CMAKE_SOURCE_DIR}/runtime/internal/compiler/QuakeUnmappedHandler.cpp)
 target_include_directories(profile_providers PRIVATE
                            ${CMAKE_SOURCE_DIR}/runtime/internal/compiler/include

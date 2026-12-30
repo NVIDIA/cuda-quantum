@@ -146,10 +146,6 @@ const LoweringHandler *selectLoweringHandler(
 /// The compiler's built-in lowering handlers, in selection order.
 std::vector<std::unique_ptr<LoweringHandler>> makeBuiltinLoweringHandlers();
 
-/// The built-in generic handler lowering to the quake-reference-semantics
-/// profile.
-std::unique_ptr<LoweringHandler> makeQuakeReferenceSemanticsHandler();
-
 /// The built-in handler lowering to the `quake-unmapped` profile.
 std::unique_ptr<LoweringHandler> makeQuakeUnmappedHandler();
 

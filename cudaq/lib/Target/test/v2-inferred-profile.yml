@@ -19,17 +19,22 @@ config:
 compile-target:
   stages:
     - ir-output-profile:
-        name: quake-reference-semantics
+        name: quake-unmapped
         options:
           basis-gates: ["h", "rz", "x(1)"]
+          cost-model: two-qubit-gate-count
           measurement-type: single-qubit
           reset-after-measure: true
   codegen: qir-adaptive
 
 # PARSE: name: lit-v2-inferred
-# PARSE:   stage: ir-output-profile=quake-reference-semantics lowering=inferred
+# PARSE:   stage: ir-output-profile=quake-unmapped lowering=inferred
 # PARSE-NEXT:     options:
 # PARSE-NEXT:       basis-gates: ["h", "rz", "x(1)"]
+# PARSE-NEXT:       approximation-tolerance: 0
+# PARSE-NEXT:       cost-model: two-qubit-gate-count
+# PARSE-NEXT:       unroll-loops: all
+# PARSE-NEXT:       max-unroll-iterations: 1024
 # PARSE-NEXT:       measurement-type: single-qubit
 # PARSE-NEXT:       reset-after-measure: true
 # PARSE:   codegen-emission: qir-adaptive

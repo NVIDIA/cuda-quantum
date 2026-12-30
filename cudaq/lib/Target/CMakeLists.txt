@@ -61,7 +61,6 @@ add_library(CUDAQTargetYamlObjects OBJECT
   Yaml/TargetConfigSchema.cpp
   Yaml/v1/TargetConfigV1.cpp
   Yaml/v2/QuakeMappedProfileYaml.cpp
-  Yaml/v2/QuakeReferenceSemanticsProfileYaml.cpp
   Yaml/v2/QuakeUnmappedProfileYaml.cpp
   Yaml/v2/TargetConfigV2.cpp
 )

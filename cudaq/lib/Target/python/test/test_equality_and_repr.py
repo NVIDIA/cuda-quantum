@@ -10,13 +10,12 @@ import pytest
 
 from cudaq.core._target import (CompilationStage, CompileTarget,
                                 CustomPipelineLowering, QuakeMappedProfile,
-                                QuakeReferenceSemanticsProfile,
-                                UncheckedProfile)
+                                QuakeUnmappedProfile, UncheckedProfile)
 
 
 def test_order_matters():
-    ht = QuakeReferenceSemanticsProfile(basis_gates=["h", "t"])
-    th = QuakeReferenceSemanticsProfile(basis_gates=["t", "h"])
+    ht = QuakeUnmappedProfile(basis_gates=["h", "t"])
+    th = QuakeUnmappedProfile(basis_gates=["t", "h"])
     assert ht != th
     stages = [CompilationStage(ht), CompilationStage(th)]
     reversed_stages = list(reversed(stages))
@@ -37,11 +36,12 @@ def test_capability_flags_affect_equality():
 
 
 def test_profile_repr():
-    profile = QuakeReferenceSemanticsProfile(basis_gates=["h", "z(1)"],
-                                             measurement_type="single_qubit",
-                                             reset_after_measure=True)
-    assert repr(profile) == (
-        "QuakeReferenceSemanticsProfile(basis_gates=['h', 'z(1)'], "
+    profile = QuakeUnmappedProfile(basis_gates=["h", "z(1)"],
+                                   measurement_type="single_qubit",
+                                   reset_after_measure=True)
+    assert repr(profile).startswith(
+        "QuakeUnmappedProfile(basis_gates=['h', 'z(1)'], ")
+    assert repr(profile).endswith(
         "measurement_type='single_qubit', reset_after_measure=True)")
 
 

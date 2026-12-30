@@ -22,9 +22,8 @@ import cudaq
 from cudaq._experimental import (Codegen, CompilationStage, CompileTarget,
                                  CostModel, CustomPipelineLowering,
                                  CustomTarget, LoopUnrolling, NoiseSupport,
-                                 QuakeMappedProfile,
-                                 QuakeReferenceSemanticsProfile,
-                                 QuakeUnmappedProfile, UncheckedProfile)
+                                 QuakeMappedProfile, QuakeUnmappedProfile,
+                                 UncheckedProfile)
 from cudaq.mlir._mlir_libs._quakeDialects import cudaq_runtime
 from cudaq.mlir.ir import WalkResult
 
@@ -113,9 +112,9 @@ def test_round_trip(noise_support):
                                    low_level_pipeline="lo")),
         CompilationStage(UncheckedProfile(), CustomPipelineLowering("cse")),
         CompilationStage(
-            QuakeReferenceSemanticsProfile(["h", "z(1)"], "single_qubit",
-                                           True)),
-        CompilationStage(QuakeReferenceSemanticsProfile()),
+            QuakeUnmappedProfile(["h", "z(1)"],
+                                 measurement_type="single_qubit",
+                                 reset_after_measure=True)),
         CompilationStage(
             QuakeUnmappedProfile(["t"], 1e-3, CostModel.two_qubit_gate_count,
                                  LoopUnrolling.index_use, 7)),
@@ -180,7 +179,7 @@ def unknown_noise_support():
 
 @pytest.mark.parametrize("target", [
     CompileTarget(stages=[42]),
-    stage(QuakeReferenceSemanticsProfile(basis_gates="h")),
+    stage(QuakeUnmappedProfile(basis_gates="h")),
     fragments_with_override(),
     unknown_noise_support(),
     stage(UncheckedProfile(), "canonicalize"),
@@ -376,9 +375,8 @@ def make_static_bell_kernel():
 
 
 def compile_profile_target(kernel, controlled_gate):
-    profile = QuakeReferenceSemanticsProfile(
-        basis_gates=["h", "t", controlled_gate],
-        measurement_type="single_qubit")
+    profile = QuakeUnmappedProfile(basis_gates=["h", "t", controlled_gate],
+                                   measurement_type="single_qubit")
     target = CompileTarget(ir_output_profile=profile, codegen="qir-base")
     endpoint = CapturingEndpoint()
     set_custom_target(target, endpoint)
@@ -401,27 +399,12 @@ def test_profile_target_switching_uses_the_same_kernel_cache_safely():
     assert compile_profile_target(kernel, "z(1)") == z_ir
 
 
-def test_later_stage_cannot_add_passes_before_deploy():
-    # Single-qubit measurements add `expand-measurements` before deploy, and
-    # only the first stage may add passes there.
-    stages = [
-        CompilationStage(
-            QuakeReferenceSemanticsProfile(basis_gates=["h", "t", gate],
-                                           measurement_type="single_qubit"))
-        for gate in ("z(1)", "x(1)")
-    ]
-    set_custom_target(CompileTarget(stages=stages, codegen="qir-base"))
-    with pytest.raises(RuntimeError,
-                       match="stage 2: only the first stage may add passes"):
-        cudaq.sample(make_static_bell_kernel(), shots_count=1)
-
-
 def remote_profile_target(post_codegen_passes=""):
-    target = CompileTarget(ir_output_profile=QuakeReferenceSemanticsProfile(
-        basis_gates=["h", "x(1)"], measurement_type="single_qubit"),
-                           codegen=Codegen(
-                               "qir-adaptive:0.1:int_computations",
-                               post_codegen_passes=post_codegen_passes))
+    target = CompileTarget(
+        ir_output_profile=QuakeUnmappedProfile(basis_gates=["h", "x(1)"],
+                                               measurement_type="single_qubit"),
+        codegen=Codegen("qir-adaptive:0.1:int_computations",
+                        post_codegen_passes=post_codegen_passes))
     target.fully_specialize = True
     return target
 

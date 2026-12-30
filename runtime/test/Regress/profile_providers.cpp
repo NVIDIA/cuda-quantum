@@ -16,27 +16,39 @@
 // CHECK-NEXT: jit options: default
 // CHECK-NEXT: pre-deploy: default
 // CHECK-NEXT: post-deploy:
+// CHECK-NEXT:  decomposition{basis={h,s,t,rx,ry,rz,x,y,z,x(1)}
+// CHECK:       cc-loop-unroll
+// CHECK:       phase-folding
+// CHECK:       func.func(fuse-1q-to-u3{basis={h,s,t,rx,ry,rz,x,y,z,x(1)} commute=true commute-lookahead=64 cost=gate-count
 // CHECK-NEXT:  basis-conversion{basis={h,s,t,rx,ry,rz,x,y,z,x(1)}
 // CHECK-NEXT: post-finalize: default
 // CHECK-EMPTY:
 
+// 'expand-measurements' runs before deploy, as the latter unrolls the
+// loop over each register.
 // CHECK-LABEL: fermioniq:
 // CHECK-NEXT: jit options: default
 // CHECK-NEXT: pre-deploy:
-// CHECK-NEXT:  expand-measurements
+// CHECK-NEXT:  func.func(expand-measurements)
 // CHECK-NEXT: post-deploy:
-// CHECK-NEXT:  basis-conversion{basis={h,s,t,rx,ry,rz,x,y,z,x(1)}
+// CHECK-NEXT:  decomposition{basis={h,s,t,rx,ry,rz,x,y,z,x(1)}
+// CHECK:       cc-loop-unroll{
+// CHECK:       basis-conversion{basis={h,s,t,rx,ry,rz,x,y,z,x(1)}
 // CHECK-NEXT: post-finalize: default
 // CHECK-EMPTY:
 
+// `reset-after-measure` must run on references, so it runs before the stage
+//  converts to wires.
 // CHECK-LABEL: quantinuum:
 // CHECK-NEXT: jit options: prep.allow-early-exit=true
 // CHECK-NEXT: pre-deploy:
-// CHECK-NEXT:  expand-measurements
+// CHECK-NEXT:  func.func(expand-measurements)
 // CHECK-NEXT: post-deploy:
-// CHECK-NEXT:  basis-conversion{basis={h,s,t,rx,ry,rz,x,y,z,x(1)}
-// CHECK-NEXT: post-finalize:
 // CHECK-NEXT:  func.func(combine-quantum-alloc,qubit-reset-before-reuse)
+// CHECK-NEXT:  decomposition{basis={h,s,t,rx,ry,rz,x,y,z,x(1)}
+// CHECK:       memtoreg
+// CHECK:       basis-conversion{basis={h,s,t,rx,ry,rz,x,y,z,x(1)}
+// CHECK-NEXT: post-finalize: default
 // CHECK-EMPTY:
 
 // `quantum_machines` sets high-, mid-, and low-level pipelines and uses `nop`

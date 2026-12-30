@@ -171,11 +171,32 @@ addCostModelPasses(mlir::OpPassManager &pm,
   }
 }
 
+/// Whether \p profile needs single-qubit measurements. A reset after a
+/// measurement needs one too.
+static bool
+expandsMeasurements(const cudaq::config::QuakeUnmappedProfile &profile) {
+  return profile.measurementType ==
+             cudaq::config::MeasurementForm::single_qubit ||
+         profile.resetAfterMeasure;
+}
+
+/// Add the passes that reset each measured qubit before its reuse. Must run
+/// before any conversion to wires, because `qubit-reset-before-reuse` finds
+/// reuses of measured qubits through references.
+static void addResetPasses(mlir::OpPassManager &pm) {
+  auto &funcPM = pm.nest<mlir::func::FuncOp>();
+  funcPM.addPass(cudaq::opt::createCombineQuantumAllocations());
+  funcPM.addPass(cudaq::opt::createQubitResetBeforeReuse());
+}
+
 namespace {
 
 /// The built-in handler for the quake-unmapped profile. It picks passes from
 /// the profile's options and the level and seed in `CompileOptions`, and runs
 /// them all between deploy and finalize.
+// TODO: `expand-measurements` currently runs before deploy, which unrolls the
+// loop that it creates for each register. This means that quake-unmapped is
+// currently only supported in the first compilation stage.
 class QuakeUnmappedHandler : public cudaq_internal::compiler::LoweringHandler {
 public:
   bool supports(const cudaq::config::Profile &input,
@@ -208,10 +229,17 @@ public:
     cudaq_internal::compiler::StagePasses stagePasses;
     stagePasses.normalizesKernel = static_cast<bool>(profile.costModel);
     stagePasses.needsGateLowering = !basis.empty();
+    if (expandsMeasurements(profile))
+      stagePasses.preDeployPasses = [](mlir::OpPassManager &pm) {
+        pm.addNestedPass<mlir::func::FuncOp>(
+            cudaq::opt::createExpandMeasurementsPass());
+      };
     // Every cost model converts to wires and applies the level.
     stagePasses.postDeployPasses =
         [profile, level = static_cast<unsigned>(options.optimizationLevel),
          seed = options.seed.value_or(0)](mlir::OpPassManager &pm) {
+          if (profile.resetAfterMeasure)
+            addResetPasses(pm);
           if (profile.costModel)
             addCostModelPasses(pm, profile, level, seed);
           if (!profile.basisGates.empty()) {

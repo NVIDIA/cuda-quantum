@@ -139,17 +139,16 @@ static std::string planPipeline(const cudaq::CompileTarget &target,
 void test_multiple_stages() {
   cudaq::CompileTarget target;
   auto custom = customStage("strip-debuginfo", "sccp", "");
-  custom.irOutputProfile = cudaq::config::QuakeReferenceSemanticsProfile{};
+  custom.irOutputProfile = cudaq::config::QuakeMappedProfile{};
   target.stages.push_back(std::move(custom));
-  target.stages.push_back(
-      inferredStage(cudaq::config::QuakeReferenceSemanticsProfile{}));
+  target.stages.push_back(inferredStage(cudaq::config::QuakeMappedProfile{}));
   target.stages.push_back(customStage("", "", "loop-invariant-code-motion"));
   HandlerVector handlers;
   handlers.push_back(std::make_unique<TestHandler>());
   std::cout << planPipeline(target, handlers) << "\n";
 }
 // clang-format off
-// CHECK: {{^}}canonicalize{{.*}}strip-debuginfo,{{.*}}sccp,decomposition{{.*}}enable-patterns={handler_quake-reference-semantics_to_quake-reference-semantics}{{.*}}symbol-dce,loop-invariant-code-motion{{$}}
+// CHECK: {{^}}canonicalize{{.*}}strip-debuginfo,{{.*}}sccp,decomposition{{.*}}enable-patterns={handler_quake-mapped_to_quake-mapped}{{.*}}symbol-dce,loop-invariant-code-motion{{$}}
 // clang-format on
 
 // `getPassPipelinePlan` reports each custom pipeline at its place and the
@@ -222,9 +221,8 @@ void test_multiple_stages_rejected() {
                        customStage("", "sccp", "")},
            std::vector{customStage("", "sccp", ""),
                        customStage("strip-debuginfo", "", "")},
-           std::vector{
-               inferredStage(cudaq::config::QuakeReferenceSemanticsProfile{}),
-               overrideStage("sccp")},
+           std::vector{inferredStage(cudaq::config::QuakeMappedProfile{}),
+                       overrideStage("sccp")},
        }) {
     cudaq::CompileTarget target;
     target.stages = std::move(stages);
@@ -241,8 +239,7 @@ void test_multiple_stages_rejected() {
 // later handlers are never consulted.
 void test_first_supporting_handler_wins() {
   cudaq::CompileTarget target;
-  target.stages.push_back(
-      inferredStage(cudaq::config::QuakeReferenceSemanticsProfile{}));
+  target.stages.push_back(inferredStage(cudaq::config::QuakeMappedProfile{}));
   HandlerVector handlers;
   auto *first = static_cast<TestHandler *>(
       handlers.emplace_back(std::make_unique<TestHandler>(/*supported=*/false))
@@ -256,7 +253,7 @@ void test_first_supporting_handler_wins() {
   std::cout << "second handler calls: " << second->calls << "\n";
   std::cout << "last handler calls: " << last->calls << "\n";
 }
-// CHECK: enable-patterns={handler_unchecked_to_quake-reference-semantics}
+// CHECK: enable-patterns={handler_unchecked_to_quake-mapped}
 // first handler probed once; unsupported and returns no pipeline
 // CHECK: first handler calls: 1{{$}}
 // second handler probed to check support and called once to construct
@@ -268,19 +265,17 @@ void test_first_supporting_handler_wins() {
 // diagnostic identifying the stage and profiles.
 void test_no_match_diagnostic() {
   cudaq::CompileTarget target;
-  target.stages.push_back(
-      inferredStage(cudaq::config::QuakeReferenceSemanticsProfile{}));
+  target.stages.push_back(inferredStage(cudaq::config::QuakeMappedProfile{}));
   std::cout << planPipeline(target, {}) << "\n";
 }
 // CHECK: FAILED: compile target stage 1: no lowering handler supports
-// CHECK-SAME: lowering from unchecked to quake-reference-semantics
+// CHECK-SAME: lowering from unchecked to quake-mapped
 
 // A selected handler that fails to construct a pipeline is an error, not a
 // fallback to the next handler.
 void test_selected_failure_diagnostic() {
   cudaq::CompileTarget target;
-  target.stages.push_back(
-      inferredStage(cudaq::config::QuakeReferenceSemanticsProfile{}));
+  target.stages.push_back(inferredStage(cudaq::config::QuakeMappedProfile{}));
   HandlerVector handlers;
   handlers.push_back(
       std::make_unique<TestHandler>(false, /*forceSupports=*/true));
@@ -289,7 +284,7 @@ void test_selected_failure_diagnostic() {
 }
 // clang-format off
 // CHECK: FAILED: compile target stage 1: the selected lowering handler failed
-// CHECK-SAME: to construct a pipeline from unchecked to quake-reference-semantics
+// CHECK-SAME: to construct a pipeline from unchecked to quake-mapped
 // clang-format on
 
 // `disable_qubit_mapping` sets `device=bypass` on every `qubit-mapping`
@@ -323,8 +318,7 @@ void test_stage_facts() {
   HandlerVector handlers;
   handlers.push_back(std::make_unique<AnyGateHandler>());
   cudaq::CompileTarget target;
-  target.stages = {
-      inferredStage(cudaq::config::QuakeReferenceSemanticsProfile{})};
+  target.stages = {inferredStage(cudaq::config::QuakeMappedProfile{})};
   const auto print = [&](const char *label) {
     std::string diagnostic;
     auto pipeline = getPassPipeline(target, {}, handlers, diagnostic);
@@ -337,7 +331,7 @@ void test_stage_facts() {
 }
 
 // clang-format off
-// CHECK: then custom: canonicalize{{.*}}decomposition{{.*}}enable-patterns={handler_unchecked_to_quake-reference-semantics}{{.*}}sccp{{.*}} every stage normalizes: 0{{$}}
+// CHECK: then custom: canonicalize{{.*}}decomposition{{.*}}enable-patterns={handler_unchecked_to_quake-mapped}{{.*}}sccp{{.*}} every stage normalizes: 0{{$}}
 // clang-format on
 
 // A target with zero stages results in an empty pipeline.
@@ -363,8 +357,7 @@ void test_zero_stages() {
 // text does not parse fails with its stage number.
 void test_invalid_custom_pipeline() {
   cudaq::CompileTarget target;
-  target.stages.push_back(
-      inferredStage(cudaq::config::QuakeReferenceSemanticsProfile{}));
+  target.stages.push_back(inferredStage(cudaq::config::QuakeMappedProfile{}));
   target.stages.push_back(customStage("", "no-such-pass", ""));
   HandlerVector handlers;
   handlers.push_back(std::make_unique<TestHandler>());

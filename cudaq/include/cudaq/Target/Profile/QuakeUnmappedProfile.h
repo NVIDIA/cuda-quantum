@@ -40,6 +40,14 @@ enum class LoopUnrolling {
   index_use,
 };
 
+/// The form that a `quake-unmapped` stage gives each measurement.
+enum class MeasurementForm {
+  /// Any measurement is allowed.
+  any,
+  /// Each measurement operates on exactly one qubit.
+  single_qubit,
+};
+
 /// A custom decomposition of `u3(theta, phi, lambda)` into Clifford+T, up to
 /// global phase, within approximation error `epsilon`.
 ///
@@ -121,6 +129,13 @@ struct QuakeUnmappedProfile {
   /// Only supported by the `t_count` cost model. When set, every `u3` gate is
   /// replaced by the Clifford+T decomposition returned by `u3Synthesis`.
   std::optional<U3SynthesisFn> u3Synthesis = std::nullopt;
+
+  /// Required measurement form.
+  MeasurementForm measurementType = MeasurementForm::any;
+
+  /// Whether a measured qubit must be reset before any subsequent
+  /// non-measurement quantum use.
+  bool resetAfterMeasure = false;
 
   bool operator==(const QuakeUnmappedProfile &other) const = default;
 };

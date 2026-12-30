@@ -102,7 +102,6 @@ add_cudaq_library(OptTransforms
   UpdateRegisterNames.cpp
   VariableCoalesce.cpp
   VerifyNoNoise.cpp
-  VerifyProfileQuakeReferenceSemantics.cpp
   VerifyQuakeUnmappedProfile.cpp
   WiresToWiresets.cpp
   WriteAfterWriteElimination.cpp

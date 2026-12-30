@@ -25,7 +25,7 @@ compile-target:
       lowering:
         custom-pipeline: "func.func(canonicalize)"
     - ir-output-profile:
-        name: quake-reference-semantics
+        name: quake-unmapped
         options:
           basis-gates: ["h", "s", "rz"]
           measurement-type: any
@@ -33,9 +33,12 @@ compile-target:
 
 # PARSE:   stage: ir-output-profile=unchecked lowering=custom-pipeline
 # PARSE:     target-pass-pipeline: func.func(canonicalize)
-# PARSE:   stage: ir-output-profile=quake-reference-semantics lowering=inferred
+# PARSE:   stage: ir-output-profile=quake-unmapped lowering=inferred
 # PARSE-NEXT:     options:
 # PARSE-NEXT:       basis-gates: ["h", "s", "rz"]
+# PARSE-NEXT:       approximation-tolerance: 0
+# PARSE-NEXT:       unroll-loops: all
+# PARSE-NEXT:       max-unroll-iterations: 1024
 # PARSE-NEXT:       measurement-type: any
 # PARSE-NEXT:       reset-after-measure: false
 # PARSE:   codegen-emission: qir-base

@@ -9,8 +9,7 @@
 import pytest
 
 from cudaq.core._target import (CompilationStage, CustomPipelineLowering,
-                                QuakeReferenceSemanticsProfile,
-                                UncheckedProfile)
+                                QuakeUnmappedProfile, UncheckedProfile)
 
 
 @pytest.mark.parametrize(
@@ -22,8 +21,7 @@ def test_lowering_pipeline_and_fragments_are_exclusive(fragment):
 
 
 @pytest.mark.parametrize(
-    "profile",
-    [UncheckedProfile(), QuakeReferenceSemanticsProfile()])
+    "profile", [UncheckedProfile(), QuakeUnmappedProfile()])
 def test_stage_none_lowering_means_inferred(profile):
     stage = CompilationStage(profile)
     assert stage.lowering is None

@@ -53,13 +53,13 @@ rejected so that using the experimental API is an explicit opt-in.
 A compile target owns the MLIR pass pipelines, the code generation settings and
 the capabilities that kernels are compiled against. Build one with
 `cudaq._experimental.CompileTarget` and pass it together with a runtime target
-name to `set_target`. `QuakeReferenceSemanticsProfile`, `QuakeUnmappedProfile`,
-and `QuakeMappedProfile` are the supported IR profiles. For example:
+name to `set_target`. `QuakeUnmappedProfile` and `QuakeMappedProfile` are the
+supported IR profiles. For example:
 
 ```python
-from cudaq._experimental import CompileTarget, QuakeReferenceSemanticsProfile
+from cudaq._experimental import CompileTarget, QuakeUnmappedProfile
 
-profile = QuakeReferenceSemanticsProfile(basis_gates=["h", "t", "z(1)"])
+profile = QuakeUnmappedProfile(basis_gates=["h", "t", "z(1)"])
 target = CompileTarget(ir_output_profile=profile, codegen="qir-base")
 cudaq.set_target("qpp-cpu", compile_target=target)
 ```

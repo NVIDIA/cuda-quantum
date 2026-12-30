@@ -29,7 +29,6 @@ add_library(cudaq-mlir-runtime
     LoweringHandler.cpp
     PassPipeline.cpp
     QuakeMappedHandler.cpp
-    QuakeReferenceSemanticsHandler.cpp
     QuakeUnmappedHandler.cpp
     ResourceCount.cpp
     RuntimeMLIR.cpp

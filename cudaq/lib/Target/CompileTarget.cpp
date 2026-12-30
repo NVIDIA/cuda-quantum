@@ -166,18 +166,6 @@ std::size_t std::hash<cudaq::config::UncheckedProfile>::operator()(
   return 0;
 }
 
-std::size_t
-std::hash<cudaq::config::QuakeReferenceSemanticsProfile>::operator()(
-    const cudaq::config::QuakeReferenceSemanticsProfile &profile)
-    const noexcept {
-  std::size_t seed = 0;
-  for (const auto &gate : profile.basisGates)
-    cudaq::detail::hashCombine(seed, gate);
-  cudaq::detail::hashCombine(seed, profile.measurementType);
-  cudaq::detail::hashCombine(seed, profile.resetAfterMeasure);
-  return seed;
-}
-
 std::optional<std::size_t>
 cudaq::fallible_hash<cudaq::config::QuakeUnmappedProfile>::operator()(
     const cudaq::config::QuakeUnmappedProfile &profile) const {
@@ -187,7 +175,8 @@ cudaq::fallible_hash<cudaq::config::QuakeUnmappedProfile>::operator()(
   }
   return cudaq::detail::hashVal<true>(
       profile.basisGates, profile.approximationTolerance, profile.costModel,
-      profile.unrollLoops, profile.maxUnrollIterations);
+      profile.unrollLoops, profile.maxUnrollIterations, profile.measurementType,
+      profile.resetAfterMeasure);
 }
 
 std::size_t std::hash<cudaq::config::QuakeMappedProfile>::operator()(
