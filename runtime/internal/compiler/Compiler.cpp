@@ -516,7 +516,7 @@ cudaq_internal::compiler::Compiler::assembleCompiledModule(
     const std::string &kernelName,
     std::vector<std::pair<std::string, ModuleOp>> &modules,
     const AssemblyRequest &request,
-    std::optional<cudaq::Resources> resourceCounts,
+    std::vector<std::optional<cudaq::Resources>> resourceCounts,
     cudaq::CompiledModule::CompilationMetadata metadata,
     std::shared_ptr<MLIRContext> context) {
   const auto mode = codegenMode(metadata);
@@ -525,7 +525,8 @@ cudaq_internal::compiler::Compiler::assembleCompiledModule(
       artifacts;
   cudaq::ResultInfo resultInfo;
   if (request.needsJit) {
-    for (auto &[name, module] : modules) {
+    for (auto [i, nameModule] : llvm::enumerate(modules)) {
+      auto &[name, module] = nameModule;
       auto clonedModule = module.clone();
       // The host functions that marshal the kernel's arguments and result are
       // only called through the JIT, so they are generated on the module that
@@ -555,10 +556,10 @@ cudaq_internal::compiler::Compiler::assembleCompiledModule(
       jitArtifacts[0].first = name;
       for (auto &jitArtifact : jitArtifacts)
         artifacts.push_back(std::move(jitArtifact));
-      if (resourceCounts)
+      if (i < resourceCounts.size() && resourceCounts[i])
         artifacts.push_back(
             cudaq_internal::compiler::CompiledModuleHelper::
-                createResourcesArtifact(name, std::move(*resourceCounts)));
+                createResourcesArtifact(name, std::move(*resourceCounts[i])));
     }
   }
 
@@ -692,21 +693,6 @@ cudaq::CompiledModule cudaq_internal::compiler::Compiler::compile(
   const auto executedPipeline =
       executeMainPipeline(moduleOp, kernelName, resolvedOptions);
 
-  // We need to run resource counting preprocessing after the pass pipeline as
-  // the pre-processing might change the IR structure (may interfere with
-  // other passes).
-  std::optional<cudaq::Resources> resourceCounts;
-  bool emitResourceCounts =
-      options.emitResourceCounts && target.supportResourceCounts;
-  if (emitResourceCounts) {
-    auto result = cudaq::opt::countResourcesFromIR(moduleOp);
-    if (succeeded(result))
-      resourceCounts = std::move(*result);
-  } else if (options.emitResourceCounts) {
-    CUDAQ_INFO(
-        "Skipping counting resources from IR as target does not support it.");
-  }
-
   std::vector<std::size_t> mapping_reorder_idx;
   if (options.storeReorderIdx)
     mapping_reorder_idx = extractMappingReorderIdx(moduleOp, epFunc);
@@ -765,6 +751,19 @@ cudaq::CompiledModule cudaq_internal::compiler::Compiler::compile(
     modules.emplace_back(kernelName, moduleOp);
   }
 
+  std::vector<std::optional<cudaq::Resources>> moduleResourceCounts;
+  bool emitResourceCounts =
+      options.emitResourceCounts && target.supportResourceCounts;
+  if (!emitResourceCounts && options.emitResourceCounts)
+    CUDAQ_INFO(
+        "Skipping counting resources from IR as target does not support it.");
+  if (emitResourceCounts)
+    for (auto &[name, module] : modules) {
+      auto result = cudaq::opt::countResourcesFromIR(module);
+      moduleResourceCounts.push_back(
+          succeeded(result) ? std::optional(std::move(*result)) : std::nullopt);
+    }
+
   return assembleCompiledModule(
       kernelName, modules,
       {.needsJit = emulate || emitResourceCounts || options.emitJit,
@@ -772,7 +771,7 @@ cudaq::CompiledModule cudaq_internal::compiler::Compiler::compile(
        .isFullySpecialized = isFullySpecialized,
        .isEntryPoint = isEntryPoint,
        .combineMeasurements = executedPipeline.deferCombineMeasurements},
-      std::move(resourceCounts),
+      std::move(moduleResourceCounts),
       {.reorderIdx = mapping_reorder_idx,
        .hasConditionalsOnMeasureResults = hasConditionalsOnMeasRes,
        .optimizationLevel = resolvedOptions.optimizationLevel,

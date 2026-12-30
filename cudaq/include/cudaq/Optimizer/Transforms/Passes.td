@@ -2236,13 +2236,16 @@ def SplitSpinTerms : Pass<"split-spin-terms", "mlir::ModuleOp"> {
     For each Pauli term in `terms` and for each entry point in the module op,
     create a clone of the entry point named `<entry point>.term<k>`, where all
     `quake.mz` measurements are replaced by the measurements specified by the
-    k-th Pauli term. Measurement targets are numbered in program order, 
-    starting at zero. The i-th target corresponds to the i-th character of the 
-    Pauli word.
+    k-th Pauli term.
 
     Each term is a Pauli word, such as `XIZ`: its i-th character is the Pauli
     operator on qubit i, one of `I`, `X`, `Y` and `Z`. A qubit under `I`, or
     past the end of the word, is not measured.
+
+    All measurements must be unnamed `quake.mz` with unused results, otherwise the
+    pass fails. The program order of the measurements is used to number the target
+    qubits, starting at zero: the i-th measurement corresponds to the i-th
+    character of each Pauli word.
   }];
   let options = [
     ListOption<"terms", "terms", "std::string",

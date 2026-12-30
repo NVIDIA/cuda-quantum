@@ -155,14 +155,14 @@ public:
 
   void runOnOperation() override {
     ModuleOp moduleOp = getOperation();
-    SmallVector<cudaq::quake::PauliWord> bases;
+    SmallVector<cudaq::quake::PauliWord> pauliTerms;
     for (const std::string &word : terms) {
       auto term = cudaq::quake::symbolizePauliWord(word);
       if (!term) {
         moduleOp.emitError("observe term '" + word + "' is not a Pauli word");
         return signalPassFailure();
       }
-      bases.push_back(std::move(*term));
+      pauliTerms.push_back(std::move(*term));
     }
 
     SmallVector<func::FuncOp> entryPoints;
@@ -172,7 +172,7 @@ public:
 
     for (auto funcOp : entryPoints) {
       Operation *insertAfter = funcOp;
-      for (auto [i, term] : llvm::enumerate(bases)) {
+      for (auto [i, term] : llvm::enumerate(pauliTerms)) {
         auto termFunc = funcOp.clone();
         termFunc.setSymName(
             cudaq::opt::getSpinTermName(funcOp.getSymName(), i));

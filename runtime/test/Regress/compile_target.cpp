@@ -534,6 +534,86 @@ void test_observe_after_pipeline(mlir::MLIRContext *ctx) {
 // CHECK: term {{.*}}Y0X1{{.*}}: measurements: 2, in loops: 0, gates: h s x{{$}}
 // CHECK: term {{.*}}Y2{{.*}}: measurements: 1, in loops: 0, gates: h s x{{$}}
 
+/// Three gates on three qubits: `h` on 0 and 2, a controlled `x` from 0 to 1.
+/// Both observable terms below are diagonal, so splitting the terms adds no
+/// basis-change gates and every execution runs exactly these gates.
+static const char *observeResourceKernel = R"#(
+func.func @__nvqpp__mlirgen__observeResource() attributes {"cudaq-entrypoint", "cudaq-kernel", no_this} {
+  %q = quake.alloca !quake.veq<3>
+  %q0 = quake.extract_ref %q[0] : (!quake.veq<3>) -> !quake.ref
+  %q1 = quake.extract_ref %q[1] : (!quake.veq<3>) -> !quake.ref
+  %q2 = quake.extract_ref %q[2] : (!quake.veq<3>) -> !quake.ref
+  quake.h %q0 : (!quake.ref) -> ()
+  quake.h %q2 : (!quake.ref) -> ()
+  quake.x [%q0] %q1 : (!quake.ref, !quake.ref) -> ()
+  return
+}
+)#";
+
+/// Check that resource estimation only counts resources of the main
+/// kernel when splitting into multiple terms
+void test_observe_resource_counts(mlir::MLIRContext *ctx) {
+  const auto observe = [&](const std::string &heading,
+                           const cudaq::spin_op *observable) {
+    cudaq::CompileTarget target;
+    target.supportObservableMeasurements = false;
+    target.stages.push_back(
+        {.irOutputProfile =
+             cudaq::config::QuakeUnmappedProfile{
+                 .basisGates = {"h", "s", "t", "rx", "ry", "rz", "x", "y", "z",
+                                "x(1)"},
+                 .approximationTolerance = 1e-3,
+                 .costModel = cudaq::config::CostModel::two_qubit_gate_count},
+         .lowering = cudaq::config::InferredLowering{}});
+    cudaq::CompileOptions options;
+    options.emitTargetCode = false;
+    options.emitResourceCounts = true;
+    if (observable)
+      options.measureObservable = *observable;
+
+    auto mod =
+        mlir::parseSourceString<mlir::ModuleOp>(observeResourceKernel, ctx);
+    Compiler compiler(target, options);
+    auto compiled =
+        compiler.compile("observeResource", mod.release().getAsOpaquePointer(),
+                         cudaq::KernelArgs{}, /*isEntryPoint=*/true);
+
+    llvm::outs() << heading << "\n";
+    const auto dump = [&](const std::string &name,
+                          const cudaq::Resources *resources) {
+      if (!resources) {
+        llvm::outs() << name << ": NO RESOURCE ARTIFACT\n";
+        return;
+      }
+      llvm::outs() << name << ": total: " << resources->count()
+                   << ", h: " << resources->count("h")
+                   << ", controlled x: " << resources->count_controls("x", 1)
+                   << ", qubits: " << resources->getNumQubits()
+                   << ", used qubits: " << resources->getNumUsedQubits()
+                   << "\n";
+    };
+    if (!observable) {
+      dump("kernel", compiled.getResources());
+      return;
+    }
+    for (const auto &term : *observable)
+      dump("term " + term.to_string(),
+           compiled.getResources(term.get_term_id()));
+  };
+
+  observe("observe resource counts no observable", nullptr);
+  const auto twoTerms =
+      cudaq::spin_op::z(0) * cudaq::spin_op::z(1) + cudaq::spin_op::z(2);
+  observe("observe resource counts two terms", &twoTerms);
+}
+
+// CHECK-LABEL: observe resource counts no observable
+// CHECK: kernel: total: 3, h: 2, controlled x: 1, qubits: 3, used qubits: 3
+// CHECK-LABEL: observe resource counts two terms
+// CHECK: term {{.*}}Z0Z1{{.*}}: total: 3, h: 2, controlled x: 1, qubits: 3,
+// used qubits: 3 CHECK: term {{.*}}Z2{{.*}}: total: 3, h: 2, controlled x: 1,
+// qubits: 3, used qubits: 3
+
 static const char *longLoopKernel = R"#(
 func.func @__nvqpp__mlirgen__longLoop() attributes {"cudaq-entrypoint", "cudaq-kernel", no_this} {
   %c0 = arith.constant 0 : i64
@@ -797,6 +877,7 @@ int main() {
   test_staged_inferred(context.get());
   test_staged_codegen_mode(context.get());
   test_observe_after_pipeline(context.get());
+  test_observe_resource_counts(context.get());
   test_quake_unmapped_levels(context.get());
   test_quake_unmapped_specialization(context.get());
   test_quake_mapped_levels(context.get());
