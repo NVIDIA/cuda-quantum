@@ -10,6 +10,7 @@
 #include "cudaq/algorithms/broadcast.h"
 #include <algorithm>
 #include <cmath>
+#include <cstdint>
 #include <iterator>
 #include <numeric>
 #include <random>
@@ -20,12 +21,30 @@ namespace cudaq::ptsbe {
 
 namespace {
 
-/// @brief Resolve an optional seed to a concrete value.
+// Offset that keeps the allocation seed apart from the other PTSBE seeds.
+constexpr std::uint64_t kAllocationSeedOffset = 0x2545f4914f6cdd1dULL;
+
+// Constants of the SplitMix64 generator.
+constexpr std::uint64_t kSplitMixIncrement = 0x9e3779b97f4a7c15ULL;
+constexpr std::uint64_t kSplitMixMultiplier1 = 0xbf58476d1ce4e5b9ULL;
+constexpr std::uint64_t kSplitMixMultiplier2 = 0x94d049bb133111ebULL;
+
+/// @brief One SplitMix64 step. Integer arithmetic only, so the result is the
+/// same on every platform.
+constexpr std::uint64_t splitMix64(std::uint64_t x) {
+  x += kSplitMixIncrement;
+  x = (x ^ (x >> 30)) * kSplitMixMultiplier1;
+  x = (x ^ (x >> 27)) * kSplitMixMultiplier2;
+  return x ^ (x >> 31);
+}
+
+/// @brief Resolve an optional seed to a concrete value. The seed is mixed, so
+/// the allocation does not draw the same numbers as the trajectory sampling.
 std::uint64_t resolveSeed(const std::optional<std::uint64_t> &seed) {
-  if (seed.has_value())
-    return seed.value();
-  auto global = cudaq::get_random_seed();
-  return global != 0 ? global : std::random_device{}();
+  const auto value = seed.value_or(cudaq::get_random_seed());
+  if (value == 0)
+    return std::random_device{}();
+  return splitMix64(value ^ kAllocationSeedOffset);
 }
 
 /// @brief Multinomial shot allocation: draw total_shots samples from

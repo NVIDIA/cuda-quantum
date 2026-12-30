@@ -556,6 +556,30 @@ CUDAQ_TEST(PTSBESampleTest, SampleImplicitMeasureIdleQubits) {
   EXPECT_EQ(noisy.count("100") + noisy.count("000"), 50);
 }
 
+// The shot allocation is independent of the trajectory sampling.
+CUDAQ_TEST(PTSBESampleTest, UniformAllocationIsUnbiasedOverSeeds) {
+  auto kernel = []() __qpu__ {
+    cudaq::qubit q;
+    x(q);
+    mz(q);
+  };
+  cudaq::noise_model noise;
+  noise.add_all_qubit_channel("x", cudaq::bit_flip_channel(0.5));
+
+  // Three shots for two trajectories: one of them gets the extra shot.
+  std::size_t ones = 0;
+  for (std::size_t seed = 1; seed <= 100; ++seed) {
+    cudaq::set_random_seed(seed);
+    sample_options opts{.shots = 3, .noise = noise};
+    opts.ptsbe.shot_allocation =
+        ShotAllocationStrategy(ShotAllocationStrategy::Type::UNIFORM);
+    ones += sample(opts, kernel).count("1");
+  }
+  // About 150 of the 300 shots are expected to give 1.
+  EXPECT_GT(ones, 120);
+  EXPECT_LT(ones, 180);
+}
+
 // Test that a batch with valid trace but no trajectories returns empty results
 CUDAQ_TEST(PTSBESampleTest, ExecuteWithEmptyTrajectoriesReturnsEmpty) {
   // Capture a valid trace first
