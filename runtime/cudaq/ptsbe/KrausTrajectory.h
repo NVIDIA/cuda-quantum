@@ -49,7 +49,9 @@ struct KrausTrajectory {
 
   /// @brief Number of times this trajectory was drawn in Monte Carlo sampling.
   /// For exhaustive strategies, this is 1 as each trajectory is enumerated
-  /// once.
+  /// once. With a reset, a mid-circuit measurement or general noise, it is the
+  /// number of draws that ended on this trajectory: one per shot with
+  /// PROPORTIONAL allocation.
   std::size_t multiplicity = 1;
 
   /// @brief Allocation weight for shot distribution. PROPORTIONAL and biased

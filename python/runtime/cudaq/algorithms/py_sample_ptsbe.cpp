@@ -331,7 +331,9 @@ void cudaq::bindSamplePTSBE(nanobind::module_ &mod) {
       .def_prop_ro("num_shots",
                    [](const KrausTrajectory &self) { return self.num_shots; })
       .def_ro("multiplicity", &KrausTrajectory::multiplicity,
-              "Number of times this trajectory was sampled.")
+              "Number of times this trajectory was sampled. With a reset, a "
+              "mid-circuit measurement or general noise, the number of draws "
+              "that ended on this trajectory.")
       .def_ro("weight", &KrausTrajectory::weight,
               "Allocation weight for shot distribution.")
       .def_ro("estimated_probability", &KrausTrajectory::estimated_probability,
