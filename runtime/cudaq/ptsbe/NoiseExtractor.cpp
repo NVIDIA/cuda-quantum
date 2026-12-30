@@ -13,6 +13,7 @@
 #include <algorithm>
 #include <bit>
 #include <cmath>
+#include <complex>
 #include <limits>
 #include <map>
 #include <numbers>
@@ -289,6 +290,25 @@ ChannelData preprocess(const std::vector<kraus_op> &kraus,
   return std::move(*data);
 }
 
+// Whether each Kraus operator is a nonzero multiple of the identity. Such an
+// operator leaves the state unchanged, so it is not an error.
+std::vector<bool> scaledIdentityFlags(const std::vector<kraus_op> &ops) {
+  constexpr double tol = 1e-9;
+  std::vector<bool> flags;
+  flags.reserve(ops.size());
+  for (const auto &op : ops) {
+    const std::complex<double> scale = op.data.empty() ? 0.0 : op.data[0];
+    bool isIdentity = op.nRows == op.nCols && std::abs(scale) > tol;
+    for (std::size_t r = 0; isIdentity && r < op.nRows; ++r)
+      for (std::size_t c = 0; isIdentity && c < op.nCols; ++c)
+        isIdentity =
+            std::abs(op.data[r * op.nCols + c] -
+                     (r == c ? scale : std::complex<double>(0.0))) <= tol;
+    flags.push_back(isIdentity);
+  }
+  return flags;
+}
+
 // Validate the matrix shapes and entries, then key the cache by dimension
 // and ordered matrix entries. Custom channels can share a name and parameters
 // while differing in their matrices or operator order.
@@ -356,6 +376,9 @@ extractNoiseSites(std::span<const TraceInstruction> ptsbeTrace,
           point.channel.parameters = channel.parameters;
           point.channel.populateDefaultOpNames();
         }
+        // CUDA-Q sets the identity flags only for a unitary mixture.
+        point.channel.identity_flags =
+            scaledIdentityFlags(point.channel.get_ops());
         point.lower_bound_probabilities = data.bounds;
         point.residual_probability = data.residual;
         point.residual_operators = data.povm;

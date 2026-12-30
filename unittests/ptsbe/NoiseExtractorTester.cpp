@@ -12,6 +12,7 @@
 #include "cudaq/ptsbe/PTSBESample.h"
 #include "cudaq/ptsbe/strategies/ProbabilisticSamplingStrategy.h"
 #include "cudaq/qis/execution_manager.h"
+#include <cmath>
 #include <gtest/gtest.h>
 #include <limits>
 #include <utility>
@@ -163,6 +164,25 @@ TEST(NoiseExtractorTest, AmplitudeDampingBuildsBatchWithResidual) {
     for (const auto &sel : traj.kraus_selections)
       sawResidual |= sel.is_residual;
   EXPECT_TRUE(sawResidual);
+}
+
+TEST(NoiseExtractorTest, GeneralChannelFlagsScaledIdentity) {
+  // 90% identity and 10% amplitude damping with gamma = 0.5.
+  const double a = std::sqrt(0.9), b = std::sqrt(0.1), c = std::sqrt(0.5);
+  const cudaq::kraus_channel channel(std::vector<cudaq::kraus_op>{
+      cudaq::kraus_op{{a, 0., 0., a}}, cudaq::kraus_op{{b, 0., 0., b * c}},
+      cudaq::kraus_op{{0., b * c, 0., 0.}}});
+  auto trace = createSimpleCircuit();
+  cudaq::noise_model noise_model;
+  noise_model.add_channel("h", {0}, channel);
+
+  auto result = buildAndExtract(trace, noise_model);
+  ASSERT_EQ(result.noise_sites.size(), 1);
+  const auto &site = result.noise_sites[0].channel;
+  EXPECT_FALSE(site.is_unitary_mixture());
+  EXPECT_TRUE(site.is_identity_op(0));
+  EXPECT_FALSE(site.is_identity_op(1));
+  EXPECT_FALSE(site.is_identity_op(2));
 }
 
 TEST(NoiseExtractorTest, PreservesInstructionOrder) {
