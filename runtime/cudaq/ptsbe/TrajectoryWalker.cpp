@@ -202,7 +202,21 @@ struct PreparedNoiseSite {
   std::vector<double> logGain;
   std::vector<bool> isRawJump;
   std::vector<std::vector<std::complex<double>>> residualPovm;
+  // Whether every residual operator is diagonal with entries >= 0.
+  bool residualIsDiagonal = false;
 };
+
+// Whether `matrix` (row-major, `dim` x `dim`) is diagonal with entries >= 0.
+bool isNonNegativeDiagonal(const std::vector<std::complex<double>> &matrix) {
+  const auto dim = static_cast<std::size_t>(std::sqrt(matrix.size()));
+  for (std::size_t r = 0; r < dim; ++r)
+    for (std::size_t c = 0; c < dim; ++c) {
+      const auto &entry = matrix[r * dim + c];
+      if (r != c ? entry != 0.0 : entry.imag() != 0.0 || entry.real() < 0.0)
+        return false;
+    }
+  return true;
+}
 
 // `buildPTSBETrace` stores the noise qubits of a controlled gate as
 // `[gate.targets..., gate.controls...]` and repeats the controls in
@@ -284,6 +298,8 @@ prepareNoiseSites(std::span<const TraceInstruction> trace,
         item.residualPovm.reserve(site.residual_operators->size());
         for (const auto &op : *site.residual_operators)
           item.residualPovm.push_back(op.data);
+        item.residualIsDiagonal =
+            std::ranges::all_of(item.residualPovm, isNonNegativeDiagonal);
       }
     }
 
@@ -1119,8 +1135,13 @@ private:
                                    " has no residual POVM operators.");
         const auto raw =
             walker_.expectations(site.residualPovm, site.walkerTargets);
+        // A diagonal operator gives a sum of squared amplitudes, as a
+        // measurement does.
+        const double zeroFloor = site.residualIsDiagonal
+                                     ? measurementZeroFloor()
+                                     : projectorZeroFloor();
         const auto occupied =
-            splitDraws(raw, node.draws, projectorZeroFloor(), splitRng_, [&] {
+            splitDraws(raw, node.draws, zeroFloor, splitRng_, [&] {
               return "residual site at trace index " + std::to_string(ti);
             });
 
