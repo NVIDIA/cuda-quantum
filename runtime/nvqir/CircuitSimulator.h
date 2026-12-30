@@ -1805,6 +1805,11 @@ private:
     for (std::size_t i = 0; i < count; i++)
       qubits.emplace_back(tracker.getNextIndex());
 
+    if (cudaq::isInTracerMode())
+      if (auto *ctx = cudaq::getExecutionContext())
+        for (auto q : qubits)
+          ctx->kernelTrace.recordAllocation(q);
+
     // We only need to allocate new qubits if the number of qubits
     // requested is greater than the number of qubits already allocated.
     if (getNumQubits() > nQubitsAllocated) {

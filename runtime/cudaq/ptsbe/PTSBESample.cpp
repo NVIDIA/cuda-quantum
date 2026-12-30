@@ -170,7 +170,7 @@ findMidCircuitMeasurements(std::span<const TraceInstruction> trace) {
 }
 
 void cleanupTracerQubits(const Trace &kernelTrace) {
-  auto numQubits = kernelTrace.getNumQudits();
+  auto numQubits = kernelTrace.getNumAllocatedQudits();
   if (numQubits == 0)
     return;
   std::vector<std::size_t> qubitIds(numQubits);
@@ -297,7 +297,7 @@ PTSBETrace buildPTSBETrace(const cudaq::Trace &trace,
   // mz() calls, measure all allocated qubits. Generate one Measurement + Noise
   // pair per qubit so that per-qubit noise channels (registered via
   // add_channel("mz", {q}, ...)) are matched correctly.
-  auto n = trace.getNumQudits();
+  auto n = trace.getNumAllocatedQudits();
   if (!hasMeasurement && n > 0) {
     for (std::size_t q = 0; q < n; ++q) {
       result.push_back({TraceInstructionType::Measurement, "mz", {q}, {}, {}});

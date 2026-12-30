@@ -9,6 +9,7 @@
 #pragma once
 
 #include "common/QuditInfo.h"
+#include <algorithm>
 #include <cstdint>
 #include <optional>
 #include <string>
@@ -85,6 +86,16 @@ public:
 
   auto getNumQudits() const { return numQudits; }
 
+  /// @brief Record an allocated qudit, which no instruction may use.
+  void recordAllocation(std::size_t id) {
+    numAllocatedQudits = std::max(numAllocatedQudits, id + 1);
+  }
+
+  /// @brief Number of qudits, counting allocated ones no instruction uses.
+  auto getNumAllocatedQudits() const {
+    return std::max(numQudits, numAllocatedQudits);
+  }
+
   auto getNumInstructions() const { return instructions.size(); }
 
   auto begin() const { return instructions.begin(); }
@@ -93,6 +104,7 @@ public:
 
 private:
   std::size_t numQudits = 0;
+  std::size_t numAllocatedQudits = 0;
   std::vector<Instruction> instructions;
 };
 

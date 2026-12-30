@@ -539,6 +539,23 @@ CUDAQ_TEST(PTSBESampleTest, SampleImplicitMeasureAllQubits) {
   EXPECT_GT(result.size(), 0u);
 }
 
+// The implicit measurement covers allocated qubits that no gate acts on.
+CUDAQ_TEST(PTSBESampleTest, SampleImplicitMeasureIdleQubits) {
+  auto kernel = []() __qpu__ {
+    cudaq::qvector q(3);
+    x(q[0]);
+  };
+
+  // No noise site: the noise-free result.
+  auto noiseFree = sample(cudaq::noise_model{}, 50, kernel);
+  EXPECT_EQ(noiseFree.count("100"), 50);
+
+  cudaq::noise_model noise;
+  noise.add_all_qubit_channel("x", cudaq::bit_flip_channel(0.1));
+  auto noisy = sample(noise, 50, kernel);
+  EXPECT_EQ(noisy.count("100") + noisy.count("000"), 50);
+}
+
 // Test that a batch with valid trace but no trajectories returns empty results
 CUDAQ_TEST(PTSBESampleTest, ExecuteWithEmptyTrajectoriesReturnsEmpty) {
   // Capture a valid trace first

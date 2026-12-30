@@ -122,6 +122,22 @@ def test_ptsbe_sample_no_noise_execution_data(bell_kernel):
     assert trajectories[0].probability == 1.0
 
 
+def test_ptsbe_sample_implicit_measurement_keeps_idle_qubits():
+
+    @cudaq.kernel
+    def kernel():
+        q = cudaq.qvector(3)
+        x(q[0])
+
+    noise = cudaq.NoiseModel()
+    result = cudaq.ptsbe.sample(kernel, noise_model=noise, shots_count=50)
+    assert result.count("100") == 50
+
+    noise.add_all_qubit_channel("x", cudaq.BitFlipChannel(0.1))
+    result = cudaq.ptsbe.sample(kernel, noise_model=noise, shots_count=50)
+    assert result.count("100") + result.count("000") == 50
+
+
 def test_explicit_measurements_match_sample():
 
     @cudaq.kernel

@@ -104,8 +104,11 @@ public:
 
   std::size_t allocateQudit(std::size_t quditLevels) override {
     auto new_id = getNextIndex();
-    if (isInTracerMode())
+    if (isInTracerMode()) {
+      if (auto *ctx = cudaq::getExecutionContext())
+        ctx->kernelTrace.recordAllocation(new_id);
       return new_id;
+    }
     allocateQudit({quditLevels, new_id});
     return new_id;
   }
