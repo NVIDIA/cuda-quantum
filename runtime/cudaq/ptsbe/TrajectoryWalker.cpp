@@ -688,23 +688,23 @@ public:
     }
   }
 
-  cudaq::ExecutionResult replayAndSample(const ResolvedLeaf &leaf,
-                                         std::size_t shots) {
+  cudaq::ExecutionResult
+  replayAndSample(const cudaq::KrausTrajectory &trajectory,
+                  const ResolvedLeaf &leaf, std::size_t shots) {
     if (shots == 0)
       return {};
 
     std::vector<std::size_t> traceToSelection(trace_.size(), kNoIndex);
-    for (std::size_t si = 0; si < leaf.trajectory.kraus_selections.size(); ++si)
-      traceToSelection[leaf.trajectory.kraus_selections[si].circuit_location] =
-          si;
+    for (std::size_t si = 0; si < trajectory.kraus_selections.size(); ++si)
+      traceToSelection[trajectory.kraus_selections[si].circuit_location] = si;
 
     std::vector<QueuedOp> queue;
-    replayRange(
-        leaf.trajectory.kraus_selections, leaf.trajectory.measurement_outcomes,
-        leaf.trajectory.branch_probabilities, leaf.resetOutcomes,
-        leaf.resetProbabilities, traceToSelection, trace_.size(), 0, queue);
+    replayRange(trajectory.kraus_selections, trajectory.measurement_outcomes,
+                trajectory.branch_probabilities, leaf.resetOutcomes,
+                leaf.resetProbabilities, traceToSelection, trace_.size(), 0,
+                queue);
     flushQueue(queue);
-    return sampleAndStitchTerminal(leaf.trajectory.measurement_outcomes, shots);
+    return sampleAndStitchTerminal(trajectory.measurement_outcomes, shots);
   }
 
 private:
@@ -1254,11 +1254,12 @@ runWalkerTyped(nvqir::CircuitSimulatorBase<ScalarType> &simulator,
     }
   }
 
+  // The trajectories move out of the leaves; the replay reads them from here.
   std::vector<cudaq::KrausTrajectory> resolvedTrajectories;
   resolvedTrajectories.reserve(out.leaves.size());
   for (std::size_t i = 0; i < out.leaves.size(); ++i) {
     out.leaves[i].trajectory.trajectory_id = i;
-    resolvedTrajectories.push_back(out.leaves[i].trajectory);
+    resolvedTrajectories.push_back(std::move(out.leaves[i].trajectory));
   }
 
   if (totalInputWeight > 0.0) {
@@ -1268,22 +1269,20 @@ runWalkerTyped(nvqir::CircuitSimulatorBase<ScalarType> &simulator,
     setEstimatedProbabilities(resolvedTrajectories);
   }
 
-  if (!isProportional && !resolvedTrajectories.empty() && shots > 0) {
+  if (!isProportional && !resolvedTrajectories.empty() && shots > 0)
     allocateShots(resolvedTrajectories, shots, options.shot_allocation);
-    for (std::size_t i = 0; i < out.leaves.size(); ++i)
-      out.leaves[i].trajectory.num_shots = resolvedTrajectories[i].num_shots;
-  }
 
   std::vector<cudaq::sample_result> results;
   results.reserve(out.leaves.size());
 
   if (immediateReadout) {
-    for (auto &leaf : out.leaves) {
-      if (leaf.trajectory.num_shots == 0) {
+    for (std::size_t i = 0; i < out.leaves.size(); ++i) {
+      if (resolvedTrajectories[i].num_shots == 0) {
         results.push_back(cudaq::sample_result{
             cudaq::ExecutionResult{cudaq::CountsDictionary{}}});
       } else {
-        results.push_back(cudaq::sample_result{std::move(leaf.result)});
+        results.push_back(
+            cudaq::sample_result{std::move(out.leaves[i].result)});
       }
     }
   } else {
@@ -1294,8 +1293,8 @@ runWalkerTyped(nvqir::CircuitSimulatorBase<ScalarType> &simulator,
             cudaq::ExecutionResult{cudaq::CountsDictionary{}}});
         continue;
       }
-      results.push_back(cudaq::sample_result{
-          engine.replayAndSample(out.leaves[i], leafShots)});
+      results.push_back(cudaq::sample_result{engine.replayAndSample(
+          resolvedTrajectories[i], out.leaves[i], leafShots)});
     }
   }
 
@@ -1341,8 +1340,9 @@ sampleWithWalkerTyped(nvqir::CircuitSimulatorBase<ScalarType> &simulator,
       for (const auto &leaf : out.leaves) {
         if (leaf.trajectory.num_shots == 0)
           continue;
-        mergeExecutionResult(
-            combined, engine.replayAndSample(leaf, leaf.trajectory.num_shots));
+        mergeExecutionResult(combined,
+                             engine.replayAndSample(leaf.trajectory, leaf,
+                                                    leaf.trajectory.num_shots));
       }
     }
     results.push_back(cudaq::sample_result{std::move(combined)});
