@@ -46,25 +46,25 @@ TEST(InvocationContextTester, nestedHandoffIsRejected) {
   auto live = pushInvocationContext(outer);
   EXPECT_THROW(
       { [[maybe_unused]] auto live = pushInvocationContext(inner); },
-      std::logic_error);
+      std::runtime_error);
   // The outer launch context is still pending.
   EXPECT_EQ(popInvocationContext()->launchOptions.qpuId, outerQpuId);
 }
 
-TEST(InvocationContextTester, handoffAfterClaimIsAccepted) {
-  std::size_t outerQpuId = 99;
-  std::size_t innerQpuId = 123;
+TEST(InvocationContextTester, handoffAfterClaimIsRejected) {
   InvocationContext outer, inner;
-  outer.launchOptions.qpuId = outerQpuId;
-  inner.launchOptions.qpuId = innerQpuId;
-  auto live = pushInvocationContext(outer);
-  ASSERT_EQ(popInvocationContext()->launchOptions.qpuId, outerQpuId);
-  // A launch made from within the claimed launch hands over its own context.
   {
-    auto live = pushInvocationContext(inner);
-    EXPECT_EQ(popInvocationContext()->launchOptions.qpuId, innerQpuId);
+    auto live = pushInvocationContext(outer);
+    ASSERT_TRUE(popInvocationContext().has_value());
+    EXPECT_THROW(
+        { [[maybe_unused]] auto live = pushInvocationContext(inner); },
+        std::runtime_error);
+    // The rejected launch did not hand over its context.
+    EXPECT_EQ(popInvocationContext(), std::nullopt);
   }
-  EXPECT_EQ(popInvocationContext(), std::nullopt);
+  // The outer launch is over.
+  auto live = pushInvocationContext(inner);
+  EXPECT_TRUE(popInvocationContext().has_value());
 }
 
 TEST(InvocationContextTester, handoffIsThreadLocal) {
