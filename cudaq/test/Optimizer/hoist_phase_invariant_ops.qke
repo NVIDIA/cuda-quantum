@@ -466,3 +466,32 @@ func.func @classical_if(%theta: f64, %flag: i1, %w0: !quake.wire) -> !quake.wire
 // CHECK:             cc.if
 // CHECK:             quake.rz
 // CHECK:           } step {
+
+// The sum of an f32 angle is carried as f64.
+func.func @f32_angle(%theta: f32, %w0: !quake.wire) -> !quake.wire {
+  %c0 = arith.constant 0 : i64
+  %c1 = arith.constant 1 : i64
+  %c5 = arith.constant 5 : i64
+  %r:2 = cc.loop while ((%i = %c0, %a = %w0) -> (i64, !quake.wire)) {
+    %cmp = arith.cmpi slt, %i, %c5 : i64
+    cc.condition %cmp(%i, %a : i64, !quake.wire)
+  } do {
+  ^bb0(%i: i64, %a: !quake.wire):
+    %0 = quake.rz (%theta) %a : (f32, !quake.wire) -> !quake.wire
+    cc.continue %i, %0 : i64, !quake.wire
+  } step {
+  ^bb0(%i: i64, %a: !quake.wire):
+    %n = arith.addi %i, %c1 : i64
+    cc.continue %n, %a : i64, !quake.wire
+  }
+  return %r#1 : !quake.wire
+}
+
+// CHECK-LABEL:   func.func @f32_angle(
+// CHECK-SAME:      %[[THETA:.*]]: f32,
+// CHECK:           %[[LOOP:.*]]:3 = cc.loop while {{.*}} -> (i64, !quake.wire, f64)
+// CHECK:           ^bb0(%{{.*}}: i64, %{{.*}}: !quake.wire, %[[S:.*]]: f64):
+// CHECK:             %[[EXT:.*]] = cc.cast %[[THETA]] : (f32) -> f64
+// CHECK:             arith.addf %[[S]], %[[EXT]] : f64
+// CHECK:           %[[RZ:.*]] = quake.rz (%[[LOOP]]#2) %[[LOOP]]#1 : (f64, !quake.wire)
+// CHECK:           return %[[RZ]]

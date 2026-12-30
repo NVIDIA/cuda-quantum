@@ -112,16 +112,15 @@ static void hoistPhaseInvariantBody(cudaq::cc::LoopOp loop,
       tripCount.value_or(0) == 0)
     return;
 
-  // Rebuild the loop with one more loop-carried value per angle, its sum.
+  // Rebuild the loop with one more loop-carried value per angle, its f64 sum.
   OpBuilder builder(loop);
   auto loc = loop.getLoc();
+  auto f64Ty = builder.getF64Type();
   SmallVector<Value> inits(loop.getInitialArgs());
   SmallVector<Type> types(loop.getResultTypes());
-  for (auto *angle : angles) {
-    auto ty = cast<FloatType>(angle->get().getType());
-    inits.push_back(
-        cudaq::opt::factory::createFloatConstant(loc, builder, 0.0, ty));
-    types.push_back(ty);
+  for (unsigned i = 0; i < angles.size(); ++i) {
+    inits.push_back(cudaq::opt::factory::createF64Constant(loc, builder, 0.0));
+    types.push_back(f64Ty);
   }
   OperationState state(loc, loop->getName());
   state.addOperands(inits);
@@ -134,8 +133,8 @@ static void hoistPhaseInvariantBody(cudaq::cc::LoopOp loop,
     newLoop->getRegion(i).takeBody(loop->getRegion(i));
 
   auto addSumArgs = [&](Block *block) {
-    for (auto *angle : angles)
-      block->addArgument(angle->get().getType(), loc);
+    for (unsigned i = 0; i < angles.size(); ++i)
+      block->addArgument(f64Ty, loc);
   };
   auto forwardSumArgs = [&](Block *block) {
     addSumArgs(block);
@@ -154,7 +153,9 @@ static void hoistPhaseInvariantBody(cudaq::cc::LoopOp loop,
   SmallVector<Value> sums;
   for (auto [i, angle] : llvm::enumerate(angles))
     sums.push_back(arith::AddFOp::create(
-        bodyBuilder, loc, body.getArgument(numResults + i), angle->get()));
+        bodyBuilder, loc, body.getArgument(numResults + i),
+        cudaq::opt::factory::createCast(bodyBuilder, loc, f64Ty,
+                                        angle->get())));
   SmallVector<Value> bodyOutputs(cont->getOperands());
   for (auto arg : body.getArguments().take_front(numResults))
     if (isa<cudaq::quake::WireType>(arg.getType()))
