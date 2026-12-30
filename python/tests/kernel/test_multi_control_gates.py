@@ -11,8 +11,19 @@ import math
 import cudaq
 
 
-def test_ctrl_x_broadcast():
-    """Test controlled-X with broadcast over multiple targets."""
+def assert_only_bitstring(counts, bitstring, shots=1000):
+    """Assert that every shot produced the expected bitstring.
+
+    CUDA-Q bitstrings list qubit 0 first (leftmost), followed by the
+    remaining qubits in allocation order.
+    """
+    assert len(list(counts)) == 1
+    assert counts[bitstring] == shots
+    assert sum(counts.values()) == shots
+
+
+def test_ctrl_x_multi_control():
+    """Test register-controlled-X applied to each target individually."""
 
     @cudaq.kernel
     def kernel():
@@ -28,11 +39,11 @@ def test_ctrl_x_broadcast():
 
     counts = cudaq.sample(kernel)
     # All 5 qubits should be |1>
-    assert counts["11111"] == 1000
+    assert_only_bitstring(counts, "11111")
 
 
-def test_ctrl_x_broadcast_single_control():
-    """Test controlled-X with single control broadcast over multiple targets."""
+def test_ctrl_x_single_control():
+    """Test single-controlled-X applied to each target individually."""
 
     @cudaq.kernel
     def kernel():
@@ -45,11 +56,11 @@ def test_ctrl_x_broadcast_single_control():
 
     counts = cudaq.sample(kernel)
     # Control + 3 targets = 4 qubits all |1>
-    assert counts["1111"] == 1000
+    assert_only_bitstring(counts, "1111")
 
 
-def test_ctrl_y_broadcast():
-    """Test controlled-Y with broadcast."""
+def test_ctrl_y_multi_control():
+    """Test register-controlled-Y applied to each target individually."""
 
     @cudaq.kernel
     def kernel():
@@ -62,11 +73,11 @@ def test_ctrl_y_broadcast():
 
     counts = cudaq.sample(kernel)
     # 4 qubits all |1>
-    assert counts["1111"] == 1000
+    assert_only_bitstring(counts, "1111")
 
 
-def test_ctrl_z_broadcast():
-    """Test controlled-Z with broadcast."""
+def test_ctrl_z_multi_control():
+    """Test register-controlled-Z applied to each target individually."""
 
     @cudaq.kernel
     def kernel():
@@ -79,11 +90,11 @@ def test_ctrl_z_broadcast():
 
     counts = cudaq.sample(kernel)
     # Phase gate doesn't change computational basis state
-    assert counts["1100"] == 1000
+    assert_only_bitstring(counts, "1100")
 
 
-def test_ctrl_h_broadcast():
-    """Test controlled-H with broadcast."""
+def test_ctrl_h_multi_control():
+    """Test register-controlled-H applied to each target individually."""
 
     @cudaq.kernel
     def kernel():
@@ -96,13 +107,23 @@ def test_ctrl_h_broadcast():
 
     cudaq.set_random_seed(42)
     counts = cudaq.sample(kernel, shots_count=10000)
-    # Should get superposition on targets
-    total = sum(counts.values())
-    assert total == 10000
+    # The controls stay in |11>; each target is independently in |0> or |1>,
+    # so exactly these four outcomes are possible.
+    expected = {"1100", "1101", "1110", "1111"}
+    assert set(counts) == expected
+    assert sum(counts.values()) == 10000
+    assert all(counts[bitstring] > 0 for bitstring in expected)
+    # Every target must be measured in both |0> and |1>.
+    for position in (2, 3):
+        zeros = sum(counts[key] for key in counts if key[position] == "0")
+        ones = sum(counts[key] for key in counts if key[position] == "1")
+        assert zeros > 0, f"target at position {position} was never |0>"
+        assert ones > 0, f"target at position {position} was never |1>"
+        assert zeros + ones == 10000
 
 
-def test_crx_broadcast():
-    """Test controlled-RX with broadcast."""
+def test_crx_multi_control():
+    """Test register-controlled-RX applied to each target individually."""
 
     @cudaq.kernel
     def kernel(angle: float):
@@ -115,11 +136,11 @@ def test_crx_broadcast():
 
     counts = cudaq.sample(kernel, math.pi)
     # 4 qubits all |1> (RX(pi) = X up to phase)
-    assert counts["1111"] == 1000
+    assert_only_bitstring(counts, "1111")
 
 
-def test_cry_broadcast():
-    """Test controlled-RY with broadcast."""
+def test_cry_multi_control():
+    """Test register-controlled-RY applied to each target individually."""
 
     @cudaq.kernel
     def kernel(angle: float):
@@ -132,11 +153,11 @@ def test_cry_broadcast():
 
     counts = cudaq.sample(kernel, math.pi)
     # RY(pi) = Y up to phase, so targets should be |1>
-    assert counts["1111"] == 1000
+    assert_only_bitstring(counts, "1111")
 
 
-def test_crz_broadcast():
-    """Test controlled-RZ with broadcast."""
+def test_crz_multi_control():
+    """Test register-controlled-RZ applied to each target individually."""
 
     @cudaq.kernel
     def kernel(angle: float):
@@ -149,11 +170,11 @@ def test_crz_broadcast():
 
     counts = cudaq.sample(kernel, math.pi)
     # Phase gate doesn't change computational basis
-    assert counts["1100"] == 1000
+    assert_only_bitstring(counts, "1100")
 
 
-def test_ctrl_custom_gate_broadcast():
-    """Test broadcasting a custom controlled gate."""
+def test_ctrl_custom_gate_multi_control():
+    """Test a custom multi-controlled gate applied to each target."""
 
     @cudaq.kernel
     def my_controlled_gate(ctrl: cudaq.qvector, target: cudaq.qubit):
@@ -169,11 +190,11 @@ def test_ctrl_custom_gate_broadcast():
             my_controlled_gate(controls, t)
 
     counts = cudaq.sample(kernel)
-    assert counts["11111"] == 1000
+    assert_only_bitstring(counts, "11111")
 
 
-def test_broadcast_with_list_of_controls():
-    """Test broadcast with Python list of control qubits."""
+def test_multi_control_with_list_of_controls():
+    """Test multiple controls supplied as a Python list."""
 
     @cudaq.kernel
     def kernel():
@@ -189,11 +210,11 @@ def test_broadcast_with_list_of_controls():
 
     counts = cudaq.sample(kernel)
     # controls[0] and controls[2] are |1>, targets should be flipped
-    assert counts["10111"] == 1000
+    assert_only_bitstring(counts, "10111")
 
 
-def test_ctrl_vs_broadcast_control_count():
-    """Test that control count affects broadcast behavior."""
+def test_multi_control_control_count():
+    """Test that the number of controls affects multi-controlled behavior."""
 
     @cudaq.kernel
     def kernel(n_controls: int):
@@ -205,19 +226,19 @@ def test_ctrl_vs_broadcast_control_count():
 
     # 1 control
     counts1 = cudaq.sample(kernel, 1)
-    assert counts1["11"] == 1000
+    assert_only_bitstring(counts1, "11")
 
     # 2 controls
     counts2 = cudaq.sample(kernel, 2)
-    assert counts2["111"] == 1000
+    assert_only_bitstring(counts2, "111")
 
     # 3 controls
     counts3 = cudaq.sample(kernel, 3)
-    assert counts3["1111"] == 1000
+    assert_only_bitstring(counts3, "1111")
 
 
-def test_broadcast_empty_controls():
-    """Test broadcast with empty control register."""
+def test_multi_control_empty_controls():
+    """Test multi-controlled gates with an empty control register."""
 
     @cudaq.kernel
     def kernel(n: int):
@@ -232,11 +253,11 @@ def test_broadcast_empty_controls():
     counts = cudaq.sample(kernel, 0)
     # With zero controls the controlled gate degenerates to a plain X gate,
     # so each target is flipped a second time and ends up back in |0>.
-    assert counts["00"] == 1000
+    assert_only_bitstring(counts, "00")
 
 
-def test_ctrl_broadcast_mixed_qubit_types():
-    """Test broadcast with mix of qubit and qvector."""
+def test_mixed_scalar_and_register_controls():
+    """Test a mix of register and scalar controls."""
 
     @cudaq.kernel
     def kernel():
@@ -252,4 +273,4 @@ def test_ctrl_broadcast_mixed_qubit_types():
 
     counts = cudaq.sample(kernel)
     # All 5 qubits should be |1>
-    assert counts["11111"] == 1000
+    assert_only_bitstring(counts, "11111")
