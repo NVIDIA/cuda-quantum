@@ -10,6 +10,7 @@
 #include "cudaq/algorithms/broadcast.h"
 #include <algorithm>
 #include <cmath>
+#include <iterator>
 #include <numeric>
 #include <random>
 #include <span>
@@ -42,7 +43,8 @@ void multinomialAllocate(std::span<cudaq::KrausTrajectory> trajectories,
 }
 
 void allocateUniform(std::span<cudaq::KrausTrajectory> trajectories,
-                     std::size_t total_shots);
+                     std::size_t total_shots,
+                     const std::optional<std::uint64_t> &seed);
 void allocateLowWeightBias(std::span<cudaq::KrausTrajectory> trajectories,
                            std::size_t total_shots, double bias_strength,
                            const std::optional<std::uint64_t> &seed);
@@ -69,15 +71,27 @@ void allocateProportional(std::span<cudaq::KrausTrajectory> trajectories,
 }
 
 void allocateUniform(std::span<cudaq::KrausTrajectory> trajectories,
-                     std::size_t total_shots) {
+                     std::size_t total_shots,
+                     const std::optional<std::uint64_t> &seed) {
   // Equal shots per trajectory
   std::size_t shots_per_traj = total_shots / trajectories.size();
   std::size_t remainder = total_shots % trajectories.size();
 
-  for (std::size_t i = 0; i < trajectories.size(); ++i) {
-    // Base allocation to all, plus 1 extra to first 'remainder' trajectories
-    trajectories[i].num_shots = shots_per_traj + (i < remainder ? 1 : 0);
-  }
+  for (auto &traj : trajectories)
+    traj.num_shots = shots_per_traj;
+  if (remainder == 0)
+    return;
+
+  // The shots left over go to trajectories chosen at random, so that the
+  // order of the trajectories does not decide who gets them.
+  std::vector<std::size_t> indices(trajectories.size());
+  std::iota(indices.begin(), indices.end(), 0);
+  std::vector<std::size_t> chosen;
+  chosen.reserve(remainder);
+  std::mt19937_64 rng(resolveSeed(seed));
+  std::ranges::sample(indices, std::back_inserter(chosen), remainder, rng);
+  for (const auto i : chosen)
+    trajectories[i].num_shots++;
 }
 
 void allocateLowWeightBias(std::span<cudaq::KrausTrajectory> trajectories,
@@ -155,7 +169,7 @@ void allocateShots(std::span<cudaq::KrausTrajectory> trajectories,
     return;
 
   case ShotAllocationStrategy::Type::UNIFORM:
-    allocateUniform(trajectories, total_shots);
+    allocateUniform(trajectories, total_shots, strategy.seed);
     return;
 
   case ShotAllocationStrategy::Type::LOW_WEIGHT_BIAS:

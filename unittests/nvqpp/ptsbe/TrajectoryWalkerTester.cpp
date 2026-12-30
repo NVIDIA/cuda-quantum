@@ -663,6 +663,36 @@ CUDAQ_TEST(TrajectoryWalkerTest, MaxTrajectoriesKeepsMeasurementOutcomes) {
   }
 }
 
+/// UNIFORM allocation keeps both outcomes when there are more trajectories
+/// than shots.
+CUDAQ_TEST(TrajectoryWalkerTest, UniformAllocationKeepsBothOutcomes) {
+  auto kernel = []() __qpu__ {
+    cudaq::qubit q;
+    for (int i = 0; i < 12; ++i) {
+      h(q);
+      mz(q);
+      reset(q);
+    }
+  };
+  cudaq::noise_model noise;
+  noise.add_all_qubit_channel("h", cudaq::bit_flip_channel(0.0));
+
+  cudaq::set_random_seed(42);
+  sample_options opts{.shots = 500, .noise = noise};
+  opts.ptsbe.explicit_measurements = true;
+  opts.ptsbe.shot_allocation =
+      ShotAllocationStrategy(ShotAllocationStrategy::Type::UNIFORM);
+  const auto res = sample(opts, kernel);
+
+  // About 250 of the 500 records are expected to start with 1.
+  std::size_t firstBitOne = 0;
+  for (const auto &[bits, count] : res.to_map())
+    if (bits[0] == '1')
+      firstBitOne += count;
+  EXPECT_GT(firstBitOne, 180);
+  EXPECT_LT(firstBitOne, 320);
+}
+
 /// A rare measurement outcome is kept on fp32.
 CUDAQ_TEST(TrajectoryWalkerTest, RareMeasurementOutcomeIsKept) {
   // P(1) = sin^2(0.00065), about 4.2e-7, in each of the 64 rounds.

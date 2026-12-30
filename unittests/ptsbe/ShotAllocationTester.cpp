@@ -108,6 +108,31 @@ CUDAQ_TEST(ShotAllocationTest, UniformWithRemainder) {
   EXPECT_GE(trajectories[1].num_shots, 500);
 }
 
+// With more trajectories than shots, the shots do not all go to the first
+// trajectories.
+CUDAQ_TEST(ShotAllocationTest, UniformRemainderIsSpread) {
+  std::vector<KrausTrajectory> trajectories;
+  for (std::size_t i = 0; i < 1000; ++i)
+    trajectories.push_back(makeTrajectory(i, 0.001));
+
+  ptsbe::ShotAllocationStrategy strategy(
+      ptsbe::ShotAllocationStrategy::Type::UNIFORM, 2.0, 42);
+  ptsbe::allocateShots(trajectories, 500, strategy);
+
+  std::size_t total = 0;
+  std::size_t inSecondHalf = 0;
+  for (std::size_t i = 0; i < trajectories.size(); ++i) {
+    EXPECT_LE(trajectories[i].num_shots, 1);
+    total += trajectories[i].num_shots;
+    if (i >= 500)
+      inSecondHalf += trajectories[i].num_shots;
+  }
+  EXPECT_EQ(total, 500);
+  // About 250 are expected.
+  EXPECT_GT(inSecondHalf, 180);
+  EXPECT_LT(inSecondHalf, 320);
+}
+
 CUDAQ_TEST(ShotAllocationTest, LowWeightBiasBasic) {
   std::vector<KrausTrajectory> trajectories = {
       makeTrajectory(0, 0.4, 0, 4), // No errors, mult=4
