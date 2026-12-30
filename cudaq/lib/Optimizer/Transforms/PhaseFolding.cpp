@@ -31,13 +31,6 @@ namespace cudaq::opt {
 
 using namespace mlir;
 
-// AXIS-SPECIFIC: Defines which operations break a circuit into subcircuits
-#define CIRCUIT_BREAKERS(MACRO)                                                \
-  MACRO(YOp), MACRO(HOp), MACRO(R1Op), MACRO(RxOp), MACRO(PhasedRxOp),         \
-      MACRO(RyOp), MACRO(U2Op), MACRO(U3Op)
-#define RAW(X) cudaq::quake::X
-#define RAW_CIRCUIT_BREAKERS CIRCUIT_BREAKERS(RAW)
-
 namespace {
 
 using namespace cudaq::opt;
@@ -332,41 +325,6 @@ static Block *getPhaseFoldingBlock(Operation *op) {
   return block;
 }
 
-static bool isSubCircuitTerminationPoint(Operation *op) {
-  if (!op)
-    return true;
-  if (!isQuakeOperation(op))
-    return true;
-  if (isa<RAW_CIRCUIT_BREAKERS>(op))
-    return true;
-  if (isa<cudaq::quake::NullWireOp>(op))
-    return true;
-  auto opi = dyn_cast<cudaq::quake::OperatorInterface>(op);
-  if (!opi)
-    return true;
-  if (auto negations = opi.getNegatedControls())
-    if (llvm::is_contained(*negations, true) && !isWireCNOT(op))
-      return true;
-  // Allow only an uncontrolled or singly controlled `quake.x`, and only
-  // uncontrolled Z-axis rotations. A `quake.x` with more controls leaves its
-  // target in a state that is not a parity of the inputs, so it ends the
-  // subcircuit.
-  // TODO: Fold through a Toffoli by keeping its controls' phases and giving its
-  // target a fresh phase variable. The walk would then have to follow all three
-  // of its wires.
-  if (opi.getControls().size() > 1 ||
-      (!opi.getControls().empty() && !isa<cudaq::quake::XOp>(op)))
-    return true;
-  if (isZAxisRotation(op) && !opi.getControls().empty())
-    return true;
-  // TODO: support other qubit types (ref, veq) in phase folding
-  for (auto operand : cudaq::quake::getQuantumOperands(op))
-    if (cudaq::quake::isQuantumType(operand.getType()) &&
-        !isa<cudaq::quake::WireType>(operand.getType()))
-      return true;
-  return false;
-}
-
 class Subcircuit {
 protected:
   SetVector<Operation *> ops;
@@ -384,7 +342,7 @@ protected:
   bool isTerminationPoint(Operation *op) {
     if (!op)
       return true;
-    if (isSubCircuitTerminationPoint(op))
+    if (isPhaseAnalysisBlocker(op))
       return true;
     return getPhaseFoldingBlock(op) != start;
   }

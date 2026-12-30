@@ -115,6 +115,28 @@ inline bool isWireCNOT(mlir::Operation *op) {
   return true;
 }
 
+/// Return whether the phase analysis cannot follow wires through \p op. Only a
+/// CNOT, or an uncontrolled X, swap, `quake.phase`, or Z-axis rotation, on
+/// wires keeps each wire's phase a parity of the inputs.
+// TODO: Fold through a Toffoli by keeping its controls' phases and giving its
+// target a fresh phase variable. Phase folding would then have to follow all
+// three of its wires.
+inline bool isPhaseAnalysisBlocker(mlir::Operation *op) {
+  if (isWireCNOT(op))
+    return false;
+  if (!mlir::isa<cudaq::quake::XOp, cudaq::quake::SwapOp,
+                 cudaq::quake::PhaseOp>(op) &&
+      !isZAxisRotation(op))
+    return true;
+  if (!mlir::cast<cudaq::quake::OperatorInterface>(op).getControls().empty())
+    return true;
+  // TODO: support other qubit types (ref, veq)
+  for (auto operand : cudaq::quake::getQuantumOperands(op))
+    if (!mlir::isa<cudaq::quake::WireType>(operand.getType()))
+      return true;
+  return false;
+}
+
 /// Return whether \p op has a quantum operand or result.
 inline bool hasQuantumValues(mlir::Operation *op) {
   auto isQuantum = [](mlir::Value v) {
@@ -135,8 +157,10 @@ public:
   /// Compute and store the phases for the results of \p op
   /// Return false, changing nothing, if \p op is not phase-traceable.
   bool step(mlir::Operation *op) {
+    if (isPhaseAnalysisBlocker(op))
+      return false;
+    auto opi = mlir::cast<cudaq::quake::OperatorInterface>(op);
     if (isWireCNOT(op)) {
-      auto opi = mlir::cast<cudaq::quake::OperatorInterface>(op);
       Phase ctrlPhase = get(opi.getControls().front());
       Phase tgtPhase = get(opi.getTarget(0));
       set(op->getResult(0), ctrlPhase);
@@ -144,29 +168,17 @@ public:
         if (negations->front())
           ctrlPhase = Phase::invert(ctrlPhase);
       set(op->getResult(1), Phase::sum(ctrlPhase, tgtPhase));
-      return true;
-    }
-
-    // Apart from a CNOT, only uncontrolled ops on wires keep phases linear.
-    auto opi = mlir::dyn_cast<cudaq::quake::OperatorInterface>(op);
-    if (!opi || !opi.getControls().empty())
-      return false;
-    for (auto operand : cudaq::quake::getQuantumOperands(op))
-      if (!mlir::isa<cudaq::quake::WireType>(operand.getType()))
-        return false;
-
-    if (mlir::isa<cudaq::quake::XOp>(op)) {
+    } else if (mlir::isa<cudaq::quake::XOp>(op)) {
       // AXIS-SPECIFIC: Would want to handle y and z gates here too
       set(op->getResult(0), Phase::invert(get(opi.getTarget(0))));
-    } else if (isZAxisRotation(op) || mlir::isa<cudaq::quake::PhaseOp>(op)) {
-      set(op->getResult(0), get(opi.getTarget(0)));
     } else if (mlir::isa<cudaq::quake::SwapOp>(op)) {
       Phase p0 = get(opi.getTarget(0));
       Phase p1 = get(opi.getTarget(1));
       set(op->getResult(0), p1);
       set(op->getResult(1), p0);
     } else {
-      return false;
+      // A Z-axis rotation or `quake.phase` keeps its target's phase.
+      set(op->getResult(0), get(opi.getTarget(0)));
     }
     return true;
   }
