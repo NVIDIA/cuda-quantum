@@ -108,8 +108,7 @@ CUDAQ_TEST(ShotAllocationTest, UniformWithRemainder) {
   EXPECT_GE(trajectories[1].num_shots, 500);
 }
 
-// With more trajectories than shots, the shots do not all go to the first
-// trajectories.
+// The shots do not all go to the first trajectories.
 CUDAQ_TEST(ShotAllocationTest, UniformRemainderIsSpread) {
   std::vector<KrausTrajectory> trajectories;
   for (std::size_t i = 0; i < 1000; ++i)

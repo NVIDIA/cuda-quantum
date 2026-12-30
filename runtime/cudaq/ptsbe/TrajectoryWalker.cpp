@@ -191,7 +191,7 @@ private:
   std::deque<std::size_t> fifoOrder_;
 };
 
-// A residual operator R = U D U^dagger, with D diagonal and >= 0.
+// A residual operator as U D U^dagger.
 struct ResidualEigenbasis {
   // U^dagger
   std::vector<std::complex<double>> toBasis;
@@ -232,7 +232,7 @@ struct PreparedNoiseSite {
   std::vector<std::vector<std::complex<double>>> residualPovm;
   // Whether every residual operator is diagonal with entries >= 0.
   bool residualIsDiagonal = false;
-  // Eigenbasis of each residual operator, filled when one is not diagonal.
+  // Set when a residual operator is not diagonal.
   std::vector<ResidualEigenbasis> residualEigenbases;
 };
 
@@ -476,14 +476,10 @@ void mergeExecutionResult(cudaq::ExecutionResult &dst,
                           cudaq::ExecutionResult &&src) {
   for (const auto &[bits, count] : src.counts)
     dst.counts[bits] += count;
-  if (!src.sequentialData.empty()) {
-    dst.sequentialData.reserve(dst.sequentialData.size() +
-                               src.sequentialData.size());
-    dst.sequentialData.insert(
-        dst.sequentialData.end(),
-        std::make_move_iterator(src.sequentialData.begin()),
-        std::make_move_iterator(src.sequentialData.end()));
-  }
+  // Reserving on every merge would move the earlier data each time.
+  dst.sequentialData.insert(dst.sequentialData.end(),
+                            std::make_move_iterator(src.sequentialData.begin()),
+                            std::make_move_iterator(src.sequentialData.end()));
 }
 
 // Leaf identity for cross-tape merging: resolved `(location, op_index)` pairs
@@ -776,10 +772,8 @@ private:
     return eps * eps;
   }
 
-  // On fp32, the expectation of a non-diagonal operator is only good to
-  // about epsilon. Compute the small ones again in the eigenbasis of the
-  // operator, where they are sums of squared amplitudes. Returns whether the
-  // values in `raw` are now that accurate.
+  // On fp32, compute the small values of `raw` again in the eigenbasis of
+  // their operator. Returns whether this was done.
   bool refineSmallExpectations(const PreparedNoiseSite &site,
                                std::vector<double> &raw) {
     if (!std::is_same_v<ScalarType, float>)

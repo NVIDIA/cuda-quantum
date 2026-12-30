@@ -82,8 +82,7 @@ void allocateUniform(std::span<cudaq::KrausTrajectory> trajectories,
   if (remainder == 0)
     return;
 
-  // The shots left over go to trajectories chosen at random, so that the
-  // order of the trajectories does not decide who gets them.
+  // The leftover shots go to trajectories chosen at random.
   std::vector<std::size_t> indices(trajectories.size());
   std::iota(indices.begin(), indices.end(), 0);
   std::vector<std::size_t> chosen;
