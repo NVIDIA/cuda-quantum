@@ -1,0 +1,457 @@
+// ========================================================================== //
+// Copyright (c) 2026 NVIDIA Corporation & Affiliates.                        //
+// All rights reserved.                                                       //
+//                                                                            //
+// This source code and the accompanying materials are made available under   //
+// the terms of the Apache License 2.0 which accompanies this distribution.   //
+// ========================================================================== //
+
+// For CircuitCheck: check the outputs against the input after `canonicalize` (inlines `cc.scope`s).
+
+// RUN: cudaq-opt --canonicalize %s -o %t.input
+// RUN: cudaq-opt --fuse-1q-to-u3=cost=clifford-t-free --canonicalize %s -o %t.default
+// RUN: FileCheck %s --input-file=%t.default
+// RUN: CircuitCheck --input=%t.default %t.input
+// RUN: cudaq-opt --fuse-1q-to-u3="cost=clifford-t-free commute=false" --canonicalize %s -o %t.off
+// RUN: FileCheck %s --check-prefix=OFF --input-file=%t.off
+// RUN: CircuitCheck --input=%t.off %t.input
+// RUN: cudaq-opt --fuse-1q-to-u3="cost=clifford-t-free commute-lookahead=0" --canonicalize %s -o %t.free
+// RUN: FileCheck %s --check-prefix=FREE --input-file=%t.free
+// RUN: CircuitCheck --input=%t.free %t.input
+// RUN: cudaq-opt --fuse-1q-to-u3="cost=clifford-t-free commute-lookahead=1" --canonicalize %s -o %t.onehop
+// RUN: FileCheck %s --check-prefix=ONEHOP --input-file=%t.onehop
+// RUN: CircuitCheck --input=%t.onehop %t.input
+
+// The chain before the control ends in `rz(1.1)`, which commutes with the
+// control. Fusing in ZXZ and pushing that rotation past the `x` leaves two
+// rotations in place, cheaper than the chain's three. The rotation then starts
+// the chain after the `x` and is fused into it.
+// CHECK-LABEL: func.func @control(
+// CHECK:         %[[A:.*]] = quake.unwrap
+// CHECK-NEXT:    %[[B:.*]] = quake.unwrap
+// CHECK:         %[[U:.*]] = quake.u3 ({{.*}}) %[[A]] :
+// CHECK-NOT:     euler
+// CHECK-NEXT:    %[[P:.*]] = quake.phase ({{.*}}) %[[U]]
+// CHECK-NEXT:    %[[X:.*]]:2 = quake.x [%[[P]]] %[[B]]
+// CHECK-NOT:     quake.rz
+// CHECK:         quake.u3 ({{.*}}) %[[X]]#0
+// CHECK-NOT:     quake.rz
+// CHECK-NOT:     quake.rx
+// CHECK:         return
+// OFF-LABEL:   func.func @control(
+// OFF:           quake.rz
+// OFF-NEXT:      quake.rx
+// OFF-NEXT:      quake.rz
+// OFF-NEXT:      quake.x
+// OFF-NEXT:      quake.rz
+// OFF-NEXT:      quake.rx
+func.func @control(%qa: !quake.ref, %qb: !quake.ref) {
+  %c1 = arith.constant 0.3 : f64
+  %c2 = arith.constant 0.7 : f64
+  %c3 = arith.constant 1.1 : f64
+  %a = quake.unwrap %qa : (!quake.ref) -> !quake.wire
+  %b = quake.unwrap %qb : (!quake.ref) -> !quake.wire
+  %0 = quake.rz (%c1) %a : (f64, !quake.wire) -> !quake.wire
+  %1 = quake.rx (%c2) %0 : (f64, !quake.wire) -> !quake.wire
+  %2 = quake.rz (%c3) %1 : (f64, !quake.wire) -> !quake.wire
+  %3:2 = quake.x [%2] %b : (!quake.wire, !quake.wire) -> (!quake.wire, !quake.wire)
+  %4 = quake.rz (%c1) %3#0 : (f64, !quake.wire) -> !quake.wire
+  %5 = quake.rx (%c2) %4 : (f64, !quake.wire) -> !quake.wire
+  quake.wrap %5 to %qa : !quake.wire, !quake.ref
+  quake.wrap %3#1 to %qb : !quake.wire, !quake.ref
+  return
+}
+
+// On the target of an `x`, the rotation that commutes is about X, so the
+// chain is fused in XZX and the `u3` left in place records that form.
+// CHECK-LABEL: func.func @target(
+// CHECK:         %[[A:.*]] = quake.unwrap
+// CHECK-NEXT:    %[[B:.*]] = quake.unwrap
+// CHECK:         %[[U:.*]] = quake.u3 ({{.*}}) %[[B]] : {{.*}} {euler = "xzx"}
+// CHECK-NEXT:    %[[P:.*]] = quake.phase ({{.*}}) %[[U]]
+// CHECK-NEXT:    %[[X:.*]]:2 = quake.x [%[[A]]] %[[P]]
+// CHECK-NOT:     quake.rx
+// CHECK:         quake.u3 ({{.*}}) %[[X]]#1
+// CHECK-NOT:     quake.rx
+// CHECK:         return
+func.func @target(%qa: !quake.ref, %qb: !quake.ref) {
+  %c1 = arith.constant 0.3 : f64
+  %c2 = arith.constant 0.7 : f64
+  %c3 = arith.constant 1.1 : f64
+  %a = quake.unwrap %qa : (!quake.ref) -> !quake.wire
+  %b = quake.unwrap %qb : (!quake.ref) -> !quake.wire
+  %0 = quake.rx (%c1) %b : (f64, !quake.wire) -> !quake.wire
+  %1 = quake.rz (%c2) %0 : (f64, !quake.wire) -> !quake.wire
+  %2 = quake.rx (%c3) %1 : (f64, !quake.wire) -> !quake.wire
+  %3:2 = quake.x [%a] %2 : (!quake.wire, !quake.wire) -> (!quake.wire, !quake.wire)
+  %4 = quake.rx (%c1) %3#1 : (f64, !quake.wire) -> !quake.wire
+  %5 = quake.rz (%c2) %4 : (f64, !quake.wire) -> !quake.wire
+  quake.wrap %3#0 to %qa : !quake.wire, !quake.ref
+  quake.wrap %5 to %qb : !quake.wire, !quake.ref
+  return
+}
+
+// A pushed rotation that lands directly on another commuting control is a
+// chain of one rotation, which is pushed on again: it crosses both gates.
+// CHECK-LABEL: func.func @ladder(
+// CHECK:         quake.u3
+// CHECK-NEXT:    quake.phase
+// CHECK-NEXT:    %[[X0:.*]]:2 = quake.x
+// CHECK-NEXT:    %[[X1:.*]]:2 = quake.x [%[[X0]]#0]
+// CHECK-NOT:     quake.rz
+// CHECK:         quake.u3 ({{.*}}) %[[X1]]#0
+func.func @ladder(%qa: !quake.ref, %qb: !quake.ref, %qc: !quake.ref) {
+  %c1 = arith.constant 0.3 : f64
+  %c2 = arith.constant 0.7 : f64
+  %c3 = arith.constant 1.1 : f64
+  %a = quake.unwrap %qa : (!quake.ref) -> !quake.wire
+  %b = quake.unwrap %qb : (!quake.ref) -> !quake.wire
+  %c = quake.unwrap %qc : (!quake.ref) -> !quake.wire
+  %0 = quake.rz (%c1) %a : (f64, !quake.wire) -> !quake.wire
+  %1 = quake.rx (%c2) %0 : (f64, !quake.wire) -> !quake.wire
+  %2 = quake.rz (%c3) %1 : (f64, !quake.wire) -> !quake.wire
+  %3:2 = quake.x [%2] %b : (!quake.wire, !quake.wire) -> (!quake.wire, !quake.wire)
+  %4:2 = quake.x [%3#0] %c : (!quake.wire, !quake.wire) -> (!quake.wire, !quake.wire)
+  %5 = quake.rz (%c1) %4#0 : (f64, !quake.wire) -> !quake.wire
+  %6 = quake.rx (%c2) %5 : (f64, !quake.wire) -> !quake.wire
+  quake.wrap %6 to %qa : !quake.wire, !quake.ref
+  quake.wrap %3#1 to %qb : !quake.wire, !quake.ref
+  quake.wrap %4#1 to %qc : !quake.wire, !quake.ref
+  return
+}
+
+// A chain that is a single Z rotation has no middle rotation: all of it is
+// pushed past the control, and nothing is left in place.
+// CHECK-LABEL: func.func @single_rotation(
+// CHECK:         %[[A:.*]] = quake.unwrap
+// CHECK-NEXT:    %[[B:.*]] = quake.unwrap
+// CHECK-NOT:     quake.rz
+// CHECK:         %[[X:.*]]:2 = quake.x [%[[A]]] %[[B]]
+// CHECK-NOT:     quake.rz
+// CHECK:         quake.u3 ({{.*}}) %[[X]]#0
+func.func @single_rotation(%qa: !quake.ref, %qb: !quake.ref) {
+  %c1 = arith.constant 0.3 : f64
+  %c2 = arith.constant 0.7 : f64
+  %a = quake.unwrap %qa : (!quake.ref) -> !quake.wire
+  %b = quake.unwrap %qb : (!quake.ref) -> !quake.wire
+  %0 = quake.rz (%c1) %a : (f64, !quake.wire) -> !quake.wire
+  %3:2 = quake.x [%0] %b : (!quake.wire, !quake.wire) -> (!quake.wire, !quake.wire)
+  %4 = quake.rz (%c2) %3#0 : (f64, !quake.wire) -> !quake.wire
+  %5 = quake.rx (%c2) %4 : (f64, !quake.wire) -> !quake.wire
+  quake.wrap %5 to %qa : !quake.wire, !quake.ref
+  quake.wrap %3#1 to %qb : !quake.wire, !quake.ref
+  return
+}
+
+// A negated control commutes with Z too. The pushed `rz` merges into the `rz`
+// that follows the gate.
+// CHECK-LABEL: func.func @negated_control(
+// CHECK:         quake.u3
+// CHECK-NEXT:    quake.phase
+// CHECK-NEXT:    %[[X:.*]]:2 = quake.x [%{{.*}} neg [true]]
+// CHECK-NOT:     quake.rz
+// CHECK:         quake.u3 ({{.*}}) %[[X]]#0
+func.func @negated_control(%qa: !quake.ref, %qb: !quake.ref) {
+  %c1 = arith.constant 0.3 : f64
+  %c2 = arith.constant 0.7 : f64
+  %c3 = arith.constant 1.1 : f64
+  %a = quake.unwrap %qa : (!quake.ref) -> !quake.wire
+  %b = quake.unwrap %qb : (!quake.ref) -> !quake.wire
+  %0 = quake.rz (%c1) %a : (f64, !quake.wire) -> !quake.wire
+  %1 = quake.rx (%c2) %0 : (f64, !quake.wire) -> !quake.wire
+  %2 = quake.rz (%c3) %1 : (f64, !quake.wire) -> !quake.wire
+  %3:2 = quake.x [%2 neg [true]] %b : (!quake.wire, !quake.wire) -> (!quake.wire, !quake.wire)
+  %4 = quake.rz (%c1) %3#0 : (f64, !quake.wire) -> !quake.wire
+  %5 = quake.rx (%c2) %4 : (f64, !quake.wire) -> !quake.wire
+  quake.wrap %5 to %qa : !quake.wire, !quake.ref
+  quake.wrap %3#1 to %qb : !quake.wire, !quake.ref
+  return
+}
+
+// Both qubits of a `z` commute with Z, as does the target of a controlled
+// `rz`. Each pushed `rz` merges into the `rz` that follows the gate.
+// CHECK-LABEL: func.func @diagonal_gates(
+// CHECK:         %[[A:.*]] = quake.unwrap
+// CHECK-NEXT:    %[[B:.*]] = quake.unwrap
+// CHECK-NEXT:    %[[C:.*]] = quake.unwrap
+// CHECK-NEXT:    %[[D:.*]] = quake.unwrap
+// CHECK:         %[[Z:.*]]:2 = quake.z
+// CHECK-DAG:     quake.u3 ({{.*}}) %[[Z]]#0
+// CHECK-DAG:     quake.u3 ({{.*}}) %[[Z]]#1
+// CHECK:         %[[CRZ:.*]]:2 = quake.rz ({{.*}}) [%[[D]]]
+// CHECK-NEXT:    quake.u3 ({{.*}}) %[[CRZ]]#1
+// CHECK-NOT:     quake.rz
+func.func @diagonal_gates(%qa: !quake.ref, %qb: !quake.ref, %qc: !quake.ref, %qd: !quake.ref) {
+  %c1 = arith.constant 0.3 : f64
+  %c2 = arith.constant 0.7 : f64
+  %c3 = arith.constant 1.1 : f64
+  %a = quake.unwrap %qa : (!quake.ref) -> !quake.wire
+  %b = quake.unwrap %qb : (!quake.ref) -> !quake.wire
+  %c = quake.unwrap %qc : (!quake.ref) -> !quake.wire
+  %d = quake.unwrap %qd : (!quake.ref) -> !quake.wire
+  %0 = quake.rx (%c1) %a : (f64, !quake.wire) -> !quake.wire
+  %1 = quake.rz (%c3) %0 : (f64, !quake.wire) -> !quake.wire
+  %2 = quake.rx (%c1) %b : (f64, !quake.wire) -> !quake.wire
+  %3 = quake.rz (%c3) %2 : (f64, !quake.wire) -> !quake.wire
+  %4:2 = quake.z [%1] %3 : (!quake.wire, !quake.wire) -> (!quake.wire, !quake.wire)
+  %5 = quake.rx (%c1) %c : (f64, !quake.wire) -> !quake.wire
+  %6 = quake.rz (%c3) %5 : (f64, !quake.wire) -> !quake.wire
+  %7:2 = quake.rz (%c2) [%d] %6 : (f64, !quake.wire, !quake.wire) -> (!quake.wire, !quake.wire)
+  %8 = quake.rz (%c1) %4#0 : (f64, !quake.wire) -> !quake.wire
+  %9 = quake.rx (%c2) %8 : (f64, !quake.wire) -> !quake.wire
+  %10 = quake.rz (%c1) %4#1 : (f64, !quake.wire) -> !quake.wire
+  %11 = quake.rx (%c2) %10 : (f64, !quake.wire) -> !quake.wire
+  %12 = quake.rz (%c1) %7#1 : (f64, !quake.wire) -> !quake.wire
+  %13 = quake.rx (%c2) %12 : (f64, !quake.wire) -> !quake.wire
+  quake.wrap %9 to %qa : !quake.wire, !quake.ref
+  quake.wrap %11 to %qb : !quake.wire, !quake.ref
+  quake.wrap %13 to %qc : !quake.wire, !quake.ref
+  quake.wrap %7#0 to %qd : !quake.wire, !quake.ref
+  return
+}
+
+// Adjoint gates contribute their inverse. The chain ends on the target of a
+// controlled `rz<adj>`, which commutes with Z. The pushed `rz` merges into
+// the adjoint rotations that follow the gate.
+// CHECK-LABEL: func.func @adjoint_rotations(
+// CHECK:         %[[A:.*]] = quake.unwrap
+// CHECK-NEXT:    %[[B:.*]] = quake.unwrap
+// CHECK-NEXT:    %[[U:.*]] = quake.u3 ({{.*}}) %[[A]] :
+// CHECK-NOT:     euler
+// CHECK-NEXT:    %[[P:.*]] = quake.phase ({{.*}}) %[[U]]
+// CHECK-NEXT:    %[[R:.*]]:2 = quake.rz<adj> ({{.*}}) [%[[B]]] %[[P]]
+// CHECK-NEXT:    quake.u3 ({{.*}}) %[[R]]#1
+// CHECK-NOT:     quake.r{{[xz]}}<adj> ({{.*}}) %
+// CHECK:         return
+// OFF-LABEL:   func.func @adjoint_rotations(
+// OFF:           quake.rz<adj>
+// OFF-NEXT:      quake.rx<adj>
+// OFF-NEXT:      quake.t<adj>
+// OFF-NEXT:      quake.rz<adj>
+// OFF-NEXT:      quake.rz<adj>
+func.func @adjoint_rotations(%qa: !quake.ref, %qb: !quake.ref) {
+  %c1 = arith.constant 0.3 : f64
+  %c2 = arith.constant 0.7 : f64
+  %c3 = arith.constant 1.1 : f64
+  %a = quake.unwrap %qa : (!quake.ref) -> !quake.wire
+  %b = quake.unwrap %qb : (!quake.ref) -> !quake.wire
+  %0 = quake.rz<adj> (%c1) %a : (f64, !quake.wire) -> !quake.wire
+  %1 = quake.rx<adj> (%c2) %0 : (f64, !quake.wire) -> !quake.wire
+  %2 = quake.t<adj> %1 : (!quake.wire) -> !quake.wire
+  %3 = quake.rz<adj> (%c3) %2 : (f64, !quake.wire) -> !quake.wire
+  %4:2 = quake.rz<adj> (%c2) [%b] %3 : (f64, !quake.wire, !quake.wire) -> (!quake.wire, !quake.wire)
+  %5 = quake.rz<adj> (%c1) %4#1 : (f64, !quake.wire) -> !quake.wire
+  %6 = quake.rx<adj> (%c2) %5 : (f64, !quake.wire) -> !quake.wire
+  quake.wrap %6 to %qa : !quake.wire, !quake.ref
+  quake.wrap %4#0 to %qb : !quake.wire, !quake.ref
+  return
+}
+
+// A `u3<adj>` on the target of a controlled `rx<adj>` is split in XZX, and its
+// last X rotation is pushed into the `rx<adj>; rz` that follows the gate.
+// CHECK-LABEL: func.func @adjoint_u3(
+// CHECK:         %[[A:.*]] = quake.unwrap
+// CHECK-NEXT:    %[[B:.*]] = quake.unwrap
+// CHECK-NEXT:    %[[U:.*]] = quake.u3 ({{.*}}) %[[B]] : {{.*}} {euler = "xzx"}
+// CHECK-NEXT:    %[[P:.*]] = quake.phase ({{.*}}) %[[U]]
+// CHECK-NEXT:    %[[R:.*]]:2 = quake.rx<adj> ({{.*}}) [%[[A]]] %[[P]]
+// CHECK-NEXT:    quake.u3 ({{.*}}) %[[R]]#1
+// CHECK-NOT:     quake.rz
+// CHECK:         return
+// OFF-LABEL:   func.func @adjoint_u3(
+// OFF:           quake.u3<adj>
+// OFF-NEXT:      quake.rx<adj>
+func.func @adjoint_u3(%qa: !quake.ref, %qb: !quake.ref) {
+  %c1 = arith.constant 0.3 : f64
+  %c2 = arith.constant 0.7 : f64
+  %c3 = arith.constant 1.1 : f64
+  %a = quake.unwrap %qa : (!quake.ref) -> !quake.wire
+  %b = quake.unwrap %qb : (!quake.ref) -> !quake.wire
+  %0 = quake.u3<adj> (%c1, %c2, %c3) %b : (f64, f64, f64, !quake.wire) -> !quake.wire
+  %1:2 = quake.rx<adj> (%c2) [%a] %0 : (f64, !quake.wire, !quake.wire) -> (!quake.wire, !quake.wire)
+  %2 = quake.rx<adj> (%c1) %1#1 : (f64, !quake.wire) -> !quake.wire
+  %3 = quake.rz (%c2) %2 : (f64, !quake.wire) -> !quake.wire
+  quake.wrap %1#0 to %qa : !quake.wire, !quake.ref
+  quake.wrap %3 to %qb : !quake.wire, !quake.ref
+  return
+}
+
+// The rotation that would be pushed past the first target joins a chain
+// starting with `rz`, which it cannot merge into, and that chain ends on
+// another target. Pushing it gains nothing, so the chain stays as it is.
+// Without lookahead the pushed rotation is free, so it is pushed anyway. One
+// gate of lookahead finds the chain it would join.
+// FREE-LABEL:    func.func @no_merge(
+// FREE:          quake.u3
+// FREE-NEXT:     quake.phase
+// FREE-NEXT:     %[[X:.*]]:2 = quake.x
+// FREE-NEXT:     quake.rx ({{.*}}) %[[X]]#1
+// ONEHOP-LABEL:  func.func @no_merge(
+// ONEHOP-NOT:    quake.u3
+// ONEHOP:        quake.x
+// ONEHOP-NOT:    quake.u3
+// ONEHOP:        return
+// CHECK-LABEL: func.func @no_merge(
+// CHECK-NOT:     quake.u3
+// CHECK:         quake.rz
+// CHECK-NEXT:    quake.h
+// CHECK-NEXT:    quake.rz
+// CHECK-NEXT:    quake.h
+// CHECK-NEXT:    quake.rz
+// CHECK-NEXT:    quake.x
+// CHECK-NEXT:    quake.rz
+// CHECK-NEXT:    quake.x
+// CHECK-NOT:     quake.u3
+func.func @no_merge(%qa: !quake.ref, %qb: !quake.ref, %qc: !quake.ref) {
+  %c1 = arith.constant 0.3 : f64
+  %c2 = arith.constant 0.7 : f64
+  %c3 = arith.constant 1.1 : f64
+  %a = quake.unwrap %qa : (!quake.ref) -> !quake.wire
+  %b = quake.unwrap %qb : (!quake.ref) -> !quake.wire
+  %c = quake.unwrap %qc : (!quake.ref) -> !quake.wire
+  %0 = quake.rz (%c1) %b : (f64, !quake.wire) -> !quake.wire
+  %1 = quake.h %0 : (!quake.wire) -> !quake.wire
+  %2 = quake.rz (%c2) %1 : (f64, !quake.wire) -> !quake.wire
+  %3 = quake.h %2 : (!quake.wire) -> !quake.wire
+  %4 = quake.rz (%c3) %3 : (f64, !quake.wire) -> !quake.wire
+  %5:2 = quake.x [%a] %4 : (!quake.wire, !quake.wire) -> (!quake.wire, !quake.wire)
+  %6 = quake.rz (%c1) %5#1 : (f64, !quake.wire) -> !quake.wire
+  %7:2 = quake.x [%c] %6 : (!quake.wire, !quake.wire) -> (!quake.wire, !quake.wire)
+  quake.wrap %5#0 to %qa : !quake.wire, !quake.ref
+  quake.wrap %7#1 to %qb : !quake.wire, !quake.ref
+  quake.wrap %7#0 to %qc : !quake.wire, !quake.ref
+  return
+}
+
+// As in @ladder, the rotation would cross both controls, but nothing follows
+// them to merge with, so the chain stays as it is.
+// Without lookahead the rotation crosses both controls. With one gate of
+// lookahead, the chain it joins is not found past the first control, so it
+// crosses that one for free; from there, it would end up on its own past the
+// second, so it stops between them.
+// FREE-LABEL:    func.func @ladder_no_merge(
+// FREE:          quake.u3
+// FREE-NEXT:     quake.phase
+// FREE-NEXT:     quake.x
+// FREE-NEXT:     %[[X:.*]]:2 = quake.x
+// FREE-NEXT:     quake.rz ({{.*}}) %[[X]]#0
+// ONEHOP-LABEL:  func.func @ladder_no_merge(
+// ONEHOP:        quake.u3
+// ONEHOP-NEXT:   quake.phase
+// ONEHOP-NEXT:   %[[X:.*]]:2 = quake.x
+// ONEHOP-NEXT:   %[[R:.*]] = quake.rz ({{.*}}) %[[X]]#0
+// ONEHOP-NEXT:   quake.x [%[[R]]]
+// CHECK-LABEL: func.func @ladder_no_merge(
+// CHECK-NOT:     quake.u3
+// CHECK:         quake.rz
+// CHECK-NEXT:    quake.rx
+// CHECK-NEXT:    quake.rz
+// CHECK-NEXT:    quake.x
+// CHECK-NEXT:    quake.x
+// CHECK-NEXT:    quake.wrap
+func.func @ladder_no_merge(%qa: !quake.ref, %qb: !quake.ref, %qc: !quake.ref) {
+  %c1 = arith.constant 0.3 : f64
+  %c2 = arith.constant 0.7 : f64
+  %c3 = arith.constant 1.1 : f64
+  %a = quake.unwrap %qa : (!quake.ref) -> !quake.wire
+  %b = quake.unwrap %qb : (!quake.ref) -> !quake.wire
+  %c = quake.unwrap %qc : (!quake.ref) -> !quake.wire
+  %0 = quake.rz (%c1) %a : (f64, !quake.wire) -> !quake.wire
+  %1 = quake.rx (%c2) %0 : (f64, !quake.wire) -> !quake.wire
+  %2 = quake.rz (%c3) %1 : (f64, !quake.wire) -> !quake.wire
+  %3:2 = quake.x [%2] %b : (!quake.wire, !quake.wire) -> (!quake.wire, !quake.wire)
+  %4:2 = quake.x [%3#0] %c : (!quake.wire, !quake.wire) -> (!quake.wire, !quake.wire)
+  quake.wrap %4#0 to %qa : !quake.wire, !quake.ref
+  quake.wrap %3#1 to %qb : !quake.wire, !quake.ref
+  quake.wrap %4#1 to %qc : !quake.wire, !quake.ref
+  return
+}
+
+// Nothing commutes through a `swap`, and the chain before it stays as it is.
+// CHECK-LABEL: func.func @swap(
+// CHECK:         quake.rz
+// CHECK-NEXT:    quake.rx
+// CHECK-NEXT:    quake.rz
+// CHECK-NEXT:    quake.swap
+func.func @swap(%qa: !quake.ref, %qb: !quake.ref) {
+  %c1 = arith.constant 0.3 : f64
+  %c2 = arith.constant 0.7 : f64
+  %c3 = arith.constant 1.1 : f64
+  %a = quake.unwrap %qa : (!quake.ref) -> !quake.wire
+  %b = quake.unwrap %qb : (!quake.ref) -> !quake.wire
+  %0 = quake.rz (%c1) %a : (f64, !quake.wire) -> !quake.wire
+  %1 = quake.rx (%c2) %0 : (f64, !quake.wire) -> !quake.wire
+  %2 = quake.rz (%c3) %1 : (f64, !quake.wire) -> !quake.wire
+  %3:2 = quake.swap %2, %b : (!quake.wire, !quake.wire) -> (!quake.wire, !quake.wire)
+  quake.wrap %3#0 to %qa : !quake.wire, !quake.ref
+  quake.wrap %3#1 to %qb : !quake.wire, !quake.ref
+  return
+}
+
+// The target of a controlled `ry` commutes with neither X nor Z.
+// CHECK-LABEL: func.func @controlled_ry(
+// CHECK:         quake.rx
+// CHECK-NEXT:    quake.rz
+// CHECK-NEXT:    quake.rx
+// CHECK-NEXT:    quake.ry
+func.func @controlled_ry(%qa: !quake.ref, %qb: !quake.ref) {
+  %c1 = arith.constant 0.3 : f64
+  %c2 = arith.constant 0.7 : f64
+  %c3 = arith.constant 1.1 : f64
+  %a = quake.unwrap %qa : (!quake.ref) -> !quake.wire
+  %b = quake.unwrap %qb : (!quake.ref) -> !quake.wire
+  %0 = quake.rx (%c1) %b : (f64, !quake.wire) -> !quake.wire
+  %1 = quake.rz (%c2) %0 : (f64, !quake.wire) -> !quake.wire
+  %2 = quake.rx (%c3) %1 : (f64, !quake.wire) -> !quake.wire
+  %3:2 = quake.ry (%c1) [%a] %2 : (f64, !quake.wire, !quake.wire) -> (!quake.wire, !quake.wire)
+  quake.wrap %3#0 to %qa : !quake.wire, !quake.ref
+  quake.wrap %3#1 to %qb : !quake.wire, !quake.ref
+  return
+}
+
+// A chain inside a scope hands its wire to `cc.continue`, not to the gate:
+// nothing is pushed out of the scope. (`canonicalize` inlines the scope
+// afterwards.)
+// CHECK-LABEL: func.func @scope_boundary(
+// CHECK:         quake.rz
+// CHECK-NEXT:    quake.rx
+// CHECK-NEXT:    quake.rz
+// CHECK-NEXT:    quake.x
+func.func @scope_boundary(%qa: !quake.ref, %qb: !quake.ref) {
+  %c1 = arith.constant 0.3 : f64
+  %c2 = arith.constant 0.7 : f64
+  %c3 = arith.constant 1.1 : f64
+  %a = quake.unwrap %qa : (!quake.ref) -> !quake.wire
+  %b = quake.unwrap %qb : (!quake.ref) -> !quake.wire
+  %r:2 = cc.scope -> (!quake.wire, !quake.wire) {
+    %0 = quake.rz (%c1) %a : (f64, !quake.wire) -> !quake.wire
+    %1 = quake.rx (%c2) %0 : (f64, !quake.wire) -> !quake.wire
+    %2 = quake.rz (%c3) %1 : (f64, !quake.wire) -> !quake.wire
+    cc.continue %2, %b : !quake.wire, !quake.wire
+  }
+  %3:2 = quake.x [%r#0] %r#1 : (!quake.wire, !quake.wire) -> (!quake.wire, !quake.wire)
+  quake.wrap %3#0 to %qa : !quake.wire, !quake.ref
+  quake.wrap %3#1 to %qb : !quake.wire, !quake.ref
+  return
+}
+
+// Every angle is a Clifford+T angle, so no candidate is cheaper than the
+// chain, and pushing is no cheaper than not pushing.
+// CHECK-LABEL: func.func @clifford_only(
+// CHECK:         quake.t
+// CHECK-NEXT:    quake.h
+// CHECK-NEXT:    quake.t
+// CHECK-NEXT:    quake.x
+// CHECK-NEXT:    quake.t
+func.func @clifford_only(%qa: !quake.ref, %qb: !quake.ref) {
+  %a = quake.unwrap %qa : (!quake.ref) -> !quake.wire
+  %b = quake.unwrap %qb : (!quake.ref) -> !quake.wire
+  %0 = quake.t %a : (!quake.wire) -> !quake.wire
+  %1 = quake.h %0 : (!quake.wire) -> !quake.wire
+  %2 = quake.t %1 : (!quake.wire) -> !quake.wire
+  %3:2 = quake.x [%2] %b : (!quake.wire, !quake.wire) -> (!quake.wire, !quake.wire)
+  %4 = quake.t %3#0 : (!quake.wire) -> !quake.wire
+  quake.wrap %4 to %qa : !quake.wire, !quake.ref
+  quake.wrap %3#1 to %qb : !quake.wire, !quake.ref
+  return
+}

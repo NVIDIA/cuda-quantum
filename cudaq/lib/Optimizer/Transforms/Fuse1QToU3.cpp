@@ -26,6 +26,7 @@
 #include <compare>
 #include <complex>
 #include <memory>
+#include <numbers>
 #include <optional>
 
 namespace cudaq::opt {
@@ -35,6 +36,7 @@ namespace cudaq::opt {
 
 using namespace mlir;
 using cudaq::opt::EulerDecomposition;
+using cudaq::opt::roundoffTolerance;
 using cudaq::quake::Pauli;
 
 /// Return the value of `parameter` when it is a finite `arith.constant` that
@@ -68,13 +70,19 @@ static bool isFusable(Operation *operation) {
          });
 }
 
-/// Return the matrix of a gate accepted by `isFusable`.
+/// Return the matrix of a gate accepted by `isFusable` (or list thereof).
 static Eigen::Matrix2cd getMatrix(Operation *operation) {
   SmallVector<std::complex<double>, 4> columnMajor;
   cast<cudaq::quake::OperatorInterface>(operation).getOperatorMatrix(
       columnMajor);
   assert(columnMajor.size() == 4 && "fusable gates have constant parameters");
   return Eigen::Map<const Eigen::Matrix2cd>(columnMajor.data());
+}
+static Eigen::Matrix2cd getMatrix(ArrayRef<Operation *> operations) {
+  Eigen::Matrix2cd product = Eigen::Matrix2cd::Identity();
+  for (Operation *operation : operations)
+    product = getMatrix(operation) * product;
+  return product;
 }
 
 /// Return whether some entry of `basis` covers `gate`, an uncontrolled gate
@@ -93,14 +101,18 @@ namespace {
 /// The cost of a one-qubit gate sequence, compared lexicographically.
 struct Cost {
   /// What the cost model minimizes as the first priority.
-  unsigned primary = 0;
+  int primary = 0;
   /// What the cost model minimizes as a tie break.
-  unsigned secondary = 0;
+  int secondary = 0;
 
   Cost &operator+=(const Cost &other) {
     primary += other.primary;
     secondary += other.secondary;
     return *this;
+  }
+
+  friend Cost operator-(const Cost &lhs, const Cost &rhs) {
+    return {lhs.primary - rhs.primary, lhs.secondary - rhs.secondary};
   }
 
   auto operator<=>(const Cost &) const = default;
@@ -123,6 +135,21 @@ public:
   /// fusion of it can be strictly cheaper. Used to short-circuit the search for
   /// a cheaper fusion.
   virtual bool isOptimal(const Cost &chainCost) const { return false; }
+
+  /// The cheaper of the ZXZ and XZX forms of `matrix`, ZXZ on ties, with its
+  /// cost.
+  std::pair<EulerDecomposition, Cost>
+  getCheapestForm(const Eigen::Matrix2cd &matrix) const {
+    EulerDecomposition zxz =
+        EulerDecomposition::get(matrix, Pauli::Z, Pauli::X);
+    EulerDecomposition xzx =
+        EulerDecomposition::get(matrix, Pauli::X, Pauli::Z);
+    Cost zxzCost = getDecompositionCost(zxz);
+    Cost xzxCost = getDecompositionCost(xzx);
+    if (xzxCost < zxzCost)
+      return {xzx, xzxCost};
+    return {zxz, zxzCost};
+  }
 
   /// Sum of costs of the gates in `operations`.
   ///
@@ -161,7 +188,7 @@ public:
 
   Cost
   getDecompositionCost(const EulerDecomposition &decomposition) const override {
-    return {containsU3 ? 1u : decomposition.numRotations(), 0};
+    return {containsU3 ? 1 : static_cast<int>(decomposition.numRotations()), 0};
   }
 
 private:
@@ -217,141 +244,365 @@ private:
       return {};
     const bool approximate = !cudaq::opt::detail::classifyCliffordTAngle(
         APFloat(angle), epsilon, kind);
-    return {approximate ? 1u : 0u, 1};
+    return {approximate ? 1 : 0, 1};
   }
 
   double epsilon;
 };
 
-/// The fusion of a chain: its matrix, its ZXZ form, which gives the `u3`
-/// angles, and the form `U3ToRotations` should emit.
+/// A specific qubit position on a multi-qubit gate, along with the Pauli matrix
+/// that it commutes with.
+struct MultiQubitGatePort {
+  /// A gate on at least 2 qubits, implementing the `getWireFlow` interface.
+  Operation *gate;
+  /// An index into the inputs and results of `gate`.
+  unsigned qubitPosition;
+  /// Whether the qubit at the given position on `gate` commutes with `X` or
+  /// `Z`.
+  Pauli commutationBasis;
+
+  /// The wire produced at `qubitPosition`.
+  Value getWireDef() const {
+    auto flow = cudaq::quake::detail::getWireFlow(gate);
+    assert(flow && "gate implements `getWireFlow`");
+    return flow->results[qubitPosition];
+  }
+};
+
+/// A possible decomposition of a chain of single-qubit gates.
 struct Fused1QChain {
-  Eigen::Matrix2cd matrix;
-  EulerDecomposition zxz;
-  EulerDecomposition preferred;
+  /// The single-qubit unitary that corresponds to the whole chain of gates,
+  /// expressed as three rotations, either in ZXZ or XZX form.
+  EulerDecomposition rotations;
+  /// Whether the last rotation of `angles` should be commuted past the next
+  /// multi-qubit gate.
+  bool commuted;
+  /// The cost of this rewrite for the chain.
+  Cost cost;
+
+  /// If `commuted` is true, split `this` into a component that comes before the
+  /// multi-qubit gate, and a rotation that comes after.
+  std::pair<EulerDecomposition, std::optional<double>> splitOnCommuted() const {
+    if (!commuted)
+      return {rotations, std::nullopt};
+    EulerDecomposition inPlace = rotations;
+    inPlace.angles[2] = 0.0;
+    return {inPlace, rotations.angles[2]};
+  }
+
+  /// Key to order decompositions in order of preference (lower is better).
+  std::pair<Cost, bool> key() const { return {cost, commuted}; }
 };
 
 } // namespace
 
-/// Return the fusion of `operations`, a sequence accepted by `isFusable`, or
+static Pauli swapXandZ(Pauli p) {
+  assert(p == Pauli::Z || p == Pauli::X);
+  return p == Pauli::Z ? Pauli::X : Pauli::Z;
+}
+
+/// Return the Pauli that `gate` commutes with at index `qubitPosition`.
+///
+/// Currently supports X and Z commutation. Returns I when no commutation basis
+/// could be inferred.
+static Pauli getPortCommutationBasis(cudaq::quake::OperatorInterface gate,
+                                     unsigned qubitPosition) {
+  if (qubitPosition < gate.getControls().size())
+    return Pauli::Z;
+  if (gate.getTargets().size() != 1)
+    return Pauli::I;
+  Operation *operation = gate.getOperation();
+  if (isa<cudaq::quake::XOp, cudaq::quake::RxOp>(operation))
+    return Pauli::X;
+  if (isa<cudaq::quake::ZOp, cudaq::quake::SOp, cudaq::quake::TOp,
+          cudaq::quake::RzOp, cudaq::quake::R1Op, cudaq::quake::PhaseOp>(
+          operation))
+    return Pauli::Z;
+  return Pauli::I;
+}
+
+static std::optional<MultiQubitGatePort> getMultiQbWireUse(Value wire,
+                                                           Block *block) {
+  if (!wire.hasOneUse())
+    return std::nullopt;
+  Operation *user = wire.use_begin()->getOwner();
+  auto gate = dyn_cast<cudaq::quake::OperatorInterface>(user);
+  if (!gate || user->getBlock() != block)
+    return std::nullopt;
+  auto flow = cudaq::quake::detail::getWireFlow(user);
+  if (!flow || flow->inputs.size() < 2)
+    return std::nullopt;
+  const auto *input = llvm::find(flow->inputs, wire);
+  if (input == flow->inputs.end())
+    return std::nullopt;
+  const unsigned qubitPosition = input - flow->inputs.begin();
+  auto basis = getPortCommutationBasis(gate, qubitPosition);
+  if (basis != Pauli::X && basis != Pauli::Z)
+    return std::nullopt;
+  return MultiQubitGatePort{user, qubitPosition, basis};
+}
+
+/// The multi-qubit gate that ends the `chain` of single-qubit gates, along with
+/// the qubit position on that multi-qubit gate and its commutation basis.
+static std::optional<MultiQubitGatePort>
+findNextMultiQubitGate(const cudaq::opt::SingleQubitChain &chain) {
+  Operation *last = chain.operations.back();
+  return getMultiQbWireUse(last->getResult(0), last->getBlock());
+}
+
+/// The chain of fusable gates (see `isFusable`) starting after `wire` in
+/// `block`.
+static SmallVector<Operation *> getFusableChain(Value wire, Block *block) {
+  SmallVector<Operation *> run;
+  while (wire.hasOneUse()) {
+    Operation *user = wire.use_begin()->getOwner();
+    if (user->getBlock() != block || !isFusable(user))
+      break;
+    run.push_back(user);
+    wire = user->getResult(0);
+  }
+  return run;
+}
+
+/// The next chain past `port.gate`.
+///
+/// Aims to find a non-empty chain in the following sense: it will continue
+/// moving past up to `lookahead` multi-qubit gates to skip empty chains as long
+/// as the successive multi-qubit gates all commute with `port.gate`. In other
+/// words, returns an empty chain if either a non-commuting multi-qubit gate was
+/// hit before any non-empty chain or the lookahead was exceeded.
+static std::optional<SmallVector<Operation *>>
+getNextChain(MultiQubitGatePort port, unsigned lookahead) {
+  Block *block = port.gate->getBlock();
+  for (unsigned hops = 1; hops <= lookahead; ++hops) {
+    Value wire = port.getWireDef();
+    SmallVector<Operation *> chain = getFusableChain(wire, block);
+    if (!chain.empty())
+      return chain;
+    std::optional<MultiQubitGatePort> next = getMultiQbWireUse(wire, block);
+    if (!next || next->commutationBasis != port.commutationBasis)
+      return SmallVector<Operation *>{};
+    port = *next;
+  }
+  return std::nullopt;
+}
+
+/// How much the cost of `chain` changes when `rotation` is prepended to it.
+static Cost getChainCostDelta(ArrayRef<Operation *> chain,
+                              const Eigen::Matrix2cd &rotation,
+                              const CostModel &costModel) {
+  if (chain.empty())
+    return costModel.getCheapestForm(rotation).second;
+  const Eigen::Matrix2cd product = getMatrix(chain);
+  const Cost before = std::min(costModel.getChainCost(chain),
+                               costModel.getCheapestForm(product).second);
+  return costModel.getCheapestForm(product * rotation).second - before;
+}
+
+static Fused1QChain makeChainNoCommutation(const Eigen::Matrix2cd &matrix,
+                                           Pauli outer,
+                                           const CostModel &costModel) {
+  EulerDecomposition rotations =
+      EulerDecomposition::get(matrix, outer, swapXandZ(outer));
+  return {rotations, /*commuted=*/false,
+          costModel.getDecompositionCost(rotations)};
+}
+
+static std::optional<Fused1QChain>
+makeChainWithCommutation(const Eigen::Matrix2cd &matrix,
+                         const MultiQubitGatePort &port,
+                         const CostModel &costModel) {
+  const Pauli outer = port.commutationBasis;
+  EulerDecomposition rotations =
+      EulerDecomposition::get(matrix, outer, swapXandZ(outer));
+  std::array<double, 3> &angles = rotations.angles;
+  // Normalize angles, so that as much as possible can be commuted through
+  if (std::fabs(angles[1]) <= roundoffTolerance)
+    angles = {0.0, 0.0, angles[0] + angles[2]};
+  else if (std::fabs(angles[1] - std::numbers::pi) <= roundoffTolerance &&
+           std::fabs(angles[2]) <= roundoffTolerance)
+    angles = {0.0, std::numbers::pi, -angles[0]};
+  if (std::fabs(angles[2]) <= roundoffTolerance)
+    return std::nullopt;
+  Fused1QChain fusion{rotations, /*commuted=*/true, {}};
+  fusion.cost = costModel.getDecompositionCost(fusion.splitOnCommuted().first);
+  return fusion;
+}
+
+/// Given a sequence of fusable single-qubit operations (see `isFusable`),
+/// return the best decomposition of the fused sequence into rotation angles, or
 /// nothing when the chain should stay as it is.
 ///
-/// The preferred form is the cheaper of ZXZ and XZX, with ties going to ZXZ.
+/// The following decompositions are considered:
+///  - decomposition into Rz+Rx+Rz rotations ('ZXZ form'),
+///  - decomposition into Rx+Rz+Rx rotations ('XZX form'), and
+///  - either ZXZ or XZX form, with the last rotation pushed past the next gate
+///  following the sequence.
+///
+/// The one with the lowest `key` wins. Ties are resolved based on the ordering
+/// of the listing. Unless `force` is set, the chain is fused only when the
+/// best decomposition is strictly cheaper than the chain.
+///
+/// ## Why we are currently not considering Y rotations:
+///
 /// The two middle axes for one outer axis differ only by a pi/2 shift of the
 /// outer angles, which leaves the count of approximate rotations unchanged, so
 /// ZYZ and XYX add nothing to ZXZ and XZX. A Y outer axis can save a rotation
 /// locally, but Ry commutes with neither the control nor the target of a
 /// controlled X, so it blocks the rotation merging that quake-simplify does
 /// afterwards and raised the T count of Fermi-Hubbard circuits.
-///
-/// Unless `force` is set, the chain is fused only when the preferred form is
-/// strictly cheaper than the chain.
-static std::optional<Fused1QChain> findFusion(ArrayRef<Operation *> operations,
-                                              const CostModel &costModel,
-                                              bool force) {
+static std::optional<Fused1QChain>
+findFusion(ArrayRef<Operation *> operations,
+           std::optional<MultiQubitGatePort> port, const CostModel &costModel,
+           bool force, unsigned lookahead) {
   if (llvm::all_of(operations, [](Operation *operation) {
         return isa<cudaq::quake::PhaseOp>(operation);
       }))
     return std::nullopt;
   const Cost chainCost = costModel.getChainCost(operations);
-  if (!force && costModel.isOptimal(chainCost))
+  if (!force && !port && costModel.isOptimal(chainCost))
     return std::nullopt;
 
-  Eigen::Matrix2cd product = Eigen::Matrix2cd::Identity();
-  for (Operation *operation : operations)
-    product = getMatrix(operation) * product;
+  const Eigen::Matrix2cd product = getMatrix(operations);
 
-  EulerDecomposition zxz = EulerDecomposition::get(product, Pauli::Z, Pauli::X);
-  EulerDecomposition xzx = EulerDecomposition::get(product, Pauli::X, Pauli::Z);
-  const Cost zxzCost = costModel.getDecompositionCost(zxz);
-  const Cost xzxCost = costModel.getDecompositionCost(xzx);
-  const bool preferXZX = xzxCost < zxzCost;
-  const Cost bestCost = preferXZX ? xzxCost : zxzCost;
-  if (!force && !(bestCost < chainCost))
+  SmallVector<Fused1QChain, 3> candidates{
+      makeChainNoCommutation(product, Pauli::Z, costModel),
+      makeChainNoCommutation(product, Pauli::X, costModel)};
+  if (port) {
+    if (auto commuting = makeChainWithCommutation(product, *port, costModel)) {
+      const EulerDecomposition &rotations = commuting->rotations;
+      if (auto next = getNextChain(*port, lookahead)) {
+        auto rot =
+            cudaq::opt::getRotationMatrix(rotations.outer, rotations.angles[2]);
+        auto delta = getChainCostDelta(*next, rot, costModel);
+        commuting->cost += delta;
+      }
+      candidates.push_back(*commuting);
+    }
+  }
+  const Fused1QChain &best = *llvm::min_element(
+      candidates, [](const Fused1QChain &lhs, const Fused1QChain &rhs) {
+        return lhs.key() < rhs.key();
+      });
+  if (!force && !(best.key() < std::pair(chainCost, false)))
     return std::nullopt;
-  return Fused1QChain{product, zxz, preferXZX ? xzx : zxz};
+  return best;
 }
 
 /// Record the cheaper form on a `u3` that is a chain on its own, and leave it
 /// otherwise unchanged.
 static void recordPreferredForm(cudaq::quake::U3Op u3,
                                 const CostModel &costModel) {
-  const Eigen::Matrix2cd matrix = getMatrix(u3);
-  EulerDecomposition zxz = EulerDecomposition::get(matrix, Pauli::Z, Pauli::X);
-  EulerDecomposition xzx = EulerDecomposition::get(matrix, Pauli::X, Pauli::Z);
-  if (costModel.getDecompositionCost(xzx) < costModel.getDecompositionCost(zxz))
+  EulerDecomposition rotations = costModel.getCheapestForm(getMatrix(u3)).first;
+  if (rotations.outer == Pauli::X)
     u3->setAttr(cudaq::opt::eulerFormAttrName,
-                StringAttr::get(u3.getContext(), xzx.formName()));
+                StringAttr::get(u3.getContext(), rotations.formName()));
   else
     u3->removeAttr(cudaq::opt::eulerFormAttrName);
 }
 
-/// Emit `fusion` as one `u3` and a phase correction on `input`, and return the
+/// Emit `angles` as one `u3` and a phase correction on `input`, and return the
 /// wire it produces.
 ///
-/// `U3ToRotations` later emits its own phase correction `p`, computed from the
-/// matrix of this `u3`, and `canonicalize` adds the two. The correction here
-/// is therefore the total phase, snapped to a multiple of pi/4 within
-/// roundoff, minus `p`. When the total is zero, the two cancel exactly.
+/// `U3(theta, phi, lambda) = exp(i(phi+lambda)/2) Rz(phi) Ry(theta) Rz(lambda)`
+/// has the rotations of the ZXZ form of `angles`, so the `u3` needs a phase
+/// correction of `zxz.phase - (phi+lambda)/2`. `U3ToRotations` later expands
+/// the `u3` with its own correction `p = getU3GlobalPhase(phi, lambda)`, and
+/// `canonicalize` adds the two. The correction emitted here is therefore the
+/// total, snapped to a multiple of pi/4 within roundoff, minus `p`, so that a
+/// total of zero cancels.
 static Value emitFusion(OpBuilder &builder, Location location, Value input,
-                        const Fused1QChain &fusion) {
-  std::array<double, 3> angles = fusion.zxz.toU3Angles();
+                        const EulerDecomposition &angles) {
+  constexpr double twoPi = 2 * std::numbers::pi;
+  // Don't emit a `u3` if all angles are zero
+  if (angles.numRotations() == 0) {
+    const double phase =
+        cudaq::opt::snapAngleToQuarterTurn(std::remainder(angles.phase, twoPi));
+    Value phaseValue =
+        cudaq::opt::factory::createF64Constant(location, builder, phase);
+    return cudaq::opt::emitPhaseCorrection(builder, location, phaseValue, {},
+                                           {}, input)
+        .anchor;
+  }
+  const EulerDecomposition zxz = angles.toZXZ();
+  const auto [theta, phi, lambda] = zxz.toU3Angles();
   SmallVector<Value, 3> parameters;
-  for (double angle : angles)
+  for (double angle : {theta, phi, lambda})
     parameters.push_back(
         cudaq::opt::factory::createF64Constant(location, builder, angle));
   SmallVector<Value> targets{input};
   auto u3 = cudaq::quake::createAndThreadGate<cudaq::quake::U3Op>(
       builder, location, /*isAdj=*/UnitAttr{}, parameters, {}, targets);
-  if (fusion.preferred.outer != Pauli::Z)
+  if (angles.outer != Pauli::Z)
     u3->setAttr(cudaq::opt::eulerFormAttrName,
-                builder.getStringAttr(fusion.preferred.formName()));
-  const Eigen::Matrix2cd u3Matrix = getMatrix(u3);
-  const EulerDecomposition expansion = EulerDecomposition::get(
-      u3Matrix, fusion.preferred.outer, fusion.preferred.middle);
-  // `fusion.matrix` is `exp(i*c) * u3Matrix`, and the expansion contributes
-  // `expansion.phase` on top of `c`.
-  const double correction =
-      std::arg((fusion.matrix * u3Matrix.adjoint()).trace());
-  const double total =
-      cudaq::opt::snapAngleToQuarterTurn(correction + expansion.phase);
+                builder.getStringAttr(angles.formName()));
+  const double expansionPhase = cudaq::opt::getU3GlobalPhase(phi, lambda);
+  const double total = cudaq::opt::snapAngleToQuarterTurn(
+      std::remainder(zxz.phase - (phi + lambda) / 2 + expansionPhase, twoPi));
   Value phaseValue = cudaq::opt::factory::createF64Constant(
-      location, builder, total - expansion.phase);
+      location, builder, total - expansionPhase);
   return cudaq::opt::emitPhaseCorrection(builder, location, phaseValue, {}, {},
                                          targets.front())
       .anchor;
 }
 
-/// Fuse the chains in `block`. When all gates in the chain are in `basis`, the
-/// chain is fused only when the fusion is cheaper. If a gate is not in `basis,
-/// the chain is always fused.
+/// Insert a rotation by `angle` around the `port.commutationBasis` axis right
+/// after `port.gate`, on qubit `port.qubitPosition`.
+static void emitRotationPastMultiQubitGate(const MultiQubitGatePort &port,
+                                           double angle) {
+  Value result = port.getWireDef();
+  OpBuilder builder(port.gate->getContext());
+  builder.setInsertionPointAfter(port.gate);
+  Value output = cudaq::opt::emitRotation(builder, port.gate->getLoc(), result,
+                                          port.commutationBasis, angle);
+  result.replaceAllUsesExcept(output, output.getDefiningOp());
+}
+
+/// Fuse one chain. When all gates in the chain are in `basis`, the chain is
+/// fused only when the fusion is cheaper. If a gate is not in `basis`, the
+/// chain is always fused. May commute gates past multi-qubit gates into the
+/// next chain when `commute` is true.
+static void fuseChain(cudaq::opt::SingleQubitChain &chain,
+                      const CostModel &costModel,
+                      ArrayRef<cudaq::detail::OperatorInfo> basis, bool commute,
+                      unsigned lookahead) {
+  auto gates = llvm::make_filter_range(chain.operations, [](Operation *op) {
+    return !isa<cudaq::quake::PhaseOp>(op);
+  });
+  const bool force =
+      !basis.empty() && llvm::any_of(gates, [&](Operation *gate) {
+        return !isInBasis(gate, basis);
+      });
+  std::optional<MultiQubitGatePort> port;
+  if (commute)
+    port = findNextMultiQubitGate(chain);
+  std::optional<Fused1QChain> fusion =
+      findFusion(chain.operations, port, costModel, force, lookahead);
+  // A lone `u3` is already fused. Only choose its form.
+  if (llvm::hasSingleElement(gates))
+    if (auto u3 = dyn_cast<cudaq::quake::U3Op>(*gates.begin()))
+      if (!fusion || !fusion->commuted) {
+        recordPreferredForm(u3, costModel);
+        return;
+      }
+  if (!fusion)
+    return;
+  Operation *first = chain.operations.front();
+  OpBuilder builder(first);
+  auto [inPlace, commutedAngle] = fusion->splitOnCommuted();
+  Value output =
+      emitFusion(builder, first->getLoc(), chain.inputs.front(), inPlace);
+  if (commutedAngle)
+    emitRotationPastMultiQubitGate(*port, *commutedAngle);
+  cudaq::opt::replaceSingleQubitChain(std::move(chain), {output});
+}
+
 static void fuseBlock(Block &block, const CostModel &costModel,
-                      ArrayRef<cudaq::detail::OperatorInfo> basis) {
+                      ArrayRef<cudaq::detail::OperatorInfo> basis, bool commute,
+                      unsigned lookahead) {
   cudaq::opt::forEachSingleQubitChain(
       block, isFusable, [&](cudaq::opt::SingleQubitChain &chain) {
-        auto gates =
-            llvm::make_filter_range(chain.operations, [](Operation *op) {
-              return !isa<cudaq::quake::PhaseOp>(op);
-            });
-        // A lone `u3` is already fused. Only choose its form.
-        if (llvm::hasSingleElement(gates))
-          if (auto u3 = dyn_cast<cudaq::quake::U3Op>(*gates.begin())) {
-            recordPreferredForm(u3, costModel);
-            return;
-          }
-        const bool force =
-            !basis.empty() && llvm::any_of(gates, [&](Operation *gate) {
-              return !isInBasis(gate, basis);
-            });
-        std::optional<Fused1QChain> fusion =
-            findFusion(chain.operations, costModel, force);
-        if (!fusion)
-          return;
-        Operation *first = chain.operations.front();
-        OpBuilder builder(first);
-        Value output =
-            emitFusion(builder, first->getLoc(), chain.inputs.front(), *fusion);
-        cudaq::opt::replaceSingleQubitChain(std::move(chain), {output});
+        fuseChain(chain, costModel, basis, commute, lookahead);
       });
 }
 
@@ -390,7 +641,7 @@ public:
     if (cudaq::runtime::isQuantumOptimizationDisabled(function))
       return;
     cudaq::opt::forEachNestedBlock(function.getBody(), [&](Block &block) {
-      fuseBlock(block, *costModel, basisInfo);
+      fuseBlock(block, *costModel, basisInfo, commute, commuteLookahead);
     });
   }
 

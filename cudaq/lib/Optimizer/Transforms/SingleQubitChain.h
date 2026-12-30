@@ -56,8 +56,8 @@ bool isChainHead(mlir::Operation *operation,
 /// order. The chain is built when it is reached, so it reflects every rewrite
 /// made by earlier visits, and it is valid only until `visit` returns. `visit`
 /// may erase the operations of the chain it is given, for example with
-/// `replaceSingleQubitChain`, and may create operations before its head. It
-/// must not erase any other operation.
+/// `replaceSingleQubitChain`, and may create operations before or after the
+/// chain. It must not erase any other operation.
 void forEachSingleQubitChain(
     mlir::Block &block, SingleQubitChainPredicate isSupported,
     llvm::function_ref<void(SingleQubitChain &)> visit);

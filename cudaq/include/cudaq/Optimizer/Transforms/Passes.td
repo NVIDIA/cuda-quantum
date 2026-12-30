@@ -951,6 +951,14 @@ def Fuse1QToU3 : Pass<"fuse-1q-to-u3", "mlir::func::FuncOp"> {
     `quake.x`, so `quake-simplify` can no longer merge those rotations with
     their neighbors.
 
+    When `commute=true` (on by default), single-qubit gates may also be
+    moved past multi-qubit gates to further reduce the estimated decomposition
+    cost. This is achieved by splitting off a rotation that commutes with a
+    multi-qubit gate that succeeds it and fusing it into the next chain of
+    single-qubit gates, on the other side of the multi-qubit gate. The
+    `commute-lookahead` option bounds how many future chain fusions the pass
+    considers when deciding whether to move rotations.
+
     The pass creates a new constant for each angle it emits, so run
     `canonicalize` after it. Functions marked `quake.optimizationLevel = 0`
     are skipped.
@@ -965,6 +973,13 @@ def Fuse1QToU3 : Pass<"fuse-1q-to-u3", "mlir::func::FuncOp"> {
     ListOption<"basis", "basis", "std::string",
       "Gates the target accepts. A sequence with a gate outside it is always "
       "fused (empty = every gate accepted).">,
+    Option<"commute", "commute", "bool", /*default=*/"true",
+      "Move the last rotation of a sequence past the multi-qubit gate it "
+      "ends on, when this reduces cost and commutation rules allow it.">,
+    Option<"commuteLookahead", "commute-lookahead", "unsigned",
+      /*default=*/"64",
+      "With `commute`, how many multi-qubit gates ahead to look, when pricing "
+      "a move past a multi-qubit gate.">,
   ];
   let dependentDialects = ["mlir::arith::ArithDialect",
                            "cudaq::quake::QuakeDialect"];
