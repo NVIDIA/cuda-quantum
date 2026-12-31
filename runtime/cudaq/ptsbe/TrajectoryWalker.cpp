@@ -232,8 +232,8 @@ struct PreparedNoiseSite {
   std::vector<std::vector<std::complex<double>>> residualPovm;
   // Whether every residual operator is diagonal with entries >= 0.
   bool residualIsDiagonal = false;
-  // Set when a residual operator is not diagonal.
-  std::vector<ResidualEigenbasis> residualEigenbases;
+  // Set on fp32 when a residual operator is not diagonal.
+  std::shared_ptr<const std::vector<ResidualEigenbasis>> residualEigenbases;
 };
 
 // Whether `matrix` (row-major, `dim` x `dim`) is diagonal with entries >= 0.
@@ -268,9 +268,14 @@ computeWalkerNoiseTargets(const TraceInstruction &inst) {
 
 std::vector<PreparedNoiseSite>
 prepareNoiseSites(std::span<const TraceInstruction> trace,
-                  std::span<const NoisePoint> noiseSites) {
+                  std::span<const NoisePoint> noiseSites,
+                  bool needsEigenbases) {
   std::vector<PreparedNoiseSite> prepared;
   prepared.reserve(noiseSites.size());
+  // Sites with the same channel share their residual operators.
+  std::unordered_map<const std::vector<cudaq::kraus_op> *,
+                     std::shared_ptr<const std::vector<ResidualEigenbasis>>>
+      eigenbases;
 
   for (const auto &site : noiseSites) {
     if (site.circuit_location >= trace.size() ||
@@ -330,9 +335,18 @@ prepareNoiseSites(std::span<const TraceInstruction> trace,
           item.residualPovm.push_back(op.data);
         item.residualIsDiagonal =
             std::ranges::all_of(item.residualPovm, isNonNegativeDiagonal);
-        if (!item.residualIsDiagonal)
-          for (const auto &op : item.residualPovm)
-            item.residualEigenbases.push_back(makeResidualEigenbasis(op));
+        if (needsEigenbases && !item.residualIsDiagonal) {
+          auto &shared = eigenbases[site.residual_operators.get()];
+          if (!shared) {
+            std::vector<ResidualEigenbasis> bases;
+            bases.reserve(item.residualPovm.size());
+            for (const auto &op : item.residualPovm)
+              bases.push_back(makeResidualEigenbasis(op));
+            shared = std::make_shared<const std::vector<ResidualEigenbasis>>(
+                std::move(bases));
+          }
+          item.residualEigenbases = shared;
+        }
       }
     }
 
@@ -633,7 +647,8 @@ public:
                          std::mt19937_64 &splitRng,
                          std::size_t cacheBudgetBytes)
       : sim_(simulator), walker_(walker), batch_(batch), trace_(batch.trace),
-        preparedSites_(prepareNoiseSites(batch.trace, noiseSites)),
+        preparedSites_(
+            prepareNoiseSites(batch.trace, noiseSites, kSinglePrecision)),
         measLayout_(buildMeasurementLayout(batch.trace)), splitRng_(splitRng),
         cache_(snapshots, computeStateBytes(numQubits(batch.trace)),
                cacheBudgetBytes) {
@@ -753,6 +768,8 @@ public:
   }
 
 private:
+  static constexpr bool kSinglePrecision = std::is_same_v<ScalarType, float>;
+
   static std::size_t computeStateBytes(std::size_t nQubits) {
     if (nQubits >= 60)
       return std::numeric_limits<std::size_t>::max();
@@ -776,13 +793,13 @@ private:
   // their operator. Returns whether this was done.
   bool refineSmallExpectations(const PreparedNoiseSite &site,
                                std::vector<double> &raw) {
-    if (!std::is_same_v<ScalarType, float>)
+    if (!kSinglePrecision)
       return false;
     const double floor = projectorZeroFloor();
     for (std::size_t i = 0; i < raw.size(); ++i) {
       if (std::abs(raw[i]) > floor)
         continue;
-      const auto &basis = site.residualEigenbases[i];
+      const auto &basis = (*site.residualEigenbases)[i];
       walker_.applyOperator(basis.toBasis, site.walkerTargets);
       raw[i] = walker_.expectations({basis.spectrum}, site.walkerTargets)[0];
       walker_.applyOperator(basis.fromBasis, site.walkerTargets);
