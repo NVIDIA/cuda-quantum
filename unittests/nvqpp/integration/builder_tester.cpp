@@ -1704,3 +1704,75 @@ CUDAQ_TEST(BuilderTester, checkQecDetectorsScalarRejected) {
   kernel.detectors(h0, h1);
   EXPECT_ANY_THROW({ kernel.to_quake(); });
 }
+
+CUDAQ_TEST(BuilderTester, checkMoveAssignment) {
+  static_assert(std::is_nothrow_move_constructible_v<cudaq::kernel_builder<>>);
+  auto a = cudaq::make_kernel();
+  auto qa = a.qalloc();
+  a.h(qa);
+  a.mz(qa);
+  (void)cudaq::sample(10, a);
+
+  auto b = cudaq::make_kernel();
+  auto qb = b.qalloc();
+  b.x(qb);
+  b.mz(qb);
+
+  a = std::move(b);
+  auto counts = cudaq::sample(10, a);
+  EXPECT_EQ(counts.size(), 1);
+  EXPECT_EQ(counts.count("1"), 10);
+}
+
+#if !defined(CUDAQ_BACKEND_DM) && !defined(CUDAQ_BACKEND_TENSORNET) &&         \
+    !defined(CUDAQ_BACKEND_STIM)
+CUDAQ_TEST(BuilderTester, checkMoveWithStateVector) {
+  std::vector<cudaq::complex> vec = {0.0, 1.0};
+  std::optional<cudaq::kernel_builder<>> movedConstructed;
+  {
+    auto src = cudaq::make_kernel();
+    auto q = src.qalloc(vec);
+    src.mz(q);
+    movedConstructed.emplace(std::move(src));
+  }
+  auto counts = cudaq::sample(10, *movedConstructed);
+  EXPECT_EQ(counts.size(), 1);
+  EXPECT_EQ(counts.count("1"), 10);
+
+  auto movedAssigned = cudaq::make_kernel();
+  auto q0 = movedAssigned.qalloc();
+  movedAssigned.mz(q0);
+  {
+    auto tmp = cudaq::make_kernel();
+    auto q1 = tmp.qalloc(vec);
+    tmp.mz(q1);
+    movedAssigned = std::move(tmp);
+  }
+  auto counts2 = cudaq::sample(10, movedAssigned);
+  EXPECT_EQ(counts2.size(), 1);
+  EXPECT_EQ(counts2.count("1"), 10);
+}
+#endif
+
+CUDAQ_TEST(BuilderTester, checkJitCodeLookupFailure) {
+  std::unique_ptr<mlir::MLIRContext, void (*)(mlir::MLIRContext *)> context(
+      cudaq::detail::initializeContext(), cudaq::detail::deleteContext);
+  std::vector<cudaq::detail::KernelBuilderType> types;
+  std::vector<cudaq::QuakeValue> arguments;
+  std::string kernelName = "__nvqpp__mlirgen____nvqppBuilderKernel";
+  auto [builderPtr, modulePtr] = cudaq::detail::initializeBuilder(
+      context.get(), types, arguments, kernelName);
+  std::unique_ptr<mlir::Operation, void (*)(mlir::Operation *)> moduleOp(
+      modulePtr, cudaq::detail::deleteModule);
+  std::unique_ptr<mlir::ImplicitLocOpBuilder,
+                  void (*)(mlir::ImplicitLocOpBuilder *)>
+      opBuilder(builderPtr, cudaq::detail::deleteBuilder);
+
+  std::unordered_map<mlir::ExecutionEngine *, std::size_t> jitHash;
+  cudaq::detail::StateVectorStorage storage;
+  EXPECT_THROW(cudaq::detail::jitCode(*opBuilder, /*jit=*/nullptr, jitHash,
+                                      "__nvqpp__mlirgen____nonexistent", {},
+                                      storage),
+               std::runtime_error);
+  EXPECT_TRUE(jitHash.empty());
+}
