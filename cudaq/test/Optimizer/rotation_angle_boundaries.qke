@@ -1,0 +1,130 @@
+// ========================================================================== //
+// Copyright (c) 2026 NVIDIA Corporation & Affiliates.                        //
+// All rights reserved.                                                       //
+//                                                                            //
+// This source code and the accompanying materials are made available under   //
+// the terms of the Apache License 2.0 which accompanies this distribution.   //
+// ========================================================================== //
+
+// RUN: cudaq-opt --quake-simplify='threshold=1e-12' %s | FileCheck %s --check-prefixes=ALL,FOLD
+// RUN: cudaq-opt --prune-negligible-rotations='threshold=1e-12' %s | FileCheck %s --check-prefixes=ALL,RAW
+// RUN: cudaq-opt --quake-simplify='threshold=0' %s | FileCheck %s --check-prefixes=ALL,EXACT
+// RUN: cudaq-opt --prune-negligible-rotations='threshold=0' %s | FileCheck %s --check-prefixes=ALL,OFF
+
+// The simplifier compares the residual modulo the gate's identity period
+// with an inclusive bound. Pruning compares the raw magnitude with a
+// strict bound. Use independent functions to prevent rotation merging.
+
+// ALL-LABEL: func.func @zero(
+// FOLD-NOT: quake.r1
+// RAW-NOT: quake.r1
+// EXACT-NOT: quake.r1
+// OFF: quake.r1
+// ALL: return
+func.func @zero(%q: !quake.ref) {
+  %a = arith.constant 0.0 : f64
+  quake.r1 (%a) %q : (f64, !quake.ref) -> ()
+  return
+}
+
+// ALL-LABEL: func.func @phase_turn(
+// FOLD-NOT: quake.r1
+// RAW: quake.r1
+// EXACT-NOT: quake.r1
+// OFF: quake.r1
+// ALL: return
+func.func @phase_turn(%q: !quake.ref) {
+  %a = arith.constant 6.283185307179586 : f64
+  quake.r1 (%a) %q : (f64, !quake.ref) -> ()
+  return
+}
+
+// One binary64 step above the same turn.
+// ALL-LABEL: func.func @phase_next(
+// FOLD-NOT: quake.r1
+// RAW: quake.r1
+// EXACT: quake.r1
+// OFF: quake.r1
+// ALL: return
+func.func @phase_next(%q: !quake.ref) {
+  %a = arith.constant 6.283185307179587 : f64
+  quake.r1 (%a) %q : (f64, !quake.ref) -> ()
+  return
+}
+
+// At 2*pi, an axis rotation gives -I. Its phase matters under control.
+// ALL-LABEL: func.func @axis_turn(
+// ALL: quake.rz
+// ALL: return
+func.func @axis_turn(%q: !quake.ref) {
+  %a = arith.constant 6.283185307179586 : f64
+  quake.rz (%a) %q : (f64, !quake.ref) -> ()
+  return
+}
+
+// ALL-LABEL: func.func @controlled_axis_turn(
+// ALL: quake.rz ({{.*}}) [
+// ALL: return
+func.func @controlled_axis_turn(%c: !quake.ref, %q: !quake.ref) {
+  %a = arith.constant 6.283185307179586 : f64
+  quake.rz (%a) [%c] %q : (f64, !quake.ref, !quake.ref) -> ()
+  return
+}
+
+// ALL-LABEL: func.func @axis_two_turns(
+// FOLD-NOT: quake.rz
+// RAW: quake.rz
+// EXACT-NOT: quake.rz
+// OFF: quake.rz
+// ALL: return
+func.func @axis_two_turns(%q: !quake.ref) {
+  %a = arith.constant 12.566370614359172 : f64
+  quake.rz (%a) %q : (f64, !quake.ref) -> ()
+  return
+}
+
+// The binary64 values immediately below, at and above the threshold.
+// ALL-LABEL: func.func @below(
+// FOLD-NOT: quake.rz
+// RAW-NOT: quake.rz
+// EXACT: quake.rz
+// OFF: quake.rz
+// ALL: return
+func.func @below(%q: !quake.ref) {
+  %a = arith.constant 9.999999999999998e-13 : f64
+  quake.rz (%a) %q : (f64, !quake.ref) -> ()
+  return
+}
+
+// ALL-LABEL: func.func @at_bound(
+// FOLD-NOT: quake.rz
+// RAW: quake.rz
+// EXACT: quake.rz
+// OFF: quake.rz
+// ALL: return
+func.func @at_bound(%q: !quake.ref) {
+  %a = arith.constant 1.0e-12 : f64
+  quake.rz (%a) %q : (f64, !quake.ref) -> ()
+  return
+}
+
+// ALL-LABEL: func.func @at_negative_bound(
+// FOLD-NOT: quake.rx
+// RAW: quake.rx
+// EXACT: quake.rx
+// OFF: quake.rx
+// ALL: return
+func.func @at_negative_bound(%q: !quake.ref) {
+  %a = arith.constant -1.0e-12 : f64
+  quake.rx (%a) %q : (f64, !quake.ref) -> ()
+  return
+}
+
+// ALL-LABEL: func.func @above(
+// ALL: quake.rz
+// ALL: return
+func.func @above(%q: !quake.ref) {
+  %a = arith.constant 1.0000000000000002e-12 : f64
+  quake.rz (%a) %q : (f64, !quake.ref) -> ()
+  return
+}
