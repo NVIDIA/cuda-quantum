@@ -363,19 +363,29 @@ static bool zeroInitializeElements(OpBuilder &builder, Location loc, Value base,
   }
   if (!isZeroFillable(eleTy))
     return false;
+  Value first = cudaq::cc::ComputePtrOp::create(
+      builder, loc, elePtrTy, base,
+      ArrayRef<cudaq::cc::ComputePtrArg>{static_cast<std::int32_t>(start)});
+  Value count = arith::ConstantIntOp::create(builder, loc, end - start, 64);
+  return zeroFillBuffer(builder, loc, first, eleTy, count);
+}
+
+bool zeroFillBuffer(OpBuilder &builder, Location loc, Value buffer,
+                    Type elementTy, Value count) {
   auto module = builder.getBlock()->getParentOp()->getParentOfType<ModuleOp>();
   auto irBuilder = cudaq::IRBuilder::atBlockEnd(module.getBody());
   if (failed(irBuilder.loadIntrinsic(module, cudaq::llvmMemSetIntrinsic)))
     return false;
   auto i8PtrTy = cudaq::cc::PointerType::get(builder.getI8Type());
-  Value first = cudaq::cc::ComputePtrOp::create(
-      builder, loc, elePtrTy, base,
-      ArrayRef<cudaq::cc::ComputePtrArg>{static_cast<std::int32_t>(start)});
-  Value dest = cudaq::cc::CastOp::create(builder, loc, i8PtrTy, first);
+  Value dest = cudaq::cc::CastOp::create(builder, loc, i8PtrTy, buffer);
   cudaq::IRBuilder irb(builder);
-  Value eleSize = irb.getByteSizeOfType(loc, eleTy);
-  Value count = arith::ConstantIntOp::create(builder, loc, end - start, 64);
-  Value length = arith::MulIOp::create(builder, loc, eleSize, count);
+  Value eleSize = irb.getByteSizeOfType(loc, elementTy);
+  if (!eleSize)
+    return false;
+  if (!count.getType().isInteger(64))
+    count = cudaq::cc::CastOp::create(builder, loc, builder.getI64Type(), count,
+                                      cudaq::cc::CastOpMode::Unsigned);
+  Value length = arith::MulIOp::create(builder, loc, count, eleSize);
   Value zero = arith::ConstantIntOp::create(builder, loc, 0, 8);
   Value notVolatile = arith::ConstantIntOp::create(builder, loc, 0, 1);
   func::CallOp::create(builder, loc, TypeRange{}, cudaq::llvmMemSetIntrinsic,
