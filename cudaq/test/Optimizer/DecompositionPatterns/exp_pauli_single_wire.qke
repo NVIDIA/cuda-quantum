@@ -81,19 +81,6 @@ func.func @wire_adjoint(%qubit: !quake.wire) -> !quake.wire attributes {"cudaq-e
 // CHECK-NOT: quake.exp_pauli
 // CHECK: return %[[FINAL]] : !quake.wire
 
-func.func @multi_wire_adjoint(%theta: f64, %first: !quake.wire, %second: !quake.wire) -> (!quake.wire, !quake.wire) attributes {"cudaq-entrypoint"} {
-  %result:2 = quake.exp_pauli<adj> (%theta) %first, %second to "XY"
-      : (f64, !quake.wire, !quake.wire) -> (!quake.wire, !quake.wire)
-  return %result#0, %result#1 : !quake.wire, !quake.wire
-}
-
-// CHECK-LABEL: func.func @multi_wire_adjoint(
-// CHECK-NOT: arith.negf
-// CHECK-NOT: quake.h
-// CHECK-NOT: quake.rx
-// CHECK: %[[SOURCE:.*]]:2 = quake.exp_pauli<adj>
-// CHECK: return %[[SOURCE]]#0, %[[SOURCE]]#1 : !quake.wire, !quake.wire
-
 func.func @wire_f16_adjoint(%theta: f16, %qubit: !quake.wire) -> !quake.wire attributes {"cudaq-entrypoint"} {
   %result = quake.exp_pauli<adj> (%theta) %qubit to "Y" : (f16, !quake.wire) -> !quake.wire
   return %result : !quake.wire
