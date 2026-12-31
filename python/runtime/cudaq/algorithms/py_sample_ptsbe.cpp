@@ -330,8 +330,8 @@ void cudaq::bindSamplePTSBE(nanobind::module_ &mod) {
           "probability",
           [](const KrausTrajectory &self) { return self.probability; },
           "Probability of this trajectory. With general noise, the sum over "
-          "the sampled routes to this trajectory: a lower bound until every "
-          "route is sampled.")
+          "the sampled routes to this trajectory, which is a lower bound "
+          "until every route is sampled.")
       .def_prop_ro("num_shots",
                    [](const KrausTrajectory &self) { return self.num_shots; })
       .def_ro("multiplicity", &KrausTrajectory::multiplicity,
