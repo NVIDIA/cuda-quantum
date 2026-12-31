@@ -71,6 +71,12 @@ public:
   using PruneNegligibleRotationsBase::PruneNegligibleRotationsBase;
 
   void runOnOperation() override {
+    if (!std::isfinite(threshold) || threshold < 0.0) {
+      getOperation().emitError("prune-negligible-rotations: threshold must be "
+                               "finite and non-negative, got ")
+          << threshold.getValue();
+      return signalPassFailure();
+    }
     auto *ctx = &getContext();
     RewritePatternSet patterns(ctx);
     patterns.insert<PruneRotationPattern<cudaq::quake::RzOp>,
