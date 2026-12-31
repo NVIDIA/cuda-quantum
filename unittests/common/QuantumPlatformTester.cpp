@@ -14,6 +14,7 @@
 #include "cudaq/algorithms/policies.h"
 #include "cudaq/algorithms/run/policy.h"
 #include "cudaq/algorithms/sample/policy.h"
+#include "cudaq/platform/QuantumExecutionQueue.h"
 #include "cudaq/platform/RuntimeEndpoint.h"
 #include "cudaq/platform/qpu.h"
 #include "cudaq/platform/qpu_utils.h"
@@ -23,6 +24,7 @@
 #include <chrono>
 #include <cstdlib>
 #include <cxxabi.h>
+#include <future>
 #include <gtest/gtest.h>
 #include <memory>
 #include <optional>
@@ -30,6 +32,37 @@
 #include <vector>
 
 using namespace cudaq;
+
+TEST(QuantumExecutionQueueTester, canEnqueueWhileCompletedTaskIsDestroyed) {
+  // Simulate a destructor waiting for the submitting thread to release the GIL.
+  struct Task {
+    std::promise<void> &destroying;
+    std::future<void> &submitted;
+    bool ran = false;
+
+    void operator()() { ran = true; }
+    ~Task() {
+      if (!ran)
+        return;
+      destroying.set_value();
+      EXPECT_EQ(submitted.wait_for(std::chrono::seconds(5)),
+                std::future_status::ready);
+    }
+  };
+
+  std::promise<void> destroying, submitted, finished;
+  auto submission = submitted.get_future();
+  QuantumExecutionQueue queue;
+  QuantumTask first = Task{destroying, submission};
+  QuantumTask second = [&] { finished.set_value(); };
+  queue.enqueue(first);
+  ASSERT_EQ(destroying.get_future().wait_for(std::chrono::seconds(5)),
+            std::future_status::ready);
+  queue.enqueue(second);
+  submitted.set_value();
+  EXPECT_EQ(finished.get_future().wait_for(std::chrono::seconds(5)),
+            std::future_status::ready);
+}
 
 // The flags live outside the QPU so the test never reads freed memory.
 TEST(QuantumPlatformTester, clearWaitsForActiveTaskBeforeDestroyingQPU) {
