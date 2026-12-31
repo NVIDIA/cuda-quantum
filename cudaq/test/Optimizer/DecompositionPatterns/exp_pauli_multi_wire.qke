@@ -1,0 +1,87 @@
+// ========================================================================== //
+// Copyright (c) 2026 NVIDIA Corporation & Affiliates.                        //
+// All rights reserved.                                                       //
+//                                                                            //
+// This source code and the accompanying materials are made available under   //
+// the terms of the Apache License 2.0 which accompanies this distribution.   //
+// ========================================================================== //
+
+// RUN: cudaq-opt -pass-pipeline='builtin.module(decomposition{enable-patterns=ExpPauliDecomposition})' %s | FileCheck %s --implicit-check-not=quake.exp_pauli
+
+// Exercise a two-edge parity ladder and every wire result, including uses
+// after the original operation.
+func.func @wire_xyz(%theta: f64, %a: !quake.wire, %b: !quake.wire, %c: !quake.wire) -> (!quake.wire, !quake.wire, !quake.wire) attributes {"cudaq-entrypoint"} {
+  %r:3 = quake.exp_pauli (%theta) %a, %b, %c to "XYZ"
+      : (f64, !quake.wire, !quake.wire, !quake.wire) -> (!quake.wire, !quake.wire, !quake.wire)
+  %next = quake.h %r#1 : (!quake.wire) -> !quake.wire
+  return %r#0, %next, %r#2 : !quake.wire, !quake.wire, !quake.wire
+}
+
+// CHECK-LABEL: func.func @wire_xyz(
+// CHECK-SAME: %[[T:.*]]: f64, %[[A:.*]]: !quake.wire, %[[B:.*]]: !quake.wire, %[[C:.*]]: !quake.wire
+// CHECK: %[[H:.*]] = quake.h %[[A]]
+// CHECK: %[[RX:.*]] = quake.rx (%{{.*}}) %[[B]]
+// CHECK: %[[AB:.*]]:2 = quake.x [%[[H]]] %[[RX]]
+// CHECK: %[[BC:.*]]:2 = quake.x [%[[AB]]#1] %[[C]]
+// CHECK: %[[RZ:.*]] = quake.rz (%{{.*}}) %[[BC]]#1
+// CHECK: %[[CB:.*]]:2 = quake.x [%[[BC]]#0] %[[RZ]]
+// CHECK: %[[BA:.*]]:2 = quake.x [%[[AB]]#0] %[[CB]]#0
+// CHECK: %[[Y:.*]] = quake.rx (%{{.*}}) %[[BA]]#1
+// CHECK: %[[X:.*]] = quake.h %[[BA]]#0
+// CHECK: %[[NEXT:.*]] = quake.h %[[Y]]
+// CHECK: return %[[X]], %[[NEXT]], %[[CB]]#1
+
+// Identity positions are excluded from the ladder but remain in result order.
+func.func @wire_izxi(%theta: f32, %a: !quake.wire, %b: !quake.wire, %c: !quake.wire, %d: !quake.wire) -> (!quake.wire, !quake.wire, !quake.wire, !quake.wire) attributes {"cudaq-entrypoint"} {
+  %r:4 = quake.exp_pauli (%theta) %a, %b, %c, %d to "IZXI"
+      : (f32, !quake.wire, !quake.wire, !quake.wire, !quake.wire) -> (!quake.wire, !quake.wire, !quake.wire, !quake.wire)
+  return %r#0, %r#1, %r#2, %r#3 : !quake.wire, !quake.wire, !quake.wire, !quake.wire
+}
+
+// CHECK-LABEL: func.func @wire_izxi(
+// CHECK-SAME: %[[T:.*]]: f32, %[[A:.*]]: !quake.wire, %[[B:.*]]: !quake.wire, %[[C:.*]]: !quake.wire, %[[D:.*]]: !quake.wire
+// CHECK: %[[H:.*]] = quake.h %[[C]]
+// CHECK: %[[CX:.*]]:2 = quake.x [%[[B]]] %[[H]]
+// CHECK: %[[ANGLE:.*]] = arith.mulf {{.*}} : f32
+// CHECK: %[[RZ:.*]] = quake.rz (%[[ANGLE]]) %[[CX]]#1
+// CHECK: %[[UNDO:.*]]:2 = quake.x [%[[CX]]#0] %[[RZ]]
+// CHECK: %[[FINAL:.*]] = quake.h %[[UNDO]]#1
+// CHECK: return %[[A]], %[[UNDO]]#0, %[[FINAL]], %[[D]]
+
+// Both mixed CNOT directions: reference control / wire target, followed by
+// wire control / reference target. Only wires contribute operation results.
+func.func @mixed_ref_wire_ref_wire(%theta: f64, %a: !quake.ref, %b: !quake.wire, %c: !quake.ref, %d: !quake.wire) -> (!quake.wire, !quake.wire) attributes {"cudaq-entrypoint"} {
+  %r:2 = quake.exp_pauli (%theta) %a, %b, %c, %d to "ZZZI"
+      : (f64, !quake.ref, !quake.wire, !quake.ref, !quake.wire) -> (!quake.wire, !quake.wire)
+  return %r#0, %r#1 : !quake.wire, !quake.wire
+}
+
+// CHECK-LABEL: func.func @mixed_ref_wire_ref_wire(
+// CHECK-SAME: %[[T:.*]]: f64, %[[A:.*]]: !quake.ref, %[[B:.*]]: !quake.wire, %[[C:.*]]: !quake.ref, %[[D:.*]]: !quake.wire
+// CHECK: %[[AB:.*]] = quake.x [%[[A]]] %[[B]] : (!quake.ref, !quake.wire) -> !quake.wire
+// CHECK: %[[BC:.*]] = quake.x [%[[AB]]] %[[C]] : (!quake.wire, !quake.ref) -> !quake.wire
+// CHECK: quake.rz (%{{.*}}) %[[C]] : (f64, !quake.ref) -> ()
+// CHECK: %[[CB:.*]] = quake.x [%[[BC]]] %[[C]] : (!quake.wire, !quake.ref) -> !quake.wire
+// CHECK: %[[BA:.*]] = quake.x [%[[A]]] %[[CB]] : (!quake.ref, !quake.wire) -> !quake.wire
+// CHECK: return %[[BA]], %[[D]]
+
+// Flattening a register between wires must preserve the Pauli positions and
+// return just the scalar wire results in source order.
+func.func @mixed_wire_veq_wire(%theta: f64, %a: !quake.wire, %v: !quake.veq<2>, %b: !quake.wire) -> (!quake.wire, !quake.wire) attributes {"cudaq-entrypoint"} {
+  %r:2 = quake.exp_pauli (%theta) %a, %v, %b to "ZIZX"
+      : (f64, !quake.wire, !quake.veq<2>, !quake.wire) -> (!quake.wire, !quake.wire)
+  return %r#0, %r#1 : !quake.wire, !quake.wire
+}
+
+// CHECK-LABEL: func.func @mixed_wire_veq_wire(
+// CHECK-SAME: %[[T:.*]]: f64, %[[A:.*]]: !quake.wire, %[[V:.*]]: !quake.veq<2>, %[[B:.*]]: !quake.wire
+// CHECK: %[[ONE:.*]] = arith.constant 1 : i64
+// CHECK: %[[REF:.*]] = quake.extract_ref %[[V]][%[[ONE]]]
+// CHECK: %[[H:.*]] = quake.h %[[B]]
+// CHECK: %[[FIRST:.*]] = quake.x [%[[A]]] %[[REF]]
+// CHECK: %[[SECOND:.*]] = quake.x [%[[REF]]] %[[H]]
+// CHECK: %[[RZ:.*]] = quake.rz (%{{.*}}) %[[SECOND]]
+// CHECK: %[[UNDO:.*]] = quake.x [%[[REF]]] %[[RZ]]
+// CHECK: %[[FINAL_A:.*]] = quake.x [%[[FIRST]]] %[[REF]]
+// CHECK: %[[FINAL_B:.*]] = quake.h %[[UNDO]]
+// CHECK: return %[[FINAL_A]], %[[FINAL_B]]
