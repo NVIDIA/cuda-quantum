@@ -17,7 +17,9 @@ v2::ProfileYaml<QuakeUnmappedProfile>::to(const Yaml &yaml) {
           .approximationTolerance = options.approximationTolerance.value(),
           .costModel = options.costModel,
           .unrollLoops = options.unrollLoops.value(),
-          .maxUnrollIterations = options.maxUnrollIterations.value()};
+          .maxUnrollIterations = options.maxUnrollIterations.value(),
+          .measurementType = options.measurementType.value(),
+          .resetAfterMeasure = options.resetAfterMeasure.value()};
 }
 
 v2::ProfileYaml<QuakeUnmappedProfile>::Yaml
@@ -28,5 +30,7 @@ v2::ProfileYaml<QuakeUnmappedProfile>::from(
               .approximationTolerance = profile.approximationTolerance,
               .costModel = profile.costModel,
               .unrollLoops = profile.unrollLoops,
-              .maxUnrollIterations = profile.maxUnrollIterations}};
+              .maxUnrollIterations = profile.maxUnrollIterations,
+              .measurementType = profile.measurementType,
+              .resetAfterMeasure = profile.resetAfterMeasure}};
 }

@@ -25,7 +25,7 @@ compile-target:
       lowering:
         custom-pipeline: "func.func(canonicalize)"
     - ir-output-profile:
-        name: quake-reference-semantics
+        name: quake-unmapped
         options:
           basis-gates: ["h", "s", "rz"]
           measurement-type: any
@@ -33,6 +33,6 @@ compile-target:
 
 # CHECK: kBuiltinTarget_v2_multi
 # CHECK: .stages = {cudaq::config::CompilationStage{.irOutputProfile = cudaq::config::Profile{std::in_place_type<cudaq::config::UncheckedProfile>, cudaq::config::UncheckedProfile{}}, .lowering = cudaq::config::CustomPipelineLowering{.overridePassPipeline = "func.func(canonicalize)"
-# CHECK: cudaq::config::CompilationStage{.irOutputProfile = cudaq::config::Profile{std::in_place_type<cudaq::config::QuakeReferenceSemanticsProfile>, cudaq::config::QuakeReferenceSemanticsProfile{.basisGates = {"h", "s", "rz", }, .measurementType = cudaq::config::MeasurementForm::any, .resetAfterMeasure = false, }
+# CHECK: cudaq::config::CompilationStage{.irOutputProfile = cudaq::config::Profile{std::in_place_type<cudaq::config::QuakeUnmappedProfile>, cudaq::config::QuakeUnmappedProfile{.basisGates = {"h", "s", "rz", }, {{.*}}.measurementType = cudaq::config::MeasurementForm::any, .resetAfterMeasure = false, }
 # CHECK: .lowering = cudaq::config::InferredLowering{}}, }
 # CHECK: .codegen = cudaq::config::Codegen{.emissionFormat = "qir-base"

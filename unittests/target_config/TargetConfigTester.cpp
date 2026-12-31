@@ -208,12 +208,14 @@ compile-target:
   EXPECT_TRUE(config.BackendConfig->hasPassPipeline());
 }
 
-TEST(TargetConfigTester, quakeReferenceSemanticsProfileIdentity) {
-  const cudaq::config::QuakeReferenceSemanticsProfile baseline{
+TEST(TargetConfigTester, quakeUnmappedProfileMeasurementIdentity) {
+  const cudaq::config::QuakeUnmappedProfile baseline{
       .basisGates = {"h", "s", "t", "rx", "ry", "rz", "x", "y", "z", "x(1)"},
+      .costModel = cudaq::config::CostModel::two_qubit_gate_count,
       .measurementType = cudaq::config::MeasurementForm::single_qubit,
       .resetAfterMeasure = true};
-  const std::hash<cudaq::config::QuakeReferenceSemanticsProfile> hash;
+  const cudaq::fallible_hash<cudaq::config::QuakeUnmappedProfile> hash;
+  ASSERT_TRUE(hash(baseline));
 
   // Distinct profile kinds are never equal.
   EXPECT_NE(cudaq::config::Profile{cudaq::config::UncheckedProfile{}},
@@ -236,15 +238,15 @@ TEST(TargetConfigTester, quakeReferenceSemanticsProfileIdentity) {
   EXPECT_NE(hash(resetChanged), hash(baseline));
 }
 
-TEST(TargetConfigTester, quakeReferenceSemanticsProfileTargetIdentity) {
+TEST(TargetConfigTester, quakeUnmappedProfileMeasurementTargetIdentity) {
   cudaq::CompileTarget target;
   target.stages = {cudaq::config::CompilationStage{
-      .irOutputProfile = cudaq::config::QuakeReferenceSemanticsProfile{},
+      .irOutputProfile = cudaq::config::QuakeUnmappedProfile{},
       .lowering = cudaq::config::CustomPipelineLowering{}}};
 
   // Profile options contribute to stage and compile-target identity.
   cudaq::CompileTarget changed = target;
-  std::get<cudaq::config::QuakeReferenceSemanticsProfile>(
+  std::get<cudaq::config::QuakeUnmappedProfile>(
       changed.stages[0].irOutputProfile)
       .resetAfterMeasure = true;
   EXPECT_NE(target, changed);

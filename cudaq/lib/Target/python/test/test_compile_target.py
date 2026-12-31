@@ -10,7 +10,6 @@ import pytest
 
 from cudaq.core._target import (Codegen, CompilationStage, CompileTarget,
                                 CostModel, CustomPipelineLowering, NoiseSupport,
-                                QuakeReferenceSemanticsProfile,
                                 QuakeUnmappedProfile, UncheckedProfile)
 
 
@@ -30,7 +29,7 @@ def test_default_stages_are_empty():
 
 
 def test_ir_output_profile_shortcut():
-    profile = QuakeReferenceSemanticsProfile(basis_gates=["h"])
+    profile = QuakeUnmappedProfile(basis_gates=["h"])
     expected = CompileTarget(stages=[CompilationStage(profile)],
                              codegen="qir-base")
     assert CompileTarget(ir_output_profile=profile,
@@ -52,10 +51,9 @@ def test_custom_pipeline_shortcut(pipeline, lowering):
 
 @pytest.mark.parametrize("kwargs", [
     dict(stages=[CompilationStage(UncheckedProfile())],
-         ir_output_profile=QuakeReferenceSemanticsProfile()),
+         ir_output_profile=QuakeUnmappedProfile()),
     dict(stages=[CompilationStage(UncheckedProfile())], custom_pipeline="cse"),
-    dict(ir_output_profile=QuakeReferenceSemanticsProfile(),
-         custom_pipeline="cse"),
+    dict(ir_output_profile=QuakeUnmappedProfile(), custom_pipeline="cse"),
 ])
 def test_shortcuts_are_exclusive(kwargs):
     with pytest.raises(TypeError):
@@ -70,7 +68,7 @@ if __name__ == "__main__":
     lambda: CompileTarget(noise_support="loud"),
     lambda: QuakeUnmappedProfile(cost_model=3),
     lambda: QuakeUnmappedProfile(unroll_loops="some"),
-    lambda: QuakeReferenceSemanticsProfile(measurement_type="x"),
+    lambda: QuakeUnmappedProfile(measurement_type="x"),
 ])
 def test_invalid_enum_values_fail_at_construction(make):
     with pytest.raises(ValueError):

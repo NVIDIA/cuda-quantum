@@ -6,29 +6,31 @@
 # the terms of the Apache License 2.0 which accompanies this distribution.    #
 # ============================================================================ #
 
-# RUN: %cudaq-target-db-gen -o %t.db.cpp v2-quake-reference-semantics=%s
+# RUN: %cudaq-target-db-gen -o %t.db.cpp v2-quake-unmapped-measurement=%s
 # RUN: FileCheck %s --input-file=%t.db.cpp
 
-# Test that `cudaq-target-db-gen` parses `quake-reference-semantics` correctly.
+# Test that `cudaq-target-db-gen` prints the measurement options of
+# `quake-unmapped`.
 
 version: 2-alpha
-name: v2-quake-reference-semantics
-description: "Quake reference-semantics profile options round trip"
+name: v2-quake-unmapped-measurement
+description: "Quake unmapped profile measurement options round trip"
 config:
   library-mode: false
 
 compile-target:
   stages:
     - ir-output-profile:
-        name: quake-reference-semantics
+        name: quake-unmapped
         options:
           basis-gates: ["h", "s", "t", "rx", "ry", "rz", "x", "y", "z", "x(1)"]
+          cost-model: two-qubit-gate-count
           measurement-type: single-qubit
           reset-after-measure: true
       lowering:
         custom-pipeline: "canonicalize"
   codegen: nop
 
-# CHECK: kBuiltinTarget_v2_quake_reference_semantics
-# CHECK: .irOutputProfile = cudaq::config::Profile{std::in_place_type<cudaq::config::QuakeReferenceSemanticsProfile>, cudaq::config::QuakeReferenceSemanticsProfile{.basisGates = {"h", "s", "t", "rx", "ry", "rz", "x", "y", "z", "x(1)", }, .measurementType = cudaq::config::MeasurementForm::single_qubit, .resetAfterMeasure = true, }
+# CHECK: kBuiltinTarget_v2_quake_unmapped_measurement
+# CHECK: .irOutputProfile = cudaq::config::Profile{std::in_place_type<cudaq::config::QuakeUnmappedProfile>, cudaq::config::QuakeUnmappedProfile{.basisGates = {"h", "s", "t", "rx", "ry", "rz", "x", "y", "z", "x(1)", }, {{.*}}.costModel = cudaq::config::CostModel::two_qubit_gate_count, {{.*}}.measurementType = cudaq::config::MeasurementForm::single_qubit, .resetAfterMeasure = true, }
 # CHECK: .lowering = cudaq::config::CustomPipelineLowering{.overridePassPipeline = "canonicalize"

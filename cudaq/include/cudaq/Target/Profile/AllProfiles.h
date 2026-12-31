@@ -19,7 +19,6 @@
 ///  that passes validation.
 
 #include "QuakeMappedProfile.h"
-#include "QuakeReferenceSemanticsProfile.h"
 #include "QuakeUnmappedProfile.h"
 #include "UncheckedProfile.h"
 #include <variant>
@@ -27,7 +26,7 @@
 namespace cudaq::config {
 
 /// All supported IR profiles.
-using Profile = std::variant<UncheckedProfile, QuakeReferenceSemanticsProfile,
-                             QuakeUnmappedProfile, QuakeMappedProfile>;
+using Profile =
+    std::variant<UncheckedProfile, QuakeUnmappedProfile, QuakeMappedProfile>;
 
 } // namespace cudaq::config

@@ -26,9 +26,10 @@ config:
 compile-target:
   stages:
     - ir-output-profile:
-        name: quake-reference-semantics
+        name: quake-unmapped
         options:
           basis-gates: ["h", "s", "t", "rx", "ry", "rz", "x", "y", "z", "x(1)"]
+          cost-model: two-qubit-gate-count
           measurement-type: single-qubit
           reset-after-measure: true
   # Tell the rest-qpu that we are generating Adaptive QIR.

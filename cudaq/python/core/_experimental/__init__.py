@@ -25,7 +25,6 @@ from typing import Protocol, runtime_checkable
 from cudaq.core._target import (Codegen, CompilationStage, CompileTarget,
                                 CostModel, CustomPipelineLowering,
                                 LoopUnrolling, NoiseSupport, QuakeMappedProfile,
-                                QuakeReferenceSemanticsProfile,
                                 QuakeUnmappedProfile, UncheckedProfile)
 
 __all__ = [
@@ -38,7 +37,6 @@ __all__ = [
     "LoopUnrolling",
     "NoiseSupport",
     "QuakeMappedProfile",
-    "QuakeReferenceSemanticsProfile",
     "QuakeUnmappedProfile",
     "RuntimeEndpoint",
     "UncheckedProfile",

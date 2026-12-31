@@ -163,7 +163,6 @@ struct enum_caster {
   struct type_caster<T> : kind##_caster<T> {};
 
 CUDAQ_REFLECTED_CASTER(struct, cudaq::config::UncheckedProfile)
-CUDAQ_REFLECTED_CASTER(struct, cudaq::config::QuakeReferenceSemanticsProfile)
 CUDAQ_REFLECTED_CASTER(struct, cudaq::config::QuakeUnmappedProfile)
 CUDAQ_REFLECTED_CASTER(struct, cudaq::config::QuakeMappedProfile)
 CUDAQ_REFLECTED_CASTER(struct, cudaq::config::CustomPipelineLowering)

@@ -98,21 +98,6 @@ class UncheckedProfile:
 
 
 @dataclass
-class QuakeReferenceSemanticsProfile:
-    """IR profile for reference-semantics Quake."""
-    basis_gates: list[str] = field(default_factory=list)
-    measurement_type: MeasurementType = "any"
-    reset_after_measure: bool = False
-
-    def __post_init__(self):
-        self.verify()
-
-    def verify(self):
-        _verify_choice("measurement_type", self.measurement_type,
-                       list(get_args(MeasurementType)))
-
-
-@dataclass
 class QuakeUnmappedProfile:
     """IR profile for Quake before qubit mapping."""
     basis_gates: list[str] = field(default_factory=list)
@@ -127,6 +112,8 @@ class QuakeUnmappedProfile:
     # `t_count` cost model.
     u3_synthesis: Optional[Callable[[float, float, float, float],
                                     Sequence[str]]] = None
+    measurement_type: MeasurementType = "any"
+    reset_after_measure: bool = False
 
     def __post_init__(self):
         self.verify()
@@ -135,6 +122,8 @@ class QuakeUnmappedProfile:
         if self.cost_model is not None:
             _verify_enum("cost_model", self.cost_model, CostModel)
         _verify_enum("unroll_loops", self.unroll_loops, LoopUnrolling)
+        _verify_choice("measurement_type", self.measurement_type,
+                       list(get_args(MeasurementType)))
         if self.u3_synthesis is not None:
             if not callable(self.u3_synthesis):
                 raise ValueError("'u3_synthesis' must be callable")
@@ -150,8 +139,7 @@ class QuakeMappedProfile:
     device: Optional[str] = None
 
 
-Profile = Union[UncheckedProfile, QuakeReferenceSemanticsProfile,
-                QuakeUnmappedProfile, QuakeMappedProfile]
+Profile = Union[UncheckedProfile, QuakeUnmappedProfile, QuakeMappedProfile]
 
 
 @dataclass

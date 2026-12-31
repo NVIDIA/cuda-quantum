@@ -270,22 +270,20 @@ void test_resource_count_disabled_by_target(mlir::MLIRContext *ctx) {
 
 // CHECK-LABEL: NO RESOURCE ARTIFACT
 
-/// Handler lowering into quake-reference-semantics with a fixed marker pass
+/// Handler lowering into quake-mapped with a fixed marker pass
 /// before deploy.
-class FakeQuakeReferenceSemanticsHandler : public LoweringHandler {
+class FakeQuakeMappedHandler : public LoweringHandler {
 public:
   bool supports(const cudaq::config::Profile &,
                 const cudaq::config::Profile &output) const override {
-    return std::holds_alternative<
-        cudaq::config::QuakeReferenceSemanticsProfile>(output);
+    return std::holds_alternative<cudaq::config::QuakeMappedProfile>(output);
   }
 
   std::optional<StagePasses>
   getStagePasses(const cudaq::config::Profile &,
                  const cudaq::config::Profile &output,
                  const cudaq::CompileOptions &options) const override {
-    if (!std::holds_alternative<cudaq::config::QuakeReferenceSemanticsProfile>(
-            output))
+    if (!std::holds_alternative<cudaq::config::QuakeMappedProfile>(output))
       return std::nullopt;
     StagePasses stagePasses;
     stagePasses.preDeployPasses = [](mlir::OpPassManager &pm) {
@@ -310,18 +308,18 @@ static mlir::LogicalResult countTargetPipelineRun(mlir::PassManager &pm,
   return pm.run(op);
 }
 
-/// Target with a single inferred quake-reference-semantics stage.
+/// Target with a single inferred quake-mapped stage.
 static cudaq::CompileTarget inferredTarget() {
   cudaq::CompileTarget target;
   target.stages.push_back(
-      {.irOutputProfile = cudaq::config::QuakeReferenceSemanticsProfile{},
+      {.irOutputProfile = cudaq::config::QuakeMappedProfile{},
        .lowering = cudaq::config::InferredLowering{}});
   return target;
 }
 
 void test_staged_inferred(mlir::MLIRContext *ctx) {
   std::vector<std::unique_ptr<LoweringHandler>> handlers;
-  handlers.push_back(std::make_unique<FakeQuakeReferenceSemanticsHandler>());
+  handlers.push_back(std::make_unique<FakeQuakeMappedHandler>());
 
   targetPipelineRuns = 0;
   cudaq_internal::compiler::setRunPassManagerHook(&countTargetPipelineRun);

@@ -15,7 +15,6 @@ from .runtime_endpoint import RuntimeEndpoint
 from .compile_target import (Codegen, CompilationStage, CompileTarget,
                              CostModel, CustomPipelineLowering, LoopUnrolling,
                              NoiseSupport, QuakeMappedProfile,
-                             QuakeReferenceSemanticsProfile,
                              QuakeUnmappedProfile, UncheckedProfile,
                              get_compile_target)
 from cudaq.core._experimental import CustomTarget
@@ -31,7 +30,6 @@ __all__ = [
     "NoiseSupport",
     "RuntimeEndpoint",
     "QuakeMappedProfile",
-    "QuakeReferenceSemanticsProfile",
     "QuakeUnmappedProfile",
     "UncheckedProfile",
     "get_compile_target",

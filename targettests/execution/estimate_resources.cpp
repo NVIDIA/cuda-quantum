@@ -7,7 +7,7 @@
  ******************************************************************************/
 
 // clang-format off
-// RUN: if %quantinuum_avail; then nvq++ --target quantinuum --emulate %s -o %t && %t | FileCheck %s; fi
+// RUN: if %quantinuum_avail; then nvq++ -fno-quantum-optimization --target quantinuum --emulate %s -o %t && %t | FileCheck %s; fi
 // clang-format on
 
 #include "cudaq/qis/qubit_qis.h"

@@ -312,12 +312,15 @@ void PassPipelinePlan::configureMeasurementPasses(
         splitSpinTerms.push_back(
             term.get_pauli_word(*llvm::max_element(degrees) + 1));
       }
-  // `sample` needs no measurements only to remove them eventually.
+  // `sample` needs no measurements only to remove them eventually, unless a
+  // stage may erase idle qubits. The measurements then keep every qubit, so
+  // the result keeps the kernel's width.
   const bool sampleMeasurements =
       options.addSampleMeasurements &&
       (!target.supportSampleWithoutMeasurements || mayMoveQubits(target)) &&
-      target.codegen.postCodegenPasses.find("remove-measurements") ==
-          std::string::npos;
+      (mayMoveQubits(target) ||
+       target.codegen.postCodegenPasses.find("remove-measurements") ==
+           std::string::npos);
   addMeasurements = sampleMeasurements || !splitSpinTerms.empty();
 }
 

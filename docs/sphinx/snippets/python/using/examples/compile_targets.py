@@ -13,15 +13,15 @@ from cudaq._experimental import (
     CompileTarget,
     CustomPipelineLowering,
     CustomTarget,
-    QuakeReferenceSemanticsProfile,
+    QuakeUnmappedProfile,
 )
 
 basis = ["h", "s", "t", "rx", "ry", "rz", "x", "y", "z", "x(1)"]
 
 # Define a custom target, with the pipeline inferred by the compiler.
 inferred = CompileTarget(
-    ir_output_profile=QuakeReferenceSemanticsProfile(
-        basis_gates=basis, measurement_type="single_qubit"),
+    ir_output_profile=QuakeUnmappedProfile(basis_gates=basis,
+                                           measurement_type="single_qubit"),
     codegen="qir-base",
 )
 # The target has one compilation stage, with implicit lowering.
