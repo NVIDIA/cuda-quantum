@@ -76,7 +76,7 @@ bool QuakeBridgeVisitor::needToLowerFunction(const clang::FunctionDecl *decl) {
   return false;
 }
 
-llvm::StringRef QuakeBridgeVisitor::getSymbolName(const clang::NamedDecl *x) {
+StringRef QuakeBridgeVisitor::getSymbolName(const clang::NamedDecl *x) {
   if (auto *parm = dyn_cast<clang::ParmVarDecl>(x))
     if (auto *func = dyn_cast<clang::FunctionDecl>(parm->getDeclContext()))
       if (auto *pattern = func->getTemplateInstantiationPattern())
@@ -84,17 +84,17 @@ llvm::StringRef QuakeBridgeVisitor::getSymbolName(const clang::NamedDecl *x) {
           if (patternParm->isParameterPack() &&
               patternParm->getName() == parm->getName()) {
             // Every element of the pack is named for the pack.
-            std::string name = (parm->getName() + "." +
-                                llvm::Twine(parm->getFunctionScopeIndex()))
-                                   .str();
+            std::string name =
+                (parm->getName() + "." + Twine(parm->getFunctionScopeIndex()))
+                    .str();
             return astContext->Idents.get(name).getName();
           }
   return x->getName();
 }
 
-llvm::SmallVector<const clang::FieldDecl *>
+SmallVector<const clang::FieldDecl *>
 QuakeBridgeVisitor::getKernelClassMembers(const clang::FunctionDecl *x) {
-  llvm::SmallVector<const clang::FieldDecl *> members;
+  SmallVector<const clang::FieldDecl *> members;
   auto *method = dyn_cast<clang::CXXMethodDecl>(x);
   if (!method || method->isStatic() || method->getParent()->isLambda() ||
       method->getOverloadedOperator() != clang::OO_Call ||
@@ -324,6 +324,145 @@ QuakeBridgeVisitor::visit(clang::CXXScalarValueInitExpr *x) {
   return fail();
 }
 
+/// Zero fills of at most this many elements are unrolled into straight-line
+/// stores, which later passes can fold. Longer runs use `llvm.memset`.
+static constexpr std::int64_t maxUnrolledZeroFill = 16;
+
+static bool zeroInitializeImpl(OpBuilder &builder, Location loc, Value ptr);
+
+/// An all zero bit pattern is the zero value of this type: arithmetic scalars
+/// and aggregates of them. Pointers are not included.
+static bool isZeroFillable(Type ty) {
+  if (isa<IntegerType, FloatType>(ty))
+    return true;
+  if (auto strTy = dyn_cast<cudaq::cc::StructType>(ty))
+    return llvm::all_of(strTy.getMembers(), isZeroFillable);
+  if (auto arrTy = dyn_cast<cudaq::cc::ArrayType>(ty))
+    return !arrTy.isUnknownSize() && isZeroFillable(arrTy.getElementType());
+  return false;
+}
+
+/// Zero the elements [\p start, \p end) of the array at \p base, a pointer to
+/// an array of unspecified size. Every element receives the same value, so a
+/// long run is a single `memset` and not a sequence of stores.
+static bool zeroInitializeElements(OpBuilder &builder, Location loc, Value base,
+                                   std::int64_t start, std::int64_t end) {
+  auto arrTy = cast<cudaq::cc::ArrayType>(
+      cast<cudaq::cc::PointerType>(base.getType()).getElementType());
+  auto eleTy = arrTy.getElementType();
+  auto elePtrTy = cudaq::cc::PointerType::get(eleTy);
+  if (end - start <= maxUnrolledZeroFill) {
+    for (std::int64_t i = start; i < end; ++i) {
+      auto elePtr = cudaq::cc::ComputePtrOp::create(
+          builder, loc, elePtrTy, base,
+          ArrayRef<cudaq::cc::ComputePtrArg>{static_cast<std::int32_t>(i)});
+      if (!zeroInitializeImpl(builder, loc, elePtr))
+        return false;
+    }
+    return true;
+  }
+  if (!isZeroFillable(eleTy))
+    return false;
+  auto module = builder.getBlock()->getParentOp()->getParentOfType<ModuleOp>();
+  auto irBuilder = cudaq::IRBuilder::atBlockEnd(module.getBody());
+  if (failed(irBuilder.loadIntrinsic(module, cudaq::llvmMemSetIntrinsic)))
+    return false;
+  auto i8PtrTy = cudaq::cc::PointerType::get(builder.getI8Type());
+  Value first = cudaq::cc::ComputePtrOp::create(
+      builder, loc, elePtrTy, base,
+      ArrayRef<cudaq::cc::ComputePtrArg>{static_cast<std::int32_t>(start)});
+  Value dest = cudaq::cc::CastOp::create(builder, loc, i8PtrTy, first);
+  cudaq::IRBuilder irb(builder);
+  Value eleSize = irb.getByteSizeOfType(loc, eleTy);
+  Value count = arith::ConstantIntOp::create(builder, loc, end - start, 64);
+  Value length = arith::MulIOp::create(builder, loc, eleSize, count);
+  Value zero = arith::ConstantIntOp::create(builder, loc, 0, 8);
+  Value notVolatile = arith::ConstantIntOp::create(builder, loc, 0, 1);
+  func::CallOp::create(builder, loc, TypeRange{}, cudaq::llvmMemSetIntrinsic,
+                       ValueRange{dest, zero, length, notVolatile});
+  return true;
+}
+
+static bool zeroInitializeImpl(OpBuilder &builder, Location loc, Value ptr) {
+  auto eleTy = cast<cudaq::cc::PointerType>(ptr.getType()).getElementType();
+  if (isa<IntegerType, FloatType>(eleTy)) {
+    cudaq::cc::StoreOp::create(
+        builder, loc, arith::getZeroConstant(builder, loc, eleTy), ptr);
+    return true;
+  }
+  if (auto strTy = dyn_cast<cudaq::cc::StructType>(eleTy)) {
+    for (auto iter : llvm::enumerate(strTy.getMembers())) {
+      auto memPtr = cudaq::cc::ComputePtrOp::create(
+          builder, loc, cudaq::cc::PointerType::get(iter.value()), ptr,
+          ArrayRef<cudaq::cc::ComputePtrArg>{
+              static_cast<std::int32_t>(iter.index())});
+      if (!zeroInitializeImpl(builder, loc, memPtr))
+        return false;
+    }
+    return true;
+  }
+  if (auto arrTy = dyn_cast<cudaq::cc::ArrayType>(eleTy)) {
+    if (arrTy.isUnknownSize())
+      return false;
+    auto baseTy = cudaq::cc::PointerType::get(
+        cudaq::cc::ArrayType::get(arrTy.getElementType()));
+    auto base = cudaq::cc::CastOp::create(builder, loc, baseTy, ptr);
+    return zeroInitializeElements(builder, loc, base, 0, arrTy.getSize());
+  }
+  return false;
+}
+
+std::uint64_t countScalarElements(Type ty) {
+  if (auto strTy = dyn_cast<cudaq::cc::StructType>(ty)) {
+    std::uint64_t n = 0;
+    for (auto memTy : strTy.getMembers())
+      n += countScalarElements(memTy);
+    return n;
+  }
+  if (auto arrTy = dyn_cast<cudaq::cc::ArrayType>(ty))
+    return arrTy.isUnknownSize()
+               ? 1
+               : arrTy.getSize() * countScalarElements(arrTy.getElementType());
+  return 1;
+}
+
+bool zeroInitializeMemory(OpBuilder &builder, Location loc, Value ptr) {
+  return zeroInitializeImpl(builder, loc, ptr);
+}
+
+bool zeroInitializeArrayTail(OpBuilder &builder, Location loc, Value arrayPtr,
+                             std::int64_t start, std::int64_t end) {
+  auto arrTy = cast<cudaq::cc::ArrayType>(
+      cast<cudaq::cc::PointerType>(arrayPtr.getType()).getElementType());
+  auto baseTy = cudaq::cc::PointerType::get(
+      cudaq::cc::ArrayType::get(arrTy.getElementType()));
+  auto base = cudaq::cc::CastOp::create(builder, loc, baseTy, arrayPtr);
+  return zeroInitializeElements(builder, loc, base, start, end);
+}
+
+QuakeBridgeVisitor::Result
+QuakeBridgeVisitor::visit(clang::ImplicitValueInitExpr *x) {
+  // Clang adds this node to the semantic form of an initializer list for each
+  // element that has no explicit initializer, e.g., the trailing members of
+  // `S{1}` or every member of `S{}`. The element is zero initialized. Class
+  // types with a constructor never appear here; they are value initialized by
+  // a `CXXConstructExpr`.
+  auto ty = convertType(x->getType());
+  if (!ty)
+    return fail();
+  auto loc = toLocation(x);
+  if (isa<IntegerType, FloatType>(*ty))
+    return value(arith::getZeroConstant(builder, loc, *ty));
+  if (isa<cudaq::cc::StructType, cudaq::cc::ArrayType>(*ty)) {
+    // An aggregate is a value in memory, as for any other initializer list.
+    auto alloca = cudaq::cc::AllocaOp::create(builder, loc, *ty);
+    if (zeroInitializeMemory(builder, loc, alloca))
+      return value(alloca);
+  }
+  TODO_x(loc, x, mangler, "implicit value initialization of this type");
+  return fail();
+}
+
 QuakeBridgeVisitor::Result
 QuakeBridgeVisitor::referenceFunction(clang::FunctionDecl *x) {
   assert(builder.getBlock() && "must be generating code");
@@ -528,7 +667,7 @@ QuakeBridgeVisitor::declareVariable(clang::VarDecl *x, Type type,
   }
   if (auto qType = dyn_cast<cudaq::quake::VeqType>(type)) {
     // Variable is of !quake.veq type.
-    mlir::Value qreg;
+    Value qreg;
     std::size_t qregSize = qType.getSize();
     if (qregSize == 0 || (x->hasInit() && init)) {
       // This is a `qreg q(N);` or `qreg &name = exp;`
@@ -539,7 +678,7 @@ QuakeBridgeVisitor::declareVariable(clang::VarDecl *x, Type type,
       qreg = *init;
     } else {
       // this is a qreg<N> q;
-      auto qregSizeVal = mlir::arith::ConstantIntOp::create(
+      auto qregSizeVal = arith::ConstantIntOp::create(
           builder, loc, builder.getIntegerType(64), qregSize);
       if (qregSize != 0)
         qreg = cudaq::quake::AllocaOp::create(builder, loc, qType);
@@ -557,8 +696,8 @@ QuakeBridgeVisitor::declareVariable(clang::VarDecl *x, Type type,
       symbolTable.insert(name, *init);
       return std::nullopt;
     }
-    auto zero = mlir::arith::ConstantIntOp::create(
-        builder, loc, builder.getIntegerType(64), 0);
+    auto zero = arith::ConstantIntOp::create(builder, loc,
+                                             builder.getIntegerType(64), 0);
     auto qregSizeOne = cudaq::quake::AllocaOp::create(
         builder, loc, cudaq::quake::VeqType::get(builder.getContext(), 1));
     Value addressTheQubit =

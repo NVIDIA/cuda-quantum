@@ -22,9 +22,11 @@
 #include <cstdint>
 #include <cstring>
 #include <cuda_runtime.h>
+#include <future>
 #include <gtest/gtest.h>
 #include <string>
 #include <thread>
+#include <utility>
 #include <vector>
 
 #ifndef GPU_LOOPBACK_BRIDGE_PATH
@@ -63,13 +65,16 @@ cudaq_dispatcher_config_t make_config(cudaq_dispatch_path_t path,
   return config;
 }
 
-// The application's launcher.  Its type carries no user data, so the kernel
-// it starts, looked up in the dispatcher's linked module, and the grid come
-// from here.  One thread per block: the kernel works on the grid's first
+// The application's launcher.  The kernel it starts, looked up in the
+// dispatcher's linked module, comes back as its last argument, and the grid
+// comes from here.  One thread per block: the kernel works on the grid's first
 // thread, where the block-partitioned handler then does all its work.
 cudaKernel_t own_dispatcher_kernel = nullptr;
 unsigned own_dispatcher_blocks = 1;
 bool own_dispatcher_cooperative = false;
+
+// Kernels launch_own_dispatcher was called with, in order.
+std::vector<cudaKernel_t> own_dispatcher_launches;
 
 // Through the driver API, which takes the kernel on CUDA 12 and 13 alike.
 cudaq_status_t launch_own_dispatcher(void *transport_ctx, size_t tx_stride_sz,
@@ -77,7 +82,8 @@ cudaq_status_t launch_own_dispatcher(void *transport_ctx, size_t tx_stride_sz,
                                      size_t func_count,
                                      volatile int *shutdown_flag,
                                      std::uint64_t *stats, std::uint32_t,
-                                     cudaStream_t stream) {
+                                     cudaStream_t stream, cudaKernel_t kernel) {
+  own_dispatcher_launches.push_back(kernel);
   void *args[] = {&transport_ctx,  &tx_stride_sz, &shutdown_flag,
                   &function_table, &func_count,   &stats};
   CUlaunchAttribute cooperative{};
@@ -92,8 +98,7 @@ cudaq_status_t launch_own_dispatcher(void *transport_ctx, size_t tx_stride_sz,
     config.attrs = &cooperative;
     config.numAttrs = 1;
   }
-  return cudaq::realtime::testing::launch_kernel_ex(
-      &config, own_dispatcher_kernel, args);
+  return cudaq::realtime::testing::launch_kernel_ex(&config, kernel, args);
 }
 
 // Recorded on the launcher's stream after the kernel by launch_then_fail.
@@ -105,10 +110,10 @@ cudaq_status_t launch_then_fail(void *transport_ctx, size_t tx_stride_sz,
                                 size_t func_count, volatile int *shutdown_flag,
                                 std::uint64_t *stats,
                                 std::uint32_t threads_per_block,
-                                cudaStream_t stream) {
+                                cudaStream_t stream, cudaKernel_t kernel) {
   if (launch_own_dispatcher(transport_ctx, tx_stride_sz, function_table,
                             func_count, shutdown_flag, stats, threads_per_block,
-                            stream) != CUDAQ_OK ||
+                            stream, kernel) != CUDAQ_OK ||
       cudaEventRecord(own_dispatcher_done, stream) != cudaSuccess)
     return CUDAQ_ERR_CUDA;
   return CUDAQ_ERR_INTERNAL;
@@ -131,8 +136,11 @@ protected:
                    << CUDART_VERSION % 1000 / 10 << " cannot target sm_"
                    << major << "x";
 #endif
+    own_dispatcher_launches.clear();
     ASSERT_EQ(cudaq_dispatch_manager_create(&manager), CUDAQ_OK);
     ASSERT_EQ(cudaMalloc(&d_entries, sizeof(cudaq_function_entry_t)),
+              cudaSuccess);
+    ASSERT_EQ(cudaMalloc(&d_second_entries, sizeof(cudaq_function_entry_t)),
               cudaSuccess);
   }
 
@@ -146,6 +154,7 @@ protected:
     if (manager)
       cudaq_dispatch_manager_destroy(manager);
     cudaFree(d_entries);
+    cudaFree(d_second_entries);
     // The set_control override's words, when a test allocated them: freed
     // after the dispatcher that polled them has been stopped.
     if (override_stats)
@@ -192,18 +201,34 @@ protected:
     return d;
   }
 
-  // One DEVICE_CALL entry for `fn`.
-  void install(cudaq_dispatcher_t *d, void *fn) {
+  // One DEVICE_CALL entry for `fn`, in `entries` (d_entries when null).
+  void install(cudaq_dispatcher_t *d, void *fn,
+               cudaq_function_entry_t *entries = nullptr) {
+    if (!entries)
+      entries = d_entries;
     cudaq_function_entry_t entry;
     std::memset(&entry, 0, sizeof(entry));
     entry.handler.device_fn_ptr = fn;
     entry.function_id = kFunctionId;
     entry.dispatch_mode = CUDAQ_DISPATCH_DEVICE_CALL;
     ASSERT_EQ(
-        cudaMemcpy(d_entries, &entry, sizeof(entry), cudaMemcpyHostToDevice),
+        cudaMemcpy(entries, &entry, sizeof(entry), cudaMemcpyHostToDevice),
         cudaSuccess);
-    cudaq_function_table_t table{d_entries, 1};
+    cudaq_function_table_t table{entries, 1};
     ASSERT_EQ(cudaq_dispatcher_set_function_table(d, &table), CUDAQ_OK);
+  }
+
+  // A dispatcher wired to a bridge of its own, with this binary's handler
+  // looked up (which links its module) and installed in `entries`.
+  std::pair<cudaq_realtime_bridge_handle_t, cudaq_dispatcher_t *>
+  linked_dispatcher(cudaq_function_entry_t *entries) {
+    auto b = bridge();
+    auto *d = dispatcher();
+    EXPECT_EQ(cudaq_dispatcher_set_bridge(d, b), CUDAQ_OK);
+    void *fn = nullptr;
+    EXPECT_EQ(cudaq_dispatcher_get_device_handler(d, kHandler, &fn), CUDAQ_OK);
+    install(d, fn, entries);
+    return {b, d};
   }
 
   // The deprecated override: device words of this fixture's in place of the
@@ -287,13 +312,14 @@ protected:
               CUDAQ_OK);
     own_dispatcher_blocks = blocks;
     own_dispatcher_cooperative = cooperative;
-    ASSERT_EQ(
-        cudaq_dispatcher_set_unified_launch(d, launch_own_dispatcher, nullptr),
-        CUDAQ_OK);
+    ASSERT_EQ(cudaq_dispatcher_set_unified_launch(d, launch_own_dispatcher,
+                                                  own_dispatcher_kernel),
+              CUDAQ_OK);
   }
 
   cudaq_dispatch_manager_t *manager = nullptr;
   cudaq_function_entry_t *d_entries = nullptr;
+  cudaq_function_entry_t *d_second_entries = nullptr;
   int *override_shutdown = nullptr;
   std::uint64_t *override_stats = nullptr;
   std::vector<cudaq_dispatcher_t *> dispatchers;
@@ -468,6 +494,48 @@ TEST_F(GpuDataplaneTest, RestartZeroesTheCount) {
   EXPECT_EQ(second, first);
 }
 
+// Under lazy module loading, a first load beside a resident kernel can wait
+// for it.  Both dispatchers are linked, and so loaded, before either starts,
+// so the second start() loads nothing beside the first one's kernel.  A start
+// that does wait returns once the first dispatcher is stopped.
+TEST_F(GpuDataplaneTest, SecondDispatcherStartsBesideARunningOne) {
+  auto [b1, d1] = linked_dispatcher(d_entries);
+  auto [b2, d2] = linked_dispatcher(d_second_entries);
+  ASSERT_EQ(cudaq_dispatcher_start(d1), CUDAQ_OK);
+  auto started = std::async(std::launch::async,
+                            [d = d2] { return cudaq_dispatcher_start(d); });
+  if (started.wait_for(std::chrono::seconds(10)) != std::future_status::ready) {
+    ADD_FAILURE() << "start() waited for the other dispatcher's kernel";
+    cudaq_dispatcher_stop(d1);
+  }
+  ASSERT_EQ(started.get(), CUDAQ_OK);
+  round_trip(b2, d2);
+  round_trip(b1, d1);
+}
+
+// Unloading a module waits for every resident kernel, so destroy() leaves a
+// stopped dispatcher's module loaded while another dispatcher runs, and the
+// last stop unloads it.  A destroy that does wait returns once the running
+// dispatcher is stopped.
+TEST_F(GpuDataplaneTest, DestroyBesideARunningDispatcher) {
+  auto [b1, d1] = linked_dispatcher(d_entries);
+  auto [b2, d2] = linked_dispatcher(d_second_entries);
+  ASSERT_EQ(cudaq_dispatcher_start(d1), CUDAQ_OK);
+  ASSERT_EQ(cudaq_dispatcher_start(d2), CUDAQ_OK);
+  round_trip(b2, d2);
+
+  dispatchers.erase(std::find(dispatchers.begin(), dispatchers.end(), d2));
+  auto destroyed = std::async(std::launch::async,
+                              [d = d2] { return cudaq_dispatcher_destroy(d); });
+  if (destroyed.wait_for(std::chrono::seconds(10)) !=
+      std::future_status::ready) {
+    ADD_FAILURE() << "destroy() waited for the other dispatcher's kernel";
+    cudaq_dispatcher_stop(d1);
+  }
+  ASSERT_EQ(destroyed.get(), CUDAQ_OK);
+  round_trip(b1, d1);
+}
+
 // The deprecated override still routes the kernel's flag and count to the
 // caller's device words: stop() raises that flag, and the count lands there.
 TEST_F(GpuDataplaneTest, SetControlStillOverridesTheWords) {
@@ -520,9 +588,9 @@ TEST_F(GpuDataplaneTest, AnApplicationLauncherPicksItsOwnGrid) {
             CUDAQ_OK);
   own_dispatcher_blocks = 2;
   own_dispatcher_cooperative = true;
-  ASSERT_EQ(
-      cudaq_dispatcher_set_unified_launch(d, launch_own_dispatcher, nullptr),
-      CUDAQ_OK);
+  ASSERT_EQ(cudaq_dispatcher_set_unified_launch(d, launch_own_dispatcher,
+                                                own_dispatcher_kernel),
+            CUDAQ_OK);
   ASSERT_EQ(cudaq_dispatcher_start(d), CUDAQ_OK);
   round_trip(b, d);
 }
@@ -546,7 +614,8 @@ TEST_F(GpuDataplaneTest, StartStopsAKernelItsLauncherEnqueuedBeforeFailing) {
   ASSERT_EQ(
       cudaEventCreateWithFlags(&own_dispatcher_done, cudaEventDisableTiming),
       cudaSuccess);
-  ASSERT_EQ(cudaq_dispatcher_set_unified_launch(d, launch_then_fail, nullptr),
+  ASSERT_EQ(cudaq_dispatcher_set_unified_launch(d, launch_then_fail,
+                                                own_dispatcher_kernel),
             CUDAQ_OK);
   EXPECT_EQ(cudaq_dispatcher_start(d), CUDAQ_ERR_INTERNAL);
   // The kernel, and the marker behind it, finished before start returned.
@@ -579,21 +648,56 @@ TEST_F(GpuDataplaneTest, GetDeviceKernelRefusesUnknownNamesAndTheBuiltInOne) {
   EXPECT_NE(kernel, nullptr);
 }
 
-// Over a GPU data plane, the bridge's context is the one the launcher gets,
-// and the launcher is set before start.
-TEST_F(GpuDataplaneTest, SetUnifiedLaunchKeepsTheBridgesContext) {
+// A launcher runs only over a bridge's GPU data plane, and is set before
+// start.
+TEST_F(GpuDataplaneTest, SetUnifiedLaunchNeedsAGpuDataPlaneBeforeStart) {
+  EXPECT_EQ(cudaq_dispatcher_set_unified_launch(dispatcher(),
+                                                launch_own_dispatcher, nullptr),
+            CUDAQ_ERR_INVALID_ARG);
+
   auto b = bridge();
   auto *d = dispatcher();
   use_own_dispatcher(b, d, 1, false);
-  int other_context = 0;
-  EXPECT_EQ(cudaq_dispatcher_set_unified_launch(d, launch_own_dispatcher,
-                                                &other_context),
-            CUDAQ_ERR_INVALID_ARG);
-
   ASSERT_EQ(cudaq_dispatcher_start(d), CUDAQ_OK);
+  EXPECT_EQ(cudaq_dispatcher_set_unified_launch(d, launch_own_dispatcher,
+                                                own_dispatcher_kernel),
+            CUDAQ_ERR_INVALID_ARG);
+}
+
+// One launcher serves two dispatchers: each hands it back the kernel it was
+// given, the one looked up in that dispatcher's own module.
+TEST_F(GpuDataplaneTest, OneLauncherServesTwoDispatchersWithTheirOwnKernels) {
+  auto [b1, d1] = linked_dispatcher(d_entries);
+  auto [b2, d2] = linked_dispatcher(d_second_entries);
+  cudaKernel_t k1 = nullptr;
+  cudaKernel_t k2 = nullptr;
+  ASSERT_EQ(cudaq_dispatcher_get_device_kernel(d1, kDispatcher, &k1), CUDAQ_OK);
+  ASSERT_EQ(cudaq_dispatcher_get_device_kernel(d2, kDispatcher, &k2), CUDAQ_OK);
+  EXPECT_NE(k1, k2);
+  own_dispatcher_blocks = 1;
+  own_dispatcher_cooperative = false;
+  ASSERT_EQ(cudaq_dispatcher_set_unified_launch(d1, launch_own_dispatcher, k1),
+            CUDAQ_OK);
+  ASSERT_EQ(cudaq_dispatcher_set_unified_launch(d2, launch_own_dispatcher, k2),
+            CUDAQ_OK);
+  ASSERT_EQ(cudaq_dispatcher_start(d1), CUDAQ_OK);
+  ASSERT_EQ(cudaq_dispatcher_start(d2), CUDAQ_OK);
+  EXPECT_EQ(own_dispatcher_launches, (std::vector<cudaKernel_t>{k1, k2}));
+  round_trip(b1, d1);
+  round_trip(b2, d2);
+}
+
+// The launcher's kernel is NULL or one this dispatcher's module handed out.
+TEST_F(GpuDataplaneTest, SetUnifiedLaunchRefusesAnotherDispatchersKernel) {
+  auto [b1, d1] = linked_dispatcher(d_entries);
+  auto [b2, d2] = linked_dispatcher(d_second_entries);
+  cudaKernel_t k2 = nullptr;
+  ASSERT_EQ(cudaq_dispatcher_get_device_kernel(d2, kDispatcher, &k2), CUDAQ_OK);
+  EXPECT_EQ(cudaq_dispatcher_set_unified_launch(d1, launch_own_dispatcher, k2),
+            CUDAQ_ERR_INVALID_ARG);
   EXPECT_EQ(
-      cudaq_dispatcher_set_unified_launch(d, launch_own_dispatcher, nullptr),
-      CUDAQ_ERR_INVALID_ARG);
+      cudaq_dispatcher_set_unified_launch(d1, launch_own_dispatcher, nullptr),
+      CUDAQ_OK);
 }
 
 // An address taken in this binary's own module points at code the linked

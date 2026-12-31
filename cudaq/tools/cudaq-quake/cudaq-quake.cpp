@@ -291,14 +291,13 @@ bool runTool(mlir::OwningOpRef<mlir::ModuleOp> &module,
 std::string getExecutablePath(const char *argv0, bool canonicalPrefixes) {
   if (!canonicalPrefixes) {
     SmallString<128> executablePath(argv0);
-    if (!llvm::sys::fs::exists(executablePath))
-      if (llvm::ErrorOr<std::string> p =
-              llvm::sys::findProgramByName(executablePath))
+    if (!sys::fs::exists(executablePath))
+      if (ErrorOr<std::string> p = sys::findProgramByName(executablePath))
         executablePath = *p;
     return std::string(executablePath.str());
   }
   void *p = (void *)(intptr_t)getExecutablePath;
-  return llvm::sys::fs::getMainExecutable(argv0, p);
+  return sys::fs::getMainExecutable(argv0, p);
 }
 
 //===----------------------------------------------------------------------===//
@@ -308,7 +307,7 @@ std::string getExecutablePath(const char *argv0, bool canonicalPrefixes) {
 int main(int argc, char **argv) {
   // Set the bug report message to indicate users should file issues on
   // nvidia/cuda-quantum
-  llvm::setBugReportMsg(cudaq::bugReportMsg);
+  setBugReportMsg(cudaq::bugReportMsg);
 
   // We need the location of this cudaq-quake executable so that we can get the
   // install path
@@ -330,14 +329,14 @@ int main(int argc, char **argv) {
     resourceDirPath =
         llvmInstallPath / "lib" / "clang" / STR(LLVM_VERSION_MAJOR);
   if (!std::filesystem::exists(resourceDirPath)) {
-    llvm::errs() << "Could not find a valid clang resource-dir.\n";
+    errs() << "Could not find a valid clang resource-dir.\n";
     return 1;
   }
 #undef STR
 #undef STR_HELPER
 
   // Process the command-line options, including reading in a file.
-  [[maybe_unused]] llvm::InitLLVM unused(argc, argv);
+  [[maybe_unused]] InitLLVM unused(argc, argv);
   cl::ParseCommandLineOptions(argc, argv, toolName);
 
   cudaq::ASTBridgeAction::DependencyFileOptions depFileOpts;
@@ -397,8 +396,8 @@ int main(int argc, char **argv) {
       break;
     }
     if (diag.getLocation() != mlir::Location(mlir::UnknownLoc::get(&context)))
-      llvm::errs() << diag.getLocation() << ':';
-    llvm::errs() << severity << ": " << diag.str() << '\n';
+      errs() << diag.getLocation() << ':';
+    errs() << severity << ": " << diag.str() << '\n';
   });
   mlir::emitWarning(mlir::UnknownLoc::get(&context), apiChangeNotice);
 
@@ -460,8 +459,8 @@ int main(int argc, char **argv) {
   }
   // One final check here, do we have this header, if not we cannot proceed.
   if (!std::filesystem::exists(cudaqIncludeDir / "cudaq.h")) {
-    llvm::errs() << "Invalid CUDA-Q install configuration, cannot find "
-                    "CUDA-Q include directory.\n";
+    errs() << "Invalid CUDA-Q install configuration, cannot find "
+              "CUDA-Q include directory.\n";
     return 1;
   }
 
@@ -514,8 +513,8 @@ int main(int argc, char **argv) {
   }
 
   if (quantumOptLevel < -1 || quantumOptLevel > 3) {
-    llvm::errs() << "Invalid --quantum-opt-level " << quantumOptLevel
-                 << "; expected an integer between 0 and 3.\n";
+    errs() << "Invalid --quantum-opt-level " << quantumOptLevel
+           << "; expected an integer between 0 and 3.\n";
     return 1;
   }
 
@@ -568,7 +567,7 @@ int main(int argc, char **argv) {
     }
     if (failed(pm.run(moduleOp))) {
       moduleOp->dump();
-      llvm::errs() << "Passes failed!\n";
+      errs() << "Passes failed!\n";
     } else {
       mlir::OpPrintingFlags opf;
       opf.enableDebugInfo(/*enable=*/true,

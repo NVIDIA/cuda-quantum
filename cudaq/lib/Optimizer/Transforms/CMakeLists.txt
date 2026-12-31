@@ -70,8 +70,8 @@ add_cudaq_library(OptTransforms
   NormalizeAtomicQuantumRegions.cpp
   NormalizePhasePlacement.cpp
   NormalizeSingleQubitCliffordT.cpp
-  ObserveAnsatz.cpp
   OutlinePartitions.cpp
+  OutlineUnitaries.cpp
   PhaseFolding.cpp
   Pipelines.cpp
   PruneCtrlRelations.cpp
@@ -92,9 +92,11 @@ add_cudaq_library(OptTransforms
   SROA.cpp
   ShrinkWrap.cpp
   SingleQubitChain.cpp
+  SplitSpinTerms.cpp
   StackFramePrealloc.cpp
   StatePreparation.cpp
   StaticQubitTarget.cpp
+  U3Synthesis.cpp
   UnitarySynthesis.cpp
   UnwindByDataFlow.cpp
   UpdateRegisterNames.cpp

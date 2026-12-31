@@ -57,11 +57,9 @@ namespace factory {
 constexpr const char targetTripleAttrName[] = "llvm.triple";
 constexpr const char targetDataLayoutAttrName[] = "llvm.data_layout";
 
-/// Padding size for std::vector<bool> host type representation.
-/// `libc++` (macOS) uses 24-byte layout, `libstdc++` (Linux) uses 40-byte
-/// layout. The padding is `sizeof(std::vector<bool>)` - `sizeof(void*)`.
-constexpr std::size_t stdVecBoolPaddingSize =
-    sizeof(std::vector<bool>) - sizeof(void *);
+/// `sizeof(std::vector<bool>)` minus the size of a pointer. The size is read
+/// from the module attribute set by `cudaq-quake`, if present.
+std::size_t getStdVecBoolPaddingSize(mlir::ModuleOp module);
 
 //===----------------------------------------------------------------------===//
 // Type builders
@@ -100,8 +98,6 @@ inline mlir::Type getPointerType(mlir::Type ty) {
 cudaq::cc::PointerType getIndexedObjectType(mlir::Type eleTy);
 
 mlir::Type genArgumentBufferType(mlir::Type ty);
-
-bool isStlVectorBoolHostType(mlir::Type ty);
 
 /// Build an LLVM struct type with all the arguments and then all the results.
 /// If the type is a std::vector, then add an i64 to the struct for the

@@ -53,12 +53,6 @@ find_library(GPU_ROCE_TRANSCEIVER_LIB
     "${HOLOSCAN_SENSOR_BRIDGE_BUILD_DIR}/lib"
   NO_DEFAULT_PATH)
 
-if (NOT GPU_ROCE_TRANSCEIVER_LIB)
-  message(WARNING
-    "Could not find gpu_roce_transceiver library. "
-    "gpu_roce_bridge will not be built.")
-endif()
-
 # --------------------------------------------------------------------------- #
 # Find transitive HSB libraries
 # --------------------------------------------------------------------------- #
@@ -132,7 +126,8 @@ find_path(FMT_INCLUDE_DIR
 # gpu_roce_bridge library
 # =========================================================================== #
 
-if (GPU_ROCE_TRANSCEIVER_LIB AND
+if (GPU_ROCE_TRANSCEIVER_LIB AND BASE_RECEIVER_OP_LIB AND HSB_COMMON_LIB AND
+    IBVERBS_LIB AND
     DOCA_INCLUDE_DIR AND DOCA_VERBS_LIB AND DOCA_COMMON_LIB AND
     DOCA_GPUNETIO_LIB)
 
@@ -214,12 +209,17 @@ if (GPU_ROCE_TRANSCEIVER_LIB AND
     LIBRARY_OUTPUT_DIRECTORY ${CMAKE_BINARY_DIR}/lib)
   install(TARGETS cudaq-realtime-bridge-gpu-roce DESTINATION ${CMAKE_INSTALL_LIBDIR})
 else()
-  if (NOT GPU_ROCE_TRANSCEIVER_LIB)
-    message(WARNING "gpu_roce_transceiver library not found. "
-                    "gpu_roce_bridge will not be built.")
-  endif()
-  if (NOT DOCA_INCLUDE_DIR OR NOT DOCA_VERBS_LIB)
-    message(WARNING "DOCA libraries not found. "
-                    "gpu_roce_bridge requires DOCA.")
-  endif()
+  set(_gpu_roce_missing "")
+  foreach(_dependency IN ITEMS
+      GPU_ROCE_TRANSCEIVER_LIB BASE_RECEIVER_OP_LIB HSB_COMMON_LIB IBVERBS_LIB
+      DOCA_INCLUDE_DIR DOCA_VERBS_LIB DOCA_COMMON_LIB DOCA_GPUNETIO_LIB)
+    if (NOT ${_dependency})
+      list(APPEND _gpu_roce_missing ${_dependency})
+    endif()
+  endforeach()
+  list(JOIN _gpu_roce_missing ", " _gpu_roce_missing)
+  message(FATAL_ERROR
+    "CUDAQ_REALTIME_ENABLE_HSB_TOOLS=ON requires the GPU RoCE provider, but "
+    "these dependencies were not found: ${_gpu_roce_missing}. HSB libraries "
+    "are searched in ${HOLOSCAN_SENSOR_BRIDGE_BUILD_DIR}, DOCA in ${DOCA_PATH}.")
 endif()

@@ -538,6 +538,12 @@ bool enumerate(clang::CXXScalarValueInitExpr *x, const ChildPolicy &, F &&fn) {
 }
 
 template <typename F>
+bool enumerate(clang::ImplicitValueInitExpr *x, const ChildPolicy &, F &&fn) {
+  fn(x->getType());
+  return true;
+}
+
+template <typename F>
 bool enumerate(clang::CompoundLiteralExpr *x, const ChildPolicy &, F &&fn) {
   if (fn(x->getTypeSourceInfo()->getType()))
     stmtChildren(x, fn);

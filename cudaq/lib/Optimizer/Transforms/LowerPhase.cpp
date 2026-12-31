@@ -20,8 +20,6 @@ namespace cudaq::opt {
 
 using namespace mlir;
 
-namespace {
-
 template <typename Op>
 static Op createParameterizedGate(IRRewriter &rewriter, Location location,
                                   Value parameter, ValueRange controls,
@@ -190,6 +188,8 @@ static LogicalResult lowerPhase(IRRewriter &rewriter,
   return success();
 }
 
+namespace {
+
 struct LowerPhasePass
     : public cudaq::opt::impl::LowerPhaseBase<LowerPhasePass> {
   using LowerPhaseBase::LowerPhaseBase;
@@ -210,5 +210,4 @@ struct LowerPhasePass
       }
   }
 };
-
 } // namespace

@@ -340,6 +340,6 @@ public:
 };
 } // namespace
 
-std::unique_ptr<mlir::Pass> cudaq::opt::createExpandMeasurementsPass() {
+std::unique_ptr<Pass> cudaq::opt::createExpandMeasurementsPass() {
   return std::make_unique<ExpandMeasurementsPass>();
 }

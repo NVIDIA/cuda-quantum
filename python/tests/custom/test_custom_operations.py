@@ -180,7 +180,7 @@ def test_bad_attribute():
 
     cudaq.register_operation("custom_s", np.array([1, 0, 0, 1j]))
 
-    with pytest.raises(Exception) as error:
+    with pytest.raises(RuntimeError) as error:
 
         @cudaq.kernel
         def kernel():
@@ -189,6 +189,19 @@ def test_bad_attribute():
             mz(q)
 
         cudaq.sample(kernel)
+
+    assert "Unknown attribute on custom operation custom_s (foo)" in str(
+        error.value)
+    assert "Did you mean" not in str(error.value)
+
+    @cudaq.kernel
+    def controlled():
+        q = cudaq.qvector(2)
+        custom_s.control(q[0], q[1])
+
+    with pytest.raises(RuntimeError) as error:
+        controlled.compile()
+    assert "Did you mean custom_s.ctrl(...)?" in str(error.value)
 
 
 def test_builder_mode():

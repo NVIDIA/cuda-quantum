@@ -79,24 +79,13 @@ RemoteRESTQPU::launchKernel(const async_observe_policy &policy,
   return completeLaunchKernel(policy, module.getName(), std::move(codes));
 }
 
-KernelThunkResultType
-RemoteRESTQPU::compileAndLaunchKernel(const AnyModule &module, KernelArgs args,
-                                      const CompileTarget &target,
-                                      const CompileOptions &options) {
-  CompiledModule compiled;
-  if (std::holds_alternative<SourceModule>(module)) {
-    const auto &source = std::get<SourceModule>(module);
-    CUDAQ_INFO("no compiled kernel found for {}, compiling now",
-               source.getName());
-    compiled =
-        cudaq_internal::compiler::compileModule(target, options, source, args);
-  } else {
-    compiled = std::get<CompiledModule>(module);
-  }
-  CUDAQ_INFO("launching remote rest kernel ({})", compiled.getName());
+KernelThunkResultType RemoteRESTQPU::launchKernel(const other_policies &policy,
+                                                  const CompiledModule &module,
+                                                  KernelArgs args) {
+  CUDAQ_INFO("launching remote rest kernel ({})", module.getName());
 
-  auto codes = getKernelExecutions(compiled, /*requireTargetCode=*/false);
-  completeLaunchKernel(compiled.getName(), std::move(codes));
+  auto codes = getKernelExecutions(module, /*requireTargetCode=*/false);
+  completeLaunchKernel(module.getName(), std::move(codes));
   return {};
 }
 

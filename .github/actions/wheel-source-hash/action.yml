@@ -8,7 +8,7 @@ inputs:
     description: Wheel platform (e.g. linux/amd64).
     required: true
   python_version:
-    description: Python version (e.g. 3.11).
+    description: Python version (e.g. 3.12).
     required: false
     default: ''
   cuda_version:

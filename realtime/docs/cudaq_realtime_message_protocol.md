@@ -311,6 +311,33 @@ Use `TYPE_ARRAY_UINT8` or `TYPE_ARRAY_INT32` depending on
 the range of measurement outcomes
 (e.g., 0=ground, 1=excited, 2=leakage state).
 
+### Building and Sending an RPC Message
+
+Real code from `test_realtime_decoding.cu`:
+
+Note: this host-side snippet emulates what the external device/FPGA would do
+when populating RX slots in a GpuRoceTransceiver deployment.
+
+```cpp
+/// @brief Write detection events to RX buffer in RPC format.
+void write_rpc_request(std::size_t slot, const std::vector<uint8_t>& measurements) {
+  uint8_t* slot_data = const_cast<uint8_t*>(rx_data_host_) + slot * slot_size_;
+
+  // Write RPCHeader
+  cudaq::realtime::RPCHeader* header =
+      reinterpret_cast<cudaq::realtime::RPCHeader*>(slot_data);
+  header->magic = cudaq::realtime::RPC_MAGIC_REQUEST;
+  header->function_id = MOCK_DECODE_FUNCTION_ID;
+  header->arg_len = static_cast<std::uint32_t>(measurements.size());
+  header->request_id = static_cast<std::uint32_t>(slot);
+  header->ptp_timestamp = 0;  // Set by FPGA in production; 0 for NIC-free tests
+
+  // Write measurement data after header
+  memcpy(slot_data + sizeof(cudaq::realtime::RPCHeader),
+         measurements.data(), measurements.size());
+}
+```
+
 ## [Response Encoding](#response-encoding)
 
 The response is written to the TX ring buffer slot (separate from the RX buffer
@@ -381,49 +408,51 @@ Offset | Content
 - `status > 0`: Handler-specific error
 - `status < 0`: Protocol-level error
 
-## QEC-Specific Usage Example
+### Reading the Response
 
-This section shows how the realtime messaging protocol is used for quantum
-error correction (QEC) decoding. This is one application of the protocol;
-other use cases follow the same pattern.
+Real code from `test_realtime_decoding.cu`:
 
-### QEC Terminology
-
-In QEC applications, the following terminology applies:
-
-- **Measurement result**:
-Raw readout value from a QPU measurement (0 or 1 for binary readout)
-- **Detection event**:
-`XOR`'d measurement results as dictated by the parity check (stabilizer) matrix
-- **Syndrome**:
-The full history or set of detection events used by the decoder
-
-The decoder consumes detection events (often called "syndrome data" colloquially)
-and produces corrections.
-
-### QEC Decoder Handler
-
-Typical QEC decoder signature:
+Note: this host-side snippet emulates what the external device/FPGA would do
+when consuming TX slots in a GpuRoceTransceiver deployment.
 
 ```cpp
-void qec_decode(const uint8_t* detection_events, uint32_t num_events, 
-                uint8_t* correction);
+/// @brief Read response from TX buffer.
+/// Responses are written by the dispatch kernel to the TX ring buffer; read from tx_data, not rx_data.
+bool read_rpc_response(std::size_t slot, uint8_t& correction,
+                       std::int32_t* status_out = nullptr,
+                       std::uint32_t* result_len_out = nullptr,
+                       std::uint32_t* request_id_out = nullptr,
+                       std::uint64_t* ptp_timestamp_out = nullptr) {
+  __sync_synchronize();
+  const uint8_t* slot_data = const_cast<uint8_t*>(tx_data_host_) + slot * slot_size_;
+
+  // Read RPCResponse
+  const cudaq::realtime::RPCResponse* response =
+      reinterpret_cast<const cudaq::realtime::RPCResponse*>(slot_data);
+
+  if (response->magic != cudaq::realtime::RPC_MAGIC_RESPONSE) {
+    return false;
+  }
+
+  if (status_out)
+    *status_out = response->status;
+  if (result_len_out)
+    *result_len_out = response->result_len;
+  if (request_id_out)
+    *request_id_out = response->request_id;
+  if (ptp_timestamp_out)
+    *ptp_timestamp_out = response->ptp_timestamp;
+
+  if (response->status != 0) {
+    return false;
+  }
+
+  // Read correction data after response header
+  correction = *(slot_data + sizeof(cudaq::realtime::RPCResponse));
+  return true;
+}
 ```
 
-Schema:
+## QEC-Specific Usage
 
-- `arg0`: `TYPE_BIT_PACKED`, variable size (detection events, 1 bit per event)
-- `arg1`: `TYPE_UINT32`, 4 bytes (number of detection events)
-- `result0`: `TYPE_UINT8`, 1 byte (correction bit-packed)
-
-### Decoding Rounds
-
-For QEC applications, one RPC message typically corresponds to one **decoding round**
-(one invocation of the decoder with a set of detection events). The boundaries of
-each decoding round are determined by the quantum control system (e.g., FPGA) when
-building RPC messages.
-
-Note: The term "shot" is often used in quantum computing to mean one full execution
-of a quantum program (repeated `num_shots` times for statistics). In the context
-of realtime decoding, we use "decoding round" to avoid confusion, as there may be
-many RPC invocations during a single quantum program execution.
+See the [decoding server message format](https://github.com/NVIDIA/cudaq-qec/blob/main/libs/qec/tools/decoding-server/MESSAGE_FORMAT.md).

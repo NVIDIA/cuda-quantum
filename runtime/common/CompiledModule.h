@@ -19,7 +19,6 @@
 #include <optional>
 #include <string>
 #include <string_view>
-#include <variant>
 #include <vector>
 
 // This header file and the types defined within are designed to have no
@@ -45,7 +44,10 @@ namespace cudaq {
 /// internally.
 class JitEngine {
 public:
-  JitEngine(std::unique_ptr<mlir::ExecutionEngine>);
+  /// \p declaredExternals names the functions the program calls but does not
+  /// define. They are only used to explain a symbol that cannot be resolved.
+  JitEngine(std::unique_ptr<mlir::ExecutionEngine>,
+            std::vector<std::string> declaredExternals = {});
 
   void run(const std::string &kernelName) const { impl->runFn(kernelName); }
 
@@ -353,15 +355,6 @@ private:
 
   CompilationMetadata metadata;
 };
-
-using AnyModule = std::variant<SourceModule, CompiledModule>;
-
-/// @brief Execute the compiled binary stored in @p module.
-///
-/// Dispatches to `executeFunctionPtrBinary` when an AOT function-pointer
-/// artifact is present, otherwise to `executeJitBinary`.
-[[nodiscard]] KernelThunkResultType
-executeCompiledModule(const CompiledModule &module, KernelArgs args);
 
 /// @brief Execute the JIT-compiled binary artifact stored in @p module.
 [[nodiscard]] KernelThunkResultType

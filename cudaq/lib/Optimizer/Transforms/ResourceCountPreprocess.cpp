@@ -289,7 +289,7 @@ struct ResourceCountPreprocessPass
     } else if (auto ifop = dyn_cast<cudaq::cc::IfOp>(op)) {
       auto cond = ifop.getCondition();
       auto defop = cond.getDefiningOp();
-      if (auto cop = dyn_cast<mlir::arith::ConstantOp>(defop)) {
+      if (auto cop = dyn_cast<arith::ConstantOp>(defop)) {
         if (auto value = dyn_cast<BoolAttr>(cop.getValue())) {
           auto &region = value ? ifop.getThenRegion() : ifop.getElseRegion();
           for (auto &b : region.getBlocks())

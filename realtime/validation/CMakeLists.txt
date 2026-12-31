@@ -8,7 +8,9 @@
 
 # Applications, playback providers and runners shipped for installation
 # validation. Unit tests and synthetic providers live in unittests/validation.
-# Build the common handler first; both the generic and RoCE apps use it.
+# The RPC handlers first; the generic and RoCE apps and the test servers use
+# them.
+add_subdirectory(handlers)
 include(validation_app.cmake)
 if (CUDAQ_REALTIME_ENABLE_HSB_TOOLS)
   include(hsb_tools.cmake)

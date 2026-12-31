@@ -31,9 +31,8 @@ int main() {
     return lookatme;
   };
 
-  auto results = cudaq::run(5, kernel, 4);
-  std::cout << "# results: " << results.size() << "\n";
-  for (const auto &result : results)
-    printf("Result: %d\n", result.foo);
+  // Calling the kernel makes the bridge lower it, which reports the union.
+  auto result = kernel(4);
+  printf("Result: %d\n", result.foo);
   return 0;
 }

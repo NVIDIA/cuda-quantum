@@ -10,6 +10,7 @@
 #include <cudaq/algorithm.h>
 #include <cudaq/algorithms/gradients/central_difference.h>
 #include <cudaq/optimizers.h>
+#include <stdexcept>
 
 #ifndef CUDAQ_BACKEND_STIM
 
@@ -35,6 +36,21 @@ struct deuteron_n3_ansatz {
 } // namespace gradient_tester
 
 using namespace gradient_tester;
+
+CUDAQ_TEST(GradientTester, rejectUnsupportedBoundsBeforeEvaluation) {
+  cudaq::optimizers::lbfgs optimizer;
+  auto objective = [](const std::vector<double> &, std::vector<double> &) {
+    ADD_FAILURE() << "Bounds must be validated before evaluating the objective";
+    return 0.0;
+  };
+
+  optimizer.lower_bounds = std::vector<double>{-1.0};
+  EXPECT_THROW(optimizer.optimize(1, objective), std::invalid_argument);
+
+  optimizer.lower_bounds.reset();
+  optimizer.upper_bounds = std::vector<double>{2.0};
+  EXPECT_THROW(optimizer.optimize(1, objective), std::invalid_argument);
+}
 
 CUDAQ_TEST(GradientTester, checkSimple) {
 

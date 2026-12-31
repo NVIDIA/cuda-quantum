@@ -9,6 +9,9 @@
 #pragma once
 
 #include "common/ExecutionContext.h"
+#include "common/Trace.h"
+#include "cudaq/algorithms/launch.h"
+#include "cudaq/algorithms/tracer/policy.h"
 #include "cudaq/platform.h"
 #include <concepts>
 #include <iostream>
@@ -38,15 +41,15 @@ cudaq::Trace traceFromKernel(KernelFunctor &&kernel, quantum_platform &platform,
     return Trace();
   }
 
-  // Create an execution context, indicate this is for tracing the execution
-  // path
-  ExecutionContext context("tracer");
+  // Passing the noise makes no difference to the output of draw (apply_noise is
+  // never printed anyway), but suppresses an otherwise misleading warning.
+  tracer_policy policy;
+  policy.noiseModel = platform.get_noise(/*qpu_id=*/0);
 
-  // set the context, execute and then reset
-  platform.with_execution_context(context, std::forward<KernelFunctor>(kernel),
-                                  std::forward<Args>(args)...);
-
-  return context.kernelTrace;
+  return detail::launch(std::move(policy), /*qpu_id=*/0, platform,
+                        std::forward<KernelFunctor>(kernel),
+                        std::forward<Args>(args)...)
+      .trace;
 }
 
 /// @brief Execute the given kernel functor and extract the
@@ -87,7 +90,7 @@ std::string extractTraceLatex(KernelFunctor &&kernel) {
 /// ...
 /// std::cout << cudaq::contrib::draw(bell_pair);
 /// /* Output:
-///      ╭───╮     
+///      ╭───╮
 /// q0 : ┤ h ├──●──
 ///      ╰───╯╭─┴─╮
 /// q1 : ─────┤ x ├
@@ -105,7 +108,7 @@ std::string extractTraceLatex(KernelFunctor &&kernel) {
 ///      ╭───╮╭──────────╮
 /// q0 : ┤ h ├┤ ry(0.59) ├
 ///      ╰───╯╰──────────╯
-/// */      
+/// */
 /// \endcode
 ///
 /// @note This function is only available when using simulator backends.

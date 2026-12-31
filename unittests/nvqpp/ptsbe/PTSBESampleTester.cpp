@@ -73,6 +73,13 @@ auto inlineNoiseKernel = []() __qpu__ {
   mz(q);
 };
 
+auto branchingKernel = []() __qpu__ {
+  cudaq::qvector q(2);
+  h(q[0]);
+  if (mz(q[0]))
+    x(q[1]);
+};
+
 } // namespace ptsbe_sample_tester
 
 using namespace ptsbe_sample_tester;
@@ -118,43 +125,47 @@ CUDAQ_TEST(PTSBESampleTest, TracePTSBatchHandlesEmptyKernel) {
 // MCM DETECTION TESTS
 // ============================================================================
 
-CUDAQ_TEST(PTSBESampleTest, NoConditionalFeedbackWithEmptyRegisterNames) {
-  cudaq::ExecutionContext ctx("tracer");
-  EXPECT_FALSE(cudaq::detail::hasConditionalFeedback("", &ctx));
-}
-
-CUDAQ_TEST(PTSBESampleTest, DetectsConditionalFeedbackWithRegisterNames) {
-  cudaq::ExecutionContext ctx("tracer");
-  ctx.registerNames.push_back("mcm_0");
-  EXPECT_TRUE(cudaq::detail::hasConditionalFeedback("", &ctx));
-}
-
-CUDAQ_TEST(PTSBESampleTest, ValidateKernelThrowsForMCMContext) {
-  cudaq::ExecutionContext ctx("tracer");
-  ctx.registerNames.push_back("mcm_result");
+CUDAQ_TEST(PTSBESampleTest, ValidateKernelThrowsForMCMTrace) {
+  cudaq::tracer_result traced;
+  traced.hasConditionalsOnMeasureResults = true;
   try {
-    detail::validatePTSBEKernel("testKernel", ctx);
-    FAIL() << "Expected an exception for MCM context";
+    detail::validatePTSBEKernel("testKernel", traced);
+    FAIL() << "Expected an exception for MCM trace";
   } catch (...) {
   }
 }
 
-CUDAQ_TEST(PTSBESampleTest, ValidateKernelNoThrowForValidContext) {
-  cudaq::ExecutionContext ctx("tracer");
-  EXPECT_NO_THROW(detail::validatePTSBEKernel("testKernel", ctx));
+CUDAQ_TEST(PTSBESampleTest, TracerDetectsConditionalFeedback) {
+  auto &platform = cudaq::get_platform();
+  auto traced = cudaq::detail::launch(cudaq::tracer_policy{}, /*qpu_id=*/0,
+                                      platform, branchingKernel);
+  EXPECT_TRUE(traced.hasConditionalsOnMeasureResults);
+  EXPECT_THROW(detail::tracePTSBatch(branchingKernel), std::runtime_error);
+}
+
+CUDAQ_TEST(PTSBESampleTest, TracerReportsNoConditionalFeedback) {
+  auto &platform = cudaq::get_platform();
+  auto traced = cudaq::detail::launch(cudaq::tracer_policy{}, /*qpu_id=*/0,
+                                      platform, bellKernel);
+  EXPECT_FALSE(traced.hasConditionalsOnMeasureResults);
+}
+
+CUDAQ_TEST(PTSBESampleTest, ValidateKernelNoThrowForValidTrace) {
+  cudaq::tracer_result traced;
+  EXPECT_NO_THROW(detail::validatePTSBEKernel("testKernel", traced));
 }
 
 CUDAQ_TEST(PTSBESampleTest, WarnNamedRegisters) {
   // __global__ only: no warning
-  cudaq::ExecutionContext globalCtx("tracer");
-  globalCtx.kernelTrace.appendMeasurement("mz", {{2, 0}}, "__global__");
-  bool warned = detail::warnNamedRegisters("testKernel", globalCtx);
+  cudaq::Trace globalTrace;
+  globalTrace.appendMeasurement("mz", {{2, 0}}, "__global__");
+  bool warned = detail::warnNamedRegisters("testKernel", globalTrace);
   EXPECT_FALSE(warned);
 
   // Named register: sets flag
-  cudaq::ExecutionContext namedCtx("tracer");
-  namedCtx.kernelTrace.appendMeasurement("mz", {{2, 0}}, "my_register");
-  warned = detail::warnNamedRegisters("testKernel", namedCtx);
+  cudaq::Trace namedTrace;
+  namedTrace.appendMeasurement("mz", {{2, 0}}, "my_register");
+  warned = detail::warnNamedRegisters("testKernel", namedTrace);
   EXPECT_TRUE(warned);
 }
 
@@ -328,14 +339,14 @@ CUDAQ_TEST(PTSBESampleTest, E2E_GenerateTrajectoriesAllocateShotsRunSample) {
   noise.add_channel("h", {0}, cudaq::depolarization_channel(0.01));
 
   // Capture raw trace from kernel
-  cudaq::ExecutionContext traceCtx("tracer");
   auto &platform = cudaq::get_platform();
-  platform.with_execution_context(traceCtx, [&]() { bellKernel(); });
-  detail::cleanupTracerQubits(traceCtx.kernelTrace);
+  auto traced = cudaq::detail::launch(cudaq::tracer_policy{}, /*qpu_id=*/0,
+                                      platform, [&]() { bellKernel(); });
+  detail::cleanupTracerQubits(traced.trace);
 
   // Build PTSBE trace with noise model and extract noise sites
   PTSBatch batch;
-  batch.trace = detail::buildPTSBETrace(traceCtx.kernelTrace, noise);
+  batch.trace = detail::buildPTSBETrace(traced.trace, noise);
   batch.measureQubits = detail::extractMeasureQubits(batch.trace);
   EXPECT_FALSE(batch.trace.empty());
   EXPECT_FALSE(batch.measureQubits.empty());

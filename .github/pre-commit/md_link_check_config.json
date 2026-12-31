@@ -41,6 +41,10 @@
         "pattern": "^https://www\\.scaleway\\.com/"
       },
       {
+        "_comment": "Returns 403 to GitHub runners (checked 2026-12-08); this is the console sign-in area, which is not a public page.",
+        "pattern": "^https://console\\.scaleway\\.com/"
+      },
+      {
         "pattern": "^https://epubs.siam.org/doi/10.1137/S0097539796300921"
       },
       {

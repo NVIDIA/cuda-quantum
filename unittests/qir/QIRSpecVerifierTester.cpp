@@ -140,3 +140,26 @@ TEST(QIRSpecVerifier, irProfileIsParsedAsAnAdaptiveProperty) {
   EXPECT_THROW(cudaq::parseCodeGenTranslation("qir-base:1.0:ir_profile"),
                std::runtime_error);
 }
+
+// The profile's version is the one that was asked for. The base profile used
+// to be QIR 1.0 whatever the request. Without a version, both profiles are 0.1,
+// which is also the version of the QIR API that is emitted.
+TEST(QIRSpecVerifier, profileVersionFollowsTheRequest) {
+  struct Case {
+    const char *spec;
+    std::uint32_t major, minor;
+  };
+  for (auto [spec, major, minor] :
+       {Case{"qir-base", 0, 1}, Case{"qir-base:1.0", 1, 0},
+        Case{"qir-base:0.1", 0, 1}, Case{"qir-adaptive", 0, 1},
+        Case{"qir-adaptive:0.1", 0, 1}, Case{"qir-adaptive:1.0", 1, 0}}) {
+    auto config = cudaq::parseCodeGenTranslation(spec);
+    EXPECT_EQ(config.qir_major_version, major) << spec;
+    EXPECT_EQ(config.qir_minor_version, minor) << spec;
+    EXPECT_EQ(config.version, major == 1 ? cudaq::QirVersion::version_1_0
+                                         : cudaq::QirVersion::version_0_1)
+        << spec;
+  }
+  EXPECT_THROW(cudaq::parseCodeGenTranslation("qir-base:2.0"),
+               std::runtime_error);
+}

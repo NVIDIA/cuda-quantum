@@ -94,7 +94,7 @@ struct CompileOptions {
 
 /// Hash of the effective option values. Compile options change the compiled
 /// artifact, so any cache keyed on the compiler configuration must fold this
-/// in alongside `std::hash<cudaq::CompileTarget>`.
+/// in alongside `cudaq::fallible_hash<cudaq::CompileTarget>`.
 template <>
 struct std::hash<cudaq::CompileOptions> {
   std::size_t operator()(const cudaq::CompileOptions &o) const noexcept {

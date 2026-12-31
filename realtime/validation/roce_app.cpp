@@ -34,11 +34,10 @@
 
 extern "C" void
 setup_rpc_increment_function_table_host(cudaq_function_entry_t *entries);
-extern "C" void
-setup_rpc_increment_function_table(cudaq_function_entry_t *entries);
 extern "C" cudaq_status_t
-setup_rpc_increment_function_table_linked(cudaq_function_entry_t *entries,
-                                          cudaq_dispatcher_t *dispatcher);
+setup_rpc_increment_function_table(cudaq_function_entry_t *entries,
+                                   cudaq_dispatcher_t *dispatcher,
+                                   cudaq_kernel_type_t kernel_type);
 
 namespace {
 // Receiver and RoCE settings. parse_args() validates the common geometry;
@@ -193,7 +192,8 @@ void check_driver(CUresult result, const char *what) {
 }
 
 // The application-provided cooperative dispatcher (grid_dispatcher.cu). Its
-// launcher's type carries no user data, so the launch state lives here.
+// launcher needs more than the kernel the dispatcher can hand back, and this
+// app runs one dispatcher, so the launch state lives here.
 struct GridDispatcher {
   PFN_cuLaunchKernelEx_v11060 launch = nullptr;
   CUfunction function = nullptr;
@@ -203,13 +203,12 @@ struct GridDispatcher {
 };
 GridDispatcher grid;
 
-cudaq_status_t launch_grid_dispatcher(void *transport_ctx, size_t tx_stride_sz,
-                                      cudaq_function_entry_t *function_table,
-                                      size_t func_count,
-                                      volatile int *shutdown_flag,
-                                      uint64_t *stats,
-                                      uint32_t threads_per_block,
-                                      cudaStream_t stream) {
+cudaq_status_t
+launch_grid_dispatcher(void *transport_ctx, size_t tx_stride_sz,
+                       cudaq_function_entry_t *function_table,
+                       size_t func_count, volatile int *shutdown_flag,
+                       uint64_t *stats, uint32_t threads_per_block,
+                       cudaStream_t stream, cudaKernel_t /*kernel*/) {
   void *args[] = {&transport_ctx,  &tx_stride_sz, &shutdown_flag,
                   &function_table, &func_count,   &stats,
                   &grid.sm_ids};
@@ -434,16 +433,12 @@ int main(int argument_count, char **arguments) {
         // The handler table lives on device.
         HANDLE_CUDA_ERROR(cudaMalloc(&resources.device_entries,
                                      sizeof(cudaq_function_entry_t)));
-        // Unified GPU dispatch links its module at runtime, so resolve the
-        // handler address from that module. Separate dispatch uses this
-        // executable's device-linked handler via the setup kernel.
-        if (config.unified)
-          HANDLE_REALTIME_ERROR(setup_rpc_increment_function_table_linked(
-              resources.device_entries, resources.dispatcher));
-        else {
-          setup_rpc_increment_function_table(resources.device_entries);
-          HANDLE_CUDA_ERROR(cudaGetLastError());
-        }
+        // Unified GPU dispatch links its module at runtime, so the handler
+        // address comes from that module. Separate dispatch uses this
+        // executable's device-linked handler.
+        HANDLE_REALTIME_ERROR(setup_rpc_increment_function_table(
+            resources.device_entries, resources.dispatcher,
+            config.unified ? CUDAQ_KERNEL_UNIFIED : CUDAQ_KERNEL_REGULAR));
         table.entries = resources.device_entries;
       }
       // Register the table with dispatch and any bridge that needs it; the

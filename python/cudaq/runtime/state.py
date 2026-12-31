@@ -47,6 +47,7 @@ def get_state(kernel, *args, optimization_level=None):
         decorator = kernel
     else:
         decorator = mk_decorator(kernel)
+    decorator._validate_argument_count(len(args), "get_state")
     processedArgs, module = decorator.prepare_call(
         *args, optimization_level=optimization_level)
     return cudaq_runtime.get_state_impl(decorator.uniqName, module,
@@ -79,6 +80,7 @@ def get_state_async(kernel, *args, qpu_id=0, optimization_level=None):
         decorator = kernel
     else:
         decorator = mk_decorator(kernel)
+    decorator._validate_argument_count(len(args), "get_state_async")
     processedArgs, module = decorator.prepare_call(
         *args, optimization_level=optimization_level)
     return cudaq_runtime.get_state_async_impl(decorator.uniqName, module,

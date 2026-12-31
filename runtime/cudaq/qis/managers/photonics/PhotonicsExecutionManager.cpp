@@ -224,6 +224,12 @@ protected:
         "msm policy not supported for this photonics simulator.");
   }
 
+  tracer_result finalizeExecutionContext(const tracer_policy &) override {
+    std::vector<std::size_t> ids;
+    finalizeExecutionContextImpl(ids);
+    return detail::takeTracerResult();
+  }
+
   void finalizeExecutionContext(const other_policies &policy,
                                 ExecutionContext &ctx) override {
     std::vector<std::size_t> ids;

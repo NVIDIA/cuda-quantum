@@ -17,12 +17,8 @@
 
 using namespace cudaq::synth;
 
-namespace {
-
 /// floor(sqrt(x)) as an arbitrary-precision Integer.
-Integer floor_sqrt(const Real &x) { return floor_to_integer(sqrt(x)); }
-
-} // namespace
+static Integer floor_sqrt(const Real &x) { return floor_to_integer(sqrt(x)); }
 
 namespace cudaq::synth {
 
@@ -127,8 +123,8 @@ void shift_ellipses(Ellipse &A, Ellipse &B, const Integer &n) {
 llvm::LogicalResult step_lemma(Ellipse &A, Ellipse &B, GridOp &opG_l,
                                GridOp &opG_r, bool &end) {
   CUDAQ_SYNTH_OPEN_SUB("step_lemma");
-  LLVM_DEBUG(cudaq::synth::dbgs() << "A=" << A << '\n');
-  LLVM_DEBUG(cudaq::synth::dbgs() << "B=" << B << '\n');
+  LLVM_DEBUG(dbgs() << "A=" << A << '\n');
+  LLVM_DEBUG(dbgs() << "B=" << B << '\n');
 
   // Z: ensure beta >= 0 by negating the anti-diagonal.
   if (B.b() < 0) {
@@ -147,9 +143,8 @@ llvm::LogicalResult step_lemma(Ellipse &A, Ellipse &B, GridOp &opG_l,
   Real bias_B = bias(B);
   Real pair_bias_val = bias_B / bias_A;
 
-  LLVM_DEBUG(cudaq::synth::dbgs()
-             << "bias_A=" << bias_A << ", bias_B=" << bias_B
-             << ", pair_bias=" << pair_bias_val << '\n');
+  LLVM_DEBUG(dbgs() << "bias_A=" << bias_A << ", bias_B=" << bias_B
+                    << ", pair_bias=" << pair_bias_val << '\n');
 
   // X: ensure z + zeta >= 0 by swapping diagonals.
   if (bias_A * bias_B < 1) {
@@ -191,8 +186,7 @@ llvm::LogicalResult step_lemma(Ellipse &A, Ellipse &B, GridOp &opG_l,
   Real skew = pair_skew(A, B);
   if (skew <= 15) {
     end = true;
-    LLVM_DEBUG(cudaq::synth::dbgs()
-               << "pair_skew=" << skew << " <= 15, done\n");
+    LLVM_DEBUG(dbgs() << "pair_skew=" << skew << " <= 15, done\n");
     CUDAQ_SYNTH_CLOSE_SUCCESS("done");
     return llvm::success();
   }
@@ -347,12 +341,11 @@ llvm::FailureOr<UprightResult> to_upright(const Ellipse &setA,
     return llvm::failure();
   }
 
-  LLVM_DEBUG(cudaq::synth::dbgs()
-             << "opG=" << opG << ", bboxA=" << *bboxA_or
-             << ", bboxB=" << *bboxB_or
-             << ", uprightness_A=" << (A_upright.area() / bboxA_or->area())
-             << ", uprightness_B=" << (B_upright.area() / bboxB_or->area())
-             << '\n');
+  LLVM_DEBUG(dbgs() << "opG=" << opG << ", bboxA=" << *bboxA_or
+                    << ", bboxB=" << *bboxB_or << ", uprightness_A="
+                    << (A_upright.area() / bboxA_or->area())
+                    << ", uprightness_B="
+                    << (B_upright.area() / bboxB_or->area()) << '\n');
   CUDAQ_SYNTH_CLOSE_SUCCESS("converged after " + std::to_string(iterations) +
                             " step_lemma iterations");
   return UprightResult(opG, *bboxA_or, *bboxB_or);

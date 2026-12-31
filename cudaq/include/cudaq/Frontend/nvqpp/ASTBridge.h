@@ -54,6 +54,36 @@ void reportClangError(T *astNode, clang::ItaniumMangleContext *mangler,
   reportClangError(astNode, mangler->getASTContext().getDiagnostics(), msg);
 }
 
+/// Store a zero in every arithmetic scalar reachable from the memory at \p ptr,
+/// descending through nested structs and fixed size arrays. Returns false if a
+/// leaf is of any other type. Stores may have been generated even when it
+/// returns false.
+bool zeroInitializeMemory(mlir::OpBuilder &builder, mlir::Location loc,
+                          mlir::Value ptr);
+
+/// Zero the elements [\p start, \p end) of the fixed size array at
+/// \p arrayPtr. A long run is generated as a `memset`.
+bool zeroInitializeArrayTail(mlir::OpBuilder &builder, mlir::Location loc,
+                             mlir::Value arrayPtr, std::int64_t start,
+                             std::int64_t end);
+
+/// Report a clang warning diagnostic. The message must be a string literal.
+template <typename T, unsigned N>
+void reportClangWarning(T *astNode, clang::ItaniumMangleContext *mangler,
+                        const char (&msg)[N]) {
+  auto &de = mangler->getASTContext().getDiagnostics();
+  auto id = de.getCustomDiagID(clang::DiagnosticsEngine::Warning, msg);
+  de.Report(astNode->getBeginLoc(), id);
+}
+
+/// The number of scalar elements in the aggregate type \p ty. Arithmetic
+/// scalars and anything else count as 1, and an array counts its elements.
+std::uint64_t countScalarElements(mlir::Type ty);
+
+/// An aggregate with more scalar elements than this is built on the stack by
+/// an initializer list. This is worth a warning.
+static constexpr std::uint64_t largeInitializerElements = 512;
+
 /// `measure_handle` arrives at the bridge as either an SSA `!quake.measure`
 /// or as the pointer form `!cc.ptr<!quake.measure>` left by lvalue access
 /// (named variable read, `operator=` LHS, struct-member-of-handle, ...). Most
@@ -513,6 +543,7 @@ public:
   Result visit(clang::UnaryOperator *x, Children &kids);
   Result visit(clang::StringLiteral *x);
   Result visit(clang::CXXScalarValueInitExpr *x);
+  Result visit(clang::ImplicitValueInitExpr *x);
   Result visit(clang::UnaryExprOrTypeTraitExpr *x);
   Result visit(clang::SizeOfPackExpr *x);
 
@@ -755,6 +786,8 @@ private:
   bool raisedError : 1 = false;
   bool visitImplicitCode : 1 = false;
   bool initializerIsGlobal : 1 = false;
+  /// True while visiting the elements of an initializer list.
+  bool insideInitializerList : 1 = false;
 };
 } // namespace detail
 

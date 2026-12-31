@@ -39,14 +39,19 @@ def get_library_path(package_name):
     if package_name.startswith("nvidia-"):
         subdir = "-".join(package_name.split("-")[1:-1])
 
-    try:
-        package_location = _find_package_location_by_license(package_name)
-    except:
-        package_location = _find_package_location_by_root(package_name)
-
-    dirname = os.path.join(package_location, subdir, "lib")
-    if not os.path.isdir(dirname):
-        # Check for cu13 layout
-        dirname = os.path.join(package_location, subdir, "cu13/lib")
-    assert os.path.isdir(dirname)
-    return dirname
+    # Use the first location that actually has a library directory: a LICENSE
+    # file inside `dist-info` (`nvidia-cuda-nvrtc` 13.5.79) gives a location
+    # without one.
+    for find_location in (_find_package_location_by_license,
+                          _find_package_location_by_root):
+        try:
+            package_location = find_location(package_name)
+        except Exception:
+            continue
+        # The second layout is the one of the cu13 packages.
+        for libdir in ("lib", "cu13/lib"):
+            dirname = os.path.join(package_location, subdir, libdir)
+            if os.path.isdir(dirname):
+                return dirname
+    raise FileNotFoundError(f"cannot locate the library directory of "
+                            f"{package_name}")

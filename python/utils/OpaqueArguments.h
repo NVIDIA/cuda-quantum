@@ -122,8 +122,9 @@ enum class PackingStyle : bool {
   argsCreator = false,
   /// Synthesis path (default): values are consumed by the MLIR
   /// argument-synthesis pass (`ArgumentConverter`), which substitutes them as
-  /// constants into the kernel IR before JIT compilation. The exact in-memory
-  /// layout is not observable at runtime, so a simpler encoding is used.
+  /// constants into the kernel IR before JIT compilation. The layout is that
+  /// of `getArgumentLayoutType`: as for `argsCreator`, except that a vector of
+  /// `bools` is a `std::vector<char>` with one byte per element.
   synthesis = true,
 };
 

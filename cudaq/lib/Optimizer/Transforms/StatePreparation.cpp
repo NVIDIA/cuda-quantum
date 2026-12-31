@@ -150,14 +150,14 @@ std::vector<double> getAlphaY(const std::span<double> data,
 
 class StateGateBuilder {
 public:
-  StateGateBuilder(PatternRewriter &r, mlir::Location &l, mlir::Value &q)
+  StateGateBuilder(PatternRewriter &r, Location &l, Value &q)
       : rewriter(r), loc(l), qubits(q) {}
 
   template <typename Op>
   void applyRotationOp(double theta, std::size_t target) {
     auto qubit = createQubitRef(target);
     auto thetaValue = createAngleValue(theta);
-    Op::create(rewriter, loc, thetaValue, mlir::ValueRange{}, qubit);
+    Op::create(rewriter, loc, thetaValue, ValueRange{}, qubit);
   };
 
   void applyX(std::size_t control, std::size_t target) {
@@ -167,7 +167,7 @@ public:
   };
 
 private:
-  mlir::Value createQubitRef(std::size_t index) {
+  Value createQubitRef(std::size_t index) {
     if (qubitRefs.contains(index))
       return qubitRefs[index];
 
@@ -176,17 +176,17 @@ private:
     return ref;
   }
 
-  mlir::Value createAngleValue(double angle) {
+  Value createAngleValue(double angle) {
     return arith::ConstantFloatOp::create(rewriter, loc, rewriter.getF64Type(),
-                                          llvm::APFloat{angle});
+                                          APFloat{angle});
   }
 
   PatternRewriter &rewriter;
-  mlir::Location &loc;
-  mlir::Value &qubits;
+  Location &loc;
+  Value &qubits;
 
-  std::unordered_map<std::size_t, mlir::Value> qubitRefs =
-      std::unordered_map<std::size_t, mlir::Value>();
+  std::unordered_map<std::size_t, Value> qubitRefs =
+      std::unordered_map<std::size_t, Value>();
 };
 
 class StateDecomposer {
@@ -355,7 +355,7 @@ public:
       return init.emitOpError("failed to replace op (address_of expected)");
 
     auto globalName = addr.getGlobalName();
-    auto module = init->getParentOfType<mlir::ModuleOp>();
+    auto module = init->getParentOfType<ModuleOp>();
     auto symbol = module.lookupSymbol(globalName);
     auto global = dyn_cast<cudaq::cc::GlobalOp>(symbol);
     if (!global)

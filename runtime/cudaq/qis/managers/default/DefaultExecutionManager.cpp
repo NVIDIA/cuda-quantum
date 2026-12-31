@@ -201,6 +201,12 @@ protected:
     return cudaq::ptsbe::detail::finalizePTSBE(policy);
   }
 
+  tracer_result finalizeExecutionContext(const tracer_policy &policy) override {
+    finalizeExecutionContextImpl();
+    simulator()->finalizeExecutionContext(policy);
+    return detail::takeTracerResult();
+  }
+
   void finalizeExecutionContext(const other_policies &policy,
                                 ExecutionContext &ctx) override {
     finalizeExecutionContextImpl();
@@ -318,7 +324,8 @@ protected:
 
   cudaq::SpinMeasureResult measureSpinOp(const cudaq::spin_op &op) override {
     flushRequestedAllocations();
-    return simulator()->measureSpinOp(op);
+    auto sim = simulator();
+    return sim->measureSpinOp(op);
   }
 
 public:

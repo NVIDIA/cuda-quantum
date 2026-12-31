@@ -9,7 +9,6 @@
 #include "CliffordTAngle.h"
 #include "PassDetails.h"
 #include "PhaseUtilities.h"
-#include "QuakeOperatorCreator.h"
 #include "cudaq/Optimizer/Builder/CompilerNames.h"
 #include "cudaq/Optimizer/Builder/Factory.h"
 #include "cudaq/Optimizer/Builder/OptimizationLevel.h"
@@ -165,7 +164,7 @@ static void eraseOrForward(cudaq::quake::OperatorInterface operation,
     return;
   }
 
-  llvm::SmallVector<Value> wires;
+  SmallVector<Value> wires;
   for (Value control : operation.getControls())
     if (isa<cudaq::quake::WireType>(control.getType()))
       wires.push_back(control);

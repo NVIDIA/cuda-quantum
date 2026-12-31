@@ -25,6 +25,7 @@ target = llvm.Target.from_default_triple()
 targetMachine = target.create_target_machine()
 backing_mod = llvm.parse_assembly("")
 engine = llvm.create_mcjit_compiler(backing_mod, targetMachine)
+
 # CUDA-Q loads `libnvqir` RTLD_LOCAL. Expose its QIR runtime to the JIT.
 ctypes.CDLL("libnvqir.dylib" if sys.platform == "darwin" else "libnvqir.so",
             mode=os.RTLD_GLOBAL | os.RTLD_NOLOAD)
@@ -34,7 +35,7 @@ createdJobs = {}
 
 SERVER_EXECUTION_PIPELINE = (
     "builtin.module("
-    "canonicalize,qir-device-call,cse,return-to-output-log,"
+    "canonicalize,qir-device-call,cse,evince-to-output-log,"
     "func.func("
     "memtoreg,canonicalize,cc-loop-normalize,"
     "cc-loop-unroll{maximum-iterations=1024 "
@@ -300,7 +301,7 @@ async def postJob(request: Request):
        re.search(r'@(llvm\.)?memcpy\b', decoded_payload):
         raise RuntimeError(
             "Input MLIR contains malloc or memcpy calls. These should have been"
-            " eliminated by the eliminate-dead-heap-copy pass.")
+            " eliminated by the elide-evince-copy pass.")
 
     ctx = getMLIRContext()
     recovered_mod = Module.parse(decoded_payload, context=ctx)
@@ -356,6 +357,22 @@ async def postJob(request: Request):
 
     # Job ID
     newId = str(uuid.uuid4())
+
+    # Every kernel run through `cudaq::run` is launched through the same generic
+    # adaptor, so all kernels with one signature have the same entry point name.
+    # The engine outlives each job and looks symbols up by name, so give this
+    # job's entry point a name of its own.
+    uniqueName = f"{kernelFunctionName}.{newId}"
+    qir_code = re.sub(
+        r'(?<![\w.$-])' + re.escape(kernelFunctionName) + r'(?![\w.$-])',
+        uniqueName, qir_code)
+    m = llvm.parse_assembly(qir_code)
+    m.verify()
+    function = getKernelFunction(m)
+    if function == None or function.name != uniqueName:
+        raise Exception(
+            f"Could not rename the kernel function {kernelFunctionName}")
+    kernelFunctionName = function.name
 
     # JIT Compile and get Function Pointer
     engine.add_module(m)

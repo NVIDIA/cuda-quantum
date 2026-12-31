@@ -65,6 +65,8 @@ public:
     patterns.insert<LoopPat>(ctx, allowClosedInterval, allowBreak);
     patterns.insert<AllocaPattern>(
         ctx, domInfo, func == nullptr ? "unknown" : func.getName());
+    patterns.insert<LiftedArrayPattern>(ctx, domInfo);
+    patterns.insert<ConstantGlobalLoadPattern>(ctx);
     if (numLoops && !disableLoopUnrolling)
       patterns.insert<UnrollCountedLoop>(
           ctx, threshold,

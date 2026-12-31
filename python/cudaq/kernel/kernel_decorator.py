@@ -504,6 +504,17 @@ class PyKernelDecorator(object):
     def formal_arity(self):
         return len(self.arg_types())
 
+    def _validate_argument_count(self, supplied, caller):
+        expected = self.formal_arity()
+        if supplied == expected:
+            return
+        # Callers may omit all positional arguments only when no entry-block
+        # argument has a use in the compiled kernel.
+        if supplied == 0 and self.launch_args_required() == 0:
+            return
+        raise RuntimeError(f"Invalid number of arguments passed to {caller}. "
+                           f"{supplied} given and {expected} expected.")
+
     @ensure_compiled
     @ensure_not_recursive
     def resolve_captured_arguments(self):
@@ -632,9 +643,7 @@ class PyKernelDecorator(object):
         if handler.call_processed(self.kernelFunction, args) is True:
             return
 
-        if args and self.formal_arity() != len(args):
-            emitFatalError("wrong number of arguments provided")
-
+        self._validate_argument_count(len(args), self.name)
         processed_args, module = self.prepare_call(
             *args, optimization_level=optimization_level)
         return cudaq_runtime.marshal_and_launch_module(

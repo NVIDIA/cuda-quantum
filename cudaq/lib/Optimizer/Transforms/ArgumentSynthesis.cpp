@@ -162,7 +162,7 @@ public:
 // Helper function that takes an unzipped pair of lists of function names and
 // substitution code strings. This is meant to make adding this pass to a
 // pipeline easier from within a tool (such as the JIT compiler).
-std::unique_ptr<mlir::Pass>
+std::unique_ptr<Pass>
 cudaq::opt::createArgumentSynthesisPass(ArrayRef<StringRef> funcNames,
                                         ArrayRef<StringRef> substitutions,
                                         bool changeSemantics) {

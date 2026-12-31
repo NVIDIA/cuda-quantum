@@ -9,6 +9,7 @@
 #include "CompileTargetCaster.h"
 #include "Reflection.h"
 #include <cctype>
+#include <memory>
 #include <nanobind/stl/optional.h>
 #include <nanobind/stl/string.h>
 #include <nanobind/stl/variant.h>
@@ -20,16 +21,17 @@ namespace {
 
 namespace nb = nanobind;
 using cudaq::reflection::typeName;
+} // namespace
 
 /// The Python type called `name` in `cudaq.core._target`.
-nb::object pyType(std::string_view name) {
+static nb::object pyType(std::string_view name) {
   static auto *module =
       new nb::module_(nb::module_::import_("cudaq.core._target"));
   return module->attr(nb::str(name.data(), name.size()));
 }
 
 /// The Python name of the C++ field `name`: `eraseQEC` becomes `erase_qec`.
-std::string pythonName(std::string_view name) {
+static std::string pythonName(std::string_view name) {
   std::string snake;
   for (std::size_t i = 0; i < name.size(); ++i) {
     bool wordStart = i > 0 && std::isupper(name[i]) &&
@@ -45,7 +47,7 @@ std::string pythonName(std::string_view name) {
 /// Runs `f`, which builds a Python object, and reports an exception as a
 /// pending Python error and a null handle, as nanobind expects of `from_cpp`.
 template <typename F>
-nb::handle releaseOrNull(F &&f) noexcept {
+static nb::handle releaseOrNull(F &&f) noexcept {
   try {
     return f().release();
   } catch (nb::python_error &e) {
@@ -56,15 +58,19 @@ nb::handle releaseOrNull(F &&f) noexcept {
   return nb::handle();
 }
 
+namespace {
+
 /// The nanobind name of `T`.
 template <typename T>
 constexpr auto typeDescr = []<std::size_t... I>(std::index_sequence<I...>) {
   return nb::detail::descr<sizeof...(I)>(typeName<T>[I]...);
 }(std::make_index_sequence<typeName<T>.size()>());
+} // namespace
 
-// `NB_TYPE_CASTER` refers to names of both namespaces unqualified.
-using namespace nanobind;
-using namespace nanobind::detail;
+namespace nanobind::detail {
+
+// `NB_TYPE_CASTER` refers to names in `nanobind::detail` unqualified, so the
+// casters are defined within it.
 
 /// Converts the struct `T` to and from the dataclass of the same name.
 template <typename T>
@@ -146,9 +152,6 @@ struct enum_caster {
     });
   }
 };
-} // namespace
-
-namespace nanobind::detail {
 
 ///-----------------------------------------------------------------------------
 /// Nanobind casters based on compile-time reflection
@@ -203,6 +206,59 @@ struct type_caster<cudaq::config::Codegen>
       return true;
     }
     return struct_caster::from_python(src, flags, cleanup);
+  }
+};
+
+/// Cast Python callable to custom C++ function object
+template <>
+struct type_caster<cudaq::config::U3SynthesisFn> {
+  NB_TYPE_CASTER(cudaq::config::U3SynthesisFn,
+                 const_name("Callable[[float, float, float, float], "
+                            "Sequence[str]]"))
+
+  static void pyObjDeleter(PyObject *obj) {
+    if (!Py_IsInitialized())
+      return;
+    gil_scoped_acquire gil;
+    Py_DECREF(obj);
+  }
+
+  /// Wrap a Python callable `(theta, phi, lam, epsilon) -> [str]` into a
+  /// callable and ref-counted C++ type.
+  struct PyU3SynthesisCallable {
+    std::shared_ptr<PyObject> callable;
+
+    explicit PyU3SynthesisCallable(handle src)
+        : callable(src.inc_ref().ptr(), &pyObjDeleter) {}
+
+    /// Acquire the GIL and call the Python callable
+    cudaq::config::U3SynthesisFn::Result
+    operator()(double theta, double phi, double lambda, double epsilon) const {
+      gil_scoped_acquire gil;
+      try {
+        return {cast<std::vector<std::string>>(
+                    handle(callable.get())(theta, phi, lambda, epsilon)),
+                {}};
+      } catch (const std::exception &e) {
+        return {{}, e.what()};
+      }
+    }
+  };
+
+  bool from_python(handle src, uint8_t, cleanup_list *) noexcept {
+    if (!PyCallable_Check(src.ptr()))
+      return false;
+    value.fn = std::make_shared<const cudaq::config::U3SynthesisFn::Fn>(
+        PyU3SynthesisCallable(src));
+    return true;
+  }
+
+  static handle from_cpp(const cudaq::config::U3SynthesisFn &value, rv_policy,
+                         cleanup_list *) noexcept {
+    if (const auto *py =
+            value.fn ? value.fn->target<PyU3SynthesisCallable>() : nullptr)
+      return handle(py->callable.get()).inc_ref();
+    return none().release();
   }
 };
 

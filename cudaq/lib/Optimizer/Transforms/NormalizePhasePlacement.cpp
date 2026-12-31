@@ -29,8 +29,6 @@ namespace cudaq::opt {
 
 using namespace mlir;
 
-namespace {
-
 /// Wire values model linear dataflow and must have at most one live user while
 /// being threaded. Reference-semantics values are not subject to that SSA-use
 /// constraint; their possible aliasing is checked separately.
@@ -383,6 +381,8 @@ static void batchUncontrolledPhases(IRRewriter &rewriter, Block &block) {
   }
 }
 
+namespace {
+
 /// Distinguishes real predicates from the sentinel keys required by DenseMap.
 enum class PhasePredicateStorageKind { Normal, Empty, Tombstone };
 
@@ -443,9 +443,9 @@ struct PhasePredicateInfo {
 };
 
 /// Maps phase-produced wire results to their canonical inputs in one section.
-using WireAliases = llvm::DenseMap<Value, Value>;
+using WireAliases = DenseMap<Value, Value>;
 /// Maps original operations to their stable rank within one block.
-using OperationRanks = llvm::DenseMap<Operation *, unsigned>;
+using OperationRanks = DenseMap<Operation *, unsigned>;
 
 /// A merge candidate and its original block rank.
 struct ActivePhase {
@@ -454,8 +454,9 @@ struct ActivePhase {
 };
 
 /// Groups active merge candidates by their canonical phase predicate.
-using ActivePhaseMap = llvm::DenseMap<PhasePredicate, SmallVector<ActivePhase>,
-                                      PhasePredicateInfo>;
+using ActivePhaseMap =
+    DenseMap<PhasePredicate, SmallVector<ActivePhase>, PhasePredicateInfo>;
+} // namespace
 
 /// Return a wire's canonical representative and compress its alias path.
 static Value canonicalizePhaseWire(Value value, WireAliases &aliases) {
@@ -636,6 +637,8 @@ static void mergeCompatiblePhases(IRRewriter &rewriter, Block &block) {
   }
 }
 
+namespace {
+
 struct NormalizePhasePlacementPass
     : public cudaq::opt::impl::NormalizePhasePlacementBase<
           NormalizePhasePlacementPass> {
@@ -672,5 +675,4 @@ struct NormalizePhasePlacementPass
       mergeCompatiblePhases(rewriter, *block);
   }
 };
-
 } // namespace

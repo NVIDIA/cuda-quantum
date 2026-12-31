@@ -8,6 +8,7 @@
 
 #include "cudaq/Frontend/nvqpp/ASTBridge.h"
 #include "cudaq/Frontend/nvqpp/QisBuilder.h"
+#include "cudaq/Optimizer/Builder/CompilerNames.h"
 #include "cudaq/Optimizer/Builder/Intrinsics.h"
 #include "cudaq/Optimizer/Builder/Marshal.h"
 #include "cudaq/Optimizer/Dialect/QEC/QECOps.h"
@@ -34,25 +35,23 @@ static Type getResultType(Type ty) {
   return ty;
 }
 
-namespace {
 // Same intent as `isInNamespace`, but only matches when the immediate
 // enclosing namespace is `nsName`. `isInNamespace` drills through nested
 // namespaces, so it would silently "hijack" a user-defined
 // `cudaq::qec::detector` or `cudaq::foo::detector` that happens to
 // share a name with a bridge-intercepted call.
-bool isInDirectNamespace(const clang::Decl *x, mlir::StringRef nsName) {
+static bool isInDirectNamespace(const clang::Decl *x, StringRef nsName) {
   assert(x && "decl is null");
   auto *ctx = x->getDeclContext();
   // Walk past transparent contexts (linkage specs, etc.) but not through
   // regular namespaces.
   while (ctx && ctx->isTransparentContext())
     ctx = ctx->getParent();
-  if (auto *ns = llvm::dyn_cast_or_null<clang::NamespaceDecl>(ctx))
+  if (auto *ns = dyn_cast_or_null<clang::NamespaceDecl>(ctx))
     if (const auto *ident = ns->getIdentifier())
       return ident->getName() == nsName;
   return false;
 }
-} // namespace
 
 // Operands of `&&`, `||`, and `?:` lower into the orphan regions that
 // `cc::IfOp::create`'s region-builder lambdas populate before the op is
@@ -106,7 +105,7 @@ static cudaq::cc::AllocaOp getOwningAlloca(Value ptr) {
 // through a `cc.compute_ptr` / `cc.cast` of it (e.g. brace-init writes elem 0
 // via a decay `cc.cast` and elem 1 via a `cc.compute_ptr`).
 static bool anyStoreInto(cudaq::cc::AllocaOp alloca,
-                         llvm::function_ref<bool(cudaq::cc::StoreOp)> pred) {
+                         function_ref<bool(cudaq::cc::StoreOp)> pred) {
   for (Operation *allocaUser : alloca->getUsers()) {
     if (auto store = dyn_cast<cudaq::cc::StoreOp>(allocaUser)) {
       if (pred(store))
@@ -133,7 +132,7 @@ static bool anyStoreInto(cudaq::cc::AllocaOp alloca,
 // may itself be the result of another load through copy/move stores between
 // local allocas. The `visited` set prevents cycles when handles flow through
 // multiple allocas.
-static bool isBoundHandle(Value v, llvm::SmallPtrSetImpl<Value> &visited) {
+static bool isBoundHandle(Value v, SmallPtrSetImpl<Value> &visited) {
   if (!visited.insert(v).second)
     return false;
   if (v.getDefiningOp<cudaq::quake::MeasurementInterface>())
@@ -164,9 +163,8 @@ static bool isBoundHandle(Value v, llvm::SmallPtrSetImpl<Value> &visited) {
 }
 
 /// Convert a name, value pair into a symbol name allocated in `allocator`.
-static llvm::StringRef
-createQubitSymbolTableName(StringRef qregName, Value idxVal,
-                           llvm::BumpPtrAllocator &allocator) {
+static StringRef createQubitSymbolTableName(StringRef qregName, Value idxVal,
+                                            llvm::BumpPtrAllocator &allocator) {
   std::string name;
   if (auto idxIntVal = idxVal.getDefiningOp<arith::ConstantIntOp>())
     name = qregName.str() + "%" + std::to_string(idxIntVal.value());
@@ -182,7 +180,7 @@ createQubitSymbolTableName(StringRef qregName, Value idxVal,
   // move `name` to heap memory allocated by the allocator
   char *namePtr = allocator.Allocate<char>(name.size());
   std::memcpy(namePtr, name.data(), name.size());
-  return llvm::StringRef(namePtr, name.size());
+  return StringRef(namePtr, name.size());
 }
 
 /// Helper to get the declaration of a decl-ref expression.
@@ -277,9 +275,8 @@ negatedControlsAttribute(MLIRContext *ctx, ValueRange ctrls,
 template <typename A, typename P = void>
 bool buildOp(OpBuilder &builder, Location loc, ValueRange operands,
              SmallVector<Value> &negations,
-             llvm::function_ref<void()> reportNegateError,
-             bool isAdjoint = false, bool isControl = false,
-             size_t paramCount = 1) {
+             function_ref<void()> reportNegateError, bool isAdjoint = false,
+             bool isControl = false, size_t paramCount = 1) {
   if constexpr (std::is_same_v<P, Param>) {
     assert(operands.size() >= 2 && "must be at least 2 operands");
     auto params = operands.take_front(paramCount);
@@ -965,7 +962,7 @@ QuakeBridgeVisitor::Result QuakeBridgeVisitor::lowerCast(clang::CastExpr *x,
         intTy && intTy.getWidth() == 1) {
       Value handleVal = loadHandleIfPointer(builder, loc, sub);
       if (isa<quake::MeasureType>(handleVal.getType())) {
-        llvm::SmallPtrSet<Value, 4> visited;
+        SmallPtrSet<Value, 4> visited;
         if (!isBoundHandle(handleVal, visited)) {
           reportClangError(x, mangler,
                            "discriminating an unbound measure_handle");
@@ -1269,8 +1266,8 @@ QuakeBridgeVisitor::Result QuakeBridgeVisitor::visit(clang::BinaryOperator *x) {
     return value(arith::ShLIOp::create(builder, loc, lhs, rhs));
   case clang::BinaryOperatorKind::BO_Shr:
     if (x->getLHS()->getType()->isUnsignedIntegerOrEnumerationType())
-      return value(mlir::arith::ShRUIOp::create(builder, loc, lhs, rhs));
-    return value(mlir::arith::ShRSIOp::create(builder, loc, lhs, rhs));
+      return value(arith::ShRUIOp::create(builder, loc, lhs, rhs));
+    return value(arith::ShRSIOp::create(builder, loc, lhs, rhs));
   case clang::BinaryOperatorKind::BO_Or:
     return value(arith::OrIOp::create(builder, loc, lhs, rhs));
   case clang::BinaryOperatorKind::BO_Xor:
@@ -1415,7 +1412,7 @@ QuakeBridgeVisitor::Result QuakeBridgeVisitor::visit(clang::MemberExpr *x) {
     if (!convertType(methodDecl->getType()))
       return fail();
   // The type of a field is the type of the member that is accessed.
-  std::optional<mlir::Type> fieldTy;
+  std::optional<Type> fieldTy;
   if (auto *field = dyn_cast<clang::FieldDecl>(x->getMemberDecl())) {
     fieldTy = convertType(field->getType());
     if (!fieldTy)
@@ -1773,7 +1770,7 @@ bool QuakeBridgeVisitor::lowerCall(clang::CallExpr *x, OperandStack &stack) {
     if (funcName == "empty")
       if (auto memberCall = dyn_cast<clang::CXXMemberCallExpr>(x))
         if (memberCall->getImplicitObjectArgument()) {
-          return stack.push(mlir::arith::CmpIOp::create(
+          return stack.push(arith::CmpIOp::create(
               builder, ext->getLoc(),
               arith::CmpIPredicate(arith::CmpIPredicate::eq), ext.getResult(),
               getConstantInt(
@@ -1796,7 +1793,7 @@ bool QuakeBridgeVisitor::lowerCall(clang::CallExpr *x, OperandStack &stack) {
           auto eleArrTy = cc::PointerType::get(cc::ArrayType::get(eleTy));
           auto elePtrTy = cc::PointerType::get(eleTy);
           auto *ctx = eleTy.getContext();
-          auto i64Ty = mlir::IntegerType::get(ctx, 64);
+          auto i64Ty = IntegerType::get(ctx, 64);
           auto vecPtr =
               cc::SequenceDataOp::create(builder, loc, eleArrTy, svec);
           auto vecLen = cc::SequenceSizeOp::create(builder, loc, i64Ty, svec);
@@ -1812,7 +1809,7 @@ bool QuakeBridgeVisitor::lowerCall(clang::CallExpr *x, OperandStack &stack) {
           auto elePtrTy = cc::PointerType::get(eleTy);
           auto eleArrTy = cc::PointerType::get(cc::ArrayType::get(eleTy));
           auto *ctx = eleTy.getContext();
-          auto i64Ty = mlir::IntegerType::get(ctx, 64);
+          auto i64Ty = IntegerType::get(ctx, 64);
           auto vecPtr =
               cc::SequenceDataOp::create(builder, loc, eleArrTy, svec);
           Value vecLen = cc::SequenceSizeOp::create(builder, loc, i64Ty, svec);
@@ -1849,7 +1846,7 @@ bool QuakeBridgeVisitor::lowerCall(clang::CallExpr *x, OperandStack &stack) {
       isInClassInNamespace(func, "__bit_reference", "std") ||
       isInClassInNamespace(func, "__bit_const_reference", "std")) {
     // Calling std::_Bit_reference::method().
-    auto loadFromReference = [&](mlir::Value ref) -> Value {
+    auto loadFromReference = [&](Value ref) -> Value {
       if (auto mrTy = dyn_cast<cc::PointerType>(ref.getType())) {
         auto loadVal = cc::LoadOp::create(builder, loc, ref);
         if (mrTy.getElementType() == builder.getI8Type())
@@ -2132,6 +2129,42 @@ bool QuakeBridgeVisitor::lowerCall(clang::CallExpr *x, OperandStack &stack) {
                               .getMeasOut());
       return stack.push(
           cudaq::quake::MzOp::create(builder, loc, measTy, args).getMeasOut());
+    }
+
+    if (funcName == "log_output") {
+      // `cudaq::detail::log_output(value)` makes the value observable, as a
+      // kernel's returned value is. See `runtime/cudaq/log_output.h`. The
+      // callee has no body on the device, so only its argument was evaluated.
+      // Only a classical value is output: the bridge does not measure a qubit
+      // and does not silently discriminate a measurement handle.
+      if (args.size() != 1) {
+        reportClangError(x, mangler, "log_output takes exactly one argument");
+        return false;
+      }
+      Value value = loadHandleVectorIfPointer(builder, loc, args[0]);
+      if (isa<cc::PointerType>(value.getType()))
+        value = cc::LoadOp::create(builder, loc, value);
+      auto seqTy = dyn_cast<cc::SequenceType>(value.getType());
+      if (isa<quake::RefType, quake::VeqType, quake::MeasureType>(
+              value.getType()) ||
+          (seqTy && isa<quake::MeasureType>(seqTy.getElementType()))) {
+        reportClangError(x, mangler,
+                         "`log_output` takes a classical value; measure with "
+                         "`mz` and log the resulting bit");
+        return false;
+      }
+      cudaq::quake::EvinceOp::create(builder, loc, ValueRange{value});
+      // Mark the enclosing kernel as a run entry, recording the logged type
+      // so the QIR passes and the output-log parser see the same layout as
+      // for a generated `.run` kernel.
+      auto *parent = builder.getInsertionBlock()->getParentOp();
+      auto fn = dyn_cast<func::FuncOp>(parent);
+      if (!fn)
+        fn = parent->getParentOfType<func::FuncOp>();
+      if (fn && !fn->hasAttr(cudaq::runtime::enableCudaqRun))
+        fn->setAttr(cudaq::runtime::enableCudaqRun,
+                    builder.getArrayAttr({TypeAttr::get(value.getType())}));
+      return true;
     }
 
     if (funcName == "to_bools") {
@@ -3250,9 +3283,24 @@ QuakeBridgeVisitor::Result QuakeBridgeVisitor::visit(clang::InitListExpr *x) {
   if (!initListTy)
     return fail();
 
+  // The aggregate is built in memory on the stack. Only the outermost list is
+  // checked, as it is sized for the whole aggregate. Nested lists are built in
+  // place within it and must not be reported again.
+  bool outermost = !insideInitializerList;
+  if (outermost && !initializerIsGlobal &&
+      isa<cc::StructType, cc::ArrayType>(*initListTy) &&
+      countScalarElements(*initListTy) > largeInitializerElements)
+    reportClangWarning(x, mangler,
+                       "initializing a large aggregate on the stack; consider "
+                       "a smaller aggregate");
+
   // Now visit the elements of the list, if any.
   OperandStack stack;
-  if (!traverseOperands(x->children(), stack))
+  bool saveInsideInitializerList = insideInitializerList;
+  insideInitializerList = true;
+  bool ok = traverseOperands(x->children(), stack);
+  insideInitializerList = saveInsideInitializerList;
+  if (!ok)
     return fail();
 
   // And finish the post-order traversal.
@@ -3263,9 +3311,34 @@ bool QuakeBridgeVisitor::lowerInitList(clang::InitListExpr *x,
                                        OperandStack &stack, Type initListTy) {
   auto loc = toLocation(x);
   std::int32_t size = x->getNumInits();
+  // An array whose list has fewer elements than the array is completed with
+  // the array filler. Only zero filling is supported.
+  auto *filler = x->getArrayFiller();
+  // An aggregate filler is an initializer list whose elements are all implicit
+  // zeros.
+  auto isZeroFiller = [](auto &self, clang::Expr *e) -> bool {
+    if (!e || isa<clang::ImplicitValueInitExpr>(e))
+      return true;
+    auto *list = dyn_cast<clang::InitListExpr>(e);
+    if (!list)
+      return false;
+    for (auto *init : list->inits())
+      if (!self(self, init))
+        return false;
+    return !list->hasArrayFiller() || self(self, list->getArrayFiller());
+  };
+  auto fillerIsZero = [&]() { return isZeroFiller(isZeroFiller, filler); };
   if (size == 0) {
-    // Nothing in the list. Just allocate the type.
-    return stack.push(cc::AllocaOp::create(builder, loc, initListTy));
+    // Nothing in the list. Allocate the type. Scalars and arrays are zero
+    // initialized, since `T x{}` and `T x[N] = {}` value initialize them.
+    auto alloca = cc::AllocaOp::create(builder, loc, initListTy);
+    if (isa<IntegerType, FloatType, cc::ArrayType>(initListTy)) {
+      if (!fillerIsZero() || !zeroInitializeMemory(builder, loc, alloca)) {
+        TODO_x(loc, x, mangler, "empty initializer list for this type");
+        return false;
+      }
+    }
+    return stack.push(alloca);
   }
 
   // List has 1 or more members.
@@ -3308,6 +3381,16 @@ bool QuakeBridgeVisitor::lowerInitList(clang::InitListExpr *x,
   auto structTy = dyn_cast<cc::StructType>(initListTy);
   std::int32_t structMems = structTy ? structTy.getMembers().size() : 0;
   std::int32_t numEles = structMems ? size / structMems : size;
+  // The declared size of an array can be larger than the list. The remaining
+  // elements are zero filled below.
+  if (auto declTy = dyn_cast<cc::ArrayType>(initListTy))
+    if (!declTy.isUnknownSize() && declTy.getSize() > numEles) {
+      if (!fillerIsZero()) {
+        TODO_x(loc, x, mangler, "array filler that is not a zero value");
+        return false;
+      }
+      numEles = declTy.getSize();
+    }
   // Generate the array size value.
   Value arrSize =
       arith::ConstantIntOp::create(builder, loc, builder.getI64Type(), numEles);
@@ -3329,16 +3412,19 @@ bool QuakeBridgeVisitor::lowerInitList(clang::InitListExpr *x,
   if (initializerIsGlobal && lastValuesAreConstant) {
     static unsigned counter = 0;
     auto *ctx = builder.getContext();
-    auto globalTy = cc::ArrayType::get(ctx, eleTy, size);
+    // The elements after the end of the list are zero.
+    std::int32_t globalSize = std::max(size, numEles);
+    auto globalTy = cc::ArrayType::get(ctx, eleTy, globalSize);
     SmallVector<Attribute> values;
     auto f64Ty = builder.getF64Type();
     for (Value v : last) {
       auto fp = opt::factory::maybeValueOfFloatConstant(v);
       values.push_back(FloatAttr::get(f64Ty, *fp));
     }
+    values.resize(globalSize, FloatAttr::get(f64Ty, 0.0));
     // NB: Unfortunately, the LLVM-IR dialect doesn't lower DenseF64ArrayAttr to
     // LLVM IR without throwing errors.
-    auto tensorTy = RankedTensorType::get(size, eleTy);
+    auto tensorTy = RankedTensorType::get(globalSize, eleTy);
     auto f64Attr = DenseElementsAttr::get(tensorTy, values);
     // Create a unique name.
     std::string name = "__nvqpp__rodata_init_" + std::to_string(counter++);
@@ -3362,13 +3448,64 @@ bool QuakeBridgeVisitor::lowerInitList(clang::InitListExpr *x,
   // A list that initializes an array is always an array allocation, even when
   // it has a single element. Otherwise, `arr[0]` would index a scalar.
   bool allocateArray = numEles > 1 || isa<cc::ArrayType>(initListTy);
-  Value alloca = allocateArray
-                     ? cc::AllocaOp::create(builder, loc, eleTy, arrSize)
-                     : cc::AllocaOp::create(builder, loc, eleTy);
+
+  // An aggregate member is lowered by its own initializer list into a
+  // temporary. Instead of copying the temporary into the member, build the
+  // member in place: allocate this aggregate before the first temporary and
+  // use the member's address in place of the temporary. This is only done for
+  // a struct, and only when all the uses of the temporary are in this block.
+  SmallVector<std::int32_t> inPlace;
+  cc::AllocaOp earliest;
+  if (structMems && !allocateArray) {
+    auto *block = builder.getInsertionBlock();
+    for (auto iter : llvm::enumerate(last)) {
+      auto temp = iter.value().getDefiningOp<cc::AllocaOp>();
+      auto ptrTy = dyn_cast<cc::PointerType>(iter.value().getType());
+      if (!temp || !ptrTy || temp->getBlock() != block ||
+          ptrTy.getElementType() != structTy.getMembers()[iter.index()] ||
+          !isa<cc::StructType, cc::ArrayType>(ptrTy.getElementType()))
+        continue;
+      if (!llvm::all_of(temp->getUsers(), [&](Operation *user) {
+            return user->getBlock() == block;
+          }))
+        continue;
+      // A temporary that is the value of more than one member is not forwarded.
+      if (llvm::count(last, iter.value()) != 1)
+        continue;
+      inPlace.push_back(iter.index());
+      if (!earliest || temp->isBeforeInBlock(earliest))
+        earliest = temp;
+    }
+  }
+
+  Value alloca;
+  SmallVector<std::pair<Value, Value>> forwards;
+  {
+    OpBuilder::InsertionGuard guard(builder);
+    if (earliest)
+      builder.setInsertionPoint(earliest);
+    alloca = allocateArray ? cc::AllocaOp::create(builder, loc, eleTy, arrSize)
+                           : cc::AllocaOp::create(builder, loc, eleTy);
+    for (auto index : inPlace) {
+      auto memberTy = structTy.getMembers()[index];
+      Value memberPtr =
+          cc::ComputePtrOp::create(builder, loc, cc::PointerType::get(memberTy),
+                                   alloca, ArrayRef<cc::ComputePtrArg>{index});
+      forwards.emplace_back(last[index], memberPtr);
+    }
+  }
+  // The member is initialized where the temporary was. Use its address.
+  for (auto [temp, memberPtr] : forwards) {
+    temp.replaceAllUsesWith(memberPtr);
+    temp.getDefiningOp()->erase();
+  }
 
   // Store the values in the allocated memory
   for (auto iter : llvm::enumerate(last)) {
     std::int32_t i = iter.index();
+    // This member was built in place.
+    if (llvm::is_contained(inPlace, i))
+      continue;
     auto v = iter.value();
     Value ptr;
     if (structMems) {
@@ -3396,12 +3533,27 @@ bool QuakeBridgeVisitor::lowerInitList(clang::InitListExpr *x,
                                        ArrayRef<cc::ComputePtrArg>{i});
       }
     }
-    assert(ptr &&
-           (v.getType() ==
-            cast<cc::PointerType>(ptr.getType()).getElementType()) &&
-           "value type must match pointer element type");
+    // A member that is itself an aggregate is a pointer to the memory
+    // initialized by its own initializer list. Copy it into the member.
+    auto memberTy = cast<cc::PointerType>(ptr.getType()).getElementType();
+    if (v.getType() != memberTy)
+      if (auto vPtrTy = dyn_cast<cc::PointerType>(v.getType()))
+        if (vPtrTy.getElementType() == memberTy &&
+            isa<cc::StructType, cc::ArrayType>(memberTy))
+          v = cc::LoadOp::create(builder, loc, v);
+    if (!ptr || v.getType() != memberTy) {
+      TODO_x(loc, x, mangler, "initializer of this type");
+      return false;
+    }
     cc::StoreOp::create(builder, loc, v, ptr);
   }
+
+  // Zero fill the elements that follow the end of the list.
+  if (!structMems && numEles > size)
+    if (!zeroInitializeArrayTail(builder, loc, alloca, size, numEles)) {
+      TODO_x(loc, x, mangler, "array filler for this element type");
+      return false;
+    }
 
   return stack.push(alloca);
 }
@@ -3682,7 +3834,7 @@ bool QuakeBridgeVisitor::lowerConstruct(clang::CXXConstructExpr *x,
       if (x->getNumArgs() == 2) {
         Value imag = stack.pop();
         Value real = stack.pop();
-        return stack.push(mlir::complex::CreateOp::create(
+        return stack.push(complex::CreateOp::create(
             builder, loc, ComplexType::get(real.getType()), real, imag));
       }
       return x->getNumArgs() == 1 && isa<ComplexType>(stack.peek().getType());
@@ -3809,8 +3961,12 @@ bool QuakeBridgeVisitor::lowerConstruct(clang::CXXConstructExpr *x,
                          "Default std::vector<T> constructor within quantum "
                          "kernel is not allowed (cannot resize the vector).");
 
-      if (ctor->isMoveConstructor()) {
-        // Just use the !cc.sequence<T> value at TOS.
+      if (ctor->isCopyOrMoveConstructor()) {
+        // Just use the !cc.sequence<T> value at TOS. On the QPU side there is
+        // no vector, only a span: a (pointer, length) pair. Copying a span
+        // does not duplicate the elements, as the device has no memory to
+        // spend on that, so a vector passed by value to a kernel shares the
+        // caller's buffer.
         return true;
       }
     }
@@ -3843,12 +3999,11 @@ bool QuakeBridgeVisitor::lowerConstruct(clang::CXXConstructExpr *x,
     }
     if (isa<quake::MeasureType>(ctorTy))
       return stack.push(loadHandleIfPointer(builder, loc, stack.pop()));
-    if (ctor->isMoveConstructor() && isa<cc::StructType>(ctorTy) &&
-        cc::isDynamicType(ctorTy)) {
-      // Move constructor on a struct that has a dynamic member, such as a
-      // std::vector. As for the move constructor of a std::vector itself, the
-      // object is moved from, so its value is used as is. (A copy would be
-      // wrong, as the copy and the original would share the vector's storage.)
+    if (isa<cc::StructType>(ctorTy) && cc::isDynamicType(ctorTy)) {
+      // Copy or move constructor on a struct that has a dynamic member, such
+      // as a std::vector. As for the constructors of a std::vector itself, the
+      // value is used as is: the device side holds only spans, and copying
+      // the elements is not something the device has the memory to do.
       Value from = stack.pop();
       if (isa<cc::PointerType>(from.getType()))
         from = cc::LoadOp::create(builder, loc, from);
@@ -3970,8 +4125,8 @@ QuakeBridgeVisitor::Result QuakeBridgeVisitor::visit(clang::StringLiteral *x) {
 // partially-bound vector (some elements measured, some not) reads as bound.
 // Per-element / per-index resolution is deferred (NVIDIA/cuda-quantum#4479),
 // the same coarseness `isBoundHandle` carries on aggregates.
-bool QuakeBridgeVisitor::isBoundHandleVector(
-    mlir::Value v, llvm::SmallPtrSetImpl<mlir::Value> &visited) {
+bool QuakeBridgeVisitor::isBoundHandleVector(Value v,
+                                             SmallPtrSetImpl<Value> &visited) {
   if (!visited.insert(v).second)
     return false;
   if (v.getDefiningOp<cudaq::quake::MeasurementInterface>())
@@ -3981,7 +4136,7 @@ bool QuakeBridgeVisitor::isBoundHandleVector(
   auto load = v.getDefiningOp<cc::LoadOp>();
   if (!load)
     return true;
-  mlir::Value slotPtr = load.getPtrvalue();
+  Value slotPtr = load.getPtrvalue();
   auto slot = slotPtr.getDefiningOp<cc::AllocaOp>();
   if (!slot)
     return true;
@@ -3990,7 +4145,7 @@ bool QuakeBridgeVisitor::isBoundHandleVector(
     if (!store || store.getPtrvalue() != slotPtr ||
         !storeDominatesLoad(store, load))
       continue;
-    mlir::Value stored = store.getValue();
+    Value stored = store.getValue();
     if (stored.getDefiningOp<cudaq::quake::MeasurementInterface>())
       return true;
     // Bound iff some element was stored from a bound handle; an empty backing

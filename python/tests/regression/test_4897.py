@@ -9,7 +9,6 @@
 import numpy as np
 import cudaq
 import math
-import pytest
 
 
 def test_issue_4897_corrected():
@@ -49,16 +48,8 @@ def test_issue_4897_corrected():
     assert math.isclose(auto[0].real, 1.0, rel_tol=1e-9, abs_tol=0.0)
 
 
-skipForNow = pytest.mark.skipif(
-    True, reason="NYI: compiler does not merge inductions")
-
-
-@skipForNow
 def test_issue_4897_higher_expectations():
-    # This test is expecting the compiler to perform an analysis and determine
-    # that the variable `index` is a secondary induction.  The compiler does not
-    # perform that analysis yet, so this test will fail.  Added note:
-    # https://github.com/NVIDIA/cuda-quantum/issues/4897#issuecomment-4939422357
+    # A separate loop variable selects the angle for each rotation.
     @cudaq.kernel
     def rotate_each(qubits: cudaq.qview, angles: list[float]):
         index = 0

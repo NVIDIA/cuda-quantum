@@ -12,6 +12,8 @@
 
 namespace cudaq {
 
+bool read_one();
+
 void entryPoint(const std::function<void(cudaq::qvector<> &)> &statePrep);
 
 void qft(cudaq::qview<> qubits);

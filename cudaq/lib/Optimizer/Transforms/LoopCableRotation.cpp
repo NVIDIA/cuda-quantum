@@ -43,6 +43,7 @@ struct MatchedLoop {
   Value veq;            // the statically sized veq (relax_size stripped if any)
   std::size_t size = 0; // C
 };
+} // namespace
 
 // Recognize: a compile-time counted loop, no early exit, whose single-block
 // body contains exactly one `extract_ref` indexed by the loop's own
@@ -128,6 +129,8 @@ static void appendContinueOperands(Region &region, Value passthrough,
         rewriter.replaceOpWithNewOp<cudaq::cc::ContinueOp>(cont, operands);
       }
 }
+
+namespace {
 
 class ThreadCablePattern : public OpRewritePattern<cudaq::cc::LoopOp> {
 public:

@@ -69,17 +69,27 @@ class RuntimeEndpoint(Protocol):
     print(ep.is_remote)    # False
     print(ep.is_emulated)  # False
     print(ep.supports_jit) # True
+    print(ep.supports_batched_run) # None
     ```
 
     Set ``supports_jit = False`` if the endpoint consumes the
     ``CompiledModule``'s MLIR artifact itself. The runtime then skips local
     code generation, which is otherwise built and discarded.
+
+    Set ``supports_batched_run = True`` if ``run`` can execute every
+    requested shot in one call. CUDA-Q then calls ``run`` once with the full
+    ``shots_count`` instead of once per shot. The endpoint still returns one
+    result per shot, each from an independent execution of the kernel,
+    including any branching on measurement results. Unlike ``is_emulated``,
+    this does not change how kernels are compiled. It defaults to ``True`` if
+    ``is_remote`` or ``is_emulated`` is ``True``, and to ``False`` otherwise.
     """
 
     is_simulator: bool = True
     is_remote: bool = False
     is_emulated: bool = False
     supports_jit: bool = True
+    supports_batched_run: bool | None = None
 
 
 @dataclass

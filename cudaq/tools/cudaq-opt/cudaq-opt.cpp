@@ -79,7 +79,7 @@ static void registerTargetPassPipeline(const std::string &pipelineName,
           const std::string message = "failed to parse the pass pipeline "
                                       "configured for target '" +
                                       pipelineName + "'";
-          llvm::report_fatal_error(llvm::StringRef(message));
+          report_fatal_error(StringRef(message));
         }
       });
 }
@@ -104,11 +104,11 @@ static void registerTargetPassPipeline(const std::string &pipelineName,
 // currently ignored. When this gets resolved, also add support for multi-stage
 // compilation sequences.
 static void
-registerAllTargetPassPipelines(llvm::ArrayRef<std::string> configPaths = {}) {
+registerAllTargetPassPipelines(ArrayRef<std::string> configPaths = {}) {
   cudaq::config::TargetCatalog registry;
   for (const auto &path : configPaths)
     registry.addTargetConfigFile(path);
-  llvm::StringSet<> registeredNames;
+  StringSet<> registeredNames;
   auto registerUnique = [&](const std::string &pipelineName,
                             const std::string &targetName,
                             const std::string &pipelineText) {
@@ -117,7 +117,7 @@ registerAllTargetPassPipelines(llvm::ArrayRef<std::string> configPaths = {}) {
           "duplicate target pass pipeline name '" + pipelineName +
           "': two different targets or configuration-matrix entries "
           "produced the same registered pipeline name";
-      llvm::report_fatal_error(llvm::StringRef(message));
+      report_fatal_error(StringRef(message));
     }
     registerTargetPassPipeline(pipelineName, targetName, pipelineText);
   };
@@ -146,7 +146,7 @@ registerAllTargetPassPipelines(llvm::ArrayRef<std::string> configPaths = {}) {
 int main(int argc, char **argv) {
   // Set the bug report message to indicate users should file issues on
   // nvidia/cuda-quantum
-  llvm::setBugReportMsg(cudaq::bugReportMsg);
+  setBugReportMsg(cudaq::bugReportMsg);
 
   cudaq::registerAllCLOptions();
   cudaq::registerAllPasses();
@@ -155,7 +155,7 @@ int main(int argc, char **argv) {
   // MlirOptMain parses `--pass-pipeline`. Same reason as the plugin scan below.
   std::vector<std::string> extraTargetConfigs;
   for (int i = 1; i < argc; ++i) {
-    llvm::StringRef arg(argv[i]);
+    StringRef arg(argv[i]);
     if (arg.consume_front("--register-target-pipelines=") ||
         arg.consume_front("-register-target-pipelines=")) {
       extraTargetConfigs.push_back(arg.str());

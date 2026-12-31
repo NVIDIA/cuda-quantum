@@ -77,6 +77,7 @@
 ///               hooks use the QP and CQs this releases.
 ///   destroy     free the transceiver
 
+#include "cudaq/realtime/cpu_transport/roce_rendezvous.h"
 #include "cudaq/realtime/cpu_transport/roce_wrapper.h"
 #include "cudaq/realtime/daemon/bridge/bridge_interface.h"
 #include <arpa/inet.h>
@@ -85,7 +86,6 @@
 #include <sys/socket.h>
 #include <unistd.h>
 
-#include <cerrno>
 #include <cstdint>
 #include <cstdio>
 #include <cstring>
@@ -93,14 +93,10 @@
 #include <string>
 #include <thread>
 
-namespace {
+using cudaq::realtime::rendezvous_as_service;
+using cudaq::realtime::RendezvousInfo;
 
-// Must match CpuRoceChannel's RendezvousInfo byte-for-byte (network order).
-struct RendezvousInfo {
-  std::uint32_t qp_number = 0;
-  std::uint32_t rkey = 0;
-  std::uint32_t roce_ipv4 = 0;
-};
+namespace {
 
 struct CpuRoceBridgeContext {
   // Parsed configuration.
@@ -127,36 +123,6 @@ struct CpuRoceBridgeContext {
 bool starts_with(const std::string &s, const char *prefix) {
   const size_t n = std::strlen(prefix);
   return s.size() >= n && std::memcmp(s.data(), prefix, n) == 0;
-}
-
-bool write_all(int fd, const void *buf, size_t len) {
-  const auto *p = static_cast<const std::uint8_t *>(buf);
-  while (len > 0) {
-    const ssize_t n = ::write(fd, p, len);
-    if (n <= 0) {
-      if (n < 0 && errno == EINTR)
-        continue;
-      return false;
-    }
-    p += n;
-    len -= static_cast<size_t>(n);
-  }
-  return true;
-}
-
-bool read_all(int fd, void *buf, size_t len) {
-  auto *p = static_cast<std::uint8_t *>(buf);
-  while (len > 0) {
-    const ssize_t n = ::read(fd, p, len);
-    if (n <= 0) {
-      if (n < 0 && errno == EINTR)
-        continue;
-      return false;
-    }
-    p += n;
-    len -= static_cast<size_t>(n);
-  }
-  return true;
 }
 
 void teardown(CpuRoceBridgeContext *ctx) {
@@ -525,11 +491,9 @@ cpu_roce_bridge_connect(cudaq_realtime_bridge_handle_t handle) {
     ::close(conn_fd);
     return CUDAQ_ERR_INVALID_ARG;
   }
-  const RendezvousInfo self{htonl(cpu_roce_get_qp_number(ctx->transceiver)),
-                            htonl(cpu_roce_get_rkey(ctx->transceiver)),
-                            local_addr.s_addr};
-  if (!read_all(conn_fd, &peer, sizeof(peer)) ||
-      !write_all(conn_fd, &self, sizeof(self))) {
+  const RendezvousInfo self{cpu_roce_get_qp_number(ctx->transceiver),
+                            cpu_roce_get_rkey(ctx->transceiver), ctx->local_ip};
+  if (!rendezvous_as_service(conn_fd, self, peer)) {
     std::cerr << "ERROR: cpu_roce bridge: rendezvous exchange failed"
               << std::endl;
     ::close(conn_fd);
@@ -537,12 +501,8 @@ cpu_roce_bridge_connect(cudaq_realtime_bridge_handle_t handle) {
   }
   ::close(conn_fd);
 
-  char peer_ip[INET_ADDRSTRLEN] = {0};
-  in_addr peer_addr{};
-  peer_addr.s_addr = peer.roce_ipv4;
-  ::inet_ntop(AF_INET, &peer_addr, peer_ip, sizeof(peer_ip));
   // We Send responses (no RDMA Writes to the caller), so no peer rkey needed.
-  if (!cpu_roce_connect(ctx->transceiver, ntohl(peer.qp_number), peer_ip,
+  if (!cpu_roce_connect(ctx->transceiver, peer.qp_number, peer.ip.c_str(),
                         /*peer_rx_rkey=*/0)) {
     std::cerr << "ERROR: cpu_roce bridge: transceiver connect() failed"
               << std::endl;

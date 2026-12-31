@@ -418,6 +418,8 @@ std::size_t sample_result::count(std::string_view bitStr,
 std::string
 sample_result::most_probable(const std::string_view registerName) const {
   const auto &counts = retrieve_result(registerName.data()).counts;
+  if (counts.empty())
+    throw std::runtime_error("No results to take the most probable from.");
   return std::max_element(counts.begin(), counts.end(),
                           [](const auto &el1, const auto &el2) {
                             return el1.second < el2.second;

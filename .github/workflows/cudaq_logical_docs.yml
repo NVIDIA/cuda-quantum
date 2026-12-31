@@ -10,7 +10,7 @@
 # examples are tested artifacts.
 #
 # On PRs, `cudaq_logical_on_push.yml` passes the artifact names of its
-# dedicated linux/amd64 + Python 3.11 build leg, so no wheel is rebuilt here.
+# dedicated linux/amd64 + Python 3.12 build leg, so no wheel is rebuilt here.
 # When dispatched manually, the `build` job below first retrieves CUDA-Q wheels
 # and builds the cudaq-logical wheel for the requested platform/python_version.
 
@@ -27,8 +27,8 @@ on:
       python_version:
         type: choice
         description: Python version
-        options: ["3.11", "3.13", "3.14"]
-        default: "3.11"
+        options: ["3.12", "3.13", "3.14"]
+        default: "3.12"
   workflow_call:
     inputs:
       platform:
@@ -38,7 +38,7 @@ on:
       python_version:
         type: string
         description: Python version
-        default: "3.11"
+        default: "3.12"
       # Artifact inputs: set all five together to reuse a pre-built wheel
       # (matching platform/python_version); leave empty to build it first.
       wheel_name:

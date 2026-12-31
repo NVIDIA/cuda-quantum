@@ -20,6 +20,12 @@
 #include "mlir/Pass/Pass.h"
 #include "mlir/Pass/PassManager.h"
 #include "mlir/Pass/PassRegistry.h"
+#include <functional>
+#include <optional>
+
+namespace cudaq::config {
+struct U3SynthesisFn;
+} // namespace cudaq::config
 
 namespace cudaq::opt {
 
@@ -85,7 +91,11 @@ void createClassicalOptimizationPipeline(
 
 std::unique_ptr<mlir::Pass> createExpandMeasurementsPass();
 void addLowerToCFG(mlir::OpPassManager &pm);
-std::unique_ptr<mlir::Pass> createObserveAnsatzPass(const std::vector<bool> &);
+std::unique_ptr<mlir::Pass>
+createSplitSpinTermsPass(const std::vector<std::string> &terms);
+/// The name of the clone of entry point \p kernel that `split-spin-terms` makes
+/// for the \p i-th term.
+std::string getSpinTermName(llvm::StringRef kernel, std::size_t i);
 std::unique_ptr<mlir::Pass> createQuakeAddMetadata();
 std::unique_ptr<mlir::Pass> createQuakeSynthesizer();
 std::unique_ptr<mlir::Pass>
@@ -111,6 +121,14 @@ createArgumentSynthesisPass(mlir::ArrayRef<mlir::StringRef> funcNames,
 #define GEN_PASS_DECL
 #define GEN_PASS_REGISTRATION
 #include "cudaq/Optimizer/Transforms/Passes.h.inc"
+
+/// Create `u3-synthesis`, a pass that replaces each uncontrolled
+/// constant-angle `u3` by the Clifford+T decomposition returned by \p fn.
+/// This decomposition (and thus the pass as a whole) may not preserve global
+/// phase. \p fn is called once per distinct angle triple. \p epsilon sets the
+/// approximation precision.
+std::unique_ptr<mlir::Pass>
+createU3Synthesis(double epsilon, const cudaq::config::U3SynthesisFn &fn);
 
 /// Helper to run the memory to register pass on classical values. Does not
 /// convert the quantum code to register (wire) form.
@@ -187,11 +205,14 @@ void addCliffordTOptimizationPipeline(mlir::OpPassManager &pm, unsigned level,
 /// rotations that \p basis cannot express exactly as Clifford+T gates within
 /// \p approximationTolerance, using random seed \p seed. From \p level 2, it
 /// also cleans up the Clifford+T words it emits.
-void addCliffordTSynthesisPipeline(mlir::OpPassManager &pm,
-                                   mlir::ArrayRef<std::string> basis,
-                                   unsigned level,
-                                   double approximationTolerance,
-                                   std::uint64_t seed);
+///
+/// If `u3Synthesis` is passed, uses it to decompose `u3` gates into Clifford+T,
+/// otherwise uses CUDA-Q's built-in rotation synthesis.
+void addCliffordTSynthesisPipeline(
+    mlir::OpPassManager &pm, mlir::ArrayRef<std::string> basis, unsigned level,
+    double approximationTolerance, std::uint64_t seed,
+    std::optional<std::reference_wrapper<const cudaq::config::U3SynthesisFn>>
+        u3Synthesis = std::nullopt);
 
 //===================== CX optimization pipelines =======================
 

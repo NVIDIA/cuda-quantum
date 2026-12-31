@@ -1,0 +1,113 @@
+// ========================================================================== //
+// Copyright (c) 2026 NVIDIA Corporation & Affiliates.                        //
+// All rights reserved.                                                       //
+//                                                                            //
+// This source code and the accompanying materials are made available under   //
+// the terms of the Apache License 2.0 which accompanies this distribution.   //
+// ========================================================================== //
+
+// RUN: cudaq-opt --split-input-file --classical-optimization %s | FileCheck %s
+
+// An array that is lifted to a constant array but kept in memory for a read at
+// a dynamic index is initialized by one store of the constant array. When
+// unrolling the loop turns each dynamic index into a constant, each read is an
+// element of the constant array, so nothing needs the array in memory.
+
+func.func @unrolled(%q: !quake.ref) {
+  %c0 = arith.constant 0 : i64
+  %c1 = arith.constant 1 : i64
+  %c3 = arith.constant 3 : i64
+  %arr = cc.const_array [0.25, 0.5, 0.75] : !cc.array<f64 x 3>
+  %slot = cc.alloca !cc.array<f64 x 3>
+  cc.store %arr, %slot : !cc.ptr<!cc.array<f64 x 3>>
+  cc.scope {
+    %r = cc.loop while ((%i = %c0) -> (i64)) {
+      %cond = arith.cmpi slt, %i, %c3 : i64
+      cc.condition %cond (%i : i64)
+    } do {
+      ^bb0(%i: i64):
+        %p = cc.compute_ptr %slot[%i] : (!cc.ptr<!cc.array<f64 x 3>>, i64) -> !cc.ptr<f64>
+        %v = cc.load %p : !cc.ptr<f64>
+        quake.rz (%v) %q : (f64, !quake.ref) -> ()
+        cc.continue %i : i64
+    } step {
+      ^bb0(%i: i64):
+        %n = arith.addi %i, %c1 : i64
+        cc.continue %n : i64
+    }
+  }
+  return
+}
+
+// CHECK-LABEL: func.func @unrolled(
+// CHECK-NOT:     cc.alloca
+// CHECK-NOT:     cc.const_array
+// CHECK-NOT:     cc.load
+// CHECK:         quake.rz (%{{.*}}) %
+
+// -----
+
+// The reads at constant indices fold to elements of the constant array, whether
+// they go through a cast (the first element) or a compute_ptr.
+
+func.func @constant_indices(%q: !quake.ref) {
+  %arr = cc.const_array [0.25, 0.5, 0.75] : !cc.array<f64 x 3>
+  %slot = cc.alloca !cc.array<f64 x 3>
+  cc.store %arr, %slot : !cc.ptr<!cc.array<f64 x 3>>
+  %p0 = cc.cast %slot : (!cc.ptr<!cc.array<f64 x 3>>) -> !cc.ptr<f64>
+  %v0 = cc.load %p0 : !cc.ptr<f64>
+  %p2 = cc.compute_ptr %slot[2] : (!cc.ptr<!cc.array<f64 x 3>>) -> !cc.ptr<f64>
+  %v2 = cc.load %p2 : !cc.ptr<f64>
+  quake.rz (%v0) %q : (f64, !quake.ref) -> ()
+  quake.rz (%v2) %q : (f64, !quake.ref) -> ()
+  return
+}
+
+// CHECK-LABEL: func.func @constant_indices(
+// CHECK-NOT:     cc.alloca
+// CHECK-NOT:     cc.load
+// CHECK-DAG:     arith.constant 2.500000e-01
+// CHECK-DAG:     arith.constant 7.500000e-01
+
+// -----
+
+// A read at an index that is not known keeps the array in memory, and the
+// reads at constant indices still fold.
+
+func.func @dynamic_read(%q: !quake.ref, %k: i64) {
+  %arr = cc.const_array [0.25, 0.5, 0.75] : !cc.array<f64 x 3>
+  %slot = cc.alloca !cc.array<f64 x 3>
+  cc.store %arr, %slot : !cc.ptr<!cc.array<f64 x 3>>
+  %p1 = cc.compute_ptr %slot[1] : (!cc.ptr<!cc.array<f64 x 3>>) -> !cc.ptr<f64>
+  %v1 = cc.load %p1 : !cc.ptr<f64>
+  %pk = cc.compute_ptr %slot[%k] : (!cc.ptr<!cc.array<f64 x 3>>, i64) -> !cc.ptr<f64>
+  %vk = cc.load %pk : !cc.ptr<f64>
+  quake.rz (%v1) %q : (f64, !quake.ref) -> ()
+  quake.rz (%vk) %q : (f64, !quake.ref) -> ()
+  return
+}
+
+// CHECK-LABEL: func.func @dynamic_read(
+// CHECK:         cc.alloca !cc.array<f64 x 3>
+// CHECK:         cc.store
+// CHECK:         cc.load
+// CHECK-NOT:     cc.load
+
+// -----
+
+// An array that is stored through again is not a constant: its reads stay.
+
+func.func @rewritten(%q: !quake.ref, %x: f64) {
+  %arr = cc.const_array [0.25, 0.5, 0.75] : !cc.array<f64 x 3>
+  %slot = cc.alloca !cc.array<f64 x 3>
+  cc.store %arr, %slot : !cc.ptr<!cc.array<f64 x 3>>
+  %p1 = cc.compute_ptr %slot[1] : (!cc.ptr<!cc.array<f64 x 3>>) -> !cc.ptr<f64>
+  cc.store %x, %p1 : !cc.ptr<f64>
+  %v1 = cc.load %p1 : !cc.ptr<f64>
+  quake.rz (%v1) %q : (f64, !quake.ref) -> ()
+  return
+}
+
+// CHECK-LABEL: func.func @rewritten(
+// CHECK:         cc.alloca !cc.array<f64 x 3>
+// CHECK:         cc.load

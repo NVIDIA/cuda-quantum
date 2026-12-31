@@ -505,3 +505,33 @@ func.func @sibling_atomic_scopes(%arg0: !quake.wire) -> !quake.wire {
 // CHECK:           }
 // CHECK:           return %[[SCOPE_1]] : !quake.wire
 // CHECK:         }
+
+// A scope with several exits merges its results, like a phi, so the wire it
+// yields has no single producer and no chain may cross it. If the two `t`
+// gates were fused across the scope they would become one `s`.
+func.func @multi_exit_scope(%c: i1) -> !quake.wire {
+  %0 = cc.scope -> (!quake.wire) {
+    cf.cond_br %c, ^bb1, ^bb2
+  ^bb1:
+    %1 = quake.null_wire
+    %2 = quake.t %1 : (!quake.wire) -> !quake.wire
+    cc.continue %2 : !quake.wire
+  ^bb2:
+    %3 = quake.null_wire
+    cc.continue %3 : !quake.wire
+  }
+  %4 = quake.t %0 : (!quake.wire) -> !quake.wire
+  return %4 : !quake.wire
+}
+
+// CHECK-LABEL: func.func @multi_exit_scope
+// CHECK:         cc.scope -> (!quake.wire) {
+// CHECK:         ^bb1:
+// CHECK:           quake.t
+// CHECK:           cc.continue
+// CHECK:         ^bb2:
+// CHECK:           cc.continue
+// CHECK:         }
+// CHECK-NEXT:    quake.t
+// CHECK-NOT:     quake.s
+// CHECK:         return

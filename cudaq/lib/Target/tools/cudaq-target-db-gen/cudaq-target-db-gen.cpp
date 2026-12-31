@@ -42,9 +42,7 @@
 #define CUDAQ_STRINGIFY_IMPL(x) #x
 #define CUDAQ_STRINGIFY(x) CUDAQ_STRINGIFY_IMPL(x)
 
-namespace {
-
-void printHelp() {
+static void printHelp() {
   std::cout << "CUDA-Q Target Database Generator\n"
                "\n"
                "Usage: cudaq-target-db-gen [options] "
@@ -69,8 +67,8 @@ void printHelp() {
 // superset: llvm::ToolOutputFile recognized only the literal "-" and failed
 // an empty filename with ENOENT. Any failure removes a partially written
 // file so it cannot be mistaken for a successful run.
-int writeOutputChecked(const std::string &outputFilename,
-                       const std::string &content) {
+static int writeOutputChecked(const std::string &outputFilename,
+                              const std::string &content) {
   if (outputFilename.empty() || outputFilename == "-") {
     std::cout << content;
     std::cout.flush();
@@ -107,7 +105,7 @@ int writeOutputChecked(const std::string &outputFilename,
   return 0;
 }
 
-std::string cxxStringLiteral(std::string_view s) {
+static std::string cxxStringLiteral(std::string_view s) {
   std::string out = "\"";
   for (char c : s) {
     switch (c) {
@@ -128,7 +126,7 @@ std::string cxxStringLiteral(std::string_view s) {
   return out;
 }
 
-std::string cxxStringVector(const std::vector<std::string> &values) {
+static std::string cxxStringVector(const std::vector<std::string> &values) {
   std::string out = "{";
   for (const auto &v : values)
     out += cxxStringLiteral(v) + ", ";
@@ -136,37 +134,47 @@ std::string cxxStringVector(const std::vector<std::string> &values) {
   return out;
 }
 
-std::string cxxBool(bool value) { return value ? "true" : "false"; }
+static std::string cxxBool(bool value) { return value ? "true" : "false"; }
 
 template <typename T>
-std::string cxxTypeName() {
+static std::string cxxTypeName() {
   return rfl::type_name_t<T>().str();
 }
 
-std::string cxxValue(bool value) { return cxxBool(value); }
-std::string cxxValue(const std::string &value) {
+static std::string cxxValue(bool value) { return cxxBool(value); }
+
+static std::string cxxValue(const std::string &value) {
   return cxxStringLiteral(value);
 }
-std::string cxxValue(const std::vector<std::string> &values) {
+
+static std::string cxxValue(const std::vector<std::string> &values) {
   return cxxStringVector(values);
 }
-std::string cxxValue(unsigned value) { return std::to_string(value); }
-std::string cxxValue(double value) {
+
+static std::string cxxValue(unsigned value) { return std::to_string(value); }
+
+static std::string cxxValue(double value) {
   std::ostringstream os;
   os << std::setprecision(std::numeric_limits<double>::max_digits10) << value;
   return os.str();
 }
+
 template <typename E>
   requires std::is_enum_v<E>
-std::string cxxValue(E value) {
+static std::string cxxValue(E value) {
   return cxxTypeName<E>() + "::" + rfl::enum_to_string(value);
 }
+
+static std::string cxxValue(const cudaq::config::U3SynthesisFn &) {
+  return "{}";
+}
+
 template <typename T>
-std::string cxxValue(const std::optional<T> &value) {
+static std::string cxxValue(const std::optional<T> &value) {
   return value ? cxxValue(*value) : "std::nullopt";
 }
 
-std::string
+static std::string
 cxxArchitectureSettings(const cudaq::config::TargetArchitectureSettings &s) {
   std::ostringstream os;
   os << "cudaq::config::TargetArchitectureSettings{.CodegenEmission = "
@@ -174,7 +182,7 @@ cxxArchitectureSettings(const cudaq::config::TargetArchitectureSettings &s) {
   return os.str();
 }
 
-std::string cxxMachineConfigs(
+static std::string cxxMachineConfigs(
     const std::vector<cudaq::config::MachineArchitectureConfig> &configs) {
   std::ostringstream os;
   os << "{";
@@ -190,7 +198,7 @@ std::string cxxMachineConfigs(
   return os.str();
 }
 
-std::string
+static std::string
 cxxTargetArguments(const std::vector<cudaq::config::TargetArgument> &args) {
   std::ostringstream os;
   os << "{";
@@ -207,7 +215,7 @@ cxxTargetArguments(const std::vector<cudaq::config::TargetArgument> &args) {
   return os.str();
 }
 
-std::string cxxConditionalBuildConfigs(
+static std::string cxxConditionalBuildConfigs(
     const std::vector<cudaq::config::ConditionalBuildConfig> &configs) {
   std::ostringstream os;
   os << "{";
@@ -221,7 +229,7 @@ std::string cxxConditionalBuildConfigs(
   return os.str();
 }
 
-std::string
+static std::string
 cxxSimulationBackend(const cudaq::config::SimulationBackendSetting &s) {
   return "cudaq::config::SimulationBackendSetting{.values = " +
          cxxStringVector(s.values) + "}";
@@ -230,7 +238,7 @@ cxxSimulationBackend(const cudaq::config::SimulationBackendSetting &s) {
 /// Print a profile or lowering as a designated initializer of every field, so
 /// that a new field needs no change here.
 template <typename T>
-std::string cxxAggregate(const T &value) {
+static std::string cxxAggregate(const T &value) {
   std::string out = cxxTypeName<T>() + "{";
   rfl::to_view(value).apply([&](const auto &field) {
     out += "." + std::string(field.name()) + " = " + cxxValue(*field.value()) +
@@ -239,7 +247,7 @@ std::string cxxAggregate(const T &value) {
   return out + "}";
 }
 
-std::string cxxStage(const cudaq::config::CompilationStage &stage) {
+static std::string cxxStage(const cudaq::config::CompilationStage &stage) {
   std::ostringstream os;
   os << "cudaq::config::CompilationStage{"
      << ".irOutputProfile = cudaq::config::Profile{";
@@ -257,7 +265,7 @@ std::string cxxStage(const cudaq::config::CompilationStage &stage) {
   return os.str();
 }
 
-std::string
+static std::string
 cxxStages(const std::vector<cudaq::config::CompilationStage> &stages) {
   std::ostringstream os;
   os << "{";
@@ -267,7 +275,7 @@ cxxStages(const std::vector<cudaq::config::CompilationStage> &stages) {
   return os.str();
 }
 
-std::string cxxCodegen(const cudaq::config::Codegen &codegen) {
+static std::string cxxCodegen(const cudaq::config::Codegen &codegen) {
   std::ostringstream os;
   os << "cudaq::config::Codegen{"
      << ".emissionFormat = " << cxxStringLiteral(codegen.emissionFormat) << ", "
@@ -276,7 +284,7 @@ std::string cxxCodegen(const cudaq::config::Codegen &codegen) {
   return os.str();
 }
 
-std::string cxxCompileTarget(const cudaq::CompileTarget &compileTarget) {
+static std::string cxxCompileTarget(const cudaq::CompileTarget &compileTarget) {
   std::ostringstream os;
   os << "cudaq::CompileTarget{"
      << ".overrideAOTCompilation = "
@@ -305,7 +313,7 @@ std::string cxxCompileTarget(const cudaq::CompileTarget &compileTarget) {
   return os.str();
 }
 
-std::string
+static std::string
 cxxBackendConfigEntry(const cudaq::config::BackendEndConfigEntry &c) {
   std::ostringstream os;
   os << "cudaq::config::BackendEndConfigEntry{"
@@ -330,7 +338,7 @@ cxxBackendConfigEntry(const cudaq::config::BackendEndConfigEntry &c) {
   return os.str();
 }
 
-std::string cxxOptionalBackendConfig(
+static std::string cxxOptionalBackendConfig(
     const std::optional<cudaq::config::BackendEndConfigEntry> &c) {
   if (!c.has_value())
     return "std::nullopt";
@@ -338,7 +346,7 @@ std::string cxxOptionalBackendConfig(
          cxxBackendConfigEntry(c.value()) + ")";
 }
 
-std::string
+static std::string
 cxxConfigMap(const std::vector<cudaq::config::BackendFeatureMap> &map) {
   std::ostringstream os;
   os << "{";
@@ -354,7 +362,7 @@ cxxConfigMap(const std::vector<cudaq::config::BackendFeatureMap> &map) {
   return os.str();
 }
 
-std::string cxxTargetConfig(const cudaq::config::TargetConfig &config) {
+static std::string cxxTargetConfig(const cudaq::config::TargetConfig &config) {
   std::ostringstream os;
   os << "cudaq::config::TargetConfig{"
      << ".CudaqVersion = " << cxxStringLiteral(config.CudaqVersion) << ", "
@@ -371,14 +379,12 @@ std::string cxxTargetConfig(const cudaq::config::TargetConfig &config) {
   return os.str();
 }
 
-std::string sanitizeIdentifier(std::string_view name) {
+static std::string sanitizeIdentifier(std::string_view name) {
   std::string out;
   for (char c : name)
     out += (std::isalnum(static_cast<unsigned char>(c)) ? c : '_');
   return out;
 }
-
-} // namespace
 
 int main(int argc, char **argv) {
   std::vector<std::string> inputs;

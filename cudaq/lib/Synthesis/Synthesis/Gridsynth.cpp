@@ -233,6 +233,7 @@ public:
     return std::string(prefix) + bounding_ellipse.to_string();
   }
 };
+} // namespace
 
 //===----------------------------------------------------------------------===//
 // Zero-T shortcut
@@ -258,8 +259,8 @@ public:
 /// = 2*sin(pi/16) ~= 0.39018. We test the candidate's actual error instead of
 /// that threshold, so the shortcut also fires for the (T-optimal) tighter
 /// cases where theta happens to sit near a multiple of pi/2.
-std::optional<DOmegaUnitary> nearest_zero_t_unitary(const Real &theta,
-                                                    const Real &epsilon) {
+static std::optional<DOmegaUnitary>
+nearest_zero_t_unitary(const Real &theta, const Real &epsilon) {
   Integer m = round_to_integer(theta / (Real::pi() / 2));
 
   // R_z has period 4*pi, so only m mod 8 matters for omega^m. Reducing before
@@ -273,8 +274,6 @@ std::optional<DOmegaUnitary> nearest_zero_t_unitary(const Real &theta,
     return candidate;
   return std::nullopt;
 }
-
-} // namespace
 
 namespace cudaq::synth {
 
@@ -330,18 +329,16 @@ gridsynth_unitary(const Real &theta, const Real &epsilon,
   GridsynthStats scratch;
   GridsynthStats &local = stats ? *stats : scratch;
   auto publish = [&](GridsynthOutcome outcome) { local.outcome = outcome; };
-  LLVM_DEBUG(cudaq::synth::dbgs() << "theta=" << theta << "\n";
-             cudaq::synth::dbgs() << "eps=" << epsilon << "\n";
-             cudaq::synth::dbgs() << "max_factoring_iterations="
-                                  << options.maxFactoringIterations << "\n";
-             cudaq::synth::dbgs() << "max_candidate_iterations="
-                                  << options.maxCandidateIterations << "\n";
-             cudaq::synth::dbgs() << "max_factoring_restarts="
-                                  << options.maxFactoringRestarts << "\n";
-             cudaq::synth::dbgs()
-             << "max_odgp_scan_steps=" << options.maxOdgpScanSteps << "\n";
-             cudaq::synth::dbgs()
-             << "seed="
+  LLVM_DEBUG(
+      dbgs() << "theta=" << theta << "\n"; dbgs() << "eps=" << epsilon << "\n";
+      dbgs() << "max_factoring_iterations=" << options.maxFactoringIterations
+             << "\n";
+      dbgs() << "max_candidate_iterations=" << options.maxCandidateIterations
+             << "\n";
+      dbgs() << "max_factoring_restarts=" << options.maxFactoringRestarts
+             << "\n";
+      dbgs() << "max_odgp_scan_steps=" << options.maxOdgpScanSteps << "\n";
+      dbgs() << "seed="
              << (options.seed ? std::to_string(*options.seed) : "unset")
              << "\n");
 
@@ -393,8 +390,7 @@ gridsynth_unitary(const Real &theta, const Real &epsilon,
     CUDAQ_SYNTH_CLOSE_FAILURE("degenerate epsilon-region");
     return llvm::failure();
   }
-  LLVM_DEBUG(cudaq::synth::dbgs()
-             << "epsilon-region: " << region_or->to_string() << '\n');
+  LLVM_DEBUG(dbgs() << "epsilon-region: " << region_or->to_string() << '\n');
 
   UnitDisk unit_disk;
 
@@ -425,14 +421,12 @@ gridsynth_unitary(const Real &theta, const Real &epsilon,
 
   // Log the bounding-box widths once, outside the k-loop, so each iteration's
   // log block stays focused on its own per-k data.
-  LLVM_DEBUG(cudaq::synth::dbgs()
-             << "bboxA=" << transformed.bboxA.I_x().width() << " x "
-             << transformed.bboxA.I_y().width()
-             << ", bboxB=" << transformed.bboxB.I_x().width() << " x "
-             << transformed.bboxB.I_y().width() << '\n');
-  LLVM_DEBUG(cudaq::synth::dbgs()
-             << "bboxA_y_fat=" << bboxA_y_fattened.width()
-             << ", bboxB_y_fat=" << bboxB_y_fattened.width() << '\n');
+  LLVM_DEBUG(dbgs() << "bboxA=" << transformed.bboxA.I_x().width() << " x "
+                    << transformed.bboxA.I_y().width()
+                    << ", bboxB=" << transformed.bboxB.I_x().width() << " x "
+                    << transformed.bboxB.I_y().width() << '\n');
+  LLVM_DEBUG(dbgs() << "bboxA_y_fat=" << bboxA_y_fattened.width()
+                    << ", bboxB_y_fat=" << bboxB_y_fattened.width() << '\n');
 
   llvm::FailureOr<GridOp> opG_inv_or = inv(transformed.opG);
   if (llvm::failed(opG_inv_or)) {
@@ -462,7 +456,7 @@ gridsynth_unitary(const Real &theta, const Real &epsilon,
                                                                 loop_start)
         .count();
   };
-  LLVM_DEBUG(cudaq::synth::dbgs() << "k_max=" << k_max << '\n');
+  LLVM_DEBUG(dbgs() << "k_max=" << k_max << '\n');
 
   Integer k = 0;
   for (; k <= k_max; k++) {
@@ -589,8 +583,7 @@ llvm::FailureOr<Circuit> gridsynth(const Real &theta, const Real &epsilon,
                                    const GridsynthOptions &options,
                                    GridsynthStats *stats) {
   CUDAQ_SYNTH_OPEN("gridsynth");
-  LLVM_DEBUG(cudaq::synth::dbgs()
-             << "theta=" << theta << ", eps=" << epsilon << '\n');
+  LLVM_DEBUG(dbgs() << "theta=" << theta << ", eps=" << epsilon << '\n');
 
   // The search runs at Real's global default precision, which belongs to the
   // caller. Too low for the requested epsilon it fails, hangs, or returns a

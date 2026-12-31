@@ -230,7 +230,7 @@ jobs:
           echo "nanobind_commit=$(git rev-parse @:./tpls/nanobind)" >> $GITHUB_OUTPUT
 
           # The Python versions of all wheels and the metapackage tests.
-          echo 'python_versions=["3.11","3.12","3.13","3.14"]' >> $GITHUB_OUTPUT
+          echo 'python_versions=["3.12","3.13","3.14"]' >> $GITHUB_OUTPUT
 
           if ${{ github.event_name != 'workflow_run' || steps.pr_info.outputs.pr_number != '' }}; then
             echo "build_dependencies=true" >> $GITHUB_OUTPUT
@@ -935,7 +935,7 @@ jobs:
       DOCKERHUB_READONLY_TOKEN: ${{ secrets.DOCKERHUB_READONLY_TOKEN }}
     with:
       platform: ${{ fromJson(needs.metadata.outputs.platforms)[format('{0}', matrix.platform)].docker_flag }}
-      python_version: "3.11"
+      python_version: "3.12"
       cuda_version: "13.0"
       devdeps_image:
         ${{
@@ -965,7 +965,7 @@ jobs:
       python_version: ${{ matrix.python_version }}
       cuda_version: ${{ matrix.cuda_version }}
       devdeps_image: ${{ fromJson(needs.config.outputs.json).image_hash[format('{0}-cu{1}-python', matrix.platform, matrix.cuda_version)] }}
-      create_staging_info:  ${{ matrix.python_version == '3.11' }} # staging info is the same for all python versions
+      create_staging_info:  ${{ matrix.python_version == '3.12' }} # staging info is the same for all python versions
       run_validation: false # validation runs in the Validation workflow
       # cudaq-devel-<platform> is deterministic (build-wheel-in-docker: "the
       # devel wheel is CUDA- and Python-agnostic"), so this is constructed

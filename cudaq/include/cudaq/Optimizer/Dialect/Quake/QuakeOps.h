@@ -273,6 +273,47 @@ inline Op createAndThreadGate(mlir::OpBuilder &builder, mlir::Location location,
   return op;
 }
 
+/// Terse forms of `createAndThreadGate`. A lone `Value &` or a
+/// `SmallVectorImpl<Value> &` converts implicitly to `MutableArrayRef<Value>`,
+/// so callers pass their controls and targets as ordinary `lvalue`s; each is
+/// updated in place to the gate's latest wire result. Reference operands are
+/// left unchanged, so the same call works in both reference and value form.
+template <typename Op>
+inline Op createGate(mlir::OpBuilder &builder, mlir::Location location,
+                     bool isAdj, mlir::ValueRange parameters,
+                     mlir::MutableArrayRef<mlir::Value> controls,
+                     mlir::MutableArrayRef<mlir::Value> targets) {
+  return createAndThreadGate<Op>(
+      builder, location, isAdj ? builder.getUnitAttr() : mlir::UnitAttr{},
+      parameters, controls, targets);
+}
+template <typename Op>
+inline Op createGate(mlir::OpBuilder &builder, mlir::Location location,
+                     mlir::ValueRange parameters,
+                     mlir::MutableArrayRef<mlir::Value> controls,
+                     mlir::MutableArrayRef<mlir::Value> targets) {
+  return createGate<Op>(builder, location, /*isAdj=*/false, parameters,
+                        controls, targets);
+}
+template <typename Op>
+inline Op createGate(mlir::OpBuilder &builder, mlir::Location location,
+                     mlir::MutableArrayRef<mlir::Value> controls,
+                     mlir::MutableArrayRef<mlir::Value> targets) {
+  return createGate<Op>(builder, location, /*isAdj=*/false, mlir::ValueRange{},
+                        controls, targets);
+}
+template <typename Op>
+inline Op createGate(mlir::OpBuilder &builder, mlir::Location location,
+                     bool isAdj, mlir::MutableArrayRef<mlir::Value> targets) {
+  return createGate<Op>(builder, location, isAdj, mlir::ValueRange{},
+                        mlir::MutableArrayRef<mlir::Value>{}, targets);
+}
+template <typename Op>
+inline Op createGate(mlir::OpBuilder &builder, mlir::Location location,
+                     mlir::MutableArrayRef<mlir::Value> targets) {
+  return createGate<Op>(builder, location, /*isAdj=*/false, targets);
+}
+
 /// used to unwrap `!quake.control` from `quake.from_control`
 inline mlir::Value unwrapFromControlVal(mlir::Value value) {
   while (auto fromControl = value.getDefiningOp<cudaq::quake::FromControlOp>())

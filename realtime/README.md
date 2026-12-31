@@ -14,6 +14,9 @@ data round trips between FPGA and GPU.
 
 ## Getting Started
 
+Start with the [architecture overview](docs/architecture.md): what CUDA-Q
+Realtime is, in a few diagrams.
+
 To learn more about how to work with CUDA-Q Realtime,
 please take a look at the [user guide](docs/user_guide.md).
 
@@ -35,6 +38,11 @@ and host API are available:
 - [Realtime host API](docs/cudaq_realtime_host_api.md)
 
 ## Examples
+
+- [Serving RPCs over a transport bridge](examples/app_example/app_example.cpp):
+a standalone project that builds against an installed CUDA-Q Realtime package
+and wires a dispatcher to a transport, over `UDP` so that it needs no RDMA
+device and no GPU.
 
 - [Application-provided GPU grid dispatcher](docs/gpu_unified_grid_dispatch_example.md)
 

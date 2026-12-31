@@ -8,7 +8,7 @@ on:
       python_versions:
         required: true
         type: string
-        description: Json array of the Python versions to test the packages with (e.g. ['3.11', '3.12']).
+        description: Json array of the Python versions to test the packages with (e.g. ['3.12', '3.13']).
       cuda_versions:
         required: true
         type: string
@@ -316,7 +316,7 @@ jobs:
           # TODO: Remove the monolithic upgrade scenario once the split
           # distribution baseline is established; retain fresh-install checks.
           modes=fresh
-          if [ "$PYTHON_VERSION" = 3.11 ]; then modes="$modes replacement"; fi
+          if [ "$PYTHON_VERSION" = 3.12 ]; then modes="$modes replacement"; fi
           for mode in $modes; do
             venv=$(mktemp -d)
             python$PYTHON_VERSION -m venv "$venv"

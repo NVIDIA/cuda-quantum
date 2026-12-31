@@ -31,7 +31,28 @@ class LLVMStructType;
 }
 } // namespace mlir
 
+namespace llvm {
+class Module;
+}
+
 namespace cudaq::opt {
+
+/// Record on \p module the QIR module flags that a base or adaptive profile
+/// program requires, as the `QIRModuleFlagsAttrName` attribute. \p transport
+/// is the profile specification, `<name>[:<version>[:<options>]]`, where the
+/// name is `qir-base`, `qir-adaptive` or one of the QIR API names
+/// `base-profile` and `adaptive-profile`. Other names are ignored.
+///
+/// The flags follow from the profile, its version and options, and from the
+/// code. An adaptive profile program that calls a kernel defined in the module
+/// is not a flat circuit, so it gets the `user_functions` (QIR 0.1) or
+/// `ir_functions` (QIR 1.0) flag without the user asking for it.
+void setQIRProfileModuleFlags(mlir::ModuleOp module, llvm::StringRef transport);
+
+/// Add the flags recorded by `setQIRProfileModuleFlags` on \p module to
+/// \p llvmModule, which was translated from it. Does nothing when there are
+/// none.
+void applyQIRModuleFlags(mlir::Operation *module, llvm::Module &llvmModule);
 
 /// Convert (generic) QIR to the profile-specific QIR for a specific target.
 /// @param pm Pass Manager to add QIR passes to

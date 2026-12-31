@@ -9,7 +9,6 @@
 #include "common/CompiledModule.h"
 #include "cudaq/Target/CompileTarget.h"
 #include "cudaq/algorithms/dem/policy.h"
-#include "cudaq/algorithms/draw.h"
 #include "cudaq/algorithms/msm/policy.h"
 #include "cudaq/algorithms/observe/policy.h"
 #include "cudaq/algorithms/policies.h"
@@ -47,9 +46,9 @@ TEST(QuantumPlatformTester, clearWaitsForActiveTaskBeforeDestroyingQPU) {
       return {};
     }
     void enqueue(QuantumTask &task) override { execution_queue->enqueue(task); }
-    KernelThunkResultType
-    compileAndLaunchKernel(const AnyModule &, KernelArgs, const CompileTarget &,
-                           const CompileOptions &) override {
+    KernelThunkResultType launchKernel(const other_policies &,
+                                       const CompiledModule &,
+                                       KernelArgs) override {
       return {};
     }
   };
@@ -104,9 +103,9 @@ public:
   }
 
   void enqueue(QuantumTask &) override {}
-  KernelThunkResultType
-  compileAndLaunchKernel(const AnyModule &, KernelArgs, const CompileTarget &,
-                         const CompileOptions &) override {
+  KernelThunkResultType launchKernel(const other_policies &,
+                                     const CompiledModule &,
+                                     KernelArgs) override {
     return {};
   }
 };
@@ -565,6 +564,10 @@ TEST(RuntimeEndpointLaunchKernelTester, dispatchesEstimatePolicy) {
   testPolicyDispatch(estimate_policy{});
 }
 
+TEST(RuntimeEndpointLaunchKernelTester, dispatchesTracerPolicy) {
+  testPolicyDispatch(tracer_policy{});
+}
+
 TEST(RuntimeEndpointLaunchKernelTester, dispatchesOrcaSamplePolicy) {
   testPolicyDispatch(orca::sample_policy{});
 }
@@ -591,6 +594,7 @@ TEST(QuantumPlatformCustomEndpointTester,
   EXPECT_TRUE(platform.is_simulator());
   EXPECT_FALSE(platform.is_remote());
   EXPECT_FALSE(platform.is_emulated());
+  EXPECT_FALSE(platform.supports_batched_run());
   EXPECT_TRUE(platform.supports_explicit_measurements());
   EXPECT_EQ(platform.get_noise(), nullptr);
 }
@@ -603,21 +607,47 @@ TEST(QuantumPlatformCustomEndpointTester,
   endpoint.isSimulator = false;
   endpoint.isRemote = true;
   endpoint.isEmulated = true;
+  endpoint.supportsBatchedRun = true;
   platform.setEndpoint(makePlatformCompileTarget(), std::move(endpoint));
 
   EXPECT_FALSE(platform.is_simulator());
   EXPECT_TRUE(platform.is_remote());
   EXPECT_TRUE(platform.is_emulated());
+  EXPECT_TRUE(platform.supports_batched_run());
 }
 
-TEST(QuantumPlatformCustomEndpointTester, drawThrowsWhenEndpointSet) {
-  TestPlatform platform;
-  platform.setEndpoint(makePlatformCompileTarget(), RuntimeEndpoint{.impl = 0});
+// Unless set, batching follows the remote and emulated flags.
+TEST(QuantumPlatformCustomEndpointTester, supportsBatchedRunDefaultsFromFlags) {
+  TestPlatform remote;
+  RuntimeEndpoint remoteEndpoint{.impl = 0};
+  remoteEndpoint.isRemote = true;
+  remote.setEndpoint(makePlatformCompileTarget(), std::move(remoteEndpoint));
+  EXPECT_TRUE(remote.supports_batched_run());
 
-  auto kernel = [] {};
-  expectUnsupported(
-      [&] { (void)cudaq::contrib::traceFromKernel(kernel, platform); },
-      "configureExecutionContext");
+  TestPlatform emulated;
+  emulated.setEndpoint(makePlatformCompileTarget(),
+                       RuntimeEndpoint{.isEmulated = true});
+  EXPECT_TRUE(emulated.supports_batched_run());
+
+  // An explicit value overrides the default.
+  TestPlatform explicitOff;
+  RuntimeEndpoint offEndpoint{.isEmulated = true};
+  offEndpoint.supportsBatchedRun = false;
+  explicitOff.setEndpoint(makePlatformCompileTarget(), std::move(offEndpoint));
+  EXPECT_FALSE(explicitOff.supports_batched_run());
+}
+
+// Batching `run` shots is independent of emulation, which changes compilation.
+TEST(QuantumPlatformCustomEndpointTester,
+     supportsBatchedRunDoesNotImplyEmulation) {
+  TestPlatform platform;
+  RuntimeEndpoint endpoint{.impl = 0};
+  endpoint.supportsBatchedRun = true;
+  platform.setEndpoint(makePlatformCompileTarget(), std::move(endpoint));
+
+  EXPECT_TRUE(platform.supports_batched_run());
+  EXPECT_FALSE(platform.is_emulated());
+  EXPECT_FALSE(platform.getCompileOptions(other_policies{}).emulate);
 }
 
 TEST(QuantumPlatformCustomEndpointTester, guardSilentWhenNoEndpointOverride) {
@@ -626,9 +656,6 @@ TEST(QuantumPlatformCustomEndpointTester, guardSilentWhenNoEndpointOverride) {
   EXPECT_NO_THROW(platform.set_noise(nullptr));
   EXPECT_TRUE(platform.is_simulator());
   EXPECT_FALSE(platform.is_remote());
-
-  auto kernel = [] {};
-  EXPECT_NO_THROW((void)cudaq::contrib::traceFromKernel(kernel, platform));
 }
 
 TEST(QuantumPlatformCustomEndpointTester, errorMessageIdentifiesOperation) {

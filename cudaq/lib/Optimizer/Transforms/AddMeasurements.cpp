@@ -70,14 +70,16 @@ struct Analysis {
   bool hasQubitDeallocs() const { return !deallocations.empty(); }
   bool hasQubitAlloca() const { return !allocations.empty(); }
 };
+} // namespace
 
 /// Add measurement operations in front of the terminal operations, which may
 /// be deallocations, sinks, or evince ops. Each quantum operand is measured in
 /// operand order. This transformation is written to work in either reference or
 /// value semantics. There is no control-flow rewrite. We expect that an
 /// analysis will be provided to determine terminal measurement operations.
-LogicalResult addMeasurementsBefore(func::FuncOp funcOp,
-                                    SmallVector<Operation *> &terminators) {
+static LogicalResult
+addMeasurementsBefore(func::FuncOp funcOp,
+                      SmallVector<Operation *> &terminators) {
   auto ctx = funcOp.getContext();
   OpBuilder builder(ctx);
 
@@ -110,7 +112,7 @@ LogicalResult addMeasurementsBefore(func::FuncOp funcOp,
 /// measurement operations for each qubit allocation, and adds a final return.
 /// For vector allocations, the measurements are collected into a vector of
 /// measurement results.
-LogicalResult
+static LogicalResult
 addReturnMeasurements(func::FuncOp funcOp,
                       SmallVector<Operation *> &allocations,
                       const SmallVector<func::ReturnOp> &returnsToReplace) {
@@ -160,6 +162,8 @@ addReturnMeasurements(func::FuncOp funcOp,
   return success();
 }
 
+namespace {
+
 struct AddMeasurementsPass
     : public cudaq::opt::impl::AddMeasurementsBase<AddMeasurementsPass> {
   using AddMeasurementsBase::AddMeasurementsBase;
@@ -175,7 +179,7 @@ struct AddMeasurementsPass
     /// NOTE: Having a conditional on a measurement indicates that a measurement
     /// is present, however, it does not guarantee that all the allocated qubits
     /// are measured.
-    if (auto boolAttr = dyn_cast_if_present<mlir::BoolAttr>(
+    if (auto boolAttr = dyn_cast_if_present<BoolAttr>(
             func->getAttr("qubitMeasurementFeedback"))) {
       if (boolAttr.getValue())
         return;

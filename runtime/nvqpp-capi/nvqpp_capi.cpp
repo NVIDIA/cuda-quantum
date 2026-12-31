@@ -10,11 +10,22 @@
 // point from the static archive also brings in the runtime ABI check below.
 
 #include "nvqpp_capi.h"
+#include "common/CompiledModule.h"
 #include "common/DeviceCodeRegistry.h"
-#include "cudaq/algorithms/get_state.h"
-#include "cudaq/platform/quantum_platform.h"
+#include "common/ThunkInterface.h"
+#include "cudaq/KernelLaunch.h"
+#include "cudaq/runtime/logger/logger.h"
 #include <cstdlib>
 #include <cstring>
+#include <span>
+
+// Defined by `libcudaq-mlir-runtime`.
+namespace cudaq_internal::compiler {
+cudaq::CompiledModule compileModule(cudaq::CompileTarget target,
+                                    cudaq::CompileOptions options,
+                                    const cudaq::SourceModule &src,
+                                    cudaq::KernelArgs args, bool isEntryPoint);
+} // namespace cudaq_internal::compiler
 
 // Link-time check that the runtime implements the interface this library
 // was built against. See `nvqpp_capi.h`.
@@ -25,18 +36,42 @@
 // Kernel launch
 //===----------------------------------------------------------------------===//
 
+/// Either run JIT compilation or, when it isn't required, shortcircuit by
+/// wrapping the kernel function pointer in a `CompiledModule` instance.
+static cudaq::CompiledModule
+createCompiledModule(const cudaq::InvocationContext &ctx,
+                     const cudaq::SourceModule &src, cudaq::KernelArgs args) {
+  const auto &target = ctx.target;
+  const auto &options = ctx.compileOptions;
+  if (!target.overrideAOTCompilation && src.getFunctionPtr().has_value()) {
+    // We are allowed to use the AOT-compiled module as-is, so nothing to do.
+    CUDAQ_INFO("No JIT compilation required. Using AOT-compiled module as-is.");
+    return cudaq::CompiledModule{src};
+  }
+  return cudaq_internal::compiler::compileModule(target, options, src, args,
+                                                 /*isEntryPoint=*/true);
+}
+
 cudaq::KernelThunkResultType
 __cudaq_altLaunchKernel(const char *kernelName, cudaq::KernelThunkType kernel,
                         void *args, std::uint64_t argsSize,
                         std::uint64_t resultOffset) {
-  return cudaq::altLaunchKernel(kernelName, kernel, args, argsSize,
-                                resultOffset);
+  const cudaq::InvocationContext ctx = cudaq::claimInvocationContext();
+  cudaq::KernelArgs kernelArgs{{args, argsSize, resultOffset}, {}};
+  auto mod = createCompiledModule(ctx, cudaq::SourceModule{kernelName, kernel},
+                                  kernelArgs);
+  return cudaq::launchKernel(mod, kernelArgs, ctx.launchOptions, *ctx.endpoint);
 }
 
 cudaq::KernelThunkResultType
 __cudaq_streamlinedLaunchKernel(const char *kernelName,
                                 const std::vector<void *> &rawArgs) {
-  return cudaq::streamlinedLaunchKernel(kernelName, rawArgs);
+  const cudaq::InvocationContext ctx = cudaq::claimInvocationContext();
+  std::span<void *const> rawArgsSpan = rawArgs;
+  cudaq::KernelArgs kernelArgs{rawArgsSpan};
+  auto mod =
+      createCompiledModule(ctx, cudaq::SourceModule{kernelName}, kernelArgs);
+  return cudaq::launchKernel(mod, kernelArgs, ctx.launchOptions, *ctx.endpoint);
 }
 
 cudaq::KernelThunkResultType
@@ -44,8 +79,12 @@ __cudaq_hybridLaunchKernel(const char *kernelName,
                            cudaq::KernelThunkType kernel, void *args,
                            std::uint64_t argsSize, std::uint64_t resultOffset,
                            const std::vector<void *> &rawArgs) {
-  return cudaq::hybridLaunchKernel(kernelName, kernel, args, argsSize,
-                                   resultOffset, rawArgs);
+  const cudaq::InvocationContext ctx = cudaq::claimInvocationContext();
+  std::span<void *const> rawArgsSpan = rawArgs;
+  cudaq::KernelArgs kernelArgs{{args, argsSize, resultOffset}, rawArgsSpan};
+  auto mod = createCompiledModule(ctx, cudaq::SourceModule{kernelName, kernel},
+                                  kernelArgs);
+  return cudaq::launchKernel(mod, kernelArgs, ctx.launchOptions, *ctx.endpoint);
 }
 
 //===----------------------------------------------------------------------===//

@@ -13,6 +13,6 @@ bool cudaq::__nvqpp__MeasureResultBoolConversion(int result) {
   auto &platform = get_platform();
   auto *ctx = getExecutionContext();
   if (ctx && ctx->name == "tracer")
-    ctx->registerNames.push_back("");
+    ctx->hasConditionalsOnMeasureResults = true;
   return result == 1;
 }

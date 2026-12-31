@@ -7,9 +7,11 @@
  ******************************************************************************/
 
 #include "ExecutionContext.h"
+#include "DeviceCodeRegistry.h"
 #include <cstdlib>
 #include <cstring>
 #include <exception>
+#include <stdexcept>
 #include <string>
 
 namespace {
@@ -39,6 +41,18 @@ bool isLastBatch() {
 
 std::size_t getCurrentQpuId() {
   return currentExecutionContext ? currentExecutionContext->qpuId : 0;
+}
+
+tracer_result detail::takeTracerResult() {
+  if (!currentExecutionContext)
+    throw std::runtime_error(
+        "Cannot collect the kernel trace without an execution context.");
+  bool hasConditionals =
+      currentExecutionContext->hasConditionalsOnMeasureResults;
+  const auto &kernelName = currentExecutionContext->kernelName;
+  if (!kernelName.empty())
+    hasConditionals |= kernelHasConditionalFeedback(kernelName);
+  return {std::move(currentExecutionContext->kernelTrace), hasConditionals};
 }
 
 void detail::setExecutionContext(ExecutionContext *ctx) {

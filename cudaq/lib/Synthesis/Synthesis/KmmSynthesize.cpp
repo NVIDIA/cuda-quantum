@@ -99,8 +99,9 @@ const Circuit T_POWER_and_H[] = {
     Circuit({Gate::S, Gate::H}), // S = T^2
     Circuit({Gate::T, Gate::S, Gate::H}),
 };
+} // namespace
 
-std::int32_t reduce_denomexp(DOmegaUnitary &unitary, ZOmega &scratch) {
+static std::int32_t reduce_denomexp(DOmegaUnitary &unitary, ZOmega &scratch) {
   // residue() encodes (a%2, b%2, c%2, d%2) of the ZOmega numerator into a
   // 4-bit integer. residue_squared_z carries the case label below.
   std::int32_t residue_z = unitary.z().residue();
@@ -139,8 +140,6 @@ std::int32_t reduce_denomexp(DOmegaUnitary &unitary, ZOmega &scratch) {
   unitary.mul_by_H_and_T_power_from_left_in_place(-m, scratch);
   return m;
 }
-
-} // namespace
 
 //===----------------------------------------------------------------------===//
 // kmm_synthesize

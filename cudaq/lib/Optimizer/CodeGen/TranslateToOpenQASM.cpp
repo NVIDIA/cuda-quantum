@@ -100,7 +100,7 @@ static LogicalResult emitOperation(cudaq::Emitter &emitter, ModuleOp moduleOp) {
   emitter.os << "OPENQASM 2.0;\n\n";
   emitter.os << "include \"qelib1.inc\";\n\n";
   // Build the call graph of the module
-  const mlir::CallGraph callGraph(moduleOp);
+  const CallGraph callGraph(moduleOp);
 
   for (Operation &op : moduleOp) {
     if (op.hasAttr(cudaq::entryPointAttrName)) {
@@ -120,7 +120,7 @@ static LogicalResult emitOperation(cudaq::Emitter &emitter, ModuleOp moduleOp) {
   // Use PostOrderTraversal to get the ordered list of FuncOps.
   // Note: this list will be in the reversed order, i.e., entry point function
   // first.
-  llvm::ReversePostOrderTraversal<const mlir::CallGraph *> rpot(&callGraph);
+  llvm::ReversePostOrderTraversal<const CallGraph *> rpot(&callGraph);
   std::vector<func::FuncOp> funcOps;
   for (auto &node : rpot) {
     if (node->isExternal())
@@ -356,7 +356,7 @@ static LogicalResult emitOperation(cudaq::Emitter &emitter,
 }
 
 static LogicalResult emitOperation(cudaq::Emitter &emitter, Operation &op) {
-  return llvm::TypeSwitch<Operation *, LogicalResult>(&op)
+  return TypeSwitch<Operation *, LogicalResult>(&op)
       // MLIR
       .Case<ModuleOp>([&](auto op) { return emitOperation(emitter, op); })
       .Case<func::FuncOp>([&](auto op) { return emitOperation(emitter, op); })

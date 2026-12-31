@@ -22,8 +22,6 @@
 
 namespace cudaq::synth {
 
-namespace {
-
 //===----------------------------------------------------------------------===//
 // Internal helpers
 //===----------------------------------------------------------------------===//
@@ -31,12 +29,10 @@ namespace {
 /// Cached constant used in the per-beta fattening factor. Held as a static
 /// to avoid the GMP/MPFR allocation that would otherwise repeat for every
 /// beta processed.
-const Real &tdgp_ten() {
+static const Real &tdgp_ten() {
   static const Real value(10.0);
   return value;
 }
-
-} // namespace
 
 //===----------------------------------------------------------------------===//
 // TdgpStepper

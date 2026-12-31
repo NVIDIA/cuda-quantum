@@ -951,6 +951,14 @@ def Fuse1QToU3 : Pass<"fuse-1q-to-u3", "mlir::func::FuncOp"> {
     `quake.x`, so `quake-simplify` can no longer merge those rotations with
     their neighbors.
 
+    When `commute=true` (on by default), single-qubit gates may also be
+    moved past multi-qubit gates to further reduce the estimated decomposition
+    cost. This is achieved by splitting off a rotation that commutes with a
+    multi-qubit gate that succeeds it and fusing it into the next chain of
+    single-qubit gates, on the other side of the multi-qubit gate. The
+    `commute-lookahead` option bounds how many future chain fusions the pass
+    considers when deciding whether to move rotations.
+
     The pass creates a new constant for each angle it emits, so run
     `canonicalize` after it. Functions marked `quake.optimizationLevel = 0`
     are skipped.
@@ -965,6 +973,13 @@ def Fuse1QToU3 : Pass<"fuse-1q-to-u3", "mlir::func::FuncOp"> {
     ListOption<"basis", "basis", "std::string",
       "Gates the target accepts. A sequence with a gate outside it is always "
       "fused (empty = every gate accepted).">,
+    Option<"commute", "commute", "bool", /*default=*/"true",
+      "Move the last rotation of a sequence past the multi-qubit gate it "
+      "ends on, when this reduces cost and commutation rules allow it.">,
+    Option<"commuteLookahead", "commute-lookahead", "unsigned",
+      /*default=*/"64",
+      "With `commute`, how many multi-qubit gates ahead to look, when pricing "
+      "a move past a multi-qubit gate.">,
   ];
   let dependentDialects = ["mlir::arith::ArithDialect",
                            "cudaq::quake::QuakeDialect"];
@@ -1694,17 +1709,31 @@ def NormalizeSingleQubitCliffordT
                            "quake::QuakeDialect"];
 }
 
-def ObserveAnsatz : Pass<"observe-ansatz", "mlir::func::FuncOp"> {
- let summary = "Given spin_op input, append measures to the FuncOp";
+def OutlineUnitaries : Pass<"outline-unitaries", "mlir::func::FuncOp"> {
+  let summary = "Outline groups of unitary operations into lambdas.";
   let description = [{
-    Given an unmeasured Quake representation (i.e. a state prep ansatz), append
-    measures based on the given spin_op specified in binary symplectic form.
+    Outline block-local groups of unitary operations into `cc.create_lambda`
+    operations, replacing each group with a `cc.call_callable`.
+
+    Groups are selected using UnitaryOpGroupingAnalysis. Outlining preserves
+    the operation order supplied by the analysis, captures external inputs,
+    and returns results used outside each group. Groups do not cross block
+    boundaries or hard boundaries identified by the analysis.
+
+    Groups that already occupy an entire single-block `cc.create_lambda`
+    body, apart from its `cc.return`, are left unchanged. Every other
+    nonempty unitary group must be outlined. Selected operations must
+    be memory-effect-free and have supported wire semantics; reference-semantics
+    groups are rejected. External consumers of group results must be in the
+    same block, wire inputs and outputs must form supported linear dataflow,
+    and captured inputs must be available at the required placement point.
+    Groups containing only measurements or resets are left unchanged.
+
+    Failure to outline any selected group emits a diagnostic and fails the
+    pass. Successful rewrites of other groups may remain when the pass fails.
   }];
-  let options = [
-    ListOption<"termBSF", "term-bsf", "unsigned",
-      "The measurement bases as a Pauli tensor product represented in binary "
-      "symplectic form.">
-  ];
+  let dependentDialects = ["cudaq::cc::CCDialect",
+                           "cudaq::quake::QuakeDialect"];
 }
 
 def PhaseFolding: Pass<"phase-folding", "mlir::func::FuncOp"> {
@@ -2216,6 +2245,29 @@ def ShrinkWrap : Pass<"shrink-wrap", "mlir::func::FuncOp"> {
   }];
 }
 
+def SplitSpinTerms : Pass<"split-spin-terms", "mlir::ModuleOp"> {
+  let summary = "Split each entry point into one kernel per Pauli term.";
+  let description = [{
+    For each Pauli term in `terms` and for each entry point in the module op,
+    create a clone of the entry point named `<entry point>.term<k>`, where all
+    `quake.mz` measurements are replaced by the measurements specified by the
+    k-th Pauli term.
+
+    Each term is a Pauli word, such as `XIZ`: its i-th character is the Pauli
+    operator on qubit i, one of `I`, `X`, `Y` and `Z`. A qubit under `I`, or
+    past the end of the word, is not measured.
+
+    All measurements must be unnamed `quake.mz` with unused results, otherwise the
+    pass fails. The program order of the measurements is used to number the target
+    qubits, starting at zero: the i-th measurement corresponds to the i-th
+    character of each Pauli word.
+  }];
+  let options = [
+    ListOption<"terms", "terms", "std::string",
+      "The Pauli terms, each one a Pauli word with one character per qubit.">
+  ];
+}
+
 def StackFramePrealloc : Pass<"stack-frame-prealloc", "mlir::func::FuncOp"> {
   let summary = "Stack frame preallocation.";
   let description = [{
@@ -2425,20 +2477,32 @@ def VerifyAtomicQuantumRegions :
   let description = [{
     This pass rejects measurement operations and qubit allocations inside a
     marked `cc.scope` and inside a function carrying the
-    `atomic_quantum_region` attribute. It follows a call whose callee it can
-    resolve. It does not follow a `quake.apply`.
+    `atomic_quantum_region` attribute.
 
-    When it runs before inlining, the pass covers a violation written in a
-    marked kernel and a violation in a helper that the kernel calls. Every
-    operation still carries the location of the user source that produced it,
-    so the diagnostic names that line.
+    The pass follows a call-like operation when it knows what is called and
+    has the definition of that function in the module. That covers
+    `func.call` and `quake.apply` that name a function with a body. The pass
+    does not depend on inlining: it gives the same answer whether or not a
+    callee has been inlined. `cc.device_call` is not followed.
 
-    When it runs after inlining and `apply-op-specialization`, the pass also
-    checks the kernels it could not reach earlier.
+    Any other call-like operation has a callee that cannot be examined. That
+    is a call through a value, or a call to a function with no body, which may
+    be defined in another translation unit. The pass is silent about these
+    by default. With `warn-unknown-callees`, it warns at each one, since such a
+    callee may measure or allocate qubits and the region cannot be verified.
+
+    Every operation still carries the location of the user source that
+    produced it, so a diagnostic names that line.
 
     Run the pass before the conversion to value semantics, where a qubit
     allocation stops being a `quake.alloca`.
   }];
+  let options = [
+    Option<"warnUnknownCallees", "warn-unknown-callees", "bool",
+           /*default=*/"false",
+           "Warn at a call inside an atomic quantum region whose callee cannot "
+           "be examined">
+  ];
 }
 
 def VerifyNoNoise : Pass<"verify-no-noise"> {

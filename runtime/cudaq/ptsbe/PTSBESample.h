@@ -53,21 +53,25 @@ namespace cudaq::ptsbe::detail {
 /// mid-circuit measurements
 ///
 /// @param kernelName Name of the kernel being validated
-/// @param ctx ExecutionContext populated after kernel tracing
+/// @param traced Result of tracing the kernel with the `tracer_policy`
 /// @throws std::runtime_error if kernel is not eligible for PTSBE
 void validatePTSBEKernel(const std::string &kernelName,
-                         const ExecutionContext &ctx);
+                         const tracer_result &traced);
 
 /// @brief Warn if kernel uses named measurement registers.
 /// @param kernelName Name of the kernel being validated
-/// @param ctx ExecutionContext populated after kernel tracing
+/// @param trace Trace of the kernel, captured with the `tracer_policy`
 /// @return True if a warning was emitted, false otherwise
-bool warnNamedRegisters(const std::string &kernelName, ExecutionContext &ctx);
+bool warnNamedRegisters(const std::string &kernelName, const Trace &trace);
 
 /// @brief Validate platform preconditions for PTSBE execution
 void validatePTSBEPreconditions(
     quantum_platform &platform,
     std::optional<std::size_t> qpu_id = std::nullopt);
+
+/// @brief Validate the PTSBE options that do not depend on the kernel
+/// @throws std::invalid_argument if the qubit batch sizes are invalid
+void validatePTSBEOptions(const PTSBEOptions &options);
 
 /// @brief Build the PTSBE instruction sequence from a raw cudaq::Trace.
 ///
@@ -124,10 +128,12 @@ void cleanupTracerQubits(const Trace &kernelTrace);
 ///        already set)
 /// @param trajectories Executed trajectories
 /// @param perTrajectoryResults Per-trajectory sample results
+/// @param probabilities Per-trajectory outcome probabilities, if any
 void populateExecutionDataTrajectories(
     PTSBEExecutionData &executionData,
     std::vector<cudaq::KrausTrajectory> trajectories,
-    std::vector<cudaq::sample_result> perTrajectoryResults);
+    std::vector<cudaq::sample_result> perTrajectoryResults,
+    std::vector<std::unordered_map<std::string, double>> probabilities = {});
 
 /// @brief Build PTSBatch from a pre-built PTSBE trace
 ///
@@ -165,6 +171,7 @@ sample_result runSamplingPTSBE(KernelFunctor &&wrappedKernel,
                                const std::string &kernelName, std::size_t shots,
                                const PTSBEOptions &options = PTSBEOptions{}) {
   validatePTSBEPreconditions(platform);
+  validatePTSBEOptions(options);
 
   // Use platform noise if set; otherwise empty model
   static const cudaq::noise_model kEmptyNoiseModel;
@@ -177,21 +184,21 @@ sample_result runSamplingPTSBE(KernelFunctor &&wrappedKernel,
   policy.options = options;
   policy.noiseModel = &noiseModel;
 
-  // Stage 0: capture the kernel trace under a dedicated "tracer" context.
-  ExecutionContext traceCtx("tracer");
-  platform.with_execution_context(traceCtx, [&]() { wrappedKernel(); });
+  // Stage 0: capture the kernel trace under the tracer policy.
+  cudaq::tracer_policy tracer{.kernelName = kernelName, .noiseModel = noisePtr};
+  auto traced = cudaq::detail::launch(tracer, /*qpu_id=*/0, platform,
+                                      [&]() { wrappedKernel(); });
 
-  cleanupTracerQubits(traceCtx.kernelTrace);
+  cleanupTracerQubits(traced.trace);
   cudaq::info("[ptsbe] Trace captured: {} qubits, {} instructions",
-              traceCtx.kernelTrace.getNumQudits(),
-              traceCtx.kernelTrace.getNumInstructions());
+              traced.trace.getNumQudits(), traced.trace.getNumInstructions());
 
   // Stage 1: validate kernel eligibility (no dynamic circuits)
-  validatePTSBEKernel(kernelName, traceCtx);
-  warnNamedRegisters(kernelName, traceCtx);
+  validatePTSBEKernel(kernelName, traced);
+  warnNamedRegisters(kernelName, traced.trace);
 
   // Stage 2: build the PTSBE trace once, shared between execution data + batch
-  auto ptsbeTrace = buildPTSBETrace(traceCtx.kernelTrace, noiseModel);
+  auto ptsbeTrace = buildPTSBETrace(traced.trace, noiseModel);
 
   std::optional<PTSBEExecutionData> executionData;
   if (options.return_execution_data) {
@@ -209,14 +216,17 @@ sample_result runSamplingPTSBE(KernelFunctor &&wrappedKernel,
   // it under the policy machinery (samplePTSBE allocates the batch qubits,
   // endExecution releases them) and returns the per-trajectory results, which
   // we aggregate into the final result.
+  std::vector<std::unordered_map<std::string, double>> probabilities;
+  if (executionData && !options.proportional)
+    batch.outcomeProbabilities = &probabilities;
   auto perTrajectoryResults = executeBatch(policy, batch);
   sample_result result(aggregateResults(perTrajectoryResults));
 
   // Stage 6: attach trajectories + execution data on the result if requested
   if (executionData) {
-    populateExecutionDataTrajectories(*executionData,
-                                      std::move(batch.trajectories),
-                                      std::move(perTrajectoryResults));
+    populateExecutionDataTrajectories(
+        *executionData, std::move(batch.trajectories),
+        std::move(perTrajectoryResults), std::move(probabilities));
     result.set_execution_data(std::move(*executionData));
   }
 
@@ -241,18 +251,20 @@ sample_result runSamplingPTSBE(KernelFunctor &&wrappedKernel,
 /// @throws std::runtime_error if MCM detected
 template <typename QuantumKernel, typename... Args>
 PTSBatch tracePTSBatch(QuantumKernel &&kernel, Args &&...args) {
-  ExecutionContext traceCtx("tracer");
   auto &platform = get_platform();
-  platform.with_execution_context(
-      traceCtx, [&]() { kernel(std::forward<Args>(args)...); });
-  cleanupTracerQubits(traceCtx.kernelTrace);
-
   auto kernelName = cudaq::getKernelName(kernel);
-  validatePTSBEKernel(kernelName, traceCtx);
+  cudaq::tracer_policy tracer{.kernelName = kernelName,
+                              .noiseModel = platform.get_noise()};
+  auto traced = cudaq::detail::launch(tracer, /*qpu_id=*/0, platform, [&]() {
+    kernel(std::forward<Args>(args)...);
+  });
+  cleanupTracerQubits(traced.trace);
+
+  validatePTSBEKernel(kernelName, traced);
 
   static const cudaq::noise_model kEmptyNoiseModel;
   PTSBatch batch;
-  batch.trace = buildPTSBETrace(traceCtx.kernelTrace, kEmptyNoiseModel);
+  batch.trace = buildPTSBETrace(traced.trace, kEmptyNoiseModel);
   batch.measureQubits = extractMeasureQubits(batch.trace);
   return batch;
 }
@@ -287,6 +299,7 @@ runSamplingAsyncPTSBE(KernelFunctor &&wrappedKernel, quantum_platform &platform,
                       std::optional<noise_model> noise = std::nullopt) {
   // Validate upfront so exceptions are thrown in calling thread
   validatePTSBEPreconditions(platform, qpu_id);
+  validatePTSBEOptions(options);
 
   std::promise<sample_result> promise;
   auto future = promise.get_future();

@@ -44,9 +44,9 @@ static Value mapWireBackward(const cudaq::quake::detail::WireFlow &flow,
 }
 
 // Open one cursor per frontier lane in the anchor's ordered support.
-static llvm::SmallVector<WireCursor>
+static SmallVector<WireCursor>
 openFrontier(Operation *anchor, const cudaq::quake::detail::WireFlow &flow) {
-  llvm::SmallVector<WireCursor> frontier;
+  SmallVector<WireCursor> frontier;
   for (Value wire : flow.inputs)
     frontier.push_back({wire, wire.getDefiningOp(), anchor});
   return frontier;
@@ -56,9 +56,8 @@ openFrontier(Operation *anchor, const cudaq::quake::detail::WireFlow &flow) {
 // unique-use check ties every producer result to the downstream operation
 // expected by its cursor; a unique defining operation alone would not reject
 // branched flow.
-static bool collectFrontierHeads(llvm::ArrayRef<WireCursor> frontier,
-                                 Block *block,
-                                 llvm::DenseSet<Operation *> &heads) {
+static bool collectFrontierHeads(ArrayRef<WireCursor> frontier, Block *block,
+                                 DenseSet<Operation *> &heads) {
   heads.clear();
   if (frontier.empty())
     return false;
@@ -78,7 +77,7 @@ static bool collectFrontierHeads(llvm::ArrayRef<WireCursor> frontier,
 // operation.
 // The identities match, but the complete frontier reaches the endpoint only
 // when every lane points to it.
-static bool doesCompleteFrontierReach(llvm::ArrayRef<WireCursor> frontier,
+static bool doesCompleteFrontierReach(ArrayRef<WireCursor> frontier,
                                       Operation *candidate) {
   return llvm::all_of(frontier, [candidate](const WireCursor &cursor) {
     return cursor.previous == candidate;
@@ -152,8 +151,8 @@ static DirectWireThreading classifyDirectWireThreading(Operation *lhs,
     return hasSameRoles ? DirectWireThreading::Exact
                         : DirectWireThreading::Mismatch;
 
-  llvm::DenseSet<Value> producerValues(producerResults.begin(),
-                                       producerResults.end());
+  DenseSet<Value> producerValues(producerResults.begin(),
+                                 producerResults.end());
   if (llvm::all_of(consumerOperands, [&](Value operand) {
         return producerValues.contains(operand);
       }))
@@ -163,7 +162,7 @@ static DirectWireThreading classifyDirectWireThreading(Operation *lhs,
 
 // An operation shared by several frontier lanes advances those lanes together
 // and is visited once.
-static void stepFrontierBackward(llvm::SmallVectorImpl<WireCursor> &frontier,
+static void stepFrontierBackward(SmallVectorImpl<WireCursor> &frontier,
                                  Operation *candidate,
                                  const cudaq::quake::detail::WireFlow &flow) {
   for (WireCursor &cursor : frontier) {
@@ -205,10 +204,9 @@ public:
     invalidatedBlocks.erase(block);
   }
 
-  llvm::DenseMap<Block *,
-                 std::unique_ptr<cudaq::quake::detail::CommutationAnalysis>>
+  DenseMap<Block *, std::unique_ptr<cudaq::quake::detail::CommutationAnalysis>>
       analyses;
-  llvm::DenseSet<Block *> invalidatedBlocks;
+  DenseSet<Block *> invalidatedBlocks;
   cudaq::opt::CommutationAwareRewriteStatistics statistics;
 };
 
@@ -304,10 +302,10 @@ public:
 private:
   void discardDependentBlocks(Operation *operation) {
     pendingIdentityPreservingUsers.clear();
-    llvm::SmallVector<Operation *> worklist{operation};
-    llvm::DenseSet<Operation *> visited;
-    llvm::DenseSet<Value> visitedValues;
-    llvm::DenseSet<Block *> affectedBlocks;
+    SmallVector<Operation *> worklist{operation};
+    DenseSet<Operation *> visited;
+    DenseSet<Value> visitedValues;
+    DenseSet<Block *> affectedBlocks;
     auto markBlock = [&](Block *block) {
       if (block && matcher.impl->analyses.contains(block))
         affectedBlocks.insert(block);
@@ -386,7 +384,7 @@ private:
   }
 
   CommutationAwareRewriteMatcher &matcher;
-  llvm::DenseMap<Operation *, std::size_t> pendingIdentityPreservingUsers;
+  DenseMap<Operation *, std::size_t> pendingIdentityPreservingUsers;
 };
 } // namespace cudaq::opt::detail
 
@@ -417,7 +415,7 @@ cudaq::opt::CommutationAwareRewriteMatcher::~CommutationAwareRewriteMatcher() =
     default;
 
 Operation *cudaq::opt::CommutationAwareRewriteMatcher::find_nearest(
-    Operation *anchor, llvm::function_ref<bool(Operation *)> isEndpoint) {
+    Operation *anchor, function_ref<bool(Operation *)> isEndpoint) {
   if (!anchor || !anchor->getBlock())
     return nullptr;
   auto anchorInterface = dyn_cast<cudaq::quake::OperatorInterface>(anchor);
@@ -435,7 +433,7 @@ Operation *cudaq::opt::CommutationAwareRewriteMatcher::find_nearest(
     return *analysis;
   };
   auto canCrossScope = [&](Operation *operation) {
-    llvm::SmallVector<Value> captures;
+    SmallVector<Value> captures;
     return cudaq::quake::detail::CommutationAnalysis::collectScopeWireCaptures(
                operation, captures) &&
            requireAnalysis().hasDisjointQuantumSupport(anchor, captures);
@@ -449,10 +447,10 @@ Operation *cudaq::opt::CommutationAwareRewriteMatcher::find_nearest(
             operation);
     if (!wire)
       return false;
-    llvm::SmallVector<Value, 1> wires{wire};
+    SmallVector<Value, 1> wires{wire};
     return requireAnalysis().hasDisjointQuantumSupport(anchor, wires);
   };
-  llvm::DenseSet<Operation *> frontierHeads;
+  DenseSet<Operation *> frontierHeads;
   if (!collectFrontierHeads(frontier, block, frontierHeads))
     return nullptr;
 

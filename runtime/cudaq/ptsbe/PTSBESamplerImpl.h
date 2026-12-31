@@ -25,6 +25,8 @@
 #include "nvqir/Gates.h"
 #include <cstddef>
 #include <span>
+#include <stdexcept>
+#include <string>
 #include <vector>
 
 namespace cudaq::ptsbe {
@@ -36,6 +38,8 @@ struct BatchSimulator {
   virtual ~BatchSimulator() = default;
   virtual std::vector<cudaq::sample_result>
   sampleWithPTSBE(const PTSBatch &batch) = 0;
+  /// Whether `proportional = false` is supported.
+  virtual bool supportsNonProportionalPTSBE() const { return false; }
 };
 
 /// @brief Alias for CircuitSimulator gate task type
@@ -61,6 +65,34 @@ mergeTasksWithTrajectory(std::span<const TraceInstruction> ptsbeTrace,
 } // namespace cudaq::ptsbe
 
 namespace cudaq::ptsbe::detail {
+
+/// @brief Walk the PTSBE trace and the Kraus selections of a trajectory in
+/// circuit order. Calls `onGate(instruction)` for each Gate entry and
+/// `onSelection(selection, instruction)` for each selection, with the trace
+/// entry at its `circuit_location`. Measurement entries are skipped.
+/// @throws std::runtime_error if a selection has an invalid
+/// `circuit_location`.
+template <typename GateFn, typename SelectionFn>
+void forEachTrajectoryOp(std::span<const TraceInstruction> ptsbeTrace,
+                         const cudaq::KrausTrajectory &trajectory,
+                         GateFn &&onGate, SelectionFn &&onSelection) {
+  const auto &selections = trajectory.kraus_selections;
+  std::size_t noiseIdx = 0;
+  for (std::size_t i = 0; i < ptsbeTrace.size(); ++i) {
+    const auto &inst = ptsbeTrace[i];
+    if (inst.type == TraceInstructionType::Gate)
+      onGate(inst);
+    for (; noiseIdx < selections.size() &&
+           selections[noiseIdx].circuit_location == i;
+         ++noiseIdx)
+      onSelection(selections[noiseIdx], inst);
+  }
+  if (noiseIdx < selections.size())
+    throw std::runtime_error(
+        "Invalid circuit_location: " +
+        std::to_string(selections[noiseIdx].circuit_location) +
+        " >= " + std::to_string(ptsbeTrace.size()));
+}
 
 /// @brief Convert a PTSBE TraceInstruction (Gate type) to a simulator task.
 /// Looks up the gate matrix from the registry and maps plain qubit IDs.

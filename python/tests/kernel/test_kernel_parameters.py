@@ -6,6 +6,7 @@
 # the terms of the Apache License 2.0 which accompanies this distribution.     #
 # ============================================================================ #
 
+import operator
 import os
 import platform
 
@@ -27,6 +28,90 @@ skip_arm64_nested_list = pytest.mark.skipif(
 def run_and_clear_registries():
     yield
     cudaq.__clearKernelRegistries()
+
+
+@pytest.fixture
+def rotation_kernel():
+
+    @cudaq.kernel
+    def rotate(theta: float):
+        q = cudaq.qubit()
+        rx(theta, q)
+
+    return rotate
+
+
+@pytest.mark.parametrize("args", [(), (0.1, 0.2)])
+@pytest.mark.parametrize("launch", [
+    operator.call, cudaq.sample, cudaq.get_state, cudaq.get_state_async,
+    cudaq.get_unitary, cudaq.estimate
+])
+def test_kernel_argument_count(rotation_kernel, launch, args):
+    # A previous valid launch can leave a compiled entry point in the cache.
+    result = launch(rotation_kernel, np.pi)
+    if launch is cudaq.get_state_async:
+        result.get()
+    message = f"Invalid number of arguments.*{len(args)} given and 1 expected"
+    with pytest.raises(RuntimeError, match=message):
+        launch(rotation_kernel, *args)
+
+
+def test_sample_argument_count_without_launch(rotation_kernel):
+    builder, theta = cudaq.make_kernel(float)
+    q = builder.qalloc(1)
+    builder.rx(theta, q[0])
+    for kernel in (rotation_kernel, builder):
+        assert cudaq.sample(kernel, []) == []
+        with pytest.raises(RuntimeError, match="0 given and 1 expected"):
+            cudaq.sample(kernel, shots_count=0)
+        with pytest.raises(RuntimeError, match="2 given and 1 expected"):
+            cudaq.sample(kernel, [], [])
+
+
+@pytest.mark.parametrize("get_state", [cudaq.get_state, cudaq.get_state_async])
+def test_builder_state_argument_count(get_state):
+    kernel, theta = cudaq.make_kernel(float)
+    q = kernel.qalloc(1)
+    kernel.rx(theta, q[0])
+    with pytest.raises(RuntimeError, match="0 given and 1 expected"):
+        get_state(kernel)
+    with pytest.raises(RuntimeError, match="2 given and 1 expected"):
+        get_state(kernel, 0.1, 0.2)
+
+
+def test_synthesized_kernel_argument_count(rotation_kernel):
+    specialized = cudaq.synthesize(rotation_kernel, np.pi)
+    assert cudaq.sample(specialized, shots_count=10)["1"] == 10
+    assert np.isclose(abs(cudaq.get_state(specialized)[1]), 1.0)
+    with pytest.raises(RuntimeError, match="2 given and 1 expected"):
+        cudaq.get_state(specialized, 0.1, 0.2)
+
+
+@pytest.mark.parametrize("args", [(), (np.pi,)])
+def test_kernel_argument_count_includes_unused_parameters(args):
+
+    @cudaq.kernel
+    def rotate(unused: float, theta: float):
+        q = cudaq.qubit()
+        rx(theta, q)
+
+    with pytest.raises(RuntimeError, match=f"{len(args)} given and 2 expected"):
+        cudaq.get_state(rotate, *args)
+    assert np.isclose(abs(cudaq.get_state(rotate, 0.0, np.pi)[1]), 1.0)
+
+
+def test_kernel_argument_count_all_parameters_unused():
+
+    @cudaq.kernel
+    def flip(unused: float):
+        q = cudaq.qubit()
+        x(q)
+
+    flip()
+    assert cudaq.sample(flip, shots_count=10)["1"] == 10
+    assert np.isclose(abs(cudaq.get_state(flip)[1]), 1.0)
+    with pytest.raises(RuntimeError, match="2 given and 1 expected"):
+        cudaq.get_state(flip, 0.1, 0.2)
 
 
 def test_list_bool():

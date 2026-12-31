@@ -35,6 +35,10 @@ struct driver_library_api {
   PFN_cuLibraryGetGlobal_v12000 get_global;
   PFN_cuLibraryUnload_v12000 unload;
   PFN_cuLaunchKernel_v4000 launch_kernel;
+  PFN_cuKernelGetFunction_v12000 get_function;
+  /// Null on a driver older than CUDA 12.4, where a kernel loads at its first
+  /// launch instead.
+  PFN_cuFuncLoad_v12040 load_function;
 };
 
 /// The driver's library API, looked up on the first call.  Null, after

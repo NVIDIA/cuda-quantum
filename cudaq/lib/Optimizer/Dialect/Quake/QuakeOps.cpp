@@ -1245,7 +1245,7 @@ void cudaq::quake::DiscriminateOp::getEffects(
                          SideEffects::DefaultResource::get());
 }
 
-mlir::Speculation::Speculatability
+Speculation::Speculatability
 cudaq::quake::DiscriminateOp::getSpeculatability() {
   return isa<cudaq::cc::SequenceType>(getMeasurement().getType())
              ? Speculation::NotSpeculatable
@@ -1560,16 +1560,16 @@ void cudaq::quake::CustomUnitaryConstantOp::getOperatorMatrix(Matrix &matrix) {
   auto attr = global.getValue();
   if (!attr)
     return;
-  auto elementsAttr = dyn_cast<mlir::ElementsAttr>(*attr);
+  auto elementsAttr = dyn_cast<ElementsAttr>(*attr);
   if (!elementsAttr)
     return;
   SmallVector<std::complex<double>> rowMajor;
-  for (auto valAttr : elementsAttr.getValues<mlir::Attribute>()) {
+  for (auto valAttr : elementsAttr.getValues<Attribute>()) {
     if (auto fa = dyn_cast<FloatAttr>(valAttr)) {
       rowMajor.emplace_back(fa.getValue().convertToDouble(), 0.0);
     } else if (auto ia = dyn_cast<IntegerAttr>(valAttr)) {
       rowMajor.emplace_back(static_cast<double>(ia.getInt()), 0.0);
-    } else if (auto arrayAttr = dyn_cast<mlir::ArrayAttr>(valAttr)) {
+    } else if (auto arrayAttr = dyn_cast<ArrayAttr>(valAttr)) {
       auto re = cast<FloatAttr>(arrayAttr[0]).getValue().convertToDouble();
       auto im = cast<FloatAttr>(arrayAttr[1]).getValue().convertToDouble();
       rowMajor.emplace_back(re, im);
@@ -1603,7 +1603,7 @@ LogicalResult cudaq::quake::CustomUnitaryConstantOp::verify() {
   auto attr = fn.getValue();
   if (!attr)
     return emitOpError("Invalid matrix symbol, must have a constant value");
-  auto elementsAttr = dyn_cast<mlir::ElementsAttr>(*attr);
+  auto elementsAttr = dyn_cast<ElementsAttr>(*attr);
   if (!elementsAttr)
     return emitOpError("Invalid matrix symbol, must be an elements attribute");
   auto complex64Ty = ComplexType::get(Float64Type::get(getContext()));
@@ -1839,7 +1839,7 @@ bool cudaq::quake::hasUnresolvedControlVeq(ValueRange controls) {
 }
 
 SmallVector<bool> cudaq::quake::getControlPolarities(
-    ValueRange controls, std::optional<llvm::ArrayRef<bool>> negatedControls) {
+    ValueRange controls, std::optional<ArrayRef<bool>> negatedControls) {
   SmallVector<bool> polarities(controls.size(), false);
   if (negatedControls)
     for (auto [index, value] : llvm::enumerate(*negatedControls))
@@ -1856,7 +1856,7 @@ cudaq::quake::getControlPolarities(cudaq::quake::OperatorInterface op) {
 cudaq::quake::ExpandedControlVeqs
 cudaq::quake::expandKnownSizedControlVeqs(OpBuilder &builder, Location location,
                                           ValueRange controls,
-                                          llvm::ArrayRef<bool> polarities) {
+                                          ArrayRef<bool> polarities) {
   assert(controls.size() == polarities.size() &&
          "every control must have a corresponding polarity");
 
@@ -1914,8 +1914,8 @@ SmallVector<Value> cudaq::quake::getWireValues(ValueRange controls,
 }
 
 void cudaq::quake::threadWireResults(cudaq::quake::OperatorInterface op,
-                                     llvm::MutableArrayRef<Value> controls,
-                                     llvm::MutableArrayRef<Value> targets) {
+                                     MutableArrayRef<Value> controls,
+                                     MutableArrayRef<Value> targets) {
   ValueRange wires = op.getWires();
   unsigned result = 0;
   for (Value &control : controls)

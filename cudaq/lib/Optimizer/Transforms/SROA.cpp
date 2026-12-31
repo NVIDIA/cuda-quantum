@@ -124,7 +124,7 @@ public:
   // do not scalarize it. It must remain an array for correctness.
   static bool usedByInitState(cudaq::cc::AllocaOp allocOp) {
     SmallVector<Operation *> worklist;
-    llvm::SmallPtrSet<Operation *, 32> visited;
+    SmallPtrSet<Operation *, 32> visited;
     auto addToWorklist = [&](auto ops) {
       for (auto *op : ops)
         // Mark when queued so each op is visited once.

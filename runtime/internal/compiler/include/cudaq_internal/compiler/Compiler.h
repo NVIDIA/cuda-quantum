@@ -133,11 +133,12 @@ class Compiler {
   };
 
   /// Create JIT and MLIR artifacts and assemble a CompiledModule.
+  /// \p resourceCounts holds one entry per module in \p modules.
   cudaq::CompiledModule assembleCompiledModule(
       const std::string &kernelName,
       std::vector<std::pair<std::string, mlir::ModuleOp>> &modules,
       const AssemblyRequest &request,
-      std::optional<cudaq::Resources> resourceCounts,
+      std::vector<std::optional<cudaq::Resources>> resourceCounts,
       cudaq::CompiledModule::CompilationMetadata metadata,
       std::shared_ptr<mlir::MLIRContext> context);
 

@@ -248,8 +248,10 @@ TEST(TargetConfigTester, quakeReferenceSemanticsProfileTargetIdentity) {
       changed.stages[0].irOutputProfile)
       .resetAfterMeasure = true;
   EXPECT_NE(target, changed);
-  EXPECT_NE(std::hash<cudaq::CompileTarget>{}(target),
-            std::hash<cudaq::CompileTarget>{}(changed));
+  const cudaq::fallible_hash<cudaq::CompileTarget> targetHash;
+  ASSERT_TRUE(targetHash(target));
+  ASSERT_TRUE(targetHash(changed));
+  EXPECT_NE(targetHash(target), targetHash(changed));
 }
 
 TEST(TargetConfigTester, inferredLoweringIdentityAndHash) {
@@ -274,7 +276,10 @@ TEST(TargetConfigTester, inferredLoweringIdentityAndHash) {
   EXPECT_NE(inferred, emptyCustom);
   EXPECT_NE(inferred, custom);
 
-  const std::hash<cudaq::CompileTarget> targetHash;
+  const cudaq::fallible_hash<cudaq::CompileTarget> targetHash;
+  ASSERT_TRUE(targetHash(inferred));
+  ASSERT_TRUE(targetHash(emptyCustom));
+  ASSERT_TRUE(targetHash(custom));
   EXPECT_EQ(targetHash(inferred), targetHash(alsoInferred));
   EXPECT_NE(targetHash(inferred), targetHash(emptyCustom));
   EXPECT_NE(targetHash(inferred), targetHash(custom));

@@ -546,7 +546,6 @@ ENABLE_DEVICE_CODE_LOADER=true
 ENABLE_REALTIME_LOWERING=false
 ENABLE_KERNEL_EXECUTION=true
 KERNEL_EXECUTION_KIND=
-AUTO_GENERATE_RUN_OPTION=
 ENABLE_ADD_DEALLOC=true
 ENABLE_AGGRESSIVE_INLINE=true
 ENABLE_EXPAND_MEASUREMENTS=true
@@ -970,10 +969,12 @@ fi
 NVQIR_LIBS="${NVQIR_LIBS}${NVQIR_SIMULATION_BACKEND}"
 
 # Add the MLIR-related libraries if requested.
+NVQPP_CAPI_LIBS="${install_dir}/lib/libcudaq-nvqpp-capi.a"
 if ${ENABLE_MLIR_LIB_LINKING}; then
     LINKLIBS="${LINKLIBS} -lcudaq-mlir-runtime -lcudaq-builder"
 else
-	PREPROCESSOR_DEFINES="${PREPROCESSOR_DEFINES} -D CUDAQ_DISABLE_JIT_COMPILER"
+    # When we omit the JIT compiler, link a stub in its place.
+	NVQPP_CAPI_LIBS="${NVQPP_CAPI_LIBS} ${install_dir}/lib/libcudaq-nvqpp-nojit.a"
 fi
 
 if ${ENABLE_REALTIME_LOWERING}; then
@@ -1000,8 +1001,6 @@ if [[ "${PREPROCESSOR_DEFINES}" != *"CUDAQ_SIMULATION_SCALAR_"* ]]; then
 	    PREPROCESSOR_DEFINES="${PREPROCESSOR_DEFINES} -D CUDAQ_SIMULATION_SCALAR_FP64"
 	fi
 fi
-
-AUTO_GENERATE_RUN_OPTION="generate-run-stack=1"
 
 # If this is a quantum device (CUDAQ_QUANTUM_DEVICE and not
 # CUDAQ_EMULATE_REMOTE), we insert default implementation (weak linkage) for all
@@ -1054,19 +1053,10 @@ fi
 if ${ENABLE_KERNEL_EXECUTION}; then
 	RUN_OPT=true
 	KERNEL_EXECUTION_OPTIONS=
-	if [[ -n "${AUTO_GENERATE_RUN_OPTION}" ]]; then
-		if [[ -n "${KERNEL_EXECUTION_KIND}" ]]; then
-			KERNEL_EXECUTION_OPTIONS="{${KERNEL_EXECUTION_KIND} ${AUTO_GENERATE_RUN_OPTION}}"
-		else
-			KERNEL_EXECUTION_OPTIONS="{${AUTO_GENERATE_RUN_OPTION}}"
-		fi
-	elif [[ -n "${KERNEL_EXECUTION_KIND}" ]]; then
+	if [[ -n "${KERNEL_EXECUTION_KIND}" ]]; then
 		KERNEL_EXECUTION_OPTIONS="{${KERNEL_EXECUTION_KIND}}"
 	fi
 	OPT_PASSES=$(add_pass_to_pipeline "${OPT_PASSES}" "kernel-execution${KERNEL_EXECUTION_OPTIONS}")
-	if [[ -n "${AUTO_GENERATE_RUN_OPTION}" ]]; then
-		OPT_PASSES=$(add_pass_to_pipeline "${OPT_PASSES}" "run-semantics-hackery")
-	fi
 fi
 if ${ENABLE_AGGRESSIVE_INLINE}; then
 	RUN_OPT=true
@@ -1270,7 +1260,7 @@ if ${DO_LINK}; then
 	fi
 
 	# The nvq++ C API library provides the C API called by the generated code.
-	LINKLIBS="${install_dir}/lib/libcudaq-nvqpp-capi.a ${LINKLIBS}"
+	LINKLIBS="${NVQPP_CAPI_LIBS} ${LINKLIBS}"
 
 	run ${CXX} ${LINKER_PATH} ${LINKER_FLAGS} ${LINKDIRS} ${OBJS} ${LINKLIBS} ${OUTPUTOPTS}
 else

@@ -8,6 +8,7 @@
 
 #pragma once
 
+#include "cudaq/Support/Hash.h"
 #include "cudaq/Target/CompilationStage.h"
 #include <map>
 #include <string>
@@ -137,16 +138,11 @@ struct std::hash<cudaq::config::Codegen> {
   std::size_t operator()(const cudaq::config::Codegen &codegen) const noexcept;
 };
 template <>
-struct std::hash<cudaq::config::CompilationStage> {
-  std::size_t
-  operator()(const cudaq::config::CompilationStage &stage) const noexcept;
+struct cudaq::fallible_hash<cudaq::config::CompilationStage> {
+  std::optional<std::size_t>
+  operator()(const cudaq::config::CompilationStage &stage) const;
 };
 template <>
-struct std::hash<std::vector<cudaq::config::CompilationStage>> {
-  std::size_t operator()(const std::vector<cudaq::config::CompilationStage>
-                             &stages) const noexcept;
-};
-template <>
-struct std::hash<cudaq::CompileTarget> {
-  std::size_t operator()(const cudaq::CompileTarget &t) const noexcept;
+struct cudaq::fallible_hash<cudaq::CompileTarget> {
+  std::optional<std::size_t> operator()(const cudaq::CompileTarget &t) const;
 };

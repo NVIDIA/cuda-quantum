@@ -9,7 +9,7 @@
 ARG base_image=opensuse/leap:15.5
 FROM ${base_image}
 
-ARG python_version=3.11
+ARG python_version=3.12
 ARG pip_install_flags="--user"
 ARG preinstalled_modules="numpy pytest nvidia-cublas-cu12"
 

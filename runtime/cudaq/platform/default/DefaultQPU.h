@@ -22,15 +22,11 @@ public:
   void enqueue(QuantumTask &task) override;
   void onRandomSeedSet(std::size_t seed) override;
 
-  // This is the legacy fallback for launch policies that do not support
-  // policy-based overloads yet. To be removed once all policies have been
-  // migrated.
-  KernelThunkResultType
-  compileAndLaunchKernel(const cudaq::AnyModule &module, cudaq::KernelArgs args,
-                         const CompileTarget &target,
-                         const CompileOptions &options) override;
-
   using QPU::launchKernel;
+  KernelThunkResultType launchKernel(const other_policies &policy,
+                                     const CompiledModule &module,
+                                     KernelArgs args) override;
+
   sample_result launchKernel(const sample_policy &policy,
                              const CompiledModule &module,
                              KernelArgs args) override;
@@ -70,6 +66,10 @@ public:
   estimate_result launchKernel(const estimate_policy &policy,
                                const CompiledModule &module,
                                KernelArgs args) override;
+
+  tracer_result launchKernel(const tracer_policy &policy,
+                             const CompiledModule &module,
+                             KernelArgs args) override;
 
   ptsbe::sample_policy::result_type
   launchKernel(const ptsbe::sample_policy &policy, const CompiledModule &module,

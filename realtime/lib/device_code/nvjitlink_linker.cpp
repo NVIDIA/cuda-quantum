@@ -177,6 +177,7 @@ cudaq::realtime::detail::driver_library() {
         {"cuLibraryGetGlobal", reinterpret_cast<void **>(&table.get_global)},
         {"cuLibraryUnload", reinterpret_cast<void **>(&table.unload)},
         {"cuLaunchKernel", reinterpret_cast<void **>(&table.launch_kernel)},
+        {"cuKernelGetFunction", reinterpret_cast<void **>(&table.get_function)},
     };
     for (const auto &entry : entries) {
       cudaDriverEntryPointQueryResult found =
@@ -191,6 +192,15 @@ cudaq::realtime::detail::driver_library() {
                      entry.name);
         return nullptr;
       }
+    }
+    cudaDriverEntryPointQueryResult found = cudaDriverEntryPointSymbolNotFound;
+    if (cudaGetDriverEntryPointByVersion(
+            "cuFuncLoad", reinterpret_cast<void **>(&table.load_function),
+            12040, cudaEnableDefault, &found) != cudaSuccess ||
+        found != cudaDriverEntryPointSuccess) {
+      // Not left latched for start()'s post-launch check to misread.
+      (void)cudaGetLastError();
+      table.load_function = nullptr;
     }
     return &table;
   }();

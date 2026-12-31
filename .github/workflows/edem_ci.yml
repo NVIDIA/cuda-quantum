@@ -65,7 +65,7 @@ jobs:
       - uses: actions/setup-python@v6
         if: matrix.shared == 'ON'
         with:
-          python-version: "3.11"
+          python-version: "3.12"
       - name: Install native Python test dependency
         if: matrix.shared == 'ON'
         run: python -m pip install "nanobind>=2.12.0,<3"
@@ -100,7 +100,7 @@ jobs:
       fail-fast: false
       matrix:
         os: [ubuntu-latest, macos-latest]
-        python: ["3.11", "3.14"]
+        python: ["3.12", "3.14"]
     runs-on: ${{ matrix.os }}
     permissions:
       contents: read
@@ -129,7 +129,7 @@ jobs:
   # The wheels that Deployments publishes are built in a manylinux container,
   # unlike the ones above. One platform and Python version is enough here.
   manylinux_wheel:
-    name: EDEM manylinux wheel (amd64, 3.11)
+    name: EDEM manylinux wheel (amd64, 3.12)
     needs: changes
     if: needs.changes.outputs.edem == 'true'
     permissions:
@@ -138,5 +138,5 @@ jobs:
     uses: ./.github/workflows/edem_wheels.yml
     with:
       platform: amd64
-      python_versions: "['3.11']"
+      python_versions: "['3.12']"
       pypi_version_check: lenient

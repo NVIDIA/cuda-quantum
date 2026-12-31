@@ -806,10 +806,11 @@ struct UnwindReturnOpPattern
 
   const UnwindOpAnalysisInfo &infoMap;
 };
+} // namespace
 
 template <typename TO, typename FROM>
-LogicalResult intraLoopJump(FROM op, PatternRewriter &rewriter,
-                            const UnwindOpAnalysisInfo &infoMap) {
+static LogicalResult intraLoopJump(FROM op, PatternRewriter &rewriter,
+                                   const UnwindOpAnalysisInfo &infoMap) {
   auto iter = infoMap.opParentMap.find(op.getOperation());
   assert(iter != infoMap.opParentMap.end());
   auto *blk = rewriter.getInsertionBlock();
@@ -823,6 +824,8 @@ LogicalResult intraLoopJump(FROM op, PatternRewriter &rewriter,
     rewriter.replaceOpWithNewOp<TO>(op, op.getOperands());
   return success();
 }
+
+namespace {
 
 template <typename OP, typename TERM>
 struct UnwindLoopJumpOpPattern : public OpRewritePattern<OP> {

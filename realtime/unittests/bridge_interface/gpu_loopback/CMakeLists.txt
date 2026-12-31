@@ -92,5 +92,8 @@ add_dependencies(test_gpu_dataplane cudaq-realtime-bridge-gpu-loopback
   cudaq-realtime-bridge-gpu-loopback-legacy
   cudaq-realtime-bridge-gpu-loopback-no-tc)
 
-cudaq_gtest_discover_tests(test_gpu_dataplane DISCOVERY_TIMEOUT 120)
+# Lazy module loading (the CUDA default) whatever the environment says, so the
+# tests of loading beside a resident kernel exercise it.
+cudaq_gtest_discover_tests(test_gpu_dataplane DISCOVERY_TIMEOUT 120
+  PROPERTIES ENVIRONMENT "CUDA_MODULE_LOADING=LAZY")
 message(STATUS "  - test_gpu_dataplane (run-time linked GPU data plane)")

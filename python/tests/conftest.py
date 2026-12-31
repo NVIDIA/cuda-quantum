@@ -18,6 +18,12 @@ _tests_dir = os.path.dirname(os.path.abspath(__file__))
 if _tests_dir not in sys.path:
     sys.path.insert(0, _tests_dir)
 
+# A tensornet simulator takes half the free GPU memory as scratch when it is
+# created and keeps it until the process exits. Under xdist that starves the
+# other workers and any child process a test starts. The tests need far less.
+# A value set by the caller wins.
+os.environ.setdefault("CUDAQ_TENSORNET_SCRATCH_SIZE_PERCENTAGE", "5")
+
 
 def pytest_configure(config):
     """Register custom markers."""

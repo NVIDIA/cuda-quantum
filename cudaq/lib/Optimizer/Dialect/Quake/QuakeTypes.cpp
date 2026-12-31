@@ -38,7 +38,7 @@ static std::optional<cudaq::quake::Pauli> symbolizePauli(char value) {
 }
 
 std::optional<cudaq::quake::PauliWord>
-cudaq::quake::symbolizePauliWord(llvm::StringRef value) {
+cudaq::quake::symbolizePauliWord(StringRef value) {
   cudaq::quake::PauliWord result;
   result.reserve(value.size());
   for (char character : value) {
@@ -105,7 +105,7 @@ Type cudaq::quake::StruqType::parse(AsmParser &parser) {
       break;
     if (!succeeded(*optTy))
       return {};
-    if (!llvm::isa<cudaq::quake::RefType, cudaq::quake::VeqType>(member))
+    if (!isa<cudaq::quake::RefType, cudaq::quake::VeqType>(member))
       parser.emitError(parser.getCurrentLocation(),
                        "invalid struq member type");
     members.push_back(member);
@@ -117,7 +117,7 @@ Type cudaq::quake::StruqType::parse(AsmParser &parser) {
 
 bool cudaq::quake::StruqType::hasSpecifiedSize() const {
   for (auto ty : getMembers())
-    if (auto veqTy = llvm::dyn_cast<cudaq::quake::VeqType>(ty))
+    if (auto veqTy = dyn_cast<cudaq::quake::VeqType>(ty))
       if (!veqTy.hasSpecifiedSize())
         return false;
   return true;

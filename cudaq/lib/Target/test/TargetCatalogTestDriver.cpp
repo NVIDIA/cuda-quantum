@@ -28,10 +28,8 @@
 
 using namespace cudaq::config;
 
-namespace {
-
 /// Render embedded newlines/backslashes visibly: one config field, one line.
-std::string escaped(const std::string &value) {
+static std::string escaped(const std::string &value) {
   std::string out;
   for (char c : value) {
     if (c == '\n')
@@ -46,29 +44,32 @@ std::string escaped(const std::string &value) {
   return out;
 }
 
-std::string boolStr(bool value) { return value ? "true" : "false"; }
+static std::string boolStr(bool value) { return value ? "true" : "false"; }
 
-void printField(const char *indent, const char *key, const std::string &value) {
+static void printField(const char *indent, const char *key,
+                       const std::string &value) {
   if (!value.empty())
     std::cout << indent << key << ": " << escaped(value) << "\n";
 }
 
 // Elements are quoted so `["a,b"]` stays distinguishable from `["a", "b"]`.
-std::string listStr(const std::vector<std::string> &values) {
+static std::string listStr(const std::vector<std::string> &values) {
   std::string out = "[";
   for (std::size_t i = 0; i < values.size(); ++i)
     out += (i ? ", \"" : "\"") + escaped(values[i]) + '"';
   return out + "]";
 }
 
-void printList(const char *indent, const char *key,
-               const std::vector<std::string> &values) {
+static void printList(const char *indent, const char *key,
+                      const std::vector<std::string> &values) {
   if (!values.empty())
     std::cout << indent << key << ": " << listStr(values) << "\n";
 }
 
-void printLowering(const char *, const InferredLowering &) {}
-void printLowering(const char *indent, const CustomPipelineLowering &lowering) {
+static void printLowering(const char *, const InferredLowering &) {}
+
+static void printLowering(const char *indent,
+                          const CustomPipelineLowering &lowering) {
   printField(indent, "jit-high-level-pipeline", lowering.highLevelPipeline);
   printField(indent, "jit-mid-level-pipeline", lowering.midLevelPipeline);
   printField(indent, "jit-low-level-pipeline", lowering.lowLevelPipeline);
@@ -77,7 +78,7 @@ void printLowering(const char *indent, const CustomPipelineLowering &lowering) {
 
 /// The flow-style YAML spelling of a value. Strings are quoted, as in
 /// `listStr`.
-std::string flowValue(const rfl::Generic &value) {
+static std::string flowValue(const rfl::Generic &value) {
   return std::visit(
       [](const auto &v) -> std::string {
         using T = std::decay_t<decltype(v)>;
@@ -109,7 +110,8 @@ std::string flowValue(const rfl::Generic &value) {
 
 /// Prints a mapping in block style, one key per line. Scalar strings are left
 /// unquoted to match the rest of the output.
-void printYaml(const std::string &indent, const rfl::Generic::Object &object) {
+static void printYaml(const std::string &indent,
+                      const rfl::Generic::Object &object) {
   for (const auto &[key, value] : object) {
     std::cout << indent << key << ":";
     if (const auto *nested =
@@ -124,7 +126,7 @@ void printYaml(const std::string &indent, const rfl::Generic::Object &object) {
   }
 }
 
-void printStage(const CompilationStage &stage, const char *indent) {
+static void printStage(const CompilationStage &stage, const char *indent) {
   /// Get `::name` from a variant by delegating to inner variant `::name` field.
   const auto name = [](const auto &variant) {
     auto inner = [](const auto &v) -> const char * { return v.name; };
@@ -149,7 +151,8 @@ void printStage(const CompilationStage &stage, const char *indent) {
              stage.lowering);
 }
 
-void printBackend(const BackendEndConfigEntry &backend, const char *indent) {
+static void printBackend(const BackendEndConfigEntry &backend,
+                         const char *indent) {
   std::cout << indent
             << "gen-target-backend: " << boolStr(backend.GenTargetBackend)
             << "\n"
@@ -180,7 +183,7 @@ void printBackend(const BackendEndConfigEntry &backend, const char *indent) {
               << " link-flag=" << escaped(rule.LinkFlag) << "\n";
 }
 
-void printConfig(const TargetConfig &config) {
+static void printConfig(const TargetConfig &config) {
   std::cout << "name: " << config.Name << "\n"
             << "description: " << escaped(config.Description) << "\n";
   printField("", "cudaq-version", config.CudaqVersion);
@@ -214,8 +217,6 @@ void printConfig(const TargetConfig &config) {
   }
   printList("", "plugin-libraries", config.PluginLibraries);
 }
-
-} // namespace
 
 int main(int argc, char **argv) {
   if (argc < 3) {

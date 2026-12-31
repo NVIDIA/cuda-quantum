@@ -248,7 +248,7 @@ CUDAQ_REALTIME_DISPATCH_API void cudaq_launch_dispatch_kernel_regular(
 // Unified dispatch launch function pointer type.
 // The unified kernel combines RDMA RX, RPC dispatch, and RDMA TX into a single
 // kernel, eliminating inter-kernel flag handoff overhead.  Transport-specific
-// details are passed via an opaque context pointer so the dispatcher API
+// details are passed via an opaque context pointer so the host API
 // remains transport-agnostic.  `threads_per_block` is the one block the
 // kernel runs as: thread 0 drives the transport and every thread calls each
 // DEVICE_CALL handler (see DeviceRPCFunction in dispatch_kernel_launch.h).
@@ -265,11 +265,21 @@ CUDAQ_REALTIME_DISPATCH_API void cudaq_launch_dispatch_kernel_regular(
 // flag; the flag is left set.  (A bridge's launch override returns a
 // status too, which a provider written against the earlier void form must
 // add.)
+//
+// `kernel` is the launcher's captured argument: the kernel given to
+// cudaq_dispatcher_set_unified_launch, passed back unchanged (NULL for a
+// bridge's launch override).  Each dispatcher links its own module, so the
+// kernel an application launches differs from one dispatcher to the next; it
+// is what a C++ lambda would capture.  A capturing lambda does not convert to
+// this C function pointer, so the dispatcher holds the kernel for the
+// launcher instead, and one launcher serves any number of dispatchers.
+// (`kernel` was added after the earlier eight-argument form, which a
+// launcher written against it must add.)
 typedef cudaq_status_t (*cudaq_unified_launch_fn_t)(
     void *transport_ctx, size_t tx_stride_sz,
     cudaq_function_entry_t *function_table, size_t func_count,
     volatile int *shutdown_flag, uint64_t *stats, uint32_t threads_per_block,
-    cudaStream_t stream);
+    cudaStream_t stream, cudaKernel_t kernel);
 
 // Graph-enabled dispatch kernels (requires compute capability 9.0+, sm_90+)
 // These functions are only available when compiled for sm_90 or higher.
@@ -437,7 +447,7 @@ cudaq_dispatcher_set_launch_fn(cudaq_dispatcher_t *dispatcher,
 // Everything the dispatcher needs is copied, so nothing the caller passes has
 // to outlive this call; the bridge itself must outlive the dispatcher.  Call
 // before cudaq_dispatcher_start.  A bridge drives exactly one dispatcher;
-// wiring it to a second one is refused until the first is destroyed.
+// wiring it to a second one is refused.
 //
 // Returns CUDAQ_ERR_UNSUPPORTED when the provider does not serve the requested
 // shape (typically a provider started in the other mode), and
@@ -448,51 +458,28 @@ cudaq_dispatcher_set_bridge(cudaq_dispatcher_t *dispatcher,
 
 // Bundle struct returned by bridge implementations for unified dispatch.
 // Contains the bridge-provided launch function and its opaque transport state,
-// keeping the dispatcher API transport-agnostic.
+// keeping the host API transport-agnostic.
 typedef struct {
   cudaq_unified_launch_fn_t
       launch_fn;       ///< Bridge-provided unified launch function
   void *transport_ctx; ///< Bridge-owned opaque transport state
 } cudaq_unified_dispatch_ctx_t;
 
-// Unified dispatch wiring -- pass a transport-specific launch function and
-// an opaque context holding transport handles (e.g. DOCA QP, rkey).
-// When set, cudaq_dispatcher_start() will invoke unified_launch_fn instead of
-// the 3-kernel launch_fn.  Ringbuffer setup is not required for unified mode.
-//
-// `unified_launch_fn` is required: the dispatcher's own unified kernel runs
-// only over a bridge's GPU data plane.  It receives config.threads_per_block
-// and must keep the one-block threading contract (see DeviceRPCFunction in
-// dispatch_kernel_launch.h).  Whichever kernel runs must be device-linked
-// into the same module as the DEVICE_CALL handlers in the function table.
-// `transport_ctx` is required too, and
-// config.slot_size must give the slot stride, which reaches the kernel as
-// its tx_stride_sz.
-//
-// Over a bridge's GPU data plane (after cudaq_dispatcher_set_bridge, before
-// cudaq_dispatcher_start) the call installs the application's own dispatch
-// loop instead, and `transport_ctx` must be NULL: the bridge's is kept.  The
-// dispatcher still links its module, and start() calls `unified_launch_fn`
-// with the bridge's context in place of launching its own kernel.  The
-// launcher starts a kernel of that module (cudaq_dispatcher_get_device_kernel)
-// any way it likes, on the stream it is given, so config.num_blocks is not
-// checked.  start() still refuses handler addresses that are not from the
-// linked module, and fails with the launcher's status.  A bridge with its own
-// launch override refuses it.
+// Unified dispatch wiring -- pass a custom dispatch kernel in GPU unified mode.
+// unified_launch_fn is the host-side hook that launches the kernel supplied by
+// `kernel`.
 cudaq_status_t
 cudaq_dispatcher_set_unified_launch(cudaq_dispatcher_t *dispatcher,
                                     cudaq_unified_launch_fn_t unified_launch_fn,
-                                    void *transport_ctx);
+                                    cudaKernel_t kernel);
 
-// DEPRECATED for bridge-backed dispatchers: use cudaq_dispatcher_set_bridge,
-// which makes this call itself.
-//
 // CPU data-plane wiring for the host unified path. `cpu_dataplane` is a
 // `cudaq_cpu_dataplane_t*` obtained from the bridge. When set, the dispatcher
 // runs the single-thread unified loop over it.  The struct is copied, as
 // cudaq_dispatcher_set_ringbuffer copies its ring; the provider state its
 // `ctx` points to must outlive the dispatcher.
-cudaq_status_t
+__attribute__((deprecated(
+    "this is now achieved with cudaq_dispatcher_set_bridge"))) cudaq_status_t
 cudaq_dispatcher_set_cpu_dataplane(cudaq_dispatcher_t *dispatcher,
                                    void *cpu_dataplane);
 
@@ -552,11 +539,6 @@ int cudaq_host_ringbuffer_slot_available(const cudaq_ringbuffer_t *rb,
 // Clear tx_flags_host[slot_idx] after consuming the response.
 void cudaq_host_ringbuffer_clear_slot(const cudaq_ringbuffer_t *rb,
                                       uint32_t slot_idx);
-
-// Force eager CUDA module loading for dispatch kernels (occupancy query).
-// Call before cudaq_dispatcher_start() to avoid lazy-loading deadlocks.
-cudaError_t cudaq_dispatch_kernel_query_occupancy(int *out_blocks,
-                                                  uint32_t threads_per_block);
 
 // Push the shared_ring_mode flag into the DEVICE_LOOP kernel's __constant__
 // memory.  Must be called BEFORE cudaq_dispatcher_start() launches the

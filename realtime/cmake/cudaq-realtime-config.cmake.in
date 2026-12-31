@@ -16,11 +16,20 @@ if(@CUDA_FOUND@)
   find_dependency(CUDAToolkit REQUIRED)
 endif()
 find_dependency(Threads REQUIRED)
-if(@CUDAQ_REALTIME_HAS_CPU_ROCE@)
-  find_dependency(HololinkRoce 2.7 CONFIG REQUIRED COMPONENTS transport)
-endif()
 
 include("${CMAKE_CURRENT_LIST_DIR}/cudaq-realtime-targets.cmake")
+
+# The CPU RoCE transport is an opt-in component (CUDA-Q requests it), so that
+# nothing else needs Hololink. Missing Hololink leaves the component not found;
+# that fails the lookup only when the component is required.
+if(@CUDAQ_REALTIME_HAS_CPU_ROCE@ AND
+   "cpu_roce_transport" IN_LIST cudaq-realtime_FIND_COMPONENTS)
+  find_package(HololinkRoce 2.7...<2.8 CONFIG QUIET COMPONENTS transport)
+  if(HololinkRoce_FOUND)
+    include("${CMAKE_CURRENT_LIST_DIR}/cudaq-realtime-cpu-roce-targets.cmake")
+    set(cudaq-realtime_cpu_roce_transport_FOUND TRUE)
+  endif()
+endif()
 
 set(CUDAQ_REALTIME_INCLUDE_DIR "${PACKAGE_PREFIX_DIR}/include")
 set(CUDAQ_REALTIME_INCLUDE_DIRS "${CUDAQ_REALTIME_INCLUDE_DIR}")
@@ -31,3 +40,5 @@ if(@CUDA_FOUND@)
   set(CUDAQ_REALTIME_DEVICE_CODE_MIN_ARCH @CUDAQ_REALTIME_DEVICE_CODE_MIN_ARCH@)
   include("${CMAKE_CURRENT_LIST_DIR}/CudaqRealtimeDispatchKernel.cmake")
 endif()
+
+check_required_components(cudaq-realtime)

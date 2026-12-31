@@ -11,17 +11,16 @@
 // What a lowering handler needs to know to schedule
 // `clifford-t-optimization-pipeline` and `clifford-t-synthesis-pipeline`.
 
+#include <array>
 #include <span>
 #include <string>
-#include <vector>
 
 namespace cudaq::opt {
 
-/// The basis to decompose to before the Clifford+T pipelines: \p basis plus
-/// the rotations those pipelines merge, snap, and synthesize, so that
-/// decomposition keeps them for the pipelines to read.
-std::vector<std::string>
-cliffordTDecompositionBasis(std::span<const std::string> basis);
+/// The rotations that `clifford-t-optimization-pipeline` synthesizes to
+/// Clifford+T gates, when they are uncontrolled and have constant angles.
+inline constexpr std::array<std::string, 4> cliffordTRotations = {"r1", "rx",
+                                                                  "ry", "rz"};
 
 /// Whether `clifford-t-synthesis-pipeline` approximates rotations for a target
 /// with \p basis. It does unless the basis contains `u3` or if an exact

@@ -63,7 +63,9 @@ jobs:
   metadata:
     name: Retrieve PR info
     needs: changes
-    if: needs.changes.outputs.stable == 'true'
+    # Skipped in the merge queue to save macOS runners. Skipped jobs still
+    # satisfy the required checks. The PR push run covers macOS.
+    if: needs.changes.outputs.stable == 'true' && github.event_name != 'merge_group'
     runs-on: ubuntu-latest
     permissions:
       pull-requests: read
@@ -265,7 +267,7 @@ jobs:
     needs: [devdeps, metadata]
     strategy:
       matrix:
-        python_version: ['3.11', '3.12', '3.13', '3.14']
+        python_version: ['3.12', '3.13', '3.14']
       fail-fast: false
     runs-on: macos-26
     permissions:
@@ -406,7 +408,7 @@ jobs:
       - name: Set up Python
         uses: actions/setup-python@v7
         with:
-          python-version: '3.11'
+          python-version: '3.12'
 
       - name: Select latest stable Xcode
         uses: ./.github/actions/setup-xcode-stable
@@ -502,7 +504,7 @@ jobs:
     needs: [metadata, wheel, devel_wheel, edem_wheels]
     strategy:
       matrix:
-        python_version: ['3.11', '3.12', '3.13', '3.14']
+        python_version: ['3.12', '3.13', '3.14']
       fail-fast: false
     permissions:
       contents: read
@@ -520,7 +522,7 @@ jobs:
     needs: [wheel]
     strategy:
       matrix:
-        python_version: ['3.11', '3.12', '3.13', '3.14']
+        python_version: ['3.12', '3.13', '3.14']
       fail-fast: false
     runs-on: macos-26
     timeout-minutes: 90
@@ -582,7 +584,7 @@ jobs:
     needs: [wheel, edem_wheels, logical_wheels]
     strategy:
       matrix:
-        python_version: ['3.11', '3.12', '3.13', '3.14']
+        python_version: ['3.12', '3.13', '3.14']
       fail-fast: false
     runs-on: macos-26
     timeout-minutes: 30

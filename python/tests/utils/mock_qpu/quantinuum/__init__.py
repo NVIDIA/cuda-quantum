@@ -77,10 +77,17 @@ def getNumRequiredResults(function):
 
 
 def getKernelFunction(module):
+    # A module may define more than one function, such as a kernel that the entry
+    # point calls. The entry point is the one marked `entry_point`.
+    firstDefined = None
     for f in module.functions:
-        if not f.is_declaration:
+        if f.is_declaration:
+            continue
+        if firstDefined is None:
+            firstDefined = f
+        if any("entry_point" in str(a) for a in f.attributes):
             return f
-    return None
+    return firstDefined
 
 
 # Here we test that the login endpoint works

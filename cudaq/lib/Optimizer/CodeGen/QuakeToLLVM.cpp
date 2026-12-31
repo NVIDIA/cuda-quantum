@@ -335,7 +335,7 @@ public:
 
     auto get_qbit_qir_call = LLVM::CallOp::create(
         rewriter, loc, qbit_element_ptr_type, symbolRef,
-        llvm::ArrayRef({adaptor.getOperands().front(), idx_operand}));
+        ArrayRef({adaptor.getOperands().front(), idx_operand}));
 
     auto bitcast = LLVM::BitcastOp::create(
         rewriter, loc, cudaq::opt::factory::getPointerType(context),
@@ -1162,7 +1162,7 @@ public:
 
     FlatSymbolRefAttr symbolRef = cudaq::opt::factory::createLLVMFunctionSymbol(
         qFunctionName, cudaq::cg::getLLVMResultType(context),
-        llvm::ArrayRef(funcTypes), parentModule);
+        ArrayRef(funcTypes), parentModule);
 
     auto callOp = LLVM::CallOp::create(rewriter, loc,
                                        cudaq::cg::getLLVMResultType(context),

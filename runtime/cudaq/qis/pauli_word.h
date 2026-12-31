@@ -61,5 +61,10 @@ namespace detail {
 static_assert(sizeof(std::string) == sizeof(pauli_word));
 // This constant used by the compiler.
 static constexpr std::uint64_t _nvqpp_sizeof = sizeof(pauli_word);
+static_assert(alignof(std::string) == alignof(pauli_word));
+static constexpr std::uint64_t _nvqpp_alignof = alignof(pauli_word);
+// This constant used by the compiler.
+static constexpr std::uint64_t _nvqpp_sizeof_vector_bool =
+    sizeof(std::vector<bool>);
 } // namespace detail
 } // namespace cudaq

@@ -8,6 +8,12 @@
 
 #include "quantum_lib.h"
 
+__qpu__ bool cudaq::read_one() {
+  cudaq::qubit q;
+  x(q);
+  return mz(q);
+}
+
 __qpu__ void
 cudaq::entryPoint(const std::function<void(cudaq::qvector<> &)> &statePrep) {
   cudaq::qvector q(2);

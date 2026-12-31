@@ -8,7 +8,9 @@
 
 #pragma once
 
+#include "cudaq/Support/Hash.h"
 #include <functional>
+#include <memory>
 #include <optional>
 #include <string>
 #include <vector>
@@ -36,6 +38,33 @@ enum class LoopUnrolling {
   /// that indexes a register or sets a rotation angle. A loop that repeats the
   /// same body stays rolled.
   index_use,
+};
+
+/// A custom decomposition of `u3(theta, phi, lambda)` into Clifford+T, up to
+/// global phase, within approximation error `epsilon`.
+///
+/// Backed by a `shared_ptr`, hence cheap to copy.
+struct U3SynthesisFn {
+  /// The result of synthesizing one `u3`.
+  struct Result {
+    /// Clifford+T word in chronological order (first gate is applied first).
+    /// Valid gate names are `h`, `s`, `sdg`, `t`, `tdg`, `x`, `y` and `z`.
+    std::vector<std::string> gates{};
+    /// Non-empty when synthesis failed.
+    std::string error{};
+  };
+  using Fn = std::function<Result(double theta, double phi, double lambda,
+                                  double epsilon)>;
+  std::shared_ptr<const Fn> fn;
+
+  bool operator==(const U3SynthesisFn &other) const { return fn == other.fn; }
+
+  Result operator()(double theta, double phi, double lambda,
+                    double epsilon) const {
+    if (!fn)
+      return {.error = "u3_synthesis callable was not set"};
+    return (*fn)(theta, phi, lambda, epsilon);
+  }
 };
 
 /// IR profile for Quake before qubit mapping. Qubits come from allocations
@@ -87,13 +116,19 @@ struct QuakeUnmappedProfile {
   /// with more iterations stays rolled.
   unsigned maxUnrollIterations = 1024;
 
+  /// A custom callable to decompose `u3` into Clifford+T gates
+  ///
+  /// Only supported by the `t_count` cost model. When set, every `u3` gate is
+  /// replaced by the Clifford+T decomposition returned by `u3Synthesis`.
+  std::optional<U3SynthesisFn> u3Synthesis = std::nullopt;
+
   bool operator==(const QuakeUnmappedProfile &other) const = default;
 };
 
 } // namespace cudaq::config
 
 template <>
-struct std::hash<cudaq::config::QuakeUnmappedProfile> {
-  std::size_t
-  operator()(const cudaq::config::QuakeUnmappedProfile &profile) const noexcept;
+struct cudaq::fallible_hash<cudaq::config::QuakeUnmappedProfile> {
+  std::optional<std::size_t>
+  operator()(const cudaq::config::QuakeUnmappedProfile &profile) const;
 };

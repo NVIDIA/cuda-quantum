@@ -51,6 +51,28 @@ def DelayMeasurements : Pass<"delay-measurements", "mlir::func::FuncOp"> {
   }];
 }
 
+def ElideEvinceCopy : Pass<"elide-evince-copy", "mlir::func::FuncOp"> {
+  let summary = "Remove the heap copy of a result that is logged.";
+  let description = [{
+    A kernel returns a vector by copying its data to the heap, as the data
+    would otherwise vanish with the kernel's stack frame. Once the kernel is
+    inlined into the function that logs its result with `quake.evince`, the data
+    stays alive until that function returns, so the copy is not needed to log
+    it. This pass removes the `malloc` and the `memcpy`, and logs the original
+    data.
+
+    A kernel that returns a sequence made by measurement, such as a
+    `std::vector<bool>`, copies the data of the sequence. When that copy is only
+    logged, the logged value is the sequence itself.
+
+    The same rewrite is part of `evince-to-output-log`. This pass applies only
+    that rewrite and leaves `quake.evince` in place, for a target that receives
+    the Quake code and logs the result itself. Such a target cannot be given
+    heap allocation calls.
+  }];
+  let dependentDialects = ["cudaq::cc::CCDialect", "mlir::func::FuncDialect"];
+}
+
 def EraseCompilerGeneratedEvince :
     Pass<"erase-implicit-output", "mlir::func::FuncOp"> {
   let summary = "Erase compiler-generated quake.evince operations.";
@@ -59,6 +81,31 @@ def EraseCompilerGeneratedEvince :
     attribute, indicating they were injected by the compiler (e.g. by the
     `inject-implicit-output` pass) rather than written explicitly by the user.
   }];
+}
+
+def EvinceToOutputLog : Pass<"evince-to-output-log", "mlir::ModuleOp"> {
+  let summary = "Lower quake.evince to the QIR output logging functions.";
+  let description = [{
+    A kernel publishes a classical result with `quake.evince`, such as the
+    value that `cudaq::detail::log_output` logs. This pass converts each `quake.evince`
+    into calls to the QIR output recording functions, with the label that
+    identifies the type of the value, so a kernel can run as a batch of shots
+    on the QPU and produce a log of the data from each execution.
+
+    A vector that a kernel returned by copying it to the heap does not need the
+    copy to be logged, once the kernel is inlined into the function that logs
+    it. The copy and its allocation are removed.
+  }];
+  let dependentDialects = ["cudaq::cc::CCDialect", "mlir::func::FuncDialect",
+                           "mlir::LLVM::LLVMDialect",
+                           "mlir::arith::ArithDialect"];
+  let options = [
+    Option<"allowDynamicResult", "allow-dynamic-result", "bool",
+           /*default=*/"true",
+           "Allow dynamic-size vector result logging. Set to false for targets "
+           "that require statically-known output record counts (e.g., targets "
+           "that don't support full QIR).">,
+  ];
 }
 
 def LowerToCG : Pass<"lower-to-cg", "mlir::ModuleOp"> {
@@ -235,29 +282,6 @@ def RemoveMeasurements : Pass<"remove-measurements"> {
     extracted from the program to allow reconstruction of the outputs from the
     backend.
   }];
-}
-
-def ReturnToOutputLog : Pass<"return-to-output-log", "mlir::ModuleOp"> {
-  let summary = "Convert a kernel to be compatible with cudaq::run().";
-  let description = [{
-    When the target supports the cudaq::run() launch function, the kernel's
-    return value(s) are translated into QIR output logging functions. This
-    conversion allows the kernel to be executed as a group of shots on the QPU
-    and a log file produced for the data produced by each kernel execution.
-    Effectively, this allows for the benefit of running the kernel as a batch
-    of executions and eliminating the overhead of executing the kernel one at
-    a time with all the interprocessor overhead.
-  }];
-  let dependentDialects = ["cudaq::cc::CCDialect", "mlir::func::FuncDialect",
-                           "mlir::LLVM::LLVMDialect",
-                           "mlir::arith::ArithDialect"];
-  let options = [
-    Option<"allowDynamicResult", "allow-dynamic-result", "bool",
-           /*default=*/"true",
-           "Allow dynamic-size vector result logging. Set to false for targets "
-           "that require statically-known output record counts (e.g., targets "
-           "that don't support full QIR).">,
-  ];
 }
 
 def WireSetToNullWires : Pass<"wireset-to-null-wires", "mlir::ModuleOp"> {

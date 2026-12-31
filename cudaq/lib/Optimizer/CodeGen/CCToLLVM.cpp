@@ -255,7 +255,7 @@ public:
     auto parentModule = call->getParentOfType<ModuleOp>();
     auto indirectTy =
         cast<cudaq::cc::IndirectCallableType>(call.getCallee().getType());
-    mlir::FunctionType calleeFuncTy = indirectTy.getSignature();
+    FunctionType calleeFuncTy = indirectTy.getSignature();
     auto funcPtrTy = getTypeConverter()->convertType(calleeFuncTy);
     auto ptrTy = cudaq::opt::factory::getPointerType(ctx);
     SmallVector<Type> llvmArgTys;
@@ -497,8 +497,8 @@ public:
         global.getSymVisibility() && *global.getSymVisibility() == "public"
             ? LLVM::Linkage::External
             : LLVM::Linkage::Private;
-    mlir::LLVM::GlobalOp::create(rewriter, loc, type, isReadOnly, linkage, name,
-                                 initializer, /*alignment=*/0);
+    LLVM::GlobalOp::create(rewriter, loc, type, isReadOnly, linkage, name,
+                           initializer, /*alignment=*/0);
     rewriter.eraseOp(global);
     return success();
   }

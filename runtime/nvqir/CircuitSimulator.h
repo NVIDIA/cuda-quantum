@@ -349,6 +349,10 @@ public:
                              std::string(policy.name));
   }
 
+  /// @brief Finish a traced execution. The trace itself is recorded in the
+  /// execution context and collected by the execution manager.
+  virtual void finalizeExecutionContext(const cudaq::tracer_policy &policy) {}
+
   /// @brief Clean up after execution ends.
   virtual void endExecution() {}
 
@@ -368,7 +372,6 @@ public:
   virtual void configureExecutionContext(const cudaq::observe_policy &policy) {
     configureExecutionContextImpl(policy);
     executionContextType = cudaq::detail::ExecutionContextType::observe;
-    policy.canHandleObserve = canHandleObserve();
   }
 
   /// @brief Set the execution context
@@ -384,6 +387,12 @@ public:
   virtual void configureExecutionContext(const cudaq::dem_policy &policy) {
     throw std::runtime_error("This target does not support policy " +
                              std::string(policy.name));
+  }
+
+  /// @brief Set the execution context
+  virtual void configureExecutionContext(const cudaq::tracer_policy &policy) {
+    configureExecutionContextImpl(policy);
+    executionContextType = cudaq::detail::ExecutionContextType::other;
   }
 
   /// @brief Set the execution context
@@ -408,7 +417,6 @@ public:
 
   /// @brief Set the execution context
   virtual void configureExecutionContext(cudaq::ExecutionContext &context) {
-    context.canHandleObserve = canHandleObserve();
     noiseModel = context.noiseModel;
     executionContextType = cudaq::detail::ExecutionContextType::other;
     currentCircuitName = context.kernelName;
@@ -549,6 +557,7 @@ public:
   virtual bool mz(const std::size_t qubitIdx,
                   const std::string &registerName) = 0;
 
+  /// Measure the Hamiltonian defined by the given spin operator.
   virtual cudaq::SpinMeasureResult measureSpinOp(const cudaq::spin_op &op) = 0;
 
   /// @brief Set the current state to the |0> state,
@@ -1327,7 +1336,7 @@ protected:
     const cudaq::spin_op &H = policy.spin;
     assert(cudaq::spin_op::canonicalize(H) == H);
 
-    if (policy.canHandleObserve) {
+    if (canHandleObserve()) {
       auto [exp, data] = measureSpinOp(H);
       return cudaq::observe_result(exp, H, data);
     }
@@ -1388,14 +1397,6 @@ protected:
       internalResult.append(std::move(counts));
     }
 
-    // Reorder the global register (if necessary). This might be necessary if
-    // the mapping pass had run and we want to undo the shuffle that occurred
-    // during mapping.
-    if (!policy.reorderIdx.empty()) {
-      internalResult.reorder(policy.reorderIdx);
-      policy.reorderIdx.clear();
-    }
-
     // Clear the sample bits for the next run
     sampleQubits.clear();
     midCircuitSampleResults.clear();
@@ -1411,6 +1412,12 @@ protected:
     auto result = std::move(internalResult);
     internalResult = {};
     return result;
+  }
+
+  void finalizeExecutionContext(const cudaq::tracer_policy &policy) override {
+    if (nQubitsAllocated == 0)
+      return;
+    finalizeExecutionContextImpl();
   }
 
   void finalizeExecutionContext(const cudaq::other_policies &policy,
@@ -1728,7 +1735,7 @@ public:
 
     flushGateQueue();
 
-    if (executionContext->canHandleObserve) {
+    if (canHandleObserve()) {
       auto result = observe(executionContext->spin.value());
       return cudaq::SpinMeasureResult(result.expectation(), result.raw_data());
     }
@@ -1819,12 +1826,6 @@ private:
           throw;
         }
       }
-
-      // May be that the state grows enough that we
-      // want to handle observation via sampling
-      auto executionContext = cudaq::getExecutionContext();
-      if (executionContext != nullptr)
-        executionContext->canHandleObserve = canHandleObserve();
     }
 
     return qubits;

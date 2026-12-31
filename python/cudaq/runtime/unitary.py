@@ -40,6 +40,7 @@ def get_unitary(kernel, *args, optimization_level=None):
         decorator = kernel
     else:
         decorator = mk_decorator(kernel)
+    decorator._validate_argument_count(len(args), "get_unitary")
     processedArgs, module = decorator.prepare_call(
         *args, optimization_level=optimization_level)
     return cudaq_runtime.get_unitary_impl(decorator.uniqName, module,

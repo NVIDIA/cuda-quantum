@@ -34,7 +34,7 @@ class CustomPassPlugin
 public:
   MLIR_DEFINE_EXPLICIT_INTERNAL_INLINE_TYPE_ID(CustomPassPlugin)
 
-  llvm::StringRef getArgument() const override { return "cudaq-custom-pass"; }
+  StringRef getArgument() const override { return "cudaq-custom-pass"; }
 
   void runOnOperation() override {
     auto circuit = getOperation();

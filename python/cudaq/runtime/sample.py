@@ -8,6 +8,7 @@
 
 from cudaq.mlir._mlir_libs._quakeDialects import cudaq_runtime
 from cudaq.kernel.kernel_decorator import (mk_decorator, isa_kernel_decorator)
+from cudaq.kernel.kernel_builder import isa_dynamic_kernel
 from cudaq.kernel.utils import mlirTypeToPyType
 from cudaq.util import trace
 from .utils import (__isBroadcast, __createArgumentSet,
@@ -71,15 +72,13 @@ def __broadcastSample(kernel,
     results = []
     for i, a in enumerate(argSet):
         kernel_name = kernel.name if hasattr(kernel, 'name') else ''
-        ctx = cudaq_runtime.ExecutionContext('sample', shots_count)
-        ctx.kernelName = kernel_name
-        ctx.totalIterations = N
-        ctx.batchIteration = i
-        ctx.explicitMeasurements = explicit_measurements
-        policy = cudaq_runtime.SamplePolicy(ctx, kernel_name,
-                                            explicit_measurements)
+        policy = cudaq_runtime.SamplePolicy(kernel_name,
+                                            shots_count,
+                                            explicit_measurements,
+                                            batch_iteration=i,
+                                            total_iterations=N)
         res = cudaq_runtime.launch_sample(
-            policy, ctx,
+            policy, 0,
             lambda: kernel(*a, optimization_level=optimization_level))
         results.append(res)
 
@@ -156,6 +155,14 @@ def sample(kernel,
 
     _detail_check_explicit_measurements(explicit_measurements)
 
+    # Zero shots and empty broadcasts can return without invoking the kernel.
+    if isa_kernel_decorator(kernel) and kernel.supports_compilation():
+        kernel._validate_argument_count(len(args), "sample")
+    elif isa_dynamic_kernel(kernel) and len(args) != len(kernel.mlirArgTypes):
+        raise RuntimeError(
+            f"Invalid number of arguments passed to sample. "
+            f"{len(args)} given and {len(kernel.mlirArgTypes)} expected.")
+
     set_noise_for_call = noise_model is not None
     previous_noise = cudaq_runtime.get_noise() if set_noise_for_call else None
     if set_noise_for_call:
@@ -171,16 +178,13 @@ def sample(kernel,
                 optimization_level=optimization_level)
 
         kernel_name = kernel.name if hasattr(kernel, 'name') else ''
-        ctx = cudaq_runtime.ExecutionContext("sample", shots_count)
-        ctx.kernelName = kernel_name
-        ctx.explicitMeasurements = explicit_measurements
-        policy = cudaq_runtime.SamplePolicy(ctx, kernel_name,
+        policy = cudaq_runtime.SamplePolicy(kernel_name, shots_count,
                                             explicit_measurements)
 
         counts = cudaq_runtime.SampleResult()
         while counts.get_total_shots() < shots_count:
             result = cudaq_runtime.launch_sample(
-                policy, ctx,
+                policy, 0,
                 lambda: kernel(*args, optimization_level=optimization_level))
             # If the platform is a hardware QPU, launch only once
             countsTotalIsZero = counts.get_total_shots() == 0
