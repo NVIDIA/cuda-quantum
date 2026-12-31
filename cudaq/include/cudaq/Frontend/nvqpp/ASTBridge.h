@@ -61,6 +61,12 @@ void reportClangError(T *astNode, clang::ItaniumMangleContext *mangler,
 bool zeroInitializeMemory(mlir::OpBuilder &builder, mlir::Location loc,
                           mlir::Value ptr);
 
+/// Fill a buffer with zero bytes for \p count elements of storage type
+/// \p elementTy. The caller checks that all-bits-zero is the desired value.
+bool zeroFillBuffer(mlir::OpBuilder &builder, mlir::Location loc,
+                    mlir::Value buffer, mlir::Type elementTy,
+                    mlir::Value count);
+
 /// Zero the elements [\p start, \p end) of the fixed size array at
 /// \p arrayPtr. A long run is generated as a `memset`.
 bool zeroInitializeArrayTail(mlir::OpBuilder &builder, mlir::Location loc,
