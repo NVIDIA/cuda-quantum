@@ -102,15 +102,17 @@ void allocateUniform(std::span<cudaq::KrausTrajectory> trajectories,
   if (remainder == 0)
     return;
 
-  // The leftover shots go to trajectories chosen at random.
-  std::vector<std::size_t> indices(trajectories.size());
-  std::iota(indices.begin(), indices.end(), 0);
-  std::vector<std::size_t> chosen;
-  chosen.reserve(remainder);
+  // The leftover shots go to trajectories chosen at random: each trajectory
+  // is taken with probability (shots left) / (trajectories left).
   std::mt19937_64 rng(resolveSeed(seed));
-  std::ranges::sample(indices, std::back_inserter(chosen), remainder, rng);
-  for (const auto i : chosen)
-    trajectories[i].num_shots++;
+  for (std::size_t i = 0; i < trajectories.size() && remainder > 0; ++i) {
+    const std::size_t left = trajectories.size() - i;
+    if (std::uniform_int_distribution<std::size_t>(0, left - 1)(rng) <
+        remainder) {
+      trajectories[i].num_shots++;
+      --remainder;
+    }
+  }
 }
 
 void allocateLowWeightBias(std::span<cudaq::KrausTrajectory> trajectories,
