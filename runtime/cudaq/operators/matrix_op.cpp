@@ -166,29 +166,45 @@ matrix_handler::get_expected_dimensions() const {
 
 // private helpers
 
-std::string matrix_handler::canonical_form(
-    std::unordered_map<std::size_t, std::int64_t> &dimensions,
-    std::vector<std::int64_t> &relevant_dims) const {
-  const auto definition = get_definition(this->op_code);
-
-  for (auto i = 0; i < this->targets.size(); ++i) {
-    auto entry = dimensions.find(this->targets[i]);
-    auto expected_dim = definition->expected_dimensions[i];
+namespace {
+std::vector<std::int64_t>
+resolveDimensions(const std::vector<std::size_t> &targets,
+                  const Definition &definition, dimension_map &dimensions) {
+  std::vector<std::int64_t> relevant_dims;
+  relevant_dims.reserve(targets.size());
+  for (std::size_t i = 0; i < targets.size(); ++i) {
+    const auto degree = targets[i];
+    auto entry = dimensions.find(degree);
+    const auto expected_dim = definition.expected_dimensions[i];
     if (expected_dim <= 0) {
+      // Nonpositive dimensions are wildcards only in the operator definition.
       if (entry == dimensions.end())
         throw std::runtime_error("missing dimension for degree " +
-                                 std::to_string(this->targets[i]));
+                                 std::to_string(degree));
+      if (entry->second <= 0)
+        throw std::runtime_error("invalid dimension for degree " +
+                                 std::to_string(degree) +
+                                 ", expected a positive dimension");
       relevant_dims.push_back(entry->second);
     } else {
       if (entry == dimensions.end())
-        dimensions[this->targets[i]] = expected_dim;
+        dimensions[degree] = expected_dim;
       else if (entry->second != expected_dim)
         throw std::runtime_error(
-            "invalid dimension for degree " + std::to_string(this->targets[i]) +
+            "invalid dimension for degree " + std::to_string(degree) +
             ", expected dimension is " + std::to_string(expected_dim));
       relevant_dims.push_back(expected_dim);
     }
   }
+  return relevant_dims;
+}
+} // namespace
+
+std::string matrix_handler::canonical_form(
+    std::unordered_map<std::size_t, std::int64_t> &dimensions,
+    std::vector<std::int64_t> &relevant_dims) const {
+  const auto definition = get_definition(this->op_code);
+  relevant_dims = resolveDimensions(this->targets, *definition, dimensions);
   return this->op_code;
 }
 
@@ -390,28 +406,8 @@ complex_matrix matrix_handler::to_matrix(
     const {
   const auto definition = get_definition(this->op_code);
 
-  std::vector<std::int64_t> relevant_dimensions;
-  relevant_dimensions.reserve(this->targets.size());
-  for (auto i = 0; i < this->targets.size(); ++i) {
-    auto entry = dimensions.find(this->targets[i]);
-    auto expected_dim = definition->expected_dimensions[i];
-    if (expected_dim <= 0) {
-      if (entry == dimensions.end())
-        throw std::runtime_error("missing dimension for degree " +
-                                 std::to_string(this->targets[i]));
-      relevant_dimensions.push_back(entry->second);
-    } else {
-      if (entry == dimensions.end())
-        dimensions[this->targets[i]] = expected_dim;
-      else if (entry->second != expected_dim)
-        throw std::runtime_error(
-            "invalid dimension for degree " + std::to_string(this->targets[i]) +
-            ", expected dimension is " + std::to_string(expected_dim));
-      relevant_dimensions.push_back(expected_dim);
-    }
-  }
-
-  return definition->generate_matrix(relevant_dimensions, parameters);
+  return definition->generate_matrix(
+      resolveDimensions(this->targets, *definition, dimensions), parameters);
 }
 
 mdiag_sparse_matrix matrix_handler::to_diagonal_matrix(
@@ -422,28 +418,8 @@ mdiag_sparse_matrix matrix_handler::to_diagonal_matrix(
 
   if (!definition->has_dia_generator())
     return mdiag_sparse_matrix();
-  std::vector<std::int64_t> relevant_dimensions;
-  relevant_dimensions.reserve(this->targets.size());
-  for (auto i = 0; i < this->targets.size(); ++i) {
-    auto entry = dimensions.find(this->targets[i]);
-    auto expected_dim = definition->expected_dimensions[i];
-    if (expected_dim <= 0) {
-      if (entry == dimensions.end())
-        throw std::runtime_error("missing dimension for degree " +
-                                 std::to_string(this->targets[i]));
-      relevant_dimensions.push_back(entry->second);
-    } else {
-      if (entry == dimensions.end())
-        dimensions[this->targets[i]] = expected_dim;
-      else if (entry->second != expected_dim)
-        throw std::runtime_error(
-            "invalid dimension for degree " + std::to_string(this->targets[i]) +
-            ", expected dimension is " + std::to_string(expected_dim));
-      relevant_dimensions.push_back(expected_dim);
-    }
-  }
-
-  return definition->generate_dia_matrix(relevant_dimensions, parameters);
+  return definition->generate_dia_matrix(
+      resolveDimensions(this->targets, *definition, dimensions), parameters);
 }
 
 std::string matrix_handler::to_string(bool include_degrees) const {
