@@ -3929,6 +3929,16 @@ bool QuakeBridgeVisitor::lowerConstruct(clang::CXXConstructExpr *x,
             Type ty =
                 (eleTy == builder.getI1Type()) ? builder.getI8Type() : eleTy;
             Value alloca = cc::AllocaOp::create(builder, loc, ty, arrSize);
+            // The size constructor value-initializes its elements. Use the
+            // storage type here since a vector of bool occupies a byte per
+            // element in the kernel. Class constructors may have other
+            // defaults.
+            if (isa<IntegerType, FloatType, ComplexType>(ty) &&
+                !zeroFillBuffer(builder, loc, alloca, ty, arrSize)) {
+              reportClangError(x, mangler,
+                               "cannot value-initialize this vector buffer");
+              return false;
+            }
 
             // Create the sequence_init op
             return stack.push(cc::SequenceInitOp::create(
