@@ -3019,1449 +3019,1449 @@ latest
 |     member)](                     |     (C++                          |
 | api/languages/cpp_api.html#_CPPv4 |     class                         |
 | N5cudaq16ExecutionContext5qpuIdE) | )](api/languages/cpp_api.html#_CP |
-| -   [cudaq                        | Pv4N5cudaq5ptsbe13sample_resultE) |
-| ::ExecutionContext::registerNames | -   [cudaq::pts                   |
+| -                                 | Pv4N5cudaq5ptsbe13sample_resultE) |
+|   [cudaq::ExecutionContext::shots | -   [cudaq::pts                   |
 |     (C++                          | be::sample_result::execution_data |
-|     member)](api/langu            |     (C++                          |
-| ages/cpp_api.html#_CPPv4N5cudaq16 |     function)](api/languages/c    |
-| ExecutionContext13registerNamesE) | pp_api.html#_CPPv4NK5cudaq5ptsbe1 |
-| -                                 | 3sample_result14execution_dataEv) |
-|   [cudaq::ExecutionContext::shots | -   [cudaq::ptsbe::               |
-|     (C++                          | sample_result::has_execution_data |
 |     member)](                     |     (C++                          |
-| api/languages/cpp_api.html#_CPPv4 |                                   |
-| N5cudaq16ExecutionContext5shotsE) |    function)](api/languages/cpp_a |
-| -   [cudaq::                      | pi.html#_CPPv4NK5cudaq5ptsbe13sam |
-| ExecutionContext::simulationState | ple_result18has_execution_dataEv) |
+| api/languages/cpp_api.html#_CPPv4 |     function)](api/languages/c    |
+| N5cudaq16ExecutionContext5shotsE) | pp_api.html#_CPPv4NK5cudaq5ptsbe1 |
+| -   [cudaq::                      | 3sample_result14execution_dataEv) |
+| ExecutionContext::simulationState | -   [cudaq::ptsbe::               |
+|     (C++                          | sample_result::has_execution_data |
+|     member)](api/languag          |     (C++                          |
+| es/cpp_api.html#_CPPv4N5cudaq16Ex |                                   |
+| ecutionContext15simulationStateE) |    function)](api/languages/cpp_a |
+| -                                 | pi.html#_CPPv4NK5cudaq5ptsbe13sam |
+|    [cudaq::ExecutionContext::spin | ple_result18has_execution_dataEv) |
 |     (C++                          | -   [cudaq::pt                    |
-|     member)](api/languag          | sbe::sample_result::sample_result |
-| es/cpp_api.html#_CPPv4N5cudaq16Ex |     (C++                          |
-| ecutionContext15simulationStateE) |     function)](api/l              |
-| -                                 | anguages/cpp_api.html#_CPPv4N5cud |
-|    [cudaq::ExecutionContext::spin | aq5ptsbe13sample_result13sample_r |
+|     member)]                      | sbe::sample_result::sample_result |
+| (api/languages/cpp_api.html#_CPPv |     (C++                          |
+| 4N5cudaq16ExecutionContext4spinE) |     function)](api/l              |
+| -   [cudaq::                      | anguages/cpp_api.html#_CPPv4N5cud |
+| ExecutionContext::totalIterations | aq5ptsbe13sample_result13sample_r |
 |     (C++                          | esultERRN5cudaq13sample_resultE), |
-|     member)]                      |                                   |
-| (api/languages/cpp_api.html#_CPPv |  [\[1\]](api/languages/cpp_api.ht |
-| 4N5cudaq16ExecutionContext4spinE) | ml#_CPPv4N5cudaq5ptsbe13sample_re |
-| -   [cudaq::                      | sult13sample_resultERRN5cudaq13sa |
-| ExecutionContext::totalIterations | mple_resultE18PTSBEExecutionData) |
-|     (C++                          | -   [cudaq::ptsbe::               |
-|     member)](api/languag          | sample_result::set_execution_data |
-| es/cpp_api.html#_CPPv4N5cudaq16Ex |     (C++                          |
-| ecutionContext15totalIterationsE) |     function)](api/               |
-| -   [cudaq::ExecutionResult (C++  | languages/cpp_api.html#_CPPv4N5cu |
-|     st                            | daq5ptsbe13sample_result18set_exe |
-| ruct)](api/languages/cpp_api.html | cution_dataE18PTSBEExecutionData) |
-| #_CPPv4N5cudaq15ExecutionResultE) | -   [cud                          |
-| -   [cud                          | aq::ptsbe::ShotAllocationStrategy |
-| aq::ExecutionResult::appendResult |     (C++                          |
-|     (C++                          |     struct)](using                |
-|     functio                       | /examples/ptsbe.html#_CPPv4N5cuda |
-| n)](api/languages/cpp_api.html#_C | q5ptsbe22ShotAllocationStrategyE) |
-| PPv4N5cudaq15ExecutionResult12app | -   [cudaq::ptsbe::ShotAllocatio  |
-| endResultENSt6stringENSt6size_tE) | nStrategy::ShotAllocationStrategy |
+|     member)](api/languag          |                                   |
+| es/cpp_api.html#_CPPv4N5cudaq16Ex |  [\[1\]](api/languages/cpp_api.ht |
+| ecutionContext15totalIterationsE) | ml#_CPPv4N5cudaq5ptsbe13sample_re |
+| -   [cudaq::ExecutionResult (C++  | sult13sample_resultERRN5cudaq13sa |
+|     st                            | mple_resultE18PTSBEExecutionData) |
+| ruct)](api/languages/cpp_api.html | -   [cudaq::ptsbe::               |
+| #_CPPv4N5cudaq15ExecutionResultE) | sample_result::set_execution_data |
+| -   [cud                          |     (C++                          |
+| aq::ExecutionResult::appendResult |     function)](api/               |
+|     (C++                          | languages/cpp_api.html#_CPPv4N5cu |
+|     functio                       | daq5ptsbe13sample_result18set_exe |
+| n)](api/languages/cpp_api.html#_C | cution_dataE18PTSBEExecutionData) |
+| PPv4N5cudaq15ExecutionResult12app | -   [cud                          |
+| endResultENSt6stringENSt6size_tE) | aq::ptsbe::ShotAllocationStrategy |
 | -   [cu                           |     (C++                          |
-| daq::ExecutionResult::deserialize |     function)                     |
-|     (C++                          | ](using/examples/ptsbe.html#_CPPv |
-|     function)                     | 4N5cudaq5ptsbe22ShotAllocationStr |
-| ](api/languages/cpp_api.html#_CPP | ategy22ShotAllocationStrategyE4Ty |
-| v4N5cudaq15ExecutionResult11deser | pedNSt8optionalINSt8uint64_tEEE), |
-| ializeERNSt6vectorINSt6size_tEEE) |     [\[1\                         |
-| -   [cudaq:                       | ]](using/examples/ptsbe.html#_CPP |
-| :ExecutionResult::ExecutionResult | v4N5cudaq5ptsbe22ShotAllocationSt |
-|     (C++                          | rategy22ShotAllocationStrategyEv) |
-|     functio                       | -   [cudaq::pt                    |
-| n)](api/languages/cpp_api.html#_C | sbe::ShotAllocationStrategy::Type |
-| PPv4N5cudaq15ExecutionResult15Exe |     (C++                          |
-| cutionResultE16CountsDictionary), |     enum)](using/exam             |
-|     [\[1\]](api/lan               | ples/ptsbe.html#_CPPv4N5cudaq5pts |
-| guages/cpp_api.html#_CPPv4N5cudaq | be22ShotAllocationStrategy4TypeE) |
-| 15ExecutionResult15ExecutionResul | -   [cudaq::ptsbe::ShotAllocatio  |
-| tE16CountsDictionaryNSt6stringE), | nStrategy::Type::HIGH_WEIGHT_BIAS |
+| daq::ExecutionResult::deserialize |     struct)](using                |
+|     (C++                          | /examples/ptsbe.html#_CPPv4N5cuda |
+|     function)                     | q5ptsbe22ShotAllocationStrategyE) |
+| ](api/languages/cpp_api.html#_CPP | -   [cudaq::ptsbe::ShotAllocatio  |
+| v4N5cudaq15ExecutionResult11deser | nStrategy::ShotAllocationStrategy |
+| ializeERNSt6vectorINSt6size_tEEE) |     (C++                          |
+| -   [cudaq:                       |     function)                     |
+| :ExecutionResult::ExecutionResult | ](using/examples/ptsbe.html#_CPPv |
+|     (C++                          | 4N5cudaq5ptsbe22ShotAllocationStr |
+|     functio                       | ategy22ShotAllocationStrategyE4Ty |
+| n)](api/languages/cpp_api.html#_C | pedNSt8optionalINSt8uint64_tEEE), |
+| PPv4N5cudaq15ExecutionResult15Exe |     [\[1\                         |
+| cutionResultE16CountsDictionary), | ]](using/examples/ptsbe.html#_CPP |
+|     [\[1\]](api/lan               | v4N5cudaq5ptsbe22ShotAllocationSt |
+| guages/cpp_api.html#_CPPv4N5cudaq | rategy22ShotAllocationStrategyEv) |
+| 15ExecutionResult15ExecutionResul | -   [cudaq::pt                    |
+| tE16CountsDictionaryNSt6stringE), | sbe::ShotAllocationStrategy::Type |
 |     [\[2\                         |     (C++                          |
-| ]](api/languages/cpp_api.html#_CP |     enumerat                      |
-| Pv4N5cudaq15ExecutionResult15Exec | or)](using/examples/ptsbe.html#_C |
-| utionResultE16CountsDictionaryd), | PPv4N5cudaq5ptsbe22ShotAllocation |
-|                                   | Strategy4Type16HIGH_WEIGHT_BIASE) |
-|    [\[3\]](api/languages/cpp_api. | -   [cudaq::ptsbe::ShotAllocati   |
-| html#_CPPv4N5cudaq15ExecutionResu | onStrategy::Type::LOW_WEIGHT_BIAS |
-| lt15ExecutionResultENSt6stringE), |     (C++                          |
-|     [\[4\                         |     enumera                       |
-| ]](api/languages/cpp_api.html#_CP | tor)](using/examples/ptsbe.html#_ |
-| Pv4N5cudaq15ExecutionResult15Exec | CPPv4N5cudaq5ptsbe22ShotAllocatio |
-| utionResultERK15ExecutionResult), | nStrategy4Type15LOW_WEIGHT_BIASE) |
-|     [\[5\                         | -   [cudaq::ptsbe::ShotAlloc      |
-| ]](api/languages/cpp_api.html#_CP | ationStrategy::Type::PROPORTIONAL |
-| Pv4N5cudaq15ExecutionResult15Exec |     (C++                          |
-| utionResultERR15ExecutionResult), |     enum                          |
-|     [\[6\]](api/language          | erator)](using/examples/ptsbe.htm |
-| s/cpp_api.html#_CPPv4N5cudaq15Exe | l#_CPPv4N5cudaq5ptsbe22ShotAlloca |
-| cutionResult15ExecutionResultEd), | tionStrategy4Type12PROPORTIONALE) |
-|     [\[7\]](api/languag           | -   [cudaq::ptsbe::Shot           |
-| es/cpp_api.html#_CPPv4N5cudaq15Ex | AllocationStrategy::Type::UNIFORM |
-| ecutionResult15ExecutionResultEv) |     (C++                          |
-| -   [                             |                                   |
-| cudaq::ExecutionResult::operator= |   enumerator)](using/examples/pts |
-|     (C++                          | be.html#_CPPv4N5cudaq5ptsbe22Shot |
-|     function)](api/languages/c    | AllocationStrategy4Type7UNIFORME) |
-| pp_api.html#_CPPv4N5cudaq15Execut | -                                 |
-| ionResultaSERK15ExecutionResult), |   [cudaq::ptsbe::TraceInstruction |
-|     [\[1\]](api/languages/        |     (C++                          |
-| cpp_api.html#_CPPv4N5cudaq15Execu |     struct)](                     |
-| tionResultaSERR15ExecutionResult) | api/languages/cpp_api.html#_CPPv4 |
-| -   [c                            | N5cudaq5ptsbe16TraceInstructionE) |
-| udaq::ExecutionResult::operator== | -   [cudaq:                       |
-|     (C++                          | :ptsbe::TraceInstruction::channel |
+| ]](api/languages/cpp_api.html#_CP |     enum)](using/exam             |
+| Pv4N5cudaq15ExecutionResult15Exec | ples/ptsbe.html#_CPPv4N5cudaq5pts |
+| utionResultE16CountsDictionaryd), | be22ShotAllocationStrategy4TypeE) |
+|                                   | -   [cudaq::ptsbe::ShotAllocatio  |
+|    [\[3\]](api/languages/cpp_api. | nStrategy::Type::HIGH_WEIGHT_BIAS |
+| html#_CPPv4N5cudaq15ExecutionResu |     (C++                          |
+| lt15ExecutionResultENSt6stringE), |     enumerat                      |
+|     [\[4\                         | or)](using/examples/ptsbe.html#_C |
+| ]](api/languages/cpp_api.html#_CP | PPv4N5cudaq5ptsbe22ShotAllocation |
+| Pv4N5cudaq15ExecutionResult15Exec | Strategy4Type16HIGH_WEIGHT_BIASE) |
+| utionResultERK15ExecutionResult), | -   [cudaq::ptsbe::ShotAllocati   |
+|     [\[5\                         | onStrategy::Type::LOW_WEIGHT_BIAS |
+| ]](api/languages/cpp_api.html#_CP |     (C++                          |
+| Pv4N5cudaq15ExecutionResult15Exec |     enumera                       |
+| utionResultERR15ExecutionResult), | tor)](using/examples/ptsbe.html#_ |
+|     [\[6\]](api/language          | CPPv4N5cudaq5ptsbe22ShotAllocatio |
+| s/cpp_api.html#_CPPv4N5cudaq15Exe | nStrategy4Type15LOW_WEIGHT_BIASE) |
+| cutionResult15ExecutionResultEd), | -   [cudaq::ptsbe::ShotAlloc      |
+|     [\[7\]](api/languag           | ationStrategy::Type::PROPORTIONAL |
+| es/cpp_api.html#_CPPv4N5cudaq15Ex |     (C++                          |
+| ecutionResult15ExecutionResultEv) |     enum                          |
+| -   [                             | erator)](using/examples/ptsbe.htm |
+| cudaq::ExecutionResult::operator= | l#_CPPv4N5cudaq5ptsbe22ShotAlloca |
+|     (C++                          | tionStrategy4Type12PROPORTIONALE) |
+|     function)](api/languages/c    | -   [cudaq::ptsbe::Shot           |
+| pp_api.html#_CPPv4N5cudaq15Execut | AllocationStrategy::Type::UNIFORM |
+| ionResultaSERK15ExecutionResult), |     (C++                          |
+|     [\[1\]](api/languages/        |                                   |
+| cpp_api.html#_CPPv4N5cudaq15Execu |   enumerator)](using/examples/pts |
+| tionResultaSERR15ExecutionResult) | be.html#_CPPv4N5cudaq5ptsbe22Shot |
+| -   [c                            | AllocationStrategy4Type7UNIFORME) |
+| udaq::ExecutionResult::operator== | -                                 |
+|     (C++                          |   [cudaq::ptsbe::TraceInstruction |
 |     function)](api/languages/c    |     (C++                          |
-| pp_api.html#_CPPv4NK5cudaq15Execu |     member)](api/lang             |
-| tionResulteqERK15ExecutionResult) | uages/cpp_api.html#_CPPv4N5cudaq5 |
-| -   [cud                          | ptsbe16TraceInstruction7channelE) |
-| aq::ExecutionResult::registerName | -   [cudaq::                      |
-|     (C++                          | ptsbe::TraceInstruction::controls |
+| pp_api.html#_CPPv4NK5cudaq15Execu |     struct)](                     |
+| tionResulteqERK15ExecutionResult) | api/languages/cpp_api.html#_CPPv4 |
+| -   [cud                          | N5cudaq5ptsbe16TraceInstructionE) |
+| aq::ExecutionResult::registerName | -   [cudaq:                       |
+|     (C++                          | :ptsbe::TraceInstruction::channel |
 |     member)](api/lan              |     (C++                          |
-| guages/cpp_api.html#_CPPv4N5cudaq |     member)](api/langu            |
-| 15ExecutionResult12registerNameE) | ages/cpp_api.html#_CPPv4N5cudaq5p |
-| -   [cudaq                        | tsbe16TraceInstruction8controlsE) |
-| ::ExecutionResult::sequentialData | -   [cud                          |
-|     (C++                          | aq::ptsbe::TraceInstruction::name |
+| guages/cpp_api.html#_CPPv4N5cudaq |     member)](api/lang             |
+| 15ExecutionResult12registerNameE) | uages/cpp_api.html#_CPPv4N5cudaq5 |
+| -   [cudaq                        | ptsbe16TraceInstruction7channelE) |
+| ::ExecutionResult::sequentialData | -   [cudaq::                      |
+|     (C++                          | ptsbe::TraceInstruction::controls |
 |     member)](api/langu            |     (C++                          |
-| ages/cpp_api.html#_CPPv4N5cudaq15 |     member)](api/l                |
-| ExecutionResult14sequentialDataE) | anguages/cpp_api.html#_CPPv4N5cud |
-| -   [                             | aq5ptsbe16TraceInstruction4nameE) |
-| cudaq::ExecutionResult::serialize | -   [cudaq                        |
-|     (C++                          | ::ptsbe::TraceInstruction::params |
+| ages/cpp_api.html#_CPPv4N5cudaq15 |     member)](api/langu            |
+| ExecutionResult14sequentialDataE) | ages/cpp_api.html#_CPPv4N5cudaq5p |
+| -   [                             | tsbe16TraceInstruction8controlsE) |
+| cudaq::ExecutionResult::serialize | -   [cud                          |
+|     (C++                          | aq::ptsbe::TraceInstruction::name |
 |     function)](api/l              |     (C++                          |
-| anguages/cpp_api.html#_CPPv4NK5cu |     member)](api/lan              |
-| daq15ExecutionResult9serializeEv) | guages/cpp_api.html#_CPPv4N5cudaq |
-| -   [cudaq::fermion_handler (C++  | 5ptsbe16TraceInstruction6paramsE) |
-|     c                             | -   [cudaq:                       |
-| lass)](api/languages/cpp_api.html | :ptsbe::TraceInstruction::targets |
+| anguages/cpp_api.html#_CPPv4NK5cu |     member)](api/l                |
+| daq15ExecutionResult9serializeEv) | anguages/cpp_api.html#_CPPv4N5cud |
+| -   [cudaq::fermion_handler (C++  | aq5ptsbe16TraceInstruction4nameE) |
+|     c                             | -   [cudaq                        |
+| lass)](api/languages/cpp_api.html | ::ptsbe::TraceInstruction::params |
 | #_CPPv4N5cudaq15fermion_handlerE) |     (C++                          |
-| -   [cudaq::fermion_op (C++       |     member)](api/lang             |
-|     type)](api/languages/cpp_api  | uages/cpp_api.html#_CPPv4N5cudaq5 |
-| .html#_CPPv4N5cudaq10fermion_opE) | ptsbe16TraceInstruction7targetsE) |
-| -   [cudaq::fermion_op_term (C++  | -   [cudaq::ptsbe::T              |
-|                                   | raceInstruction::TraceInstruction |
+| -   [cudaq::fermion_op (C++       |     member)](api/lan              |
+|     type)](api/languages/cpp_api  | guages/cpp_api.html#_CPPv4N5cudaq |
+| .html#_CPPv4N5cudaq10fermion_opE) | 5ptsbe16TraceInstruction6paramsE) |
+| -   [cudaq::fermion_op_term (C++  | -   [cudaq:                       |
+|                                   | :ptsbe::TraceInstruction::targets |
 | type)](api/languages/cpp_api.html |     (C++                          |
-| #_CPPv4N5cudaq15fermion_op_termE) |                                   |
-| -   [cudaq::FermioniqQPU (C++     |   function)](api/languages/cpp_ap |
-|                                   | i.html#_CPPv4N5cudaq5ptsbe16Trace |
-|   class)](api/languages/cpp_api.h | Instruction16TraceInstructionE20T |
-| tml#_CPPv4N5cudaq12FermioniqQPUE) | raceInstructionTypeNSt6stringENSt |
-| -   [cudaq::get_state (C++        | 6vectorINSt6size_tEEENSt6vectorIN |
-|                                   | St6size_tEEENSt6vectorIdEENSt8opt |
-|    function)](api/languages/cpp_a | ionalIN5cudaq13kraus_channelEEE), |
-| pi.html#_CPPv4I0DpEN5cudaq9get_st |     [\[1\]](api/languages/cpp_a   |
-| ateEDaRR13QuantumKernelDpRR4Args) | pi.html#_CPPv4N5cudaq5ptsbe16Trac |
-| -   [cudaq::GPUEmulatedQPU (C++   | eInstruction16TraceInstructionEv) |
-|                                   | -   [cud                          |
-| class)](api/languages/cpp_api.htm | aq::ptsbe::TraceInstruction::type |
-| l#_CPPv4N5cudaq14GPUEmulatedQPUE) |     (C++                          |
-| -   [cudaq::gradient (C++         |     member)](api/l                |
-|     class)](api/languages/cpp_    | anguages/cpp_api.html#_CPPv4N5cud |
-| api.html#_CPPv4N5cudaq8gradientE) | aq5ptsbe16TraceInstruction4typeE) |
-| -   [cudaq::gradient::clone (C++  | -   [c                            |
-|     fun                           | udaq::ptsbe::TraceInstructionType |
+| #_CPPv4N5cudaq15fermion_op_termE) |     member)](api/lang             |
+| -   [cudaq::FermioniqQPU (C++     | uages/cpp_api.html#_CPPv4N5cudaq5 |
+|                                   | ptsbe16TraceInstruction7targetsE) |
+|   class)](api/languages/cpp_api.h | -   [cudaq::ptsbe::T              |
+| tml#_CPPv4N5cudaq12FermioniqQPUE) | raceInstruction::TraceInstruction |
+| -   [cudaq::get_state (C++        |     (C++                          |
+|                                   |                                   |
+|    function)](api/languages/cpp_a |   function)](api/languages/cpp_ap |
+| pi.html#_CPPv4I0DpEN5cudaq9get_st | i.html#_CPPv4N5cudaq5ptsbe16Trace |
+| ateEDaRR13QuantumKernelDpRR4Args) | Instruction16TraceInstructionE20T |
+| -   [cudaq::GPUEmulatedQPU (C++   | raceInstructionTypeNSt6stringENSt |
+|                                   | 6vectorINSt6size_tEEENSt6vectorIN |
+| class)](api/languages/cpp_api.htm | St6size_tEEENSt6vectorIdEENSt8opt |
+| l#_CPPv4N5cudaq14GPUEmulatedQPUE) | ionalIN5cudaq13kraus_channelEEE), |
+| -   [cudaq::gradient (C++         |     [\[1\]](api/languages/cpp_a   |
+|     class)](api/languages/cpp_    | pi.html#_CPPv4N5cudaq5ptsbe16Trac |
+| api.html#_CPPv4N5cudaq8gradientE) | eInstruction16TraceInstructionEv) |
+| -   [cudaq::gradient::clone (C++  | -   [cud                          |
+|     fun                           | aq::ptsbe::TraceInstruction::type |
 | ction)](api/languages/cpp_api.htm |     (C++                          |
-| l#_CPPv4N5cudaq8gradient5cloneEv) |     enum)](api/                   |
-| -   [cudaq::gradient::compute     | languages/cpp_api.html#_CPPv4N5cu |
-|     (C++                          | daq5ptsbe20TraceInstructionTypeE) |
-|     function)](api/language       | -   [cudaq::                      |
-| s/cpp_api.html#_CPPv4N5cudaq8grad | ptsbe::TraceInstructionType::Gate |
+| l#_CPPv4N5cudaq8gradient5cloneEv) |     member)](api/l                |
+| -   [cudaq::gradient::compute     | anguages/cpp_api.html#_CPPv4N5cud |
+|     (C++                          | aq5ptsbe16TraceInstruction4typeE) |
+|     function)](api/language       | -   [c                            |
+| s/cpp_api.html#_CPPv4N5cudaq8grad | udaq::ptsbe::TraceInstructionType |
 | ient7computeERKNSt6vectorIdEERKNS |     (C++                          |
-| t8functionIFdNSt6vectorIdEEEEEd), |     enumerator)](api/langu        |
-|     [\[1\]](ap                    | ages/cpp_api.html#_CPPv4N5cudaq5p |
-| i/languages/cpp_api.html#_CPPv4N5 | tsbe20TraceInstructionType4GateE) |
-| cudaq8gradient7computeERKNSt6vect | -   [cudaq::ptsbe::               |
-| orIdEERNSt6vectorIdEERK7spin_opd) | TraceInstructionType::Measurement |
+| t8functionIFdNSt6vectorIdEEEEEd), |     enum)](api/                   |
+|     [\[1\]](ap                    | languages/cpp_api.html#_CPPv4N5cu |
+| i/languages/cpp_api.html#_CPPv4N5 | daq5ptsbe20TraceInstructionTypeE) |
+| cudaq8gradient7computeERKNSt6vect | -   [cudaq::                      |
+| orIdEERNSt6vectorIdEERK7spin_opd) | ptsbe::TraceInstructionType::Gate |
 | -   [cudaq::gradient::gradient    |     (C++                          |
-|     (C++                          |                                   |
-|     function)](api/lang           |    enumerator)](api/languages/cpp |
-| uages/cpp_api.html#_CPPv4I00EN5cu | _api.html#_CPPv4N5cudaq5ptsbe20Tr |
-| daq8gradient8gradientER7KernelT), | aceInstructionType11MeasurementE) |
-|                                   | -   [cudaq::p                     |
-|    [\[1\]](api/languages/cpp_api. | tsbe::TraceInstructionType::Noise |
-| html#_CPPv4I00EN5cudaq8gradient8g |     (C++                          |
-| radientER7KernelTRR10ArgsMapper), |     enumerator)](api/langua       |
-|     [\[2\                         | ges/cpp_api.html#_CPPv4N5cudaq5pt |
-| ]](api/languages/cpp_api.html#_CP | sbe20TraceInstructionType5NoiseE) |
-| Pv4I00EN5cudaq8gradient8gradientE | -   [                             |
-| RR13QuantumKernelRR10ArgsMapper), | cudaq::ptsbe::TrajectoryPredicate |
+|     (C++                          |     enumerator)](api/langu        |
+|     function)](api/lang           | ages/cpp_api.html#_CPPv4N5cudaq5p |
+| uages/cpp_api.html#_CPPv4I00EN5cu | tsbe20TraceInstructionType4GateE) |
+| daq8gradient8gradientER7KernelT), | -   [cudaq::ptsbe::               |
+|                                   | TraceInstructionType::Measurement |
+|    [\[1\]](api/languages/cpp_api. |     (C++                          |
+| html#_CPPv4I00EN5cudaq8gradient8g |                                   |
+| radientER7KernelTRR10ArgsMapper), |    enumerator)](api/languages/cpp |
+|     [\[2\                         | _api.html#_CPPv4N5cudaq5ptsbe20Tr |
+| ]](api/languages/cpp_api.html#_CP | aceInstructionType11MeasurementE) |
+| Pv4I00EN5cudaq8gradient8gradientE | -   [cudaq::p                     |
+| RR13QuantumKernelRR10ArgsMapper), | tsbe::TraceInstructionType::Noise |
 |     [\[3                          |     (C++                          |
-| \]](api/languages/cpp_api.html#_C |     type)](api                    |
-| PPv4N5cudaq8gradient8gradientERRN | /languages/cpp_api.html#_CPPv4N5c |
-| St8functionIFvNSt6vectorIdEEEEE), | udaq5ptsbe19TrajectoryPredicateE) |
-|     [\[                           | -   [cudaq::QPU (C++              |
-| 4\]](api/languages/cpp_api.html#_ |     class)](api/languages         |
-| CPPv4N5cudaq8gradient8gradientEv) | /cpp_api.html#_CPPv4N5cudaq3QPUE) |
-| -   [cudaq::gradient::setArgs     | -   [cudaq::QPU::beginExecution   |
+| \]](api/languages/cpp_api.html#_C |     enumerator)](api/langua       |
+| PPv4N5cudaq8gradient8gradientERRN | ges/cpp_api.html#_CPPv4N5cudaq5pt |
+| St8functionIFvNSt6vectorIdEEEEE), | sbe20TraceInstructionType5NoiseE) |
+|     [\[                           | -   [                             |
+| 4\]](api/languages/cpp_api.html#_ | cudaq::ptsbe::TrajectoryPredicate |
+| CPPv4N5cudaq8gradient8gradientEv) |     (C++                          |
+| -   [cudaq::gradient::setArgs     |     type)](api                    |
+|     (C++                          | /languages/cpp_api.html#_CPPv4N5c |
+|     fu                            | udaq5ptsbe19TrajectoryPredicateE) |
+| nction)](api/languages/cpp_api.ht | -   [cudaq::QPU (C++              |
+| ml#_CPPv4I0DpEN5cudaq8gradient7se |     class)](api/languages         |
+| tArgsEvR13QuantumKernelDpRR4Args) | /cpp_api.html#_CPPv4N5cudaq3QPUE) |
+| -   [cudaq::gradient::setKernel   | -   [cudaq::QPU::beginExecution   |
 |     (C++                          |     (C++                          |
-|     fu                            |     function                      |
-| nction)](api/languages/cpp_api.ht | )](api/languages/cpp_api.html#_CP |
-| ml#_CPPv4I0DpEN5cudaq8gradient7se | Pv4N5cudaq3QPU14beginExecutionEv) |
-| tArgsEvR13QuantumKernelDpRR4Args) | -   [cuda                         |
-| -   [cudaq::gradient::setKernel   | q::QPU::configureExecutionContext |
+|     function)](api/languages/c    |     function                      |
+| pp_api.html#_CPPv4I0EN5cudaq8grad | )](api/languages/cpp_api.html#_CP |
+| ient9setKernelEvR13QuantumKernel) | Pv4N5cudaq3QPU14beginExecutionEv) |
+| -   [cud                          | -   [cuda                         |
+| aq::gradients::central_difference | q::QPU::configureExecutionContext |
 |     (C++                          |     (C++                          |
-|     function)](api/languages/c    |     funct                         |
-| pp_api.html#_CPPv4I0EN5cudaq8grad | ion)](api/languages/cpp_api.html# |
-| ient9setKernelEvR13QuantumKernel) | _CPPv4NK5cudaq3QPU25configureExec |
-| -   [cud                          | utionContextER16ExecutionContext) |
-| aq::gradients::central_difference | -   [cudaq::QPU::endExecution     |
+|     class)](api/la                |     funct                         |
+| nguages/cpp_api.html#_CPPv4N5cuda | ion)](api/languages/cpp_api.html# |
+| q9gradients18central_differenceE) | _CPPv4NK5cudaq3QPU25configureExec |
+| -   [cudaq::gra                   | utionContextER16ExecutionContext) |
+| dients::central_difference::clone | -   [cudaq::QPU::endExecution     |
 |     (C++                          |     (C++                          |
-|     class)](api/la                |     functi                        |
-| nguages/cpp_api.html#_CPPv4N5cuda | on)](api/languages/cpp_api.html#_ |
-| q9gradients18central_differenceE) | CPPv4N5cudaq3QPU12endExecutionEv) |
-| -   [cudaq::gra                   | -   [cudaq::QPU::enqueue (C++     |
-| dients::central_difference::clone |     function)](ap                 |
+|     function)](api/languages      |     functi                        |
+| /cpp_api.html#_CPPv4N5cudaq9gradi | on)](api/languages/cpp_api.html#_ |
+| ents18central_difference5cloneEv) | CPPv4N5cudaq3QPU12endExecutionEv) |
+| -   [cudaq::gradi                 | -   [cudaq::QPU::enqueue (C++     |
+| ents::central_difference::compute |     function)](ap                 |
 |     (C++                          | i/languages/cpp_api.html#_CPPv4N5 |
-|     function)](api/languages      | cudaq3QPU7enqueueER11QuantumTask) |
-| /cpp_api.html#_CPPv4N5cudaq9gradi | -   [cud                          |
-| ents18central_difference5cloneEv) | aq::QPU::finalizeExecutionContext |
-| -   [cudaq::gradi                 |     (C++                          |
-| ents::central_difference::compute |     func                          |
-|     (C++                          | tion)](api/languages/cpp_api.html |
-|     function)](                   | #_CPPv4NK5cudaq3QPU24finalizeExec |
-| api/languages/cpp_api.html#_CPPv4 | utionContextER16ExecutionContext) |
-| N5cudaq9gradients18central_differ | -   [cudaq::QPU::getCompileTarget |
+|     function)](                   | cudaq3QPU7enqueueER11QuantumTask) |
+| api/languages/cpp_api.html#_CPPv4 | -   [cud                          |
+| N5cudaq9gradients18central_differ | aq::QPU::finalizeExecutionContext |
 | ence7computeERKNSt6vectorIdEERKNS |     (C++                          |
-| t8functionIFdNSt6vectorIdEEEEEd), |     function)](api/languages/c    |
-|                                   | pp_api.html#_CPPv4N5cudaq3QPU16ge |
-|   [\[1\]](api/languages/cpp_api.h | tCompileTargetEPK13RuntimeTarget) |
-| tml#_CPPv4N5cudaq9gradients18cent | -                                 |
-| ral_difference7computeERKNSt6vect | [cudaq::QPU::getExecutionThreadId |
+| t8functionIFdNSt6vectorIdEEEEEd), |     func                          |
+|                                   | tion)](api/languages/cpp_api.html |
+|   [\[1\]](api/languages/cpp_api.h | #_CPPv4NK5cudaq3QPU24finalizeExec |
+| tml#_CPPv4N5cudaq9gradients18cent | utionContextER16ExecutionContext) |
+| ral_difference7computeERKNSt6vect | -   [cudaq::QPU::getCompileTarget |
 | orIdEERNSt6vectorIdEERK7spin_opd) |     (C++                          |
-| -   [cudaq::gradie                |     function)](api/               |
-| nts::central_difference::gradient | languages/cpp_api.html#_CPPv4NK5c |
-|     (C++                          | udaq3QPU20getExecutionThreadIdEv) |
-|     functio                       | -   [cudaq::QPU::isEmulated (C++  |
-| n)](api/languages/cpp_api.html#_C |     func                          |
-| PPv4I00EN5cudaq9gradients18centra | tion)](api/languages/cpp_api.html |
-| l_difference8gradientER7KernelT), | #_CPPv4N5cudaq3QPU10isEmulatedEv) |
-|     [\[1\]](api/langua            | -   [cudaq::QPU::isSimulator (C++ |
-| ges/cpp_api.html#_CPPv4I00EN5cuda |     funct                         |
-| q9gradients18central_difference8g | ion)](api/languages/cpp_api.html# |
-| radientER7KernelTRR10ArgsMapper), | _CPPv4N5cudaq3QPU11isSimulatorEv) |
-|     [\[2\]](api/languages/cpp_    | -   [cudaq::QPU::onRandomSeedSet  |
-| api.html#_CPPv4I00EN5cudaq9gradie |     (C++                          |
-| nts18central_difference8gradientE |     function)](api/lang           |
-| RR13QuantumKernelRR10ArgsMapper), | uages/cpp_api.html#_CPPv4N5cudaq3 |
-|     [\[3\]](api/languages/cpp     | QPU15onRandomSeedSetENSt6size_tE) |
-| _api.html#_CPPv4N5cudaq9gradients | -   [cudaq::QPU::QPU (C++         |
-| 18central_difference8gradientERRN |     functio                       |
-| St8functionIFvNSt6vectorIdEEEEE), | n)](api/languages/cpp_api.html#_C |
-|     [\[4\]](api/languages/cp      | PPv4N5cudaq3QPU3QPUENSt6size_tE), |
-| p_api.html#_CPPv4N5cudaq9gradient |                                   |
-| s18central_difference8gradientEv) |  [\[1\]](api/languages/cpp_api.ht |
-| -   [cud                          | ml#_CPPv4N5cudaq3QPU3QPUERR3QPU), |
-| aq::gradients::forward_difference |     [\[2\]](api/languages/cpp_    |
+| -   [cudaq::gradie                |     function)](api/languages/c    |
+| nts::central_difference::gradient | pp_api.html#_CPPv4N5cudaq3QPU16ge |
+|     (C++                          | tCompileTargetEPK13RuntimeTarget) |
+|     functio                       | -                                 |
+| n)](api/languages/cpp_api.html#_C | [cudaq::QPU::getExecutionThreadId |
+| PPv4I00EN5cudaq9gradients18centra |     (C++                          |
+| l_difference8gradientER7KernelT), |     function)](api/               |
+|     [\[1\]](api/langua            | languages/cpp_api.html#_CPPv4NK5c |
+| ges/cpp_api.html#_CPPv4I00EN5cuda | udaq3QPU20getExecutionThreadIdEv) |
+| q9gradients18central_difference8g | -   [cudaq::QPU::isEmulated (C++  |
+| radientER7KernelTRR10ArgsMapper), |     func                          |
+|     [\[2\]](api/languages/cpp_    | tion)](api/languages/cpp_api.html |
+| api.html#_CPPv4I00EN5cudaq9gradie | #_CPPv4N5cudaq3QPU10isEmulatedEv) |
+| nts18central_difference8gradientE | -   [cudaq::QPU::isSimulator (C++ |
+| RR13QuantumKernelRR10ArgsMapper), |     funct                         |
+|     [\[3\]](api/languages/cpp     | ion)](api/languages/cpp_api.html# |
+| _api.html#_CPPv4N5cudaq9gradients | _CPPv4N5cudaq3QPU11isSimulatorEv) |
+| 18central_difference8gradientERRN | -   [cudaq::QPU::onRandomSeedSet  |
+| St8functionIFvNSt6vectorIdEEEEE), |     (C++                          |
+|     [\[4\]](api/languages/cp      |     function)](api/lang           |
+| p_api.html#_CPPv4N5cudaq9gradient | uages/cpp_api.html#_CPPv4N5cudaq3 |
+| s18central_difference8gradientEv) | QPU15onRandomSeedSetENSt6size_tE) |
+| -   [cud                          | -   [cudaq::QPU::QPU (C++         |
+| aq::gradients::forward_difference |     functio                       |
+|     (C++                          | n)](api/languages/cpp_api.html#_C |
+|     class)](api/la                | PPv4N5cudaq3QPU3QPUENSt6size_tE), |
+| nguages/cpp_api.html#_CPPv4N5cuda |                                   |
+| q9gradients18forward_differenceE) |  [\[1\]](api/languages/cpp_api.ht |
+| -   [cudaq::gra                   | ml#_CPPv4N5cudaq3QPU3QPUERR3QPU), |
+| dients::forward_difference::clone |     [\[2\]](api/languages/cpp_    |
 |     (C++                          | api.html#_CPPv4N5cudaq3QPU3QPUEv) |
-|     class)](api/la                | -   [cudaq::QPU::setId (C++       |
-| nguages/cpp_api.html#_CPPv4N5cuda |     function                      |
-| q9gradients18forward_differenceE) | )](api/languages/cpp_api.html#_CP |
-| -   [cudaq::gra                   | Pv4N5cudaq3QPU5setIdENSt6size_tE) |
-| dients::forward_difference::clone | -   [cudaq::QPU::setShots (C++    |
+|     function)](api/languages      | -   [cudaq::QPU::setId (C++       |
+| /cpp_api.html#_CPPv4N5cudaq9gradi |     function                      |
+| ents18forward_difference5cloneEv) | )](api/languages/cpp_api.html#_CP |
+| -   [cudaq::gradi                 | Pv4N5cudaq3QPU5setIdENSt6size_tE) |
+| ents::forward_difference::compute | -   [cudaq::QPU::setShots (C++    |
 |     (C++                          |     f                             |
-|     function)](api/languages      | unction)](api/languages/cpp_api.h |
-| /cpp_api.html#_CPPv4N5cudaq9gradi | tml#_CPPv4N5cudaq3QPU8setShotsEi) |
-| ents18forward_difference5cloneEv) | -   [c                            |
-| -   [cudaq::gradi                 | udaq::QPU::shutdownExecutionQueue |
-| ents::forward_difference::compute |     (C++                          |
-|     (C++                          |     function)](api/l              |
-|     function)](                   | anguages/cpp_api.html#_CPPv4N5cud |
-| api/languages/cpp_api.html#_CPPv4 | aq3QPU22shutdownExecutionQueueEv) |
-| N5cudaq9gradients18forward_differ | -   [cudaq::QPU::\~QPU (C++       |
-| ence7computeERKNSt6vectorIdEERKNS |     function)](api/languages/cp   |
-| t8functionIFdNSt6vectorIdEEEEEd), | p_api.html#_CPPv4N5cudaq3QPUD0Ev) |
-|                                   | -   [cudaq::QPUState (C++         |
-|   [\[1\]](api/languages/cpp_api.h |     class)](api/languages/cpp_    |
-| tml#_CPPv4N5cudaq9gradients18forw | api.html#_CPPv4N5cudaq8QPUStateE) |
-| ard_difference7computeERKNSt6vect | -   [cudaq::qreg (C++             |
-| orIdEERNSt6vectorIdEERK7spin_opd) |     class)](api/lan               |
-| -   [cudaq::gradie                | guages/cpp_api.html#_CPPv4I_NSt6s |
-| nts::forward_difference::gradient | ize_tE_NSt6size_tEEN5cudaq4qregE) |
-|     (C++                          | -   [cudaq::qreg::back (C++       |
-|     functio                       |     function)                     |
-| n)](api/languages/cpp_api.html#_C | ](api/languages/cpp_api.html#_CPP |
-| PPv4I00EN5cudaq9gradients18forwar | v4N5cudaq4qreg4backENSt6size_tE), |
-| d_difference8gradientER7KernelT), |     [\[1\]](api/languages/cpp_ap  |
-|     [\[1\]](api/langua            | i.html#_CPPv4N5cudaq4qreg4backEv) |
-| ges/cpp_api.html#_CPPv4I00EN5cuda | -   [cudaq::qreg::begin (C++      |
-| q9gradients18forward_difference8g |                                   |
-| radientER7KernelTRR10ArgsMapper), |  function)](api/languages/cpp_api |
-|     [\[2\]](api/languages/cpp_    | .html#_CPPv4N5cudaq4qreg5beginEv) |
-| api.html#_CPPv4I00EN5cudaq9gradie | -   [cudaq::qreg::clear (C++      |
-| nts18forward_difference8gradientE |                                   |
-| RR13QuantumKernelRR10ArgsMapper), |  function)](api/languages/cpp_api |
-|     [\[3\]](api/languages/cpp     | .html#_CPPv4N5cudaq4qreg5clearEv) |
-| _api.html#_CPPv4N5cudaq9gradients | -   [cudaq::qreg::front (C++      |
-| 18forward_difference8gradientERRN |     function)]                    |
-| St8functionIFvNSt6vectorIdEEEEE), | (api/languages/cpp_api.html#_CPPv |
-|     [\[4\]](api/languages/cp      | 4N5cudaq4qreg5frontENSt6size_tE), |
-| p_api.html#_CPPv4N5cudaq9gradient |     [\[1\]](api/languages/cpp_api |
-| s18forward_difference8gradientEv) | .html#_CPPv4N5cudaq4qreg5frontEv) |
-| -   [                             | -   [cudaq::qreg::operator\[\]    |
-| cudaq::gradients::parameter_shift |     (C++                          |
-|     (C++                          |     functi                        |
-|     class)](api                   | on)](api/languages/cpp_api.html#_ |
-| /languages/cpp_api.html#_CPPv4N5c | CPPv4N5cudaq4qregixEKNSt6size_tE) |
-| udaq9gradients15parameter_shiftE) | -   [cudaq::qreg::qreg (C++       |
-| -   [cudaq::                      |     function)                     |
-| gradients::parameter_shift::clone | ](api/languages/cpp_api.html#_CPP |
-|     (C++                          | v4N5cudaq4qreg4qregENSt6size_tE), |
-|     function)](api/langua         |     [\[1\]](api/languages/cpp_ap  |
-| ges/cpp_api.html#_CPPv4N5cudaq9gr | i.html#_CPPv4N5cudaq4qreg4qregEv) |
-| adients15parameter_shift5cloneEv) | -   [cudaq::qreg::size (C++       |
-| -   [cudaq::gr                    |                                   |
-| adients::parameter_shift::compute |  function)](api/languages/cpp_api |
-|     (C++                          | .html#_CPPv4NK5cudaq4qreg4sizeEv) |
-|     function                      | -   [cudaq::qreg::slice (C++      |
-| )](api/languages/cpp_api.html#_CP |     function)](api/langu          |
-| Pv4N5cudaq9gradients15parameter_s | ages/cpp_api.html#_CPPv4N5cudaq4q |
-| hift7computeERKNSt6vectorIdEERKNS | reg5sliceENSt6size_tENSt6size_tE) |
-| t8functionIFdNSt6vectorIdEEEEEd), | -   [cudaq::qreg::value_type (C++ |
-|     [\[1\]](api/languages/cpp_ap  |                                   |
-| i.html#_CPPv4N5cudaq9gradients15p | type)](api/languages/cpp_api.html |
-| arameter_shift7computeERKNSt6vect | #_CPPv4N5cudaq4qreg10value_typeE) |
-| orIdEERNSt6vectorIdEERK7spin_opd) | -   [cudaq::qspan (C++            |
-| -   [cudaq::gra                   |     class)](api/lang              |
-| dients::parameter_shift::gradient | uages/cpp_api.html#_CPPv4I_NSt6si |
-|     (C++                          | ze_tE_NSt6size_tEEN5cudaq5qspanE) |
-|     func                          | -   [cudaq::QuakeValue (C++       |
-| tion)](api/languages/cpp_api.html |     class)](api/languages/cpp_api |
-| #_CPPv4I00EN5cudaq9gradients15par | .html#_CPPv4N5cudaq10QuakeValueE) |
-| ameter_shift8gradientER7KernelT), | -   [cudaq::Q                     |
-|     [\[1\]](api/lan               | uakeValue::canValidateNumElements |
-| guages/cpp_api.html#_CPPv4I00EN5c |     (C++                          |
-| udaq9gradients15parameter_shift8g |     function)](api/languages      |
-| radientER7KernelTRR10ArgsMapper), | /cpp_api.html#_CPPv4N5cudaq10Quak |
-|     [\[2\]](api/languages/c       | eValue22canValidateNumElementsEv) |
-| pp_api.html#_CPPv4I00EN5cudaq9gra | -                                 |
-| dients15parameter_shift8gradientE |  [cudaq::QuakeValue::constantSize |
-| RR13QuantumKernelRR10ArgsMapper), |     (C++                          |
-|     [\[3\]](api/languages/        |     function)](api                |
-| cpp_api.html#_CPPv4N5cudaq9gradie | /languages/cpp_api.html#_CPPv4N5c |
-| nts15parameter_shift8gradientERRN | udaq10QuakeValue12constantSizeEv) |
-| St8functionIFvNSt6vectorIdEEEEE), | -   [cudaq::QuakeValue::dump (C++ |
-|     [\[4\]](api/languages         |     function)](api/lan            |
-| /cpp_api.html#_CPPv4N5cudaq9gradi | guages/cpp_api.html#_CPPv4N5cudaq |
-| ents15parameter_shift8gradientEv) | 10QuakeValue4dumpERNSt7ostreamE), |
-| -   [cudaq::kernel_builder (C++   |     [\                            |
-|     clas                          | [1\]](api/languages/cpp_api.html# |
-| s)](api/languages/cpp_api.html#_C | _CPPv4N5cudaq10QuakeValue4dumpEv) |
-| PPv4IDpEN5cudaq14kernel_builderE) | -   [cudaq                        |
-| -   [c                            | ::QuakeValue::getRequiredElements |
-| udaq::kernel_builder::constantVal |     (C++                          |
-|     (C++                          |     function)](api/langua         |
-|     function)](api/la             | ges/cpp_api.html#_CPPv4N5cudaq10Q |
-| nguages/cpp_api.html#_CPPv4N5cuda | uakeValue19getRequiredElementsEv) |
-| q14kernel_builder11constantValEd) | -   [cudaq::QuakeValue::getValue  |
-| -                                 |     (C++                          |
-|  [cudaq::kernel_builder::detector |     function)]                    |
+|     function)](                   | unction)](api/languages/cpp_api.h |
+| api/languages/cpp_api.html#_CPPv4 | tml#_CPPv4N5cudaq3QPU8setShotsEi) |
+| N5cudaq9gradients18forward_differ | -   [c                            |
+| ence7computeERKNSt6vectorIdEERKNS | udaq::QPU::shutdownExecutionQueue |
+| t8functionIFdNSt6vectorIdEEEEEd), |     (C++                          |
+|                                   |     function)](api/l              |
+|   [\[1\]](api/languages/cpp_api.h | anguages/cpp_api.html#_CPPv4N5cud |
+| tml#_CPPv4N5cudaq9gradients18forw | aq3QPU22shutdownExecutionQueueEv) |
+| ard_difference7computeERKNSt6vect | -   [cudaq::QPU::\~QPU (C++       |
+| orIdEERNSt6vectorIdEERK7spin_opd) |     function)](api/languages/cp   |
+| -   [cudaq::gradie                | p_api.html#_CPPv4N5cudaq3QPUD0Ev) |
+| nts::forward_difference::gradient | -   [cudaq::QPUState (C++         |
+|     (C++                          |     class)](api/languages/cpp_    |
+|     functio                       | api.html#_CPPv4N5cudaq8QPUStateE) |
+| n)](api/languages/cpp_api.html#_C | -   [cudaq::qreg (C++             |
+| PPv4I00EN5cudaq9gradients18forwar |     class)](api/lan               |
+| d_difference8gradientER7KernelT), | guages/cpp_api.html#_CPPv4I_NSt6s |
+|     [\[1\]](api/langua            | ize_tE_NSt6size_tEEN5cudaq4qregE) |
+| ges/cpp_api.html#_CPPv4I00EN5cuda | -   [cudaq::qreg::back (C++       |
+| q9gradients18forward_difference8g |     function)                     |
+| radientER7KernelTRR10ArgsMapper), | ](api/languages/cpp_api.html#_CPP |
+|     [\[2\]](api/languages/cpp_    | v4N5cudaq4qreg4backENSt6size_tE), |
+| api.html#_CPPv4I00EN5cudaq9gradie |     [\[1\]](api/languages/cpp_ap  |
+| nts18forward_difference8gradientE | i.html#_CPPv4N5cudaq4qreg4backEv) |
+| RR13QuantumKernelRR10ArgsMapper), | -   [cudaq::qreg::begin (C++      |
+|     [\[3\]](api/languages/cpp     |                                   |
+| _api.html#_CPPv4N5cudaq9gradients |  function)](api/languages/cpp_api |
+| 18forward_difference8gradientERRN | .html#_CPPv4N5cudaq4qreg5beginEv) |
+| St8functionIFvNSt6vectorIdEEEEE), | -   [cudaq::qreg::clear (C++      |
+|     [\[4\]](api/languages/cp      |                                   |
+| p_api.html#_CPPv4N5cudaq9gradient |  function)](api/languages/cpp_api |
+| s18forward_difference8gradientEv) | .html#_CPPv4N5cudaq4qreg5clearEv) |
+| -   [                             | -   [cudaq::qreg::front (C++      |
+| cudaq::gradients::parameter_shift |     function)]                    |
 |     (C++                          | (api/languages/cpp_api.html#_CPPv |
-|                                   | 4NK5cudaq10QuakeValue8getValueEv) |
-|    function)](api/languages/cpp_a | -   [cudaq::QuakeValue::inverse   |
-| pi.html#_CPPv4IDpEN5cudaq14kernel |     (C++                          |
-| _builder8detectorEvDpRR8MeasArgs) |     function)                     |
-| -                                 | ](api/languages/cpp_api.html#_CPP |
-| [cudaq::kernel_builder::detectors | v4NK5cudaq10QuakeValue7inverseEv) |
-|     (C++                          | -                                 |
-|     func                          |    [cudaq::QuakeValue::isSequence |
+|     class)](api                   | 4N5cudaq4qreg5frontENSt6size_tE), |
+| /languages/cpp_api.html#_CPPv4N5c |     [\[1\]](api/languages/cpp_api |
+| udaq9gradients15parameter_shiftE) | .html#_CPPv4N5cudaq4qreg5frontEv) |
+| -   [cudaq::                      | -   [cudaq::qreg::operator\[\]    |
+| gradients::parameter_shift::clone |     (C++                          |
+|     (C++                          |     functi                        |
+|     function)](api/langua         | on)](api/languages/cpp_api.html#_ |
+| ges/cpp_api.html#_CPPv4N5cudaq9gr | CPPv4N5cudaq4qregixEKNSt6size_tE) |
+| adients15parameter_shift5cloneEv) | -   [cudaq::qreg::qreg (C++       |
+| -   [cudaq::gr                    |     function)                     |
+| adients::parameter_shift::compute | ](api/languages/cpp_api.html#_CPP |
+|     (C++                          | v4N5cudaq4qreg4qregENSt6size_tE), |
+|     function                      |     [\[1\]](api/languages/cpp_ap  |
+| )](api/languages/cpp_api.html#_CP | i.html#_CPPv4N5cudaq4qreg4qregEv) |
+| Pv4N5cudaq9gradients15parameter_s | -   [cudaq::qreg::size (C++       |
+| hift7computeERKNSt6vectorIdEERKNS |                                   |
+| t8functionIFdNSt6vectorIdEEEEEd), |  function)](api/languages/cpp_api |
+|     [\[1\]](api/languages/cpp_ap  | .html#_CPPv4NK5cudaq4qreg4sizeEv) |
+| i.html#_CPPv4N5cudaq9gradients15p | -   [cudaq::qreg::slice (C++      |
+| arameter_shift7computeERKNSt6vect |     function)](api/langu          |
+| orIdEERNSt6vectorIdEERK7spin_opd) | ages/cpp_api.html#_CPPv4N5cudaq4q |
+| -   [cudaq::gra                   | reg5sliceENSt6size_tENSt6size_tE) |
+| dients::parameter_shift::gradient | -   [cudaq::qreg::value_type (C++ |
+|     (C++                          |                                   |
+|     func                          | type)](api/languages/cpp_api.html |
+| tion)](api/languages/cpp_api.html | #_CPPv4N5cudaq4qreg10value_typeE) |
+| #_CPPv4I00EN5cudaq9gradients15par | -   [cudaq::qspan (C++            |
+| ameter_shift8gradientER7KernelT), |     class)](api/lang              |
+|     [\[1\]](api/lan               | uages/cpp_api.html#_CPPv4I_NSt6si |
+| guages/cpp_api.html#_CPPv4I00EN5c | ze_tE_NSt6size_tEEN5cudaq5qspanE) |
+| udaq9gradients15parameter_shift8g | -   [cudaq::QuakeValue (C++       |
+| radientER7KernelTRR10ArgsMapper), |     class)](api/languages/cpp_api |
+|     [\[2\]](api/languages/c       | .html#_CPPv4N5cudaq10QuakeValueE) |
+| pp_api.html#_CPPv4I00EN5cudaq9gra | -   [cudaq::Q                     |
+| dients15parameter_shift8gradientE | uakeValue::canValidateNumElements |
+| RR13QuantumKernelRR10ArgsMapper), |     (C++                          |
+|     [\[3\]](api/languages/        |     function)](api/languages      |
+| cpp_api.html#_CPPv4N5cudaq9gradie | /cpp_api.html#_CPPv4N5cudaq10Quak |
+| nts15parameter_shift8gradientERRN | eValue22canValidateNumElementsEv) |
+| St8functionIFvNSt6vectorIdEEEEE), | -                                 |
+|     [\[4\]](api/languages         |  [cudaq::QuakeValue::constantSize |
+| /cpp_api.html#_CPPv4N5cudaq9gradi |     (C++                          |
+| ents15parameter_shift8gradientEv) |     function)](api                |
+| -   [cudaq::kernel_builder (C++   | /languages/cpp_api.html#_CPPv4N5c |
+|     clas                          | udaq10QuakeValue12constantSizeEv) |
+| s)](api/languages/cpp_api.html#_C | -   [cudaq::QuakeValue::dump (C++ |
+| PPv4IDpEN5cudaq14kernel_builderE) |     function)](api/lan            |
+| -   [c                            | guages/cpp_api.html#_CPPv4N5cudaq |
+| udaq::kernel_builder::constantVal | 10QuakeValue4dumpERNSt7ostreamE), |
+|     (C++                          |     [\                            |
+|     function)](api/la             | [1\]](api/languages/cpp_api.html# |
+| nguages/cpp_api.html#_CPPv4N5cuda | _CPPv4N5cudaq10QuakeValue4dumpEv) |
+| q14kernel_builder11constantValEd) | -   [cudaq                        |
+| -                                 | ::QuakeValue::getRequiredElements |
+|  [cudaq::kernel_builder::detector |     (C++                          |
+|     (C++                          |     function)](api/langua         |
+|                                   | ges/cpp_api.html#_CPPv4N5cudaq10Q |
+|    function)](api/languages/cpp_a | uakeValue19getRequiredElementsEv) |
+| pi.html#_CPPv4IDpEN5cudaq14kernel | -   [cudaq::QuakeValue::getValue  |
+| _builder8detectorEvDpRR8MeasArgs) |     (C++                          |
+| -                                 |     function)]                    |
+| [cudaq::kernel_builder::detectors | (api/languages/cpp_api.html#_CPPv |
+|     (C++                          | 4NK5cudaq10QuakeValue8getValueEv) |
+|     func                          | -   [cudaq::QuakeValue::inverse   |
 | tion)](api/languages/cpp_api.html |     (C++                          |
-| #_CPPv4N5cudaq14kernel_builder9de |     function)](a                  |
-| tectorsE10QuakeValue10QuakeValue) | pi/languages/cpp_api.html#_CPPv4N |
-| -   [cu                           | 5cudaq10QuakeValue10isSequenceEv) |
+| #_CPPv4N5cudaq14kernel_builder9de |     function)                     |
+| tectorsE10QuakeValue10QuakeValue) | ](api/languages/cpp_api.html#_CPP |
+| -   [cu                           | v4NK5cudaq10QuakeValue7inverseEv) |
 | daq::kernel_builder::getArguments | -                                 |
+|     (C++                          |    [cudaq::QuakeValue::isSequence |
+|     function)](api/lan            |     (C++                          |
+| guages/cpp_api.html#_CPPv4N5cudaq |     function)](a                  |
+| 14kernel_builder12getArgumentsEv) | pi/languages/cpp_api.html#_CPPv4N |
+| -   [cu                           | 5cudaq10QuakeValue10isSequenceEv) |
+| daq::kernel_builder::getNumParams | -                                 |
 |     (C++                          |    [cudaq::QuakeValue::operator\* |
 |     function)](api/lan            |     (C++                          |
 | guages/cpp_api.html#_CPPv4N5cudaq |     function)](api                |
-| 14kernel_builder12getArgumentsEv) | /languages/cpp_api.html#_CPPv4N5c |
-| -   [cu                           | udaq10QuakeValuemlE10QuakeValue), |
-| daq::kernel_builder::getNumParams |                                   |
+| 14kernel_builder12getNumParamsEv) | /languages/cpp_api.html#_CPPv4N5c |
+| -   [cud                          | udaq10QuakeValuemlE10QuakeValue), |
+| aq::kernel_builder::isArgSequence |                                   |
 |     (C++                          | [\[1\]](api/languages/cpp_api.htm |
-|     function)](api/lan            | l#_CPPv4N5cudaq10QuakeValuemlEKd) |
-| guages/cpp_api.html#_CPPv4N5cudaq | -   [cudaq::QuakeValue::operator+ |
-| 14kernel_builder12getNumParamsEv) |     (C++                          |
-| -   [cud                          |     function)](api                |
-| aq::kernel_builder::isArgSequence | /languages/cpp_api.html#_CPPv4N5c |
+|     function)](api/languages/cpp_ | l#_CPPv4N5cudaq10QuakeValuemlEKd) |
+| api.html#_CPPv4N5cudaq14kernel_bu | -   [cudaq::QuakeValue::operator+ |
+| ilder13isArgSequenceENSt6size_tE) |     (C++                          |
+| -   [cuda                         |     function)](api                |
+| q::kernel_builder::kernel_builder | /languages/cpp_api.html#_CPPv4N5c |
 |     (C++                          | udaq10QuakeValueplE10QuakeValue), |
-|     function)](api/languages/cpp_ |     [                             |
-| api.html#_CPPv4N5cudaq14kernel_bu | \[1\]](api/languages/cpp_api.html |
-| ilder13isArgSequenceENSt6size_tE) | #_CPPv4N5cudaq10QuakeValueplEKd), |
-| -   [cuda                         |                                   |
-| q::kernel_builder::kernel_builder | [\[2\]](api/languages/cpp_api.htm |
-|     (C++                          | l#_CPPv4N5cudaq10QuakeValueplEKi) |
-|     function)](api/languages/cpp  | -   [cudaq::QuakeValue::operator- |
-| _api.html#_CPPv4N5cudaq14kernel_b |     (C++                          |
-| uilder14kernel_builderERNSt6vecto |     function)](api                |
-| rIN6detail17KernelBuilderTypeEEE) | /languages/cpp_api.html#_CPPv4N5c |
-| -   [cudaq::k                     | udaq10QuakeValuemiE10QuakeValue), |
-| ernel_builder::logical_observable |     [                             |
-|     (C++                          | \[1\]](api/languages/cpp_api.html |
-|     function)                     | #_CPPv4N5cudaq10QuakeValuemiEKd), |
-| ](api/languages/cpp_api.html#_CPP |     [                             |
-| v4IDpEN5cudaq14kernel_builder18lo | \[2\]](api/languages/cpp_api.html |
-| gical_observableEvDpRR8MeasArgs), | #_CPPv4N5cudaq10QuakeValuemiEKi), |
-|     [\[1\]](ap                    |                                   |
-| i/languages/cpp_api.html#_CPPv4N5 | [\[3\]](api/languages/cpp_api.htm |
-| cudaq14kernel_builder18logical_ob | l#_CPPv4NK5cudaq10QuakeValuemiEv) |
-| servableE10QuakeValueNSt6size_tE) | -   [cudaq::QuakeValue::operator/ |
-| -   [cudaq::kernel_builder::name  |     (C++                          |
+|     function)](api/languages/cpp  |     [                             |
+| _api.html#_CPPv4N5cudaq14kernel_b | \[1\]](api/languages/cpp_api.html |
+| uilder14kernel_builderERNSt6vecto | #_CPPv4N5cudaq10QuakeValueplEKd), |
+| rIN6detail17KernelBuilderTypeEEE) |                                   |
+| -   [cudaq::k                     | [\[2\]](api/languages/cpp_api.htm |
+| ernel_builder::logical_observable | l#_CPPv4N5cudaq10QuakeValueplEKi) |
+|     (C++                          | -   [cudaq::QuakeValue::operator- |
+|     function)                     |     (C++                          |
+| ](api/languages/cpp_api.html#_CPP |     function)](api                |
+| v4IDpEN5cudaq14kernel_builder18lo | /languages/cpp_api.html#_CPPv4N5c |
+| gical_observableEvDpRR8MeasArgs), | udaq10QuakeValuemiE10QuakeValue), |
+|     [\[1\]](ap                    |     [                             |
+| i/languages/cpp_api.html#_CPPv4N5 | \[1\]](api/languages/cpp_api.html |
+| cudaq14kernel_builder18logical_ob | #_CPPv4N5cudaq10QuakeValuemiEKd), |
+| servableE10QuakeValueNSt6size_tE) |     [                             |
+| -   [cudaq::kernel_builder::name  | \[2\]](api/languages/cpp_api.html |
+|     (C++                          | #_CPPv4N5cudaq10QuakeValuemiEKi), |
+|     function)                     |                                   |
+| ](api/languages/cpp_api.html#_CPP | [\[3\]](api/languages/cpp_api.htm |
+| v4N5cudaq14kernel_builder4nameEv) | l#_CPPv4NK5cudaq10QuakeValuemiEv) |
+| -                                 | -   [cudaq::QuakeValue::operator/ |
+|    [cudaq::kernel_builder::qalloc |     (C++                          |
 |     (C++                          |     function)](api                |
-|     function)                     | /languages/cpp_api.html#_CPPv4N5c |
-| ](api/languages/cpp_api.html#_CPP | udaq10QuakeValuedvE10QuakeValue), |
-| v4N5cudaq14kernel_builder4nameEv) |                                   |
-| -                                 | [\[1\]](api/languages/cpp_api.htm |
-|    [cudaq::kernel_builder::qalloc | l#_CPPv4N5cudaq10QuakeValuedvEKd) |
+|     function)](api/language       | /languages/cpp_api.html#_CPPv4N5c |
+| s/cpp_api.html#_CPPv4N5cudaq14ker | udaq10QuakeValuedvE10QuakeValue), |
+| nel_builder6qallocE10QuakeValue), |                                   |
+|     [\[1\]](api/language          | [\[1\]](api/languages/cpp_api.htm |
+| s/cpp_api.html#_CPPv4N5cudaq14ker | l#_CPPv4N5cudaq10QuakeValuedvEKd) |
+| nel_builder6qallocEKNSt6size_tE), | -                                 |
+|     [\[2                          |  [cudaq::QuakeValue::operator\[\] |
+| \]](api/languages/cpp_api.html#_C |     (C++                          |
+| PPv4N5cudaq14kernel_builder6qallo |     function)](api                |
+| cERNSt6vectorINSt7complexIdEEEE), | /languages/cpp_api.html#_CPPv4N5c |
+|     [\[3\]](                      | udaq10QuakeValueixEKNSt6size_tE), |
+| api/languages/cpp_api.html#_CPPv4 |     [\[1\]](api/                  |
+| N5cudaq14kernel_builder6qallocEv) | languages/cpp_api.html#_CPPv4N5cu |
+| -   [cudaq::kernel_builder::swap  | daq10QuakeValueixERK10QuakeValue) |
 |     (C++                          | -                                 |
-|     function)](api/language       |  [cudaq::QuakeValue::operator\[\] |
-| s/cpp_api.html#_CPPv4N5cudaq14ker |     (C++                          |
-| nel_builder6qallocE10QuakeValue), |     function)](api                |
-|     [\[1\]](api/language          | /languages/cpp_api.html#_CPPv4N5c |
-| s/cpp_api.html#_CPPv4N5cudaq14ker | udaq10QuakeValueixEKNSt6size_tE), |
-| nel_builder6qallocEKNSt6size_tE), |     [\[1\]](api/                  |
-|     [\[2                          | languages/cpp_api.html#_CPPv4N5cu |
-| \]](api/languages/cpp_api.html#_C | daq10QuakeValueixERK10QuakeValue) |
-| PPv4N5cudaq14kernel_builder6qallo | -                                 |
-| cERNSt6vectorINSt7complexIdEEEE), |    [cudaq::QuakeValue::QuakeValue |
-|     [\[3\]](                      |     (C++                          |
-| api/languages/cpp_api.html#_CPPv4 |     function)](api/languag        |
-| N5cudaq14kernel_builder6qallocEv) | es/cpp_api.html#_CPPv4N5cudaq10Qu |
-| -   [cudaq::kernel_builder::swap  | akeValue10QuakeValueERN4mlir20Imp |
-|     (C++                          | licitLocOpBuilderEN4mlir5ValueE), |
-|     function)](api/language       |     [\[1\]                        |
-| s/cpp_api.html#_CPPv4I00EN5cudaq1 | ](api/languages/cpp_api.html#_CPP |
-| 4kernel_builder4swapEvRK10QuakeVa | v4N5cudaq10QuakeValue10QuakeValue |
-| lueRK10QuakeValueRK10QuakeValue), | ERN4mlir20ImplicitLocOpBuilderEd) |
-|                                   | -   [cudaq::QuakeValue::size (C++ |
-| [\[1\]](api/languages/cpp_api.htm |     funct                         |
-| l#_CPPv4I00EN5cudaq14kernel_build | ion)](api/languages/cpp_api.html# |
-| er4swapEvRKNSt6vectorI10QuakeValu | _CPPv4N5cudaq10QuakeValue4sizeEv) |
-| eEERK10QuakeValueRK10QuakeValue), | -   [cudaq::QuakeValue::slice     |
-|                                   |     (C++                          |
-| [\[2\]](api/languages/cpp_api.htm |     function)](api/languages/cpp_ |
-| l#_CPPv4N5cudaq14kernel_builder4s | api.html#_CPPv4N5cudaq10QuakeValu |
-| wapERK10QuakeValueRK10QuakeValue) | e5sliceEKNSt6size_tEKNSt6size_tE) |
-| -   [cudaq::KernelExecutionTask   | -   [cudaq::quantum_platform (C++ |
-|     (C++                          |     cl                            |
-|     type                          | ass)](api/languages/cpp_api.html# |
-| )](api/languages/cpp_api.html#_CP | _CPPv4N5cudaq16quantum_platformE) |
-| Pv4N5cudaq19KernelExecutionTaskE) | -   [cudaq:                       |
-| -   [cudaq::KernelThunkResultType | :quantum_platform::beginExecution |
-|     (C++                          |     (C++                          |
-|     struct)]                      |     function)](api/languag        |
-| (api/languages/cpp_api.html#_CPPv | es/cpp_api.html#_CPPv4N5cudaq16qu |
-| 4N5cudaq21KernelThunkResultTypeE) | antum_platform14beginExecutionEv) |
-| -   [cudaq::KernelThunkType (C++  | -   [cudaq::quantum_pl            |
-|                                   | atform::configureExecutionContext |
+|     function)](api/language       |    [cudaq::QuakeValue::QuakeValue |
+| s/cpp_api.html#_CPPv4I00EN5cudaq1 |     (C++                          |
+| 4kernel_builder4swapEvRK10QuakeVa |     function)](api/languag        |
+| lueRK10QuakeValueRK10QuakeValue), | es/cpp_api.html#_CPPv4N5cudaq10Qu |
+|                                   | akeValue10QuakeValueERN4mlir20Imp |
+| [\[1\]](api/languages/cpp_api.htm | licitLocOpBuilderEN4mlir5ValueE), |
+| l#_CPPv4I00EN5cudaq14kernel_build |     [\[1\]                        |
+| er4swapEvRKNSt6vectorI10QuakeValu | ](api/languages/cpp_api.html#_CPP |
+| eEERK10QuakeValueRK10QuakeValue), | v4N5cudaq10QuakeValue10QuakeValue |
+|                                   | ERN4mlir20ImplicitLocOpBuilderEd) |
+| [\[2\]](api/languages/cpp_api.htm | -   [cudaq::QuakeValue::size (C++ |
+| l#_CPPv4N5cudaq14kernel_builder4s |     funct                         |
+| wapERK10QuakeValueRK10QuakeValue) | ion)](api/languages/cpp_api.html# |
+| -   [cudaq::KernelExecutionTask   | _CPPv4N5cudaq10QuakeValue4sizeEv) |
+|     (C++                          | -   [cudaq::QuakeValue::slice     |
+|     type                          |     (C++                          |
+| )](api/languages/cpp_api.html#_CP |     function)](api/languages/cpp_ |
+| Pv4N5cudaq19KernelExecutionTaskE) | api.html#_CPPv4N5cudaq10QuakeValu |
+| -   [cudaq::KernelThunkResultType | e5sliceEKNSt6size_tEKNSt6size_tE) |
+|     (C++                          | -   [cudaq::quantum_platform (C++ |
+|     struct)]                      |     cl                            |
+| (api/languages/cpp_api.html#_CPPv | ass)](api/languages/cpp_api.html# |
+| 4N5cudaq21KernelThunkResultTypeE) | _CPPv4N5cudaq16quantum_platformE) |
+| -   [cudaq::KernelThunkType (C++  | -   [cudaq:                       |
+|                                   | :quantum_platform::beginExecution |
 | type)](api/languages/cpp_api.html |     (C++                          |
-| #_CPPv4N5cudaq15KernelThunkTypeE) |     function)](api/lang           |
-| -   [cudaq::kraus_channel (C++    | uages/cpp_api.html#_CPPv4NK5cudaq |
-|                                   | 16quantum_platform25configureExec |
-|  class)](api/languages/cpp_api.ht | utionContextER16ExecutionContext) |
-| ml#_CPPv4N5cudaq13kraus_channelE) | -   [cuda                         |
-| -   [cudaq::kraus_channel::empty  | q::quantum_platform::endExecution |
+| #_CPPv4N5cudaq15KernelThunkTypeE) |     function)](api/languag        |
+| -   [cudaq::kraus_channel (C++    | es/cpp_api.html#_CPPv4N5cudaq16qu |
+|                                   | antum_platform14beginExecutionEv) |
+|  class)](api/languages/cpp_api.ht | -   [cudaq::quantum_pl            |
+| ml#_CPPv4N5cudaq13kraus_channelE) | atform::configureExecutionContext |
+| -   [cudaq::kraus_channel::empty  |     (C++                          |
+|     (C++                          |     function)](api/lang           |
+|     function)]                    | uages/cpp_api.html#_CPPv4NK5cudaq |
+| (api/languages/cpp_api.html#_CPPv | 16quantum_platform25configureExec |
+| 4NK5cudaq13kraus_channel5emptyEv) | utionContextER16ExecutionContext) |
+| -   [cudaq::kraus_c               | -   [cuda                         |
+| hannel::generateUnitaryParameters | q::quantum_platform::endExecution |
 |     (C++                          |     (C++                          |
-|     function)]                    |     function)](api/langu          |
-| (api/languages/cpp_api.html#_CPPv | ages/cpp_api.html#_CPPv4N5cudaq16 |
-| 4NK5cudaq13kraus_channel5emptyEv) | quantum_platform12endExecutionEv) |
-| -   [cudaq::kraus_c               | -   [cudaq::q                     |
-| hannel::generateUnitaryParameters | uantum_platform::enqueueAsyncTask |
-|     (C++                          |     (C++                          |
-|                                   |     function)](api/languages/     |
-|    function)](api/languages/cpp_a | cpp_api.html#_CPPv4N5cudaq16quant |
-| pi.html#_CPPv4N5cudaq13kraus_chan | um_platform16enqueueAsyncTaskEKNS |
-| nel25generateUnitaryParametersEv) | t6size_tER19KernelExecutionTask), |
-| -                                 |     [\[1\]](api/languag           |
-|    [cudaq::kraus_channel::get_ops | es/cpp_api.html#_CPPv4N5cudaq16qu |
+|                                   |     function)](api/langu          |
+|    function)](api/languages/cpp_a | ages/cpp_api.html#_CPPv4N5cudaq16 |
+| pi.html#_CPPv4N5cudaq13kraus_chan | quantum_platform12endExecutionEv) |
+| nel25generateUnitaryParametersEv) | -   [cudaq::q                     |
+| -                                 | uantum_platform::enqueueAsyncTask |
+|    [cudaq::kraus_channel::get_ops |     (C++                          |
+|     (C++                          |     function)](api/languages/     |
+|     function)](a                  | cpp_api.html#_CPPv4N5cudaq16quant |
+| pi/languages/cpp_api.html#_CPPv4N | um_platform16enqueueAsyncTaskEKNS |
+| K5cudaq13kraus_channel7get_opsEv) | t6size_tER19KernelExecutionTask), |
+| -   [cud                          |     [\[1\]](api/languag           |
+| aq::kraus_channel::identity_flags | es/cpp_api.html#_CPPv4N5cudaq16qu |
 |     (C++                          | antum_platform16enqueueAsyncTaskE |
-|     function)](a                  | KNSt6size_tERNSt8functionIFvvEEE) |
-| pi/languages/cpp_api.html#_CPPv4N | -   [cudaq::quantum_p             |
-| K5cudaq13kraus_channel7get_opsEv) | latform::finalizeExecutionContext |
+|     member)](api/lan              | KNSt6size_tERNSt8functionIFvvEEE) |
+| guages/cpp_api.html#_CPPv4N5cudaq | -   [cudaq::quantum_p             |
+| 13kraus_channel14identity_flagsE) | latform::finalizeExecutionContext |
 | -   [cud                          |     (C++                          |
-| aq::kraus_channel::identity_flags |     function)](api/languages/c    |
+| aq::kraus_channel::is_identity_op |     function)](api/languages/c    |
 |     (C++                          | pp_api.html#_CPPv4NK5cudaq16quant |
-|     member)](api/lan              | um_platform24finalizeExecutionCon |
-| guages/cpp_api.html#_CPPv4N5cudaq | textERN5cudaq16ExecutionContextE) |
-| 13kraus_channel14identity_flagsE) | -   [cudaq::qua                   |
-| -   [cud                          | ntum_platform::get_codegen_config |
-| aq::kraus_channel::is_identity_op |     (C++                          |
-|     (C++                          |     function)](api/languages/c    |
-|                                   | pp_api.html#_CPPv4N5cudaq16quantu |
-|    function)](api/languages/cpp_a | m_platform18get_codegen_configEv) |
-| pi.html#_CPPv4NK5cudaq13kraus_cha | -   [c                            |
-| nnel14is_identity_opENSt6size_tE) | udaq::quantum_platform::get_noise |
+|                                   | um_platform24finalizeExecutionCon |
+|    function)](api/languages/cpp_a | textERN5cudaq16ExecutionContextE) |
+| pi.html#_CPPv4NK5cudaq13kraus_cha | -   [cudaq::qua                   |
+| nnel14is_identity_opENSt6size_tE) | ntum_platform::get_codegen_config |
 | -   [cudaq::                      |     (C++                          |
 | kraus_channel::is_unitary_mixture |     function)](api/languages/c    |
 |     (C++                          | pp_api.html#_CPPv4N5cudaq16quantu |
-|     function)](api/languages      | m_platform9get_noiseENSt6size_tE) |
-| /cpp_api.html#_CPPv4NK5cudaq13kra | -   [cudaq::qua                   |
-| us_channel18is_unitary_mixtureEv) | ntum_platform::get_runtime_target |
+|     function)](api/languages      | m_platform18get_codegen_configEv) |
+| /cpp_api.html#_CPPv4NK5cudaq13kra | -   [c                            |
+| us_channel18is_unitary_mixtureEv) | udaq::quantum_platform::get_noise |
 | -   [cu                           |     (C++                          |
-| daq::kraus_channel::kraus_channel |     function)](api/languages/cp   |
-|     (C++                          | p_api.html#_CPPv4NK5cudaq16quantu |
-|     function)](api/lang           | m_platform18get_runtime_targetEv) |
-| uages/cpp_api.html#_CPPv4IDpEN5cu | -   [cud                          |
-| daq13kraus_channel13kraus_channel | aq::quantum_platform::is_emulated |
+| daq::kraus_channel::kraus_channel |     function)](api/languages/c    |
+|     (C++                          | pp_api.html#_CPPv4N5cudaq16quantu |
+|     function)](api/lang           | m_platform9get_noiseENSt6size_tE) |
+| uages/cpp_api.html#_CPPv4IDpEN5cu | -   [cudaq::qua                   |
+| daq13kraus_channel13kraus_channel | ntum_platform::get_runtime_target |
 | EDpRRNSt16initializer_listI1TEE), |     (C++                          |
-|                                   |                                   |
-|  [\[1\]](api/languages/cpp_api.ht |    function)](api/languages/cpp_a |
-| ml#_CPPv4N5cudaq13kraus_channel13 | pi.html#_CPPv4NK5cudaq16quantum_p |
-| kraus_channelERK13kraus_channel), | latform11is_emulatedENSt6size_tE) |
-|     [\[2\]                        | -   [cudaq::                      |
-| ](api/languages/cpp_api.html#_CPP | quantum_platform::is_library_mode |
-| v4N5cudaq13kraus_channel13kraus_c |     (C++                          |
-| hannelERKNSt6vectorI8kraus_opEE), |     function)](api/languages      |
-|     [\[3\]                        | /cpp_api.html#_CPPv4NK5cudaq16qua |
-| ](api/languages/cpp_api.html#_CPP | ntum_platform15is_library_modeEv) |
-| v4N5cudaq13kraus_channel13kraus_c | -   [c                            |
-| hannelERRNSt6vectorI8kraus_opEE), | udaq::quantum_platform::is_remote |
+|                                   |     function)](api/languages/cp   |
+|  [\[1\]](api/languages/cpp_api.ht | p_api.html#_CPPv4NK5cudaq16quantu |
+| ml#_CPPv4N5cudaq13kraus_channel13 | m_platform18get_runtime_targetEv) |
+| kraus_channelERK13kraus_channel), | -   [cud                          |
+|     [\[2\]                        | aq::quantum_platform::is_emulated |
+| ](api/languages/cpp_api.html#_CPP |     (C++                          |
+| v4N5cudaq13kraus_channel13kraus_c |                                   |
+| hannelERKNSt6vectorI8kraus_opEE), |    function)](api/languages/cpp_a |
+|     [\[3\]                        | pi.html#_CPPv4NK5cudaq16quantum_p |
+| ](api/languages/cpp_api.html#_CPP | latform11is_emulatedENSt6size_tE) |
+| v4N5cudaq13kraus_channel13kraus_c | -   [cudaq::                      |
+| hannelERRNSt6vectorI8kraus_opEE), | quantum_platform::is_library_mode |
 |     [\[4\]](api/lan               |     (C++                          |
-| guages/cpp_api.html#_CPPv4N5cudaq |     function)](api/languages/cp   |
-| 13kraus_channel13kraus_channelEv) | p_api.html#_CPPv4NK5cudaq16quantu |
-| -                                 | m_platform9is_remoteENSt6size_tE) |
-| [cudaq::kraus_channel::noise_type | -   [cuda                         |
-|     (C++                          | q::quantum_platform::is_simulator |
+| guages/cpp_api.html#_CPPv4N5cudaq |     function)](api/languages      |
+| 13kraus_channel13kraus_channelEv) | /cpp_api.html#_CPPv4NK5cudaq16qua |
+| -                                 | ntum_platform15is_library_modeEv) |
+| [cudaq::kraus_channel::noise_type | -   [c                            |
+|     (C++                          | udaq::quantum_platform::is_remote |
 |     member)](api                  |     (C++                          |
-| /languages/cpp_api.html#_CPPv4N5c |                                   |
-| udaq13kraus_channel10noise_typeE) |   function)](api/languages/cpp_ap |
-| -                                 | i.html#_CPPv4NK5cudaq16quantum_pl |
-|   [cudaq::kraus_channel::op_names | atform12is_simulatorENSt6size_tE) |
-|     (C++                          | -   [cudaq:                       |
-|     member)](                     | :quantum_platform::list_platforms |
-| api/languages/cpp_api.html#_CPPv4 |     (C++                          |
-| N5cudaq13kraus_channel8op_namesE) |     function)](api/languag        |
-| -                                 | es/cpp_api.html#_CPPv4N5cudaq16qu |
-|  [cudaq::kraus_channel::operator= | antum_platform14list_platformsEv) |
-|     (C++                          | -                                 |
-|     function)](api/langua         |    [cudaq::quantum_platform::name |
-| ges/cpp_api.html#_CPPv4N5cudaq13k |     (C++                          |
-| raus_channelaSERK13kraus_channel) |     function)](a                  |
-| -   [c                            | pi/languages/cpp_api.html#_CPPv4N |
-| udaq::kraus_channel::operator\[\] | K5cudaq16quantum_platform4nameEv) |
-|     (C++                          | -   [                             |
-|     function)](api/l              | cudaq::quantum_platform::num_qpus |
-| anguages/cpp_api.html#_CPPv4N5cud |     (C++                          |
-| aq13kraus_channelixEKNSt6size_tE) |     function)](api/l              |
-| -                                 | anguages/cpp_api.html#_CPPv4NK5cu |
-| [cudaq::kraus_channel::parameters | daq16quantum_platform8num_qpusEv) |
-|     (C++                          | -   [cudaq::                      |
-|     member)](api                  | quantum_platform::onRandomSeedSet |
-| /languages/cpp_api.html#_CPPv4N5c |     (C++                          |
-| udaq13kraus_channel10parametersE) |                                   |
-| -   [cudaq::krau                  | function)](api/languages/cpp_api. |
-| s_channel::populateDefaultOpNames | html#_CPPv4N5cudaq16quantum_platf |
-|     (C++                          | orm15onRandomSeedSetENSt6size_tE) |
-|     function)](api/languages/cp   | -   [cudaq::q                     |
-| p_api.html#_CPPv4N5cudaq13kraus_c | uantum_platform::prepareExecution |
-| hannel22populateDefaultOpNamesEv) |     (C++                          |
-| -   [cu                           |     fu                            |
-| daq::kraus_channel::probabilities | nction)](api/languages/cpp_api.ht |
-|     (C++                          | ml#_CPPv4NK5cudaq16quantum_platfo |
-|     member)](api/la               | rm16prepareExecutionENSt6size_tE) |
-| nguages/cpp_api.html#_CPPv4N5cuda | -   [cud                          |
-| q13kraus_channel13probabilitiesE) | aq::quantum_platform::reset_noise |
-| -                                 |     (C++                          |
-|  [cudaq::kraus_channel::push_back |     function)](api/languages/cpp_ |
-|     (C++                          | api.html#_CPPv4N5cudaq16quantum_p |
-|     function)](api                | latform11reset_noiseENSt6size_tE) |
-| /languages/cpp_api.html#_CPPv4N5c | -   [c                            |
-| udaq13kraus_channel9push_backE8kr | udaq::quantum_platform::set_noise |
-| aus_opNSt8optionalINSt6stringEEE) |     (C++                          |
-| -   [cudaq::kraus_channel::size   |     function                      |
-|     (C++                          | )](api/languages/cpp_api.html#_CP |
-|     function)                     | Pv4N5cudaq16quantum_platform9set_ |
-| ](api/languages/cpp_api.html#_CPP | noiseEPK11noise_modelNSt6size_tE) |
-| v4NK5cudaq13kraus_channel4sizeEv) | -   [cudaq::quant                 |
-| -   [                             | um_platform::supports_batched_run |
-| cudaq::kraus_channel::unitary_ops |     (C++                          |
-|     (C++                          |     functi                        |
-|     member)](api/                 | on)](api/languages/cpp_api.html#_ |
-| languages/cpp_api.html#_CPPv4N5cu | CPPv4NK5cudaq16quantum_platform20 |
-| daq13kraus_channel11unitary_opsE) | supports_batched_runENSt6size_tE) |
-| -   [cudaq::kraus_op (C++         | -   [cudaq::quantum_platfor       |
-|     struct)](api/languages/cpp_   | m::supports_explicit_measurements |
-| api.html#_CPPv4N5cudaq8kraus_opE) |     (C++                          |
-| -   [cudaq::kraus_op::adjoint     |     function)](api/l              |
-|     (C++                          | anguages/cpp_api.html#_CPPv4NK5cu |
-|     functi                        | daq16quantum_platform30supports_e |
-| on)](api/languages/cpp_api.html#_ | xplicit_measurementsENSt6size_tE) |
-| CPPv4NK5cudaq8kraus_op7adjointEv) | -   [cuda                         |
-| -   [cudaq::kraus_op::data (C++   | q::quantum_platform::supports_jit |
-|                                   |     (C++                          |
-|  member)](api/languages/cpp_api.h |                                   |
-| tml#_CPPv4N5cudaq8kraus_op4dataE) |   function)](api/languages/cpp_ap |
-| -   [cudaq::kraus_op::kraus_op    | i.html#_CPPv4NK5cudaq16quantum_pl |
-|     (C++                          | atform12supports_jitENSt6size_tE) |
-|     functio                       | -   [cudaq::quantum_pla           |
-| n)](api/languages/cpp_api.html#_C | tform::supports_task_distribution |
-| PPv4I0EN5cudaq8kraus_op8kraus_opE |     (C++                          |
-| RKNSt6vectorINSt7complexI1TEEEE), |     fu                            |
-|     [                             | nction)](api/languages/cpp_api.ht |
-| \[1\]](api/languages/cpp_api.html | ml#_CPPv4NK5cudaq16quantum_platfo |
-| #_CPPv4I0EN5cudaq8kraus_op8kraus_ | rm26supports_task_distributionEv) |
-| opERRNSt16initializer_listI1TEE), | -   [cudaq::quantum               |
-|     [\[2\]](api/languages/cpp_a   | _platform::with_execution_context |
-| pi.html#_CPPv4N5cudaq8kraus_op8kr |     (C++                          |
-| aus_opENSt6vectorI10value_typeEE) |     function)                     |
-| -   [cudaq::kraus_op::nCols (C++  | ](api/languages/cpp_api.html#_CPP |
-|                                   | v4I0DpEN5cudaq16quantum_platform2 |
-| member)](api/languages/cpp_api.ht | 2with_execution_contextEDaR16Exec |
-| ml#_CPPv4N5cudaq8kraus_op5nColsE) | utionContextRR8CallableDpRR4Args) |
-| -   [cudaq::kraus_op::nRows (C++  | -   [cudaq::QuantumTask (C++      |
-|                                   |     type)](api/languages/cpp_api. |
-| member)](api/languages/cpp_api.ht | html#_CPPv4N5cudaq11QuantumTaskE) |
-| ml#_CPPv4N5cudaq8kraus_op5nRowsE) | -   [cudaq::qubit (C++            |
-| -   [cudaq::kraus_op::value_type  |     type)](api/languages/c        |
-|     (C++                          | pp_api.html#_CPPv4N5cudaq5qubitE) |
-|     type                          | -   [cudaq::qudit (C++            |
-| )](api/languages/cpp_api.html#_CP |     clas                          |
-| Pv4N5cudaq8kraus_op10value_typeE) | s)](api/languages/cpp_api.html#_C |
-| -   [cudaq::KrausSelection (C++   | PPv4I_NSt6size_tEEN5cudaq5quditE) |
-|     s                             | -   [cudaq::qudit::qudit (C++     |
-| truct)](api/languages/cpp_api.htm |                                   |
-| l#_CPPv4N5cudaq14KrausSelectionE) | function)](api/languages/cpp_api. |
-| -   [cudaq:                       | html#_CPPv4N5cudaq5qudit5quditEv) |
-| :KrausSelection::circuit_location | -   [cudaq::QuEraRemoteRESTQPU    |
-|     (C++                          |     (C++                          |
-|     member)](api/langua           |     clas                          |
-| ges/cpp_api.html#_CPPv4N5cudaq14K | s)](api/languages/cpp_api.html#_C |
-| rausSelection16circuit_locationE) | PPv4N5cudaq18QuEraRemoteRESTQPUE) |
-| -                                 | -   [cudaq::qvector (C++          |
-|  [cudaq::KrausSelection::is_error |     class)                        |
-|     (C++                          | ](api/languages/cpp_api.html#_CPP |
-|     member)](a                    | v4I_NSt6size_tEEN5cudaq7qvectorE) |
-| pi/languages/cpp_api.html#_CPPv4N | -   [cudaq::qvector::back (C++    |
-| 5cudaq14KrausSelection8is_errorE) |     function)](a                  |
-| -   [cudaq::Kra                   | pi/languages/cpp_api.html#_CPPv4N |
-| usSelection::kraus_operator_index | 5cudaq7qvector4backENSt6size_tE), |
-|     (C++                          |                                   |
-|     member)](api/languages/       |   [\[1\]](api/languages/cpp_api.h |
-| cpp_api.html#_CPPv4N5cudaq14Kraus | tml#_CPPv4N5cudaq7qvector4backEv) |
-| Selection20kraus_operator_indexE) | -   [cudaq::qvector::begin (C++   |
-| -   [cuda                         |     fu                            |
-| q::KrausSelection::KrausSelection | nction)](api/languages/cpp_api.ht |
-|     (C++                          | ml#_CPPv4N5cudaq7qvector5beginEv) |
-|     function)](a                  | -   [cudaq::qvector::clear (C++   |
-| pi/languages/cpp_api.html#_CPPv4N |     fu                            |
-| 5cudaq14KrausSelection14KrausSele | nction)](api/languages/cpp_api.ht |
-| ctionENSt6size_tENSt6vectorINSt6s | ml#_CPPv4N5cudaq7qvector5clearEv) |
-| ize_tEEENSt6stringENSt6size_tEb), | -   [cudaq::qvector::end (C++     |
-|     [\[1\]](api/langu             |                                   |
-| ages/cpp_api.html#_CPPv4N5cudaq14 | function)](api/languages/cpp_api. |
-| KrausSelection14KrausSelectionEv) | html#_CPPv4N5cudaq7qvector3endEv) |
-| -                                 | -   [cudaq::qvector::front (C++   |
-|   [cudaq::KrausSelection::op_name |     function)](ap                 |
-|     (C++                          | i/languages/cpp_api.html#_CPPv4N5 |
-|     member)](                     | cudaq7qvector5frontENSt6size_tE), |
+| /languages/cpp_api.html#_CPPv4N5c |     function)](api/languages/cp   |
+| udaq13kraus_channel10noise_typeE) | p_api.html#_CPPv4NK5cudaq16quantu |
+| -                                 | m_platform9is_remoteENSt6size_tE) |
+|   [cudaq::kraus_channel::op_names | -   [cuda                         |
+|     (C++                          | q::quantum_platform::is_simulator |
+|     member)](                     |     (C++                          |
 | api/languages/cpp_api.html#_CPPv4 |                                   |
-| N5cudaq14KrausSelection7op_nameE) |  [\[1\]](api/languages/cpp_api.ht |
-| -   [                             | ml#_CPPv4N5cudaq7qvector5frontEv) |
-| cudaq::KrausSelection::operator== | -   [cudaq::qvector::operator=    |
-|     (C++                          |     (C++                          |
-|     function)](api/languages      |     functio                       |
-| /cpp_api.html#_CPPv4NK5cudaq14Kra | n)](api/languages/cpp_api.html#_C |
-| usSelectioneqERK14KrausSelection) | PPv4N5cudaq7qvectoraSERK7qvector) |
-| -                                 | -   [cudaq::qvector::operator\[\] |
-|    [cudaq::KrausSelection::qubits |     (C++                          |
-|     (C++                          |     function)                     |
-|     member)]                      | ](api/languages/cpp_api.html#_CPP |
-| (api/languages/cpp_api.html#_CPPv | v4N5cudaq7qvectorixEKNSt6size_tE) |
-| 4N5cudaq14KrausSelection6qubitsE) | -   [cudaq::qvector::qvector (C++ |
-| -   [cudaq::KrausTrajectory (C++  |     function)](api/               |
-|     st                            | languages/cpp_api.html#_CPPv4N5cu |
-| ruct)](api/languages/cpp_api.html | daq7qvector7qvectorENSt6size_tE), |
-| #_CPPv4N5cudaq15KrausTrajectoryE) |     [\[1\]](a                     |
+| N5cudaq13kraus_channel8op_namesE) |   function)](api/languages/cpp_ap |
+| -                                 | i.html#_CPPv4NK5cudaq16quantum_pl |
+|  [cudaq::kraus_channel::operator= | atform12is_simulatorENSt6size_tE) |
+|     (C++                          | -   [cudaq:                       |
+|     function)](api/langua         | :quantum_platform::list_platforms |
+| ges/cpp_api.html#_CPPv4N5cudaq13k |     (C++                          |
+| raus_channelaSERK13kraus_channel) |     function)](api/languag        |
+| -   [c                            | es/cpp_api.html#_CPPv4N5cudaq16qu |
+| udaq::kraus_channel::operator\[\] | antum_platform14list_platformsEv) |
+|     (C++                          | -                                 |
+|     function)](api/l              |    [cudaq::quantum_platform::name |
+| anguages/cpp_api.html#_CPPv4N5cud |     (C++                          |
+| aq13kraus_channelixEKNSt6size_tE) |     function)](a                  |
 | -                                 | pi/languages/cpp_api.html#_CPPv4N |
-|  [cudaq::KrausTrajectory::builder | 5cudaq7qvector7qvectorERK5state), |
+| [cudaq::kraus_channel::parameters | K5cudaq16quantum_platform4nameEv) |
+|     (C++                          | -   [                             |
+|     member)](api                  | cudaq::quantum_platform::num_qpus |
+| /languages/cpp_api.html#_CPPv4N5c |     (C++                          |
+| udaq13kraus_channel10parametersE) |     function)](api/l              |
+| -   [cudaq::krau                  | anguages/cpp_api.html#_CPPv4NK5cu |
+| s_channel::populateDefaultOpNames | daq16quantum_platform8num_qpusEv) |
+|     (C++                          | -   [cudaq::                      |
+|     function)](api/languages/cp   | quantum_platform::onRandomSeedSet |
+| p_api.html#_CPPv4N5cudaq13kraus_c |     (C++                          |
+| hannel22populateDefaultOpNamesEv) |                                   |
+| -   [cu                           | function)](api/languages/cpp_api. |
+| daq::kraus_channel::probabilities | html#_CPPv4N5cudaq16quantum_platf |
+|     (C++                          | orm15onRandomSeedSetENSt6size_tE) |
+|     member)](api/la               | -   [cudaq::q                     |
+| nguages/cpp_api.html#_CPPv4N5cuda | uantum_platform::prepareExecution |
+| q13kraus_channel13probabilitiesE) |     (C++                          |
+| -                                 |     fu                            |
+|  [cudaq::kraus_channel::push_back | nction)](api/languages/cpp_api.ht |
+|     (C++                          | ml#_CPPv4NK5cudaq16quantum_platfo |
+|     function)](api                | rm16prepareExecutionENSt6size_tE) |
+| /languages/cpp_api.html#_CPPv4N5c | -   [cud                          |
+| udaq13kraus_channel9push_backE8kr | aq::quantum_platform::reset_noise |
+| aus_opNSt8optionalINSt6stringEEE) |     (C++                          |
+| -   [cudaq::kraus_channel::size   |     function)](api/languages/cpp_ |
+|     (C++                          | api.html#_CPPv4N5cudaq16quantum_p |
+|     function)                     | latform11reset_noiseENSt6size_tE) |
+| ](api/languages/cpp_api.html#_CPP | -   [c                            |
+| v4NK5cudaq13kraus_channel4sizeEv) | udaq::quantum_platform::set_noise |
+| -   [                             |     (C++                          |
+| cudaq::kraus_channel::unitary_ops |     function                      |
+|     (C++                          | )](api/languages/cpp_api.html#_CP |
+|     member)](api/                 | Pv4N5cudaq16quantum_platform9set_ |
+| languages/cpp_api.html#_CPPv4N5cu | noiseEPK11noise_modelNSt6size_tE) |
+| daq13kraus_channel11unitary_opsE) | -   [cudaq::quant                 |
+| -   [cudaq::kraus_op (C++         | um_platform::supports_batched_run |
+|     struct)](api/languages/cpp_   |     (C++                          |
+| api.html#_CPPv4N5cudaq8kraus_opE) |     functi                        |
+| -   [cudaq::kraus_op::adjoint     | on)](api/languages/cpp_api.html#_ |
+|     (C++                          | CPPv4NK5cudaq16quantum_platform20 |
+|     functi                        | supports_batched_runENSt6size_tE) |
+| on)](api/languages/cpp_api.html#_ | -   [cudaq::quantum_platfor       |
+| CPPv4NK5cudaq8kraus_op7adjointEv) | m::supports_explicit_measurements |
+| -   [cudaq::kraus_op::data (C++   |     (C++                          |
+|                                   |     function)](api/l              |
+|  member)](api/languages/cpp_api.h | anguages/cpp_api.html#_CPPv4NK5cu |
+| tml#_CPPv4N5cudaq8kraus_op4dataE) | daq16quantum_platform30supports_e |
+| -   [cudaq::kraus_op::kraus_op    | xplicit_measurementsENSt6size_tE) |
+|     (C++                          | -   [cuda                         |
+|     functio                       | q::quantum_platform::supports_jit |
+| n)](api/languages/cpp_api.html#_C |     (C++                          |
+| PPv4I0EN5cudaq8kraus_op8kraus_opE |                                   |
+| RKNSt6vectorINSt7complexI1TEEEE), |   function)](api/languages/cpp_ap |
+|     [                             | i.html#_CPPv4NK5cudaq16quantum_pl |
+| \[1\]](api/languages/cpp_api.html | atform12supports_jitENSt6size_tE) |
+| #_CPPv4I0EN5cudaq8kraus_op8kraus_ | -   [cudaq::quantum_pla           |
+| opERRNSt16initializer_listI1TEE), | tform::supports_task_distribution |
+|     [\[2\]](api/languages/cpp_a   |     (C++                          |
+| pi.html#_CPPv4N5cudaq8kraus_op8kr |     fu                            |
+| aus_opENSt6vectorI10value_typeEE) | nction)](api/languages/cpp_api.ht |
+| -   [cudaq::kraus_op::nCols (C++  | ml#_CPPv4NK5cudaq16quantum_platfo |
+|                                   | rm26supports_task_distributionEv) |
+| member)](api/languages/cpp_api.ht | -   [cudaq::quantum               |
+| ml#_CPPv4N5cudaq8kraus_op5nColsE) | _platform::with_execution_context |
+| -   [cudaq::kraus_op::nRows (C++  |     (C++                          |
+|                                   |     function)                     |
+| member)](api/languages/cpp_api.ht | ](api/languages/cpp_api.html#_CPP |
+| ml#_CPPv4N5cudaq8kraus_op5nRowsE) | v4I0DpEN5cudaq16quantum_platform2 |
+| -   [cudaq::kraus_op::value_type  | 2with_execution_contextEDaR16Exec |
+|     (C++                          | utionContextRR8CallableDpRR4Args) |
+|     type                          | -   [cudaq::QuantumTask (C++      |
+| )](api/languages/cpp_api.html#_CP |     type)](api/languages/cpp_api. |
+| Pv4N5cudaq8kraus_op10value_typeE) | html#_CPPv4N5cudaq11QuantumTaskE) |
+| -   [cudaq::KrausSelection (C++   | -   [cudaq::qubit (C++            |
+|     s                             |     type)](api/languages/c        |
+| truct)](api/languages/cpp_api.htm | pp_api.html#_CPPv4N5cudaq5qubitE) |
+| l#_CPPv4N5cudaq14KrausSelectionE) | -   [cudaq::qudit (C++            |
+| -   [cudaq:                       |     clas                          |
+| :KrausSelection::circuit_location | s)](api/languages/cpp_api.html#_C |
+|     (C++                          | PPv4I_NSt6size_tEEN5cudaq5quditE) |
+|     member)](api/langua           | -   [cudaq::qudit::qudit (C++     |
+| ges/cpp_api.html#_CPPv4N5cudaq14K |                                   |
+| rausSelection16circuit_locationE) | function)](api/languages/cpp_api. |
+| -                                 | html#_CPPv4N5cudaq5qudit5quditEv) |
+|  [cudaq::KrausSelection::is_error | -   [cudaq::QuEraRemoteRESTQPU    |
+|     (C++                          |     (C++                          |
+|     member)](a                    |     clas                          |
+| pi/languages/cpp_api.html#_CPPv4N | s)](api/languages/cpp_api.html#_C |
+| 5cudaq14KrausSelection8is_errorE) | PPv4N5cudaq18QuEraRemoteRESTQPUE) |
+| -   [cudaq::Kra                   | -   [cudaq::qvector (C++          |
+| usSelection::kraus_operator_index |     class)                        |
+|     (C++                          | ](api/languages/cpp_api.html#_CPP |
+|     member)](api/languages/       | v4I_NSt6size_tEEN5cudaq7qvectorE) |
+| cpp_api.html#_CPPv4N5cudaq14Kraus | -   [cudaq::qvector::back (C++    |
+| Selection20kraus_operator_indexE) |     function)](a                  |
+| -   [cuda                         | pi/languages/cpp_api.html#_CPPv4N |
+| q::KrausSelection::KrausSelection | 5cudaq7qvector4backENSt6size_tE), |
+|     (C++                          |                                   |
+|     function)](a                  |   [\[1\]](api/languages/cpp_api.h |
+| pi/languages/cpp_api.html#_CPPv4N | tml#_CPPv4N5cudaq7qvector4backEv) |
+| 5cudaq14KrausSelection14KrausSele | -   [cudaq::qvector::begin (C++   |
+| ctionENSt6size_tENSt6vectorINSt6s |     fu                            |
+| ize_tEEENSt6stringENSt6size_tEb), | nction)](api/languages/cpp_api.ht |
+|     [\[1\]](api/langu             | ml#_CPPv4N5cudaq7qvector5beginEv) |
+| ages/cpp_api.html#_CPPv4N5cudaq14 | -   [cudaq::qvector::clear (C++   |
+| KrausSelection14KrausSelectionEv) |     fu                            |
+| -                                 | nction)](api/languages/cpp_api.ht |
+|   [cudaq::KrausSelection::op_name | ml#_CPPv4N5cudaq7qvector5clearEv) |
+|     (C++                          | -   [cudaq::qvector::end (C++     |
+|     member)](                     |                                   |
+| api/languages/cpp_api.html#_CPPv4 | function)](api/languages/cpp_api. |
+| N5cudaq14KrausSelection7op_nameE) | html#_CPPv4N5cudaq7qvector3endEv) |
+| -   [                             | -   [cudaq::qvector::front (C++   |
+| cudaq::KrausSelection::operator== |     function)](ap                 |
+|     (C++                          | i/languages/cpp_api.html#_CPPv4N5 |
+|     function)](api/languages      | cudaq7qvector5frontENSt6size_tE), |
+| /cpp_api.html#_CPPv4NK5cudaq14Kra |                                   |
+| usSelectioneqERK14KrausSelection) |  [\[1\]](api/languages/cpp_api.ht |
+| -                                 | ml#_CPPv4N5cudaq7qvector5frontEv) |
+|    [cudaq::KrausSelection::qubits | -   [cudaq::qvector::operator=    |
+|     (C++                          |     (C++                          |
+|     member)]                      |     functio                       |
+| (api/languages/cpp_api.html#_CPPv | n)](api/languages/cpp_api.html#_C |
+| 4N5cudaq14KrausSelection6qubitsE) | PPv4N5cudaq7qvectoraSERK7qvector) |
+| -   [cudaq::KrausTrajectory (C++  | -   [cudaq::qvector::operator\[\] |
+|     st                            |     (C++                          |
+| ruct)](api/languages/cpp_api.html |     function)                     |
+| #_CPPv4N5cudaq15KrausTrajectoryE) | ](api/languages/cpp_api.html#_CPP |
+| -                                 | v4N5cudaq7qvectorixEKNSt6size_tE) |
+|  [cudaq::KrausTrajectory::builder | -   [cudaq::qvector::qvector (C++ |
+|     (C++                          |     function)](api/               |
+|     function)](ap                 | languages/cpp_api.html#_CPPv4N5cu |
+| i/languages/cpp_api.html#_CPPv4N5 | daq7qvector7qvectorENSt6size_tE), |
+| cudaq15KrausTrajectory7builderEv) |     [\[1\]](a                     |
+| -   [cu                           | pi/languages/cpp_api.html#_CPPv4N |
+| daq::KrausTrajectory::countErrors | 5cudaq7qvector7qvectorERK5state), |
 |     (C++                          |     [\[2\]](api                   |
-|     function)](ap                 | /languages/cpp_api.html#_CPPv4N5c |
-| i/languages/cpp_api.html#_CPPv4N5 | udaq7qvector7qvectorERK7qvector), |
-| cudaq15KrausTrajectory7builderEv) |     [\[3\]](ap                    |
-| -   [cu                           | i/languages/cpp_api.html#_CPPv4N5 |
-| daq::KrausTrajectory::countErrors | cudaq7qvector7qvectorERR7qvector) |
+|     function)](api/lang           | /languages/cpp_api.html#_CPPv4N5c |
+| uages/cpp_api.html#_CPPv4NK5cudaq | udaq7qvector7qvectorERK7qvector), |
+| 15KrausTrajectory11countErrorsEv) |     [\[3\]](ap                    |
+| -   [                             | i/languages/cpp_api.html#_CPPv4N5 |
+| cudaq::KrausTrajectory::isOrdered | cudaq7qvector7qvectorERR7qvector) |
 |     (C++                          | -   [cudaq::qvector::size (C++    |
-|     function)](api/lang           |     fu                            |
-| uages/cpp_api.html#_CPPv4NK5cudaq | nction)](api/languages/cpp_api.ht |
-| 15KrausTrajectory11countErrorsEv) | ml#_CPPv4NK5cudaq7qvector4sizeEv) |
-| -   [                             | -   [cudaq::qvector::slice (C++   |
-| cudaq::KrausTrajectory::isOrdered |     function)](api/language       |
+|     function)](api/l              |     fu                            |
+| anguages/cpp_api.html#_CPPv4NK5cu | nction)](api/languages/cpp_api.ht |
+| daq15KrausTrajectory9isOrderedEv) | ml#_CPPv4NK5cudaq7qvector4sizeEv) |
+| -   [cudaq::                      | -   [cudaq::qvector::slice (C++   |
+| KrausTrajectory::kraus_selections |     function)](api/language       |
 |     (C++                          | s/cpp_api.html#_CPPv4N5cudaq7qvec |
-|     function)](api/l              | tor5sliceENSt6size_tENSt6size_tE) |
-| anguages/cpp_api.html#_CPPv4NK5cu | -   [cudaq::qvector::value_type   |
-| daq15KrausTrajectory9isOrderedEv) |     (C++                          |
-| -   [cudaq::                      |     typ                           |
-| KrausTrajectory::kraus_selections | e)](api/languages/cpp_api.html#_C |
+|     member)](api/languag          | tor5sliceENSt6size_tENSt6size_tE) |
+| es/cpp_api.html#_CPPv4N5cudaq15Kr | -   [cudaq::qvector::value_type   |
+| ausTrajectory16kraus_selectionsE) |     (C++                          |
+| -   [cudaq:                       |     typ                           |
+| :KrausTrajectory::KrausTrajectory | e)](api/languages/cpp_api.html#_C |
 |     (C++                          | PPv4N5cudaq7qvector10value_typeE) |
-|     member)](api/languag          | -   [cudaq::qview (C++            |
-| es/cpp_api.html#_CPPv4N5cudaq15Kr |     clas                          |
-| ausTrajectory16kraus_selectionsE) | s)](api/languages/cpp_api.html#_C |
-| -   [cudaq:                       | PPv4I_NSt6size_tEEN5cudaq5qviewE) |
-| :KrausTrajectory::KrausTrajectory | -   [cudaq::qview::back (C++      |
-|     (C++                          |     function)                     |
-|     function                      | ](api/languages/cpp_api.html#_CPP |
-| )](api/languages/cpp_api.html#_CP | v4N5cudaq5qview4backENSt6size_tE) |
-| Pv4N5cudaq15KrausTrajectory15Krau | -   [cudaq::qview::begin (C++     |
-| sTrajectoryENSt6size_tENSt6vector |                                   |
-| I14KrausSelectionEEdNSt6size_tE), | function)](api/languages/cpp_api. |
-|     [\[1\]](api/languag           | html#_CPPv4N5cudaq5qview5beginEv) |
-| es/cpp_api.html#_CPPv4N5cudaq15Kr | -   [cudaq::qview::end (C++       |
-| ausTrajectory15KrausTrajectoryEv) |                                   |
-| -   [cudaq::Kr                    |   function)](api/languages/cpp_ap |
-| ausTrajectory::measurement_counts | i.html#_CPPv4N5cudaq5qview3endEv) |
+|     function                      | -   [cudaq::qview (C++            |
+| )](api/languages/cpp_api.html#_CP |     clas                          |
+| Pv4N5cudaq15KrausTrajectory15Krau | s)](api/languages/cpp_api.html#_C |
+| sTrajectoryENSt6size_tENSt6vector | PPv4I_NSt6size_tEEN5cudaq5qviewE) |
+| I14KrausSelectionEEdNSt6size_tE), | -   [cudaq::qview::back (C++      |
+|     [\[1\]](api/languag           |     function)                     |
+| es/cpp_api.html#_CPPv4N5cudaq15Kr | ](api/languages/cpp_api.html#_CPP |
+| ausTrajectory15KrausTrajectoryEv) | v4N5cudaq5qview4backENSt6size_tE) |
+| -   [cudaq::Kr                    | -   [cudaq::qview::begin (C++     |
+| ausTrajectory::measurement_counts |                                   |
+|     (C++                          | function)](api/languages/cpp_api. |
+|     member)](api/languages        | html#_CPPv4N5cudaq5qview5beginEv) |
+| /cpp_api.html#_CPPv4N5cudaq15Krau | -   [cudaq::qview::end (C++       |
+| sTrajectory18measurement_countsE) |                                   |
+| -   [cudaq::KrausTraj             |   function)](api/languages/cpp_ap |
+| ectory::measurement_probabilities | i.html#_CPPv4N5cudaq5qview3endEv) |
 |     (C++                          | -   [cudaq::qview::front (C++     |
-|     member)](api/languages        |     function)](                   |
-| /cpp_api.html#_CPPv4N5cudaq15Krau | api/languages/cpp_api.html#_CPPv4 |
-| sTrajectory18measurement_countsE) | N5cudaq5qview5frontENSt6size_tE), |
-| -   [cudaq::KrausTraj             |                                   |
-| ectory::measurement_probabilities |    [\[1\]](api/languages/cpp_api. |
+|     member)](api/languages/cpp_ap |     function)](                   |
+| i.html#_CPPv4N5cudaq15KrausTrajec | api/languages/cpp_api.html#_CPPv4 |
+| tory25measurement_probabilitiesE) | N5cudaq5qview5frontENSt6size_tE), |
+| -   [cud                          |                                   |
+| aq::KrausTrajectory::multiplicity |    [\[1\]](api/languages/cpp_api. |
 |     (C++                          | html#_CPPv4N5cudaq5qview5frontEv) |
-|     member)](api/languages/cpp_ap | -   [cudaq::qview::operator\[\]   |
-| i.html#_CPPv4N5cudaq15KrausTrajec |     (C++                          |
-| tory25measurement_probabilitiesE) |     functio                       |
-| -   [cud                          | n)](api/languages/cpp_api.html#_C |
-| aq::KrausTrajectory::multiplicity | PPv4N5cudaq5qviewixEKNSt6size_tE) |
+|     member)](api/lan              | -   [cudaq::qview::operator\[\]   |
+| guages/cpp_api.html#_CPPv4N5cudaq |     (C++                          |
+| 15KrausTrajectory12multiplicityE) |     functio                       |
+| -   [                             | n)](api/languages/cpp_api.html#_C |
+| cudaq::KrausTrajectory::num_shots | PPv4N5cudaq5qviewixEKNSt6size_tE) |
 |     (C++                          | -   [cudaq::qview::qview (C++     |
-|     member)](api/lan              |     functio                       |
-| guages/cpp_api.html#_CPPv4N5cudaq | n)](api/languages/cpp_api.html#_C |
-| 15KrausTrajectory12multiplicityE) | PPv4I0EN5cudaq5qview5qviewERR1R), |
-| -   [                             |     [\[1                          |
-| cudaq::KrausTrajectory::num_shots | \]](api/languages/cpp_api.html#_C |
+|     member)](api                  |     functio                       |
+| /languages/cpp_api.html#_CPPv4N5c | n)](api/languages/cpp_api.html#_C |
+| udaq15KrausTrajectory9num_shotsE) | PPv4I0EN5cudaq5qview5qviewERR1R), |
+| -   [c                            |     [\[1                          |
+| udaq::KrausTrajectory::operator== | \]](api/languages/cpp_api.html#_C |
 |     (C++                          | PPv4N5cudaq5qview5qviewERK5qview) |
-|     member)](api                  | -   [cudaq::qview::size (C++      |
-| /languages/cpp_api.html#_CPPv4N5c |                                   |
-| udaq15KrausTrajectory9num_shotsE) | function)](api/languages/cpp_api. |
-| -   [c                            | html#_CPPv4NK5cudaq5qview4sizeEv) |
-| udaq::KrausTrajectory::operator== | -   [cudaq::qview::slice (C++     |
+|     function)](api/languages/c    | -   [cudaq::qview::size (C++      |
+| pp_api.html#_CPPv4NK5cudaq15Kraus |                                   |
+| TrajectoryeqERK15KrausTrajectory) | function)](api/languages/cpp_api. |
+| -   [cu                           | html#_CPPv4NK5cudaq5qview4sizeEv) |
+| daq::KrausTrajectory::probability | -   [cudaq::qview::slice (C++     |
 |     (C++                          |     function)](api/langua         |
-|     function)](api/languages/c    | ges/cpp_api.html#_CPPv4N5cudaq5qv |
-| pp_api.html#_CPPv4NK5cudaq15Kraus | iew5sliceENSt6size_tENSt6size_tE) |
-| TrajectoryeqERK15KrausTrajectory) | -   [cudaq::qview::value_type     |
-| -   [cu                           |     (C++                          |
-| daq::KrausTrajectory::probability |     t                             |
+|     member)](api/la               | ges/cpp_api.html#_CPPv4N5cudaq5qv |
+| nguages/cpp_api.html#_CPPv4N5cuda | iew5sliceENSt6size_tENSt6size_tE) |
+| q15KrausTrajectory11probabilityE) | -   [cudaq::qview::value_type     |
+| -   [cuda                         |     (C++                          |
+| q::KrausTrajectory::trajectory_id |     t                             |
 |     (C++                          | ype)](api/languages/cpp_api.html# |
-|     member)](api/la               | _CPPv4N5cudaq5qview10value_typeE) |
-| nguages/cpp_api.html#_CPPv4N5cuda | -   [cudaq::range (C++            |
-| q15KrausTrajectory11probabilityE) |     fun                           |
-| -   [cuda                         | ction)](api/languages/cpp_api.htm |
-| q::KrausTrajectory::trajectory_id | l#_CPPv4I0EN5cudaq5rangeENSt6vect |
+|     member)](api/lang             | _CPPv4N5cudaq5qview10value_typeE) |
+| uages/cpp_api.html#_CPPv4N5cudaq1 | -   [cudaq::range (C++            |
+| 5KrausTrajectory13trajectory_idE) |     fun                           |
+| -                                 | ction)](api/languages/cpp_api.htm |
+|   [cudaq::KrausTrajectory::weight | l#_CPPv4I0EN5cudaq5rangeENSt6vect |
 |     (C++                          | orI11ElementTypeEE11ElementType), |
-|     member)](api/lang             |     [\[1\]](api/languages/cpp_    |
-| uages/cpp_api.html#_CPPv4N5cudaq1 | api.html#_CPPv4I0EN5cudaq5rangeEN |
-| 5KrausTrajectory13trajectory_idE) | St6vectorI11ElementTypeEE11Elemen |
+|     member)](                     |     [\[1\]](api/languages/cpp_    |
+| api/languages/cpp_api.html#_CPPv4 | api.html#_CPPv4I0EN5cudaq5rangeEN |
+| N5cudaq15KrausTrajectory6weightE) | St6vectorI11ElementTypeEE11Elemen |
 | -                                 | tType11ElementType11ElementType), |
-|   [cudaq::KrausTrajectory::weight |     [                             |
+|    [cudaq::KrausTrajectoryBuilder |     [                             |
 |     (C++                          | \[2\]](api/languages/cpp_api.html |
-|     member)](                     | #_CPPv4N5cudaq5rangeENSt6size_tE) |
+|     class)](                      | #_CPPv4N5cudaq5rangeENSt6size_tE) |
 | api/languages/cpp_api.html#_CPPv4 | -   [cudaq::real (C++             |
-| N5cudaq15KrausTrajectory6weightE) |     type)](api/languages/         |
-| -                                 | cpp_api.html#_CPPv4N5cudaq4realE) |
-|    [cudaq::KrausTrajectoryBuilder | -   [cudaq::registry (C++         |
+| N5cudaq22KrausTrajectoryBuilderE) |     type)](api/languages/         |
+| -   [cud                          | cpp_api.html#_CPPv4N5cudaq4realE) |
+| aq::KrausTrajectoryBuilder::build | -   [cudaq::registry (C++         |
 |     (C++                          |     type)](api/languages/cpp_     |
-|     class)](                      | api.html#_CPPv4N5cudaq8registryE) |
-| api/languages/cpp_api.html#_CPPv4 | -                                 |
-| N5cudaq22KrausTrajectoryBuilderE) |  [cudaq::registry::RegisteredType |
+|     function)](api/lang           | api.html#_CPPv4N5cudaq8registryE) |
+| uages/cpp_api.html#_CPPv4NK5cudaq | -                                 |
+| 22KrausTrajectoryBuilder5buildEv) |  [cudaq::registry::RegisteredType |
 | -   [cud                          |     (C++                          |
-| aq::KrausTrajectoryBuilder::build |     class)](api/                  |
+| aq::KrausTrajectoryBuilder::setId |     class)](api/                  |
 |     (C++                          | languages/cpp_api.html#_CPPv4I0EN |
-|     function)](api/lang           | 5cudaq8registry14RegisteredTypeE) |
-| uages/cpp_api.html#_CPPv4NK5cudaq | -   [cudaq::RemoteRESTQPU (C++    |
-| 22KrausTrajectoryBuilder5buildEv) |                                   |
-| -   [cud                          |  class)](api/languages/cpp_api.ht |
-| aq::KrausTrajectoryBuilder::setId | ml#_CPPv4N5cudaq13RemoteRESTQPUE) |
+|     function)](api/languages/cpp  | 5cudaq8registry14RegisteredTypeE) |
+| _api.html#_CPPv4N5cudaq22KrausTra | -   [cudaq::RemoteRESTQPU (C++    |
+| jectoryBuilder5setIdENSt6size_tE) |                                   |
+| -   [cudaq::Kraus                 |  class)](api/languages/cpp_api.ht |
+| TrajectoryBuilder::setProbability | ml#_CPPv4N5cudaq13RemoteRESTQPUE) |
 |     (C++                          | -   [cudaq::Resources (C++        |
 |     function)](api/languages/cpp  |     class)](api/languages/cpp_a   |
 | _api.html#_CPPv4N5cudaq22KrausTra | pi.html#_CPPv4N5cudaq9ResourcesE) |
-| jectoryBuilder5setIdENSt6size_tE) | -   [cudaq::run (C++              |
-| -   [cudaq::Kraus                 |     function)]                    |
-| TrajectoryBuilder::setProbability | (api/languages/cpp_api.html#_CPPv |
+| jectoryBuilder14setProbabilityEd) | -   [cudaq::run (C++              |
+| -   [cudaq::Krau                  |     function)]                    |
+| sTrajectoryBuilder::setSelections | (api/languages/cpp_api.html#_CPPv |
 |     (C++                          | 4I0DpEN5cudaq3runENSt6vectorINSt1 |
-|     function)](api/languages/cpp  | 5invoke_result_tINSt7decay_tI13Qu |
-| _api.html#_CPPv4N5cudaq22KrausTra | antumKernelEEDpNSt7decay_tI4ARGSE |
-| jectoryBuilder14setProbabilityEd) | EEEEENSt6size_tERN5cudaq11noise_m |
-| -   [cudaq::Krau                  | odelERR13QuantumKernelDpRR4ARGS), |
-| sTrajectoryBuilder::setSelections |     [\[1\]](api/langu             |
+|     function)](api/languag        | 5invoke_result_tINSt7decay_tI13Qu |
+| es/cpp_api.html#_CPPv4N5cudaq22Kr | antumKernelEEDpNSt7decay_tI4ARGSE |
+| ausTrajectoryBuilder13setSelectio | EEEEENSt6size_tERN5cudaq11noise_m |
+| nsENSt6vectorI14KrausSelectionEE) | odelERR13QuantumKernelDpRR4ARGS), |
+| -   [cudaq::logical_observable    |     [\[1\]](api/langu             |
 |     (C++                          | ages/cpp_api.html#_CPPv4I0DpEN5cu |
-|     function)](api/languag        | daq3runENSt6vectorINSt15invoke_re |
-| es/cpp_api.html#_CPPv4N5cudaq22Kr | sult_tINSt7decay_tI13QuantumKerne |
-| ausTrajectoryBuilder13setSelectio | lEEDpNSt7decay_tI4ARGSEEEEEENSt6s |
-| nsENSt6vectorI14KrausSelectionEE) | ize_tERR13QuantumKernelDpRR4ARGS) |
-| -   [cudaq::logical_observable    | -   [cudaq::run_async (C++        |
-|     (C++                          |     functio                       |
-|     function)](api/languages/c    | n)](api/languages/cpp_api.html#_C |
-| pp_api.html#_CPPv4IDpEN5cudaq18lo | PPv4I0DpEN5cudaq9run_asyncENSt6fu |
-| gical_observableEvDpRR8MeasArgs), | tureINSt6vectorINSt15invoke_resul |
-|     [\[1\]](api/l                 | t_tINSt7decay_tI13QuantumKernelEE |
-| anguages/cpp_api.html#_CPPv4N5cud | DpNSt7decay_tI4ARGSEEEEEEEENSt6si |
-| aq18logical_observableERKNSt6vect | ze_tENSt6size_tERN5cudaq11noise_m |
-| orI14measure_resultEENSt6size_tE) | odelERR13QuantumKernelDpRR4ARGS), |
-| -   [cudaq::M2DSparseMatrix (C++  |     [\[1\]](api/la                |
-|     st                            | nguages/cpp_api.html#_CPPv4I0DpEN |
-| ruct)](api/languages/cpp_api.html | 5cudaq9run_asyncENSt6futureINSt6v |
-| #_CPPv4N5cudaq15M2DSparseMatrixE) | ectorINSt15invoke_result_tINSt7de |
-| -   [cudaq::M2OSparseMatrix (C++  | cay_tI13QuantumKernelEEDpNSt7deca |
-|     st                            | y_tI4ARGSEEEEEEEENSt6size_tENSt6s |
-| ruct)](api/languages/cpp_api.html | ize_tERR13QuantumKernelDpRR4ARGS) |
-| #_CPPv4N5cudaq15M2OSparseMatrixE) | -   [cudaq::RuntimeTarget (C++    |
-| -   [cudaq::matrix_callback (C++  |                                   |
-|     c                             | struct)](api/languages/cpp_api.ht |
-| lass)](api/languages/cpp_api.html | ml#_CPPv4N5cudaq13RuntimeTargetE) |
-| #_CPPv4N5cudaq15matrix_callbackE) | -   [cudaq::sample (C++           |
-| -   [cudaq::matrix_handler (C++   |     function)](api/languages/c    |
-|                                   | pp_api.html#_CPPv4I0DpEN5cudaq6sa |
-| class)](api/languages/cpp_api.htm | mpleE13sample_resultRK14sample_op |
-| l#_CPPv4N5cudaq14matrix_handlerE) | tionsRR13QuantumKernelDpRR4Args), |
-| -   [cudaq::mat                   |     [\[1\                         |
-| rix_handler::commutation_behavior | ]](api/languages/cpp_api.html#_CP |
+|     function)](api/languages/c    | daq3runENSt6vectorINSt15invoke_re |
+| pp_api.html#_CPPv4IDpEN5cudaq18lo | sult_tINSt7decay_tI13QuantumKerne |
+| gical_observableEvDpRR8MeasArgs), | lEEDpNSt7decay_tI4ARGSEEEEEENSt6s |
+|     [\[1\]](api/l                 | ize_tERR13QuantumKernelDpRR4ARGS) |
+| anguages/cpp_api.html#_CPPv4N5cud | -   [cudaq::run_async (C++        |
+| aq18logical_observableERKNSt6vect |     functio                       |
+| orI14measure_resultEENSt6size_tE) | n)](api/languages/cpp_api.html#_C |
+| -   [cudaq::M2DSparseMatrix (C++  | PPv4I0DpEN5cudaq9run_asyncENSt6fu |
+|     st                            | tureINSt6vectorINSt15invoke_resul |
+| ruct)](api/languages/cpp_api.html | t_tINSt7decay_tI13QuantumKernelEE |
+| #_CPPv4N5cudaq15M2DSparseMatrixE) | DpNSt7decay_tI4ARGSEEEEEEEENSt6si |
+| -   [cudaq::M2OSparseMatrix (C++  | ze_tENSt6size_tERN5cudaq11noise_m |
+|     st                            | odelERR13QuantumKernelDpRR4ARGS), |
+| ruct)](api/languages/cpp_api.html |     [\[1\]](api/la                |
+| #_CPPv4N5cudaq15M2OSparseMatrixE) | nguages/cpp_api.html#_CPPv4I0DpEN |
+| -   [cudaq::matrix_callback (C++  | 5cudaq9run_asyncENSt6futureINSt6v |
+|     c                             | ectorINSt15invoke_result_tINSt7de |
+| lass)](api/languages/cpp_api.html | cay_tI13QuantumKernelEEDpNSt7deca |
+| #_CPPv4N5cudaq15matrix_callbackE) | y_tI4ARGSEEEEEEEENSt6size_tENSt6s |
+| -   [cudaq::matrix_handler (C++   | ize_tERR13QuantumKernelDpRR4ARGS) |
+|                                   | -   [cudaq::RuntimeTarget (C++    |
+| class)](api/languages/cpp_api.htm |                                   |
+| l#_CPPv4N5cudaq14matrix_handlerE) | struct)](api/languages/cpp_api.ht |
+| -   [cudaq::mat                   | ml#_CPPv4N5cudaq13RuntimeTargetE) |
+| rix_handler::commutation_behavior | -   [cudaq::sample (C++           |
+|     (C++                          |     function)](api/languages/c    |
+|     struct)](api/languages/       | pp_api.html#_CPPv4I0DpEN5cudaq6sa |
+| cpp_api.html#_CPPv4N5cudaq14matri | mpleE13sample_resultRK14sample_op |
+| x_handler20commutation_behaviorE) | tionsRR13QuantumKernelDpRR4Args), |
+| -                                 |     [\[1\                         |
+|    [cudaq::matrix_handler::define | ]](api/languages/cpp_api.html#_CP |
 |     (C++                          | Pv4I0DpEN5cudaq6sampleE13sample_r |
-|     struct)](api/languages/       | esultRR13QuantumKernelDpRR4Args), |
-| cpp_api.html#_CPPv4N5cudaq14matri |     [\                            |
-| x_handler20commutation_behaviorE) | [2\]](api/languages/cpp_api.html# |
-| -                                 | _CPPv4I0DpEN5cudaq6sampleEDaNSt6s |
-|    [cudaq::matrix_handler::define | ize_tERR13QuantumKernelDpRR4Args) |
-|     (C++                          | -   [cudaq::sample_options (C++   |
-|     function)](a                  |     s                             |
-| pi/languages/cpp_api.html#_CPPv4N | truct)](api/languages/cpp_api.htm |
-| 5cudaq14matrix_handler6defineENSt | l#_CPPv4N5cudaq14sample_optionsE) |
-| 6stringENSt6vectorINSt7int64_tEEE | -   [cudaq::sample_result (C++    |
-| RR15matrix_callbackRKNSt13unorder |                                   |
-| ed_mapINSt6stringENSt6stringEEE), |  class)](api/languages/cpp_api.ht |
-|                                   | ml#_CPPv4N5cudaq13sample_resultE) |
-| [\[1\]](api/languages/cpp_api.htm | -   [cudaq::sample_result::append |
-| l#_CPPv4N5cudaq14matrix_handler6d |     (C++                          |
-| efineENSt6stringENSt6vectorINSt7i |                                   |
-| nt64_tEEERR15matrix_callbackRR20d |    function)](api/languages/cpp_a |
-| iag_matrix_callbackRKNSt13unorder | pi.html#_CPPv4N5cudaq13sample_res |
-| ed_mapINSt6stringENSt6stringEEE), | ult6appendERK15ExecutionResultb), |
-|     [\[2\]](                      |     [\[1\]](api/languages/cpp_    |
-| api/languages/cpp_api.html#_CPPv4 | api.html#_CPPv4N5cudaq13sample_re |
-| N5cudaq14matrix_handler6defineENS | sult6appendERR15ExecutionResultb) |
-| t6stringENSt6vectorINSt7int64_tEE | -   [cudaq::sample_result::begin  |
-| ERR15matrix_callbackRRNSt13unorde |     (C++                          |
-| red_mapINSt6stringENSt6stringEEE) |     function)]                    |
+|     function)](a                  | esultRR13QuantumKernelDpRR4Args), |
+| pi/languages/cpp_api.html#_CPPv4N |     [\                            |
+| 5cudaq14matrix_handler6defineENSt | [2\]](api/languages/cpp_api.html# |
+| 6stringENSt6vectorINSt7int64_tEEE | _CPPv4I0DpEN5cudaq6sampleEDaNSt6s |
+| RR15matrix_callbackRKNSt13unorder | ize_tERR13QuantumKernelDpRR4Args) |
+| ed_mapINSt6stringENSt6stringEEE), | -   [cudaq::sample_options (C++   |
+|                                   |     s                             |
+| [\[1\]](api/languages/cpp_api.htm | truct)](api/languages/cpp_api.htm |
+| l#_CPPv4N5cudaq14matrix_handler6d | l#_CPPv4N5cudaq14sample_optionsE) |
+| efineENSt6stringENSt6vectorINSt7i | -   [cudaq::sample_result (C++    |
+| nt64_tEEERR15matrix_callbackRR20d |                                   |
+| iag_matrix_callbackRKNSt13unorder |  class)](api/languages/cpp_api.ht |
+| ed_mapINSt6stringENSt6stringEEE), | ml#_CPPv4N5cudaq13sample_resultE) |
+|     [\[2\]](                      | -   [cudaq::sample_result::append |
+| api/languages/cpp_api.html#_CPPv4 |     (C++                          |
+| N5cudaq14matrix_handler6defineENS |                                   |
+| t6stringENSt6vectorINSt7int64_tEE |    function)](api/languages/cpp_a |
+| ERR15matrix_callbackRRNSt13unorde | pi.html#_CPPv4N5cudaq13sample_res |
+| red_mapINSt6stringENSt6stringEEE) | ult6appendERK15ExecutionResultb), |
+| -                                 |     [\[1\]](api/languages/cpp_    |
+|   [cudaq::matrix_handler::degrees | api.html#_CPPv4N5cudaq13sample_re |
+|     (C++                          | sult6appendERR15ExecutionResultb) |
+|     function)](ap                 | -   [cudaq::sample_result::begin  |
+| i/languages/cpp_api.html#_CPPv4NK |     (C++                          |
+| 5cudaq14matrix_handler7degreesEv) |     function)]                    |
 | -                                 | (api/languages/cpp_api.html#_CPPv |
-|   [cudaq::matrix_handler::degrees | 4N5cudaq13sample_result5beginEv), |
+|  [cudaq::matrix_handler::displace | 4N5cudaq13sample_result5beginEv), |
 |     (C++                          |     [\[1\]]                       |
-|     function)](ap                 | (api/languages/cpp_api.html#_CPPv |
-| i/languages/cpp_api.html#_CPPv4NK | 4NK5cudaq13sample_result5beginEv) |
-| 5cudaq14matrix_handler7degreesEv) | -   [cudaq::sample_result::cbegin |
-| -                                 |     (C++                          |
-|  [cudaq::matrix_handler::displace |     function)](                   |
+|     function)](api/language       | (api/languages/cpp_api.html#_CPPv |
+| s/cpp_api.html#_CPPv4N5cudaq14mat | 4NK5cudaq13sample_result5beginEv) |
+| rix_handler8displaceENSt6size_tE) | -   [cudaq::sample_result::cbegin |
+| -   [cudaq::matrix                |     (C++                          |
+| _handler::get_expected_dimensions |     function)](                   |
 |     (C++                          | api/languages/cpp_api.html#_CPPv4 |
-|     function)](api/language       | NK5cudaq13sample_result6cbeginEv) |
-| s/cpp_api.html#_CPPv4N5cudaq14mat | -   [cudaq::sample_result::cend   |
-| rix_handler8displaceENSt6size_tE) |     (C++                          |
-| -   [cudaq::matrix                |     function)                     |
-| _handler::get_expected_dimensions | ](api/languages/cpp_api.html#_CPP |
-|     (C++                          | v4NK5cudaq13sample_result4cendEv) |
-|                                   | -   [cudaq::sample_result::clear  |
-|    function)](api/languages/cpp_a |     (C++                          |
-| pi.html#_CPPv4NK5cudaq14matrix_ha |     function)                     |
-| ndler23get_expected_dimensionsEv) | ](api/languages/cpp_api.html#_CPP |
-| -   [cudaq::matrix_ha             | v4N5cudaq13sample_result5clearEv) |
-| ndler::get_parameter_descriptions | -   [cudaq::sample_result::count  |
-|     (C++                          |     (C++                          |
-|                                   |     function)](                   |
-| function)](api/languages/cpp_api. | api/languages/cpp_api.html#_CPPv4 |
-| html#_CPPv4NK5cudaq14matrix_handl | NK5cudaq13sample_result5countENSt |
-| er26get_parameter_descriptionsEv) | 11string_viewEKNSt11string_viewE) |
-| -   [c                            | -   [                             |
-| udaq::matrix_handler::instantiate | cudaq::sample_result::deserialize |
-|     (C++                          |     (C++                          |
-|     function)](a                  |     functio                       |
-| pi/languages/cpp_api.html#_CPPv4N | n)](api/languages/cpp_api.html#_C |
-| 5cudaq14matrix_handler11instantia | PPv4N5cudaq13sample_result11deser |
-| teENSt6stringERKNSt6vectorINSt6si | ializeERNSt6vectorINSt6size_tEEE) |
-| ze_tEEERK20commutation_behavior), | -   [cudaq::sample_result::dump   |
+|                                   | NK5cudaq13sample_result6cbeginEv) |
+|    function)](api/languages/cpp_a | -   [cudaq::sample_result::cend   |
+| pi.html#_CPPv4NK5cudaq14matrix_ha |     (C++                          |
+| ndler23get_expected_dimensionsEv) |     function)                     |
+| -   [cudaq::matrix_ha             | ](api/languages/cpp_api.html#_CPP |
+| ndler::get_parameter_descriptions | v4NK5cudaq13sample_result4cendEv) |
+|     (C++                          | -   [cudaq::sample_result::clear  |
+|                                   |     (C++                          |
+| function)](api/languages/cpp_api. |     function)                     |
+| html#_CPPv4NK5cudaq14matrix_handl | ](api/languages/cpp_api.html#_CPP |
+| er26get_parameter_descriptionsEv) | v4N5cudaq13sample_result5clearEv) |
+| -   [c                            | -   [cudaq::sample_result::count  |
+| udaq::matrix_handler::instantiate |     (C++                          |
+|     (C++                          |     function)](                   |
+|     function)](a                  | api/languages/cpp_api.html#_CPPv4 |
+| pi/languages/cpp_api.html#_CPPv4N | NK5cudaq13sample_result5countENSt |
+| 5cudaq14matrix_handler11instantia | 11string_viewEKNSt11string_viewE) |
+| teENSt6stringERKNSt6vectorINSt6si | -   [                             |
+| ze_tEEERK20commutation_behavior), | cudaq::sample_result::deserialize |
 |     [\[1\]](                      |     (C++                          |
-| api/languages/cpp_api.html#_CPPv4 |     function)](api/languag        |
-| N5cudaq14matrix_handler11instanti | es/cpp_api.html#_CPPv4NK5cudaq13s |
-| ateENSt6stringERRNSt6vectorINSt6s | ample_result4dumpERNSt7ostreamE), |
-| ize_tEEERK20commutation_behavior) |     [\[1\]                        |
-| -   [cuda                         | ](api/languages/cpp_api.html#_CPP |
-| q::matrix_handler::matrix_handler | v4NK5cudaq13sample_result4dumpEv) |
-|     (C++                          | -   [cudaq::sample_result::end    |
-|     function)](api/languag        |     (C++                          |
-| es/cpp_api.html#_CPPv4I0_NSt11ena |     function                      |
-| ble_if_tINSt12is_base_of_vI16oper | )](api/languages/cpp_api.html#_CP |
-| ator_handler1TEEbEEEN5cudaq14matr | Pv4N5cudaq13sample_result3endEv), |
-| ix_handler14matrix_handlerERK1T), |     [\[1\                         |
-|     [\[1\]](ap                    | ]](api/languages/cpp_api.html#_CP |
-| i/languages/cpp_api.html#_CPPv4I0 | Pv4NK5cudaq13sample_result3endEv) |
-| _NSt11enable_if_tINSt12is_base_of | -   [                             |
-| _vI16operator_handler1TEEbEEEN5cu | cudaq::sample_result::expectation |
-| daq14matrix_handler14matrix_handl |     (C++                          |
-| erERK1TRK20commutation_behavior), |     f                             |
-|     [\[2\]](api/languages/cpp_ap  | unction)](api/languages/cpp_api.h |
-| i.html#_CPPv4N5cudaq14matrix_hand | tml#_CPPv4NK5cudaq13sample_result |
-| ler14matrix_handlerENSt6size_tE), | 11expectationEKNSt11string_viewE) |
-|     [\[3\]](api/                  | -   [cuda                         |
-| languages/cpp_api.html#_CPPv4N5cu | q::sample_result::get_annotations |
-| daq14matrix_handler14matrix_handl |     (C++                          |
-| erENSt6stringERKNSt6vectorINSt6si |     function)](api/langua         |
-| ze_tEEERK20commutation_behavior), | ges/cpp_api.html#_CPPv4NK5cudaq13 |
-|     [\[4\]](api/                  | sample_result15get_annotationsEv) |
-| languages/cpp_api.html#_CPPv4N5cu | -   [c                            |
-| daq14matrix_handler14matrix_handl | udaq::sample_result::get_marginal |
+| api/languages/cpp_api.html#_CPPv4 |     functio                       |
+| N5cudaq14matrix_handler11instanti | n)](api/languages/cpp_api.html#_C |
+| ateENSt6stringERRNSt6vectorINSt6s | PPv4N5cudaq13sample_result11deser |
+| ize_tEEERK20commutation_behavior) | ializeERNSt6vectorINSt6size_tEEE) |
+| -   [cuda                         | -   [cudaq::sample_result::dump   |
+| q::matrix_handler::matrix_handler |     (C++                          |
+|     (C++                          |     function)](api/languag        |
+|     function)](api/languag        | es/cpp_api.html#_CPPv4NK5cudaq13s |
+| es/cpp_api.html#_CPPv4I0_NSt11ena | ample_result4dumpERNSt7ostreamE), |
+| ble_if_tINSt12is_base_of_vI16oper |     [\[1\]                        |
+| ator_handler1TEEbEEEN5cudaq14matr | ](api/languages/cpp_api.html#_CPP |
+| ix_handler14matrix_handlerERK1T), | v4NK5cudaq13sample_result4dumpEv) |
+|     [\[1\]](ap                    | -   [cudaq::sample_result::end    |
+| i/languages/cpp_api.html#_CPPv4I0 |     (C++                          |
+| _NSt11enable_if_tINSt12is_base_of |     function                      |
+| _vI16operator_handler1TEEbEEEN5cu | )](api/languages/cpp_api.html#_CP |
+| daq14matrix_handler14matrix_handl | Pv4N5cudaq13sample_result3endEv), |
+| erERK1TRK20commutation_behavior), |     [\[1\                         |
+|     [\[2\]](api/languages/cpp_ap  | ]](api/languages/cpp_api.html#_CP |
+| i.html#_CPPv4N5cudaq14matrix_hand | Pv4NK5cudaq13sample_result3endEv) |
+| ler14matrix_handlerENSt6size_tE), | -   [                             |
+|     [\[3\]](api/                  | cudaq::sample_result::expectation |
+| languages/cpp_api.html#_CPPv4N5cu |     (C++                          |
+| daq14matrix_handler14matrix_handl |     f                             |
+| erENSt6stringERKNSt6vectorINSt6si | unction)](api/languages/cpp_api.h |
+| ze_tEEERK20commutation_behavior), | tml#_CPPv4NK5cudaq13sample_result |
+|     [\[4\]](api/                  | 11expectationEKNSt11string_viewE) |
+| languages/cpp_api.html#_CPPv4N5cu | -   [cuda                         |
+| daq14matrix_handler14matrix_handl | q::sample_result::get_annotations |
 | erENSt6stringERRNSt6vectorINSt6si |     (C++                          |
-| ze_tEEERK20commutation_behavior), |     function)](api/languages/cpp_ |
-|     [\                            | api.html#_CPPv4NK5cudaq13sample_r |
-| [5\]](api/languages/cpp_api.html# | esult12get_marginalERKNSt6vectorI |
-| _CPPv4N5cudaq14matrix_handler14ma | NSt6size_tEEEKNSt11string_viewE), |
-| trix_handlerERK14matrix_handler), |     [\[1\]](api/languages/cpp_    |
-|     [                             | api.html#_CPPv4NK5cudaq13sample_r |
-| \[6\]](api/languages/cpp_api.html | esult12get_marginalERRKNSt6vector |
-| #_CPPv4N5cudaq14matrix_handler14m | INSt6size_tEEEKNSt11string_viewE) |
-| atrix_handlerERR14matrix_handler) | -   [cuda                         |
-| -                                 | q::sample_result::get_total_shots |
-|  [cudaq::matrix_handler::momentum |     (C++                          |
-|     (C++                          |     function)](api/langua         |
-|     function)](api/language       | ges/cpp_api.html#_CPPv4NK5cudaq13 |
-| s/cpp_api.html#_CPPv4N5cudaq14mat | sample_result15get_total_shotsEv) |
+| ze_tEEERK20commutation_behavior), |     function)](api/langua         |
+|     [\                            | ges/cpp_api.html#_CPPv4NK5cudaq13 |
+| [5\]](api/languages/cpp_api.html# | sample_result15get_annotationsEv) |
+| _CPPv4N5cudaq14matrix_handler14ma | -   [c                            |
+| trix_handlerERK14matrix_handler), | udaq::sample_result::get_marginal |
+|     [                             |     (C++                          |
+| \[6\]](api/languages/cpp_api.html |     function)](api/languages/cpp_ |
+| #_CPPv4N5cudaq14matrix_handler14m | api.html#_CPPv4NK5cudaq13sample_r |
+| atrix_handlerERR14matrix_handler) | esult12get_marginalERKNSt6vectorI |
+| -                                 | NSt6size_tEEEKNSt11string_viewE), |
+|  [cudaq::matrix_handler::momentum |     [\[1\]](api/languages/cpp_    |
+|     (C++                          | api.html#_CPPv4NK5cudaq13sample_r |
+|     function)](api/language       | esult12get_marginalERRKNSt6vector |
+| s/cpp_api.html#_CPPv4N5cudaq14mat | INSt6size_tEEEKNSt11string_viewE) |
 | rix_handler8momentumENSt6size_tE) | -   [cuda                         |
-| -                                 | q::sample_result::has_even_parity |
+| -                                 | q::sample_result::get_total_shots |
 |    [cudaq::matrix_handler::number |     (C++                          |
+|     (C++                          |     function)](api/langua         |
+|     function)](api/langua         | ges/cpp_api.html#_CPPv4NK5cudaq13 |
+| ges/cpp_api.html#_CPPv4N5cudaq14m | sample_result15get_total_shotsEv) |
+| atrix_handler6numberENSt6size_tE) | -   [cuda                         |
+| -                                 | q::sample_result::has_even_parity |
+| [cudaq::matrix_handler::operator= |     (C++                          |
 |     (C++                          |     fun                           |
-|     function)](api/langua         | ction)](api/languages/cpp_api.htm |
-| ges/cpp_api.html#_CPPv4N5cudaq14m | l#_CPPv4N5cudaq13sample_result15h |
-| atrix_handler6numberENSt6size_tE) | as_even_parityENSt11string_viewE) |
-| -                                 | -   [cuda                         |
-| [cudaq::matrix_handler::operator= | q::sample_result::has_expectation |
-|     (C++                          |     (C++                          |
-|     fun                           |     funct                         |
-| ction)](api/languages/cpp_api.htm | ion)](api/languages/cpp_api.html# |
-| l#_CPPv4I0_NSt11enable_if_tIXaant | _CPPv4NK5cudaq13sample_result15ha |
-| NSt7is_sameI1T14matrix_handlerE5v | s_expectationEKNSt11string_viewE) |
-| alueENSt12is_base_of_vI16operator | -   [cu                           |
-| _handler1TEEEbEEEN5cudaq14matrix_ | daq::sample_result::most_probable |
-| handleraSER14matrix_handlerRK1T), |     (C++                          |
-|     [\[1\]](api/languages         |     fun                           |
-| /cpp_api.html#_CPPv4N5cudaq14matr | ction)](api/languages/cpp_api.htm |
-| ix_handleraSERK14matrix_handler), | l#_CPPv4NK5cudaq13sample_result13 |
-|     [\[2\]](api/language          | most_probableEKNSt11string_viewE) |
-| s/cpp_api.html#_CPPv4N5cudaq14mat | -                                 |
-| rix_handleraSERR14matrix_handler) | [cudaq::sample_result::operator+= |
-| -   [                             |     (C++                          |
-| cudaq::matrix_handler::operator== |     function)](api/langua         |
-|     (C++                          | ges/cpp_api.html#_CPPv4N5cudaq13s |
-|     function)](api/languages      | ample_resultpLERK13sample_result) |
+|     fun                           | ction)](api/languages/cpp_api.htm |
+| ction)](api/languages/cpp_api.htm | l#_CPPv4N5cudaq13sample_result15h |
+| l#_CPPv4I0_NSt11enable_if_tIXaant | as_even_parityENSt11string_viewE) |
+| NSt7is_sameI1T14matrix_handlerE5v | -   [cuda                         |
+| alueENSt12is_base_of_vI16operator | q::sample_result::has_expectation |
+| _handler1TEEEbEEEN5cudaq14matrix_ |     (C++                          |
+| handleraSER14matrix_handlerRK1T), |     funct                         |
+|     [\[1\]](api/languages         | ion)](api/languages/cpp_api.html# |
+| /cpp_api.html#_CPPv4N5cudaq14matr | _CPPv4NK5cudaq13sample_result15ha |
+| ix_handleraSERK14matrix_handler), | s_expectationEKNSt11string_viewE) |
+|     [\[2\]](api/language          | -   [cu                           |
+| s/cpp_api.html#_CPPv4N5cudaq14mat | daq::sample_result::most_probable |
+| rix_handleraSERR14matrix_handler) |     (C++                          |
+| -   [                             |     fun                           |
+| cudaq::matrix_handler::operator== | ction)](api/languages/cpp_api.htm |
+|     (C++                          | l#_CPPv4NK5cudaq13sample_result13 |
+|     function)](api/languages      | most_probableEKNSt11string_viewE) |
 | /cpp_api.html#_CPPv4NK5cudaq14mat | -                                 |
-| rix_handlereqERK14matrix_handler) |  [cudaq::sample_result::operator= |
+| rix_handlereqERK14matrix_handler) | [cudaq::sample_result::operator+= |
 | -                                 |     (C++                          |
 |    [cudaq::matrix_handler::parity |     function)](api/langua         |
 |     (C++                          | ges/cpp_api.html#_CPPv4N5cudaq13s |
-|     function)](api/langua         | ample_resultaSERR13sample_result) |
+|     function)](api/langua         | ample_resultpLERK13sample_result) |
 | ges/cpp_api.html#_CPPv4N5cudaq14m | -                                 |
-| atrix_handler6parityENSt6size_tE) | [cudaq::sample_result::operator== |
+| atrix_handler6parityENSt6size_tE) |  [cudaq::sample_result::operator= |
 | -                                 |     (C++                          |
-|  [cudaq::matrix_handler::position |     function)](api/languag        |
-|     (C++                          | es/cpp_api.html#_CPPv4NK5cudaq13s |
-|     function)](api/language       | ample_resulteqERK13sample_result) |
-| s/cpp_api.html#_CPPv4N5cudaq14mat | -   [                             |
-| rix_handler8positionENSt6size_tE) | cudaq::sample_result::probability |
-| -   [cudaq::                      |     (C++                          |
-| matrix_handler::remove_definition |     function)](api/lan            |
-|     (C++                          | guages/cpp_api.html#_CPPv4NK5cuda |
-|     fu                            | q13sample_result11probabilityENSt |
-| nction)](api/languages/cpp_api.ht | 11string_viewEKNSt11string_viewE) |
-| ml#_CPPv4N5cudaq14matrix_handler1 | -   [cud                          |
-| 7remove_definitionERKNSt6stringE) | aq::sample_result::register_names |
-| -                                 |     (C++                          |
-|   [cudaq::matrix_handler::squeeze |     function)](api/langu          |
-|     (C++                          | ages/cpp_api.html#_CPPv4NK5cudaq1 |
-|     function)](api/languag        | 3sample_result14register_namesEv) |
-| es/cpp_api.html#_CPPv4N5cudaq14ma | -                                 |
-| trix_handler7squeezeENSt6size_tE) |    [cudaq::sample_result::reorder |
-| -   [cudaq::m                     |     (C++                          |
-| atrix_handler::to_diagonal_matrix |     function)](api/langua         |
+|  [cudaq::matrix_handler::position |     function)](api/langua         |
 |     (C++                          | ges/cpp_api.html#_CPPv4N5cudaq13s |
-|     function)](api/lang           | ample_result7reorderERKNSt6vector |
-| uages/cpp_api.html#_CPPv4NK5cudaq | INSt6size_tEEEKNSt11string_viewE) |
-| 14matrix_handler18to_diagonal_mat | -   [cu                           |
-| rixERNSt13unordered_mapINSt6size_ | daq::sample_result::sample_result |
-| tENSt7int64_tEEERKNSt13unordered_ |     (C++                          |
-| mapINSt6stringENSt7complexIdEEEE) |     function)](api/               |
-| -                                 | languages/cpp_api.html#_CPPv4N5cu |
-| [cudaq::matrix_handler::to_matrix | daq13sample_result13sample_result |
-|     (C++                          | E16CountsDictionary10cudaq_json), |
-|     function)                     |     [                             |
-| ](api/languages/cpp_api.html#_CPP | \[1\]](api/languages/cpp_api.html |
-| v4NK5cudaq14matrix_handler9to_mat | #_CPPv4N5cudaq13sample_result13sa |
-| rixERNSt13unordered_mapINSt6size_ | mple_resultERK15ExecutionResult), |
-| tENSt7int64_tEEERKNSt13unordered_ |     [\[2\]](api/la                |
-| mapINSt6stringENSt7complexIdEEEE) | nguages/cpp_api.html#_CPPv4N5cuda |
+|     function)](api/language       | ample_resultaSERR13sample_result) |
+| s/cpp_api.html#_CPPv4N5cudaq14mat | -                                 |
+| rix_handler8positionENSt6size_tE) | [cudaq::sample_result::operator== |
+| -   [cudaq::                      |     (C++                          |
+| matrix_handler::remove_definition |     function)](api/languag        |
+|     (C++                          | es/cpp_api.html#_CPPv4NK5cudaq13s |
+|     fu                            | ample_resulteqERK13sample_result) |
+| nction)](api/languages/cpp_api.ht | -   [                             |
+| ml#_CPPv4N5cudaq14matrix_handler1 | cudaq::sample_result::probability |
+| 7remove_definitionERKNSt6stringE) |     (C++                          |
+| -                                 |     function)](api/lan            |
+|   [cudaq::matrix_handler::squeeze | guages/cpp_api.html#_CPPv4NK5cuda |
+|     (C++                          | q13sample_result11probabilityENSt |
+|     function)](api/languag        | 11string_viewEKNSt11string_viewE) |
+| es/cpp_api.html#_CPPv4N5cudaq14ma | -   [cud                          |
+| trix_handler7squeezeENSt6size_tE) | aq::sample_result::register_names |
+| -   [cudaq::m                     |     (C++                          |
+| atrix_handler::to_diagonal_matrix |     function)](api/langu          |
+|     (C++                          | ages/cpp_api.html#_CPPv4NK5cudaq1 |
+|     function)](api/lang           | 3sample_result14register_namesEv) |
+| uages/cpp_api.html#_CPPv4NK5cudaq | -                                 |
+| 14matrix_handler18to_diagonal_mat |    [cudaq::sample_result::reorder |
+| rixERNSt13unordered_mapINSt6size_ |     (C++                          |
+| tENSt7int64_tEEERKNSt13unordered_ |     function)](api/langua         |
+| mapINSt6stringENSt7complexIdEEEE) | ges/cpp_api.html#_CPPv4N5cudaq13s |
+| -                                 | ample_result7reorderERKNSt6vector |
+| [cudaq::matrix_handler::to_matrix | INSt6size_tEEEKNSt11string_viewE) |
+|     (C++                          | -   [cu                           |
+|     function)                     | daq::sample_result::sample_result |
+| ](api/languages/cpp_api.html#_CPP |     (C++                          |
+| v4NK5cudaq14matrix_handler9to_mat |     function)](api/               |
+| rixERNSt13unordered_mapINSt6size_ | languages/cpp_api.html#_CPPv4N5cu |
+| tENSt7int64_tEEERKNSt13unordered_ | daq13sample_result13sample_result |
+| mapINSt6stringENSt7complexIdEEEE) | E16CountsDictionary10cudaq_json), |
+| -                                 |     [                             |
+| [cudaq::matrix_handler::to_string | \[1\]](api/languages/cpp_api.html |
+|     (C++                          | #_CPPv4N5cudaq13sample_result13sa |
+|     function)](api/               | mple_resultERK15ExecutionResult), |
+| languages/cpp_api.html#_CPPv4NK5c |     [\[2\]](api/la                |
+| udaq14matrix_handler9to_stringEb) | nguages/cpp_api.html#_CPPv4N5cuda |
 | -                                 | q13sample_result13sample_resultER |
-| [cudaq::matrix_handler::to_string | KNSt6vectorI15ExecutionResultEE), |
+| [cudaq::matrix_handler::unique_id | KNSt6vectorI15ExecutionResultEE), |
 |     (C++                          |                                   |
 |     function)](api/               |  [\[3\]](api/languages/cpp_api.ht |
 | languages/cpp_api.html#_CPPv4NK5c | ml#_CPPv4N5cudaq13sample_result13 |
-| udaq14matrix_handler9to_stringEb) | sample_resultERR13sample_result), |
-| -                                 |     [                             |
-| [cudaq::matrix_handler::unique_id | \[4\]](api/languages/cpp_api.html |
+| udaq14matrix_handler9unique_idEv) | sample_resultERR13sample_result), |
+| -   [cudaq:                       |     [                             |
+| :matrix_handler::\~matrix_handler | \[4\]](api/languages/cpp_api.html |
 |     (C++                          | #_CPPv4N5cudaq13sample_result13sa |
-|     function)](api/               | mple_resultERR15ExecutionResult), |
-| languages/cpp_api.html#_CPPv4NK5c |     [\[5\]](api/lan               |
-| udaq14matrix_handler9unique_idEv) | guages/cpp_api.html#_CPPv4N5cudaq |
-| -   [cudaq:                       | 13sample_result13sample_resultEdR |
-| :matrix_handler::\~matrix_handler | KNSt6vectorI15ExecutionResultEE), |
-|     (C++                          |     [\[6\]](api/lan               |
-|     functi                        | guages/cpp_api.html#_CPPv4N5cudaq |
-| on)](api/languages/cpp_api.html#_ | 13sample_result13sample_resultEv) |
-| CPPv4N5cudaq14matrix_handlerD0Ev) | -                                 |
-| -   [cudaq::matrix_op (C++        |  [cudaq::sample_result::serialize |
-|     type)](api/languages/cpp_a    |     (C++                          |
-| pi.html#_CPPv4N5cudaq9matrix_opE) |     function)](api                |
-| -   [cudaq::matrix_op_term (C++   | /languages/cpp_api.html#_CPPv4NK5 |
-|                                   | cudaq13sample_result9serializeEv) |
-|  type)](api/languages/cpp_api.htm | -   [cudaq::sample_result::size   |
-| l#_CPPv4N5cudaq14matrix_op_termE) |     (C++                          |
-| -                                 |     function)](api/languages/c    |
-|    [cudaq::mdiag_operator_handler | pp_api.html#_CPPv4NK5cudaq13sampl |
-|     (C++                          | e_result4sizeEKNSt11string_viewE) |
-|     class)](                      | -   [cudaq::sample_result::to_map |
-| api/languages/cpp_api.html#_CPPv4 |     (C++                          |
-| N5cudaq22mdiag_operator_handlerE) |     function)](api/languages/cpp  |
-| -   [cudaq::measure_handle (C++   | _api.html#_CPPv4NK5cudaq13sample_ |
-|                                   | result6to_mapEKNSt11string_viewE) |
-| class)](api/languages/cpp_api.htm | -   [cuda                         |
-| l#_CPPv4N5cudaq14measure_handleE) | q::sample_result::\~sample_result |
+|     functi                        | mple_resultERR15ExecutionResult), |
+| on)](api/languages/cpp_api.html#_ |     [\[5\]](api/lan               |
+| CPPv4N5cudaq14matrix_handlerD0Ev) | guages/cpp_api.html#_CPPv4N5cudaq |
+| -   [cudaq::matrix_op (C++        | 13sample_result13sample_resultEdR |
+|     type)](api/languages/cpp_a    | KNSt6vectorI15ExecutionResultEE), |
+| pi.html#_CPPv4N5cudaq9matrix_opE) |     [\[6\]](api/lan               |
+| -   [cudaq::matrix_op_term (C++   | guages/cpp_api.html#_CPPv4N5cudaq |
+|                                   | 13sample_result13sample_resultEv) |
+|  type)](api/languages/cpp_api.htm | -                                 |
+| l#_CPPv4N5cudaq14matrix_op_termE) |  [cudaq::sample_result::serialize |
+| -                                 |     (C++                          |
+|    [cudaq::mdiag_operator_handler |     function)](api                |
+|     (C++                          | /languages/cpp_api.html#_CPPv4NK5 |
+|     class)](                      | cudaq13sample_result9serializeEv) |
+| api/languages/cpp_api.html#_CPPv4 | -   [cudaq::sample_result::size   |
+| N5cudaq22mdiag_operator_handlerE) |     (C++                          |
+| -   [cudaq::measure_handle (C++   |     function)](api/languages/c    |
+|                                   | pp_api.html#_CPPv4NK5cudaq13sampl |
+| class)](api/languages/cpp_api.htm | e_result4sizeEKNSt11string_viewE) |
+| l#_CPPv4N5cudaq14measure_handleE) | -   [cudaq::sample_result::to_map |
 | -   [cudaq::measure_result (C++   |     (C++                          |
-|                                   |     funct                         |
-|  type)](api/languages/cpp_api.htm | ion)](api/languages/cpp_api.html# |
-| l#_CPPv4N5cudaq14measure_resultE) | _CPPv4N5cudaq13sample_resultD0Ev) |
-| -   [cudaq::mpi (C++              | -   [cudaq::scalar_callback (C++  |
-|     type)](api/languages          |     c                             |
-| /cpp_api.html#_CPPv4N5cudaq3mpiE) | lass)](api/languages/cpp_api.html |
-| -   [cudaq::mpi::all_gather (C++  | #_CPPv4N5cudaq15scalar_callbackE) |
-|     fu                            | -   [c                            |
-| nction)](api/languages/cpp_api.ht | udaq::scalar_callback::operator() |
-| ml#_CPPv4N5cudaq3mpi10all_gatherE |     (C++                          |
-| RNSt6vectorIdEERKNSt6vectorIdEE), |     function)](api/language       |
-|                                   | s/cpp_api.html#_CPPv4NK5cudaq15sc |
-|   [\[1\]](api/languages/cpp_api.h | alar_callbackclERKNSt13unordered_ |
-| tml#_CPPv4N5cudaq3mpi10all_gather | mapINSt6stringENSt7complexIdEEEE) |
-| ERNSt6vectorIiEERKNSt6vectorIiEE) | -   [                             |
-| -   [cudaq::mpi::all_reduce (C++  | cudaq::scalar_callback::operator= |
-|                                   |     (C++                          |
-|  function)](api/languages/cpp_api |     function)](api/languages/c    |
-| .html#_CPPv4I00EN5cudaq3mpi10all_ | pp_api.html#_CPPv4N5cudaq15scalar |
-| reduceE1TRK1TRK14BinaryFunction), | _callbackaSERK15scalar_callback), |
-|     [\[1\]](api/langu             |     [\[1\]](api/languages/        |
-| ages/cpp_api.html#_CPPv4I00EN5cud | cpp_api.html#_CPPv4N5cudaq15scala |
-| aq3mpi10all_reduceE1TRK1TRK4Func) | r_callbackaSERR15scalar_callback) |
-| -   [cudaq::mpi::broadcast (C++   | -   [cudaq:                       |
-|     function)](api/               | :scalar_callback::scalar_callback |
-| languages/cpp_api.html#_CPPv4N5cu |     (C++                          |
-| daq3mpi9broadcastERNSt6stringEi), |     function)](api/languag        |
-|     [\[1\]](api/la                | es/cpp_api.html#_CPPv4I0_NSt11ena |
-| nguages/cpp_api.html#_CPPv4N5cuda | ble_if_tINSt16is_invocable_r_vINS |
-| q3mpi9broadcastERNSt6vectorIdEEi) | t7complexIdEE8CallableRKNSt13unor |
-| -   [cudaq::mpi::finalize (C++    | dered_mapINSt6stringENSt7complexI |
-|     f                             | dEEEEEEbEEEN5cudaq15scalar_callba |
-| unction)](api/languages/cpp_api.h | ck15scalar_callbackERR8Callable), |
-| tml#_CPPv4N5cudaq3mpi8finalizeEv) |     [\[1\                         |
-| -   [cudaq::mpi::initialize (C++  | ]](api/languages/cpp_api.html#_CP |
-|     function                      | Pv4N5cudaq15scalar_callback15scal |
-| )](api/languages/cpp_api.html#_CP | ar_callbackERK15scalar_callback), |
-| Pv4N5cudaq3mpi10initializeEiPPc), |     [\[2                          |
-|     [                             | \]](api/languages/cpp_api.html#_C |
-| \[1\]](api/languages/cpp_api.html | PPv4N5cudaq15scalar_callback15sca |
-| #_CPPv4N5cudaq3mpi10initializeEv) | lar_callbackERR15scalar_callback) |
-| -   [cudaq::mpi::is_initialized   | -   [cudaq::scalar_operator (C++  |
-|     (C++                          |     c                             |
-|     function                      | lass)](api/languages/cpp_api.html |
-| )](api/languages/cpp_api.html#_CP | #_CPPv4N5cudaq15scalar_operatorE) |
-| Pv4N5cudaq3mpi14is_initializedEv) | -                                 |
-| -   [cudaq::mpi::num_ranks (C++   | [cudaq::scalar_operator::evaluate |
-|     fu                            |     (C++                          |
-| nction)](api/languages/cpp_api.ht |                                   |
-| ml#_CPPv4N5cudaq3mpi9num_ranksEv) |    function)](api/languages/cpp_a |
-| -   [cudaq::mpi::rank (C++        | pi.html#_CPPv4NK5cudaq15scalar_op |
-|                                   | erator8evaluateERKNSt13unordered_ |
-|    function)](api/languages/cpp_a | mapINSt6stringENSt7complexIdEEEE) |
-| pi.html#_CPPv4N5cudaq3mpi4rankEv) | -   [cudaq::scalar_ope            |
-| -   [cudaq::noise_model (C++      | rator::get_parameter_descriptions |
-|                                   |     (C++                          |
-|    class)](api/languages/cpp_api. |     f                             |
-| html#_CPPv4N5cudaq11noise_modelE) | unction)](api/languages/cpp_api.h |
-| -   [cudaq::n                     | tml#_CPPv4NK5cudaq15scalar_operat |
-| oise_model::add_all_qubit_channel | or26get_parameter_descriptionsEv) |
-|     (C++                          | -   [cu                           |
-|     function)](api                | daq::scalar_operator::is_constant |
-| /languages/cpp_api.html#_CPPv4IDp |     (C++                          |
-| EN5cudaq11noise_model21add_all_qu |     function)](api/lang           |
-| bit_channelEvRK13kraus_channeli), | uages/cpp_api.html#_CPPv4NK5cudaq |
-|     [\[1\]](api/langua            | 15scalar_operator11is_constantEv) |
-| ges/cpp_api.html#_CPPv4N5cudaq11n | -   [c                            |
-| oise_model21add_all_qubit_channel | udaq::scalar_operator::operator\* |
+|                                   |     function)](api/languages/cpp  |
+|  type)](api/languages/cpp_api.htm | _api.html#_CPPv4NK5cudaq13sample_ |
+| l#_CPPv4N5cudaq14measure_resultE) | result6to_mapEKNSt11string_viewE) |
+| -   [cudaq::mpi (C++              | -   [cuda                         |
+|     type)](api/languages          | q::sample_result::\~sample_result |
+| /cpp_api.html#_CPPv4N5cudaq3mpiE) |     (C++                          |
+| -   [cudaq::mpi::all_gather (C++  |     funct                         |
+|     fu                            | ion)](api/languages/cpp_api.html# |
+| nction)](api/languages/cpp_api.ht | _CPPv4N5cudaq13sample_resultD0Ev) |
+| ml#_CPPv4N5cudaq3mpi10all_gatherE | -   [cudaq::scalar_callback (C++  |
+| RNSt6vectorIdEERKNSt6vectorIdEE), |     c                             |
+|                                   | lass)](api/languages/cpp_api.html |
+|   [\[1\]](api/languages/cpp_api.h | #_CPPv4N5cudaq15scalar_callbackE) |
+| tml#_CPPv4N5cudaq3mpi10all_gather | -   [c                            |
+| ERNSt6vectorIiEERKNSt6vectorIiEE) | udaq::scalar_callback::operator() |
+| -   [cudaq::mpi::all_reduce (C++  |     (C++                          |
+|                                   |     function)](api/language       |
+|  function)](api/languages/cpp_api | s/cpp_api.html#_CPPv4NK5cudaq15sc |
+| .html#_CPPv4I00EN5cudaq3mpi10all_ | alar_callbackclERKNSt13unordered_ |
+| reduceE1TRK1TRK14BinaryFunction), | mapINSt6stringENSt7complexIdEEEE) |
+|     [\[1\]](api/langu             | -   [                             |
+| ages/cpp_api.html#_CPPv4I00EN5cud | cudaq::scalar_callback::operator= |
+| aq3mpi10all_reduceE1TRK1TRK4Func) |     (C++                          |
+| -   [cudaq::mpi::broadcast (C++   |     function)](api/languages/c    |
+|     function)](api/               | pp_api.html#_CPPv4N5cudaq15scalar |
+| languages/cpp_api.html#_CPPv4N5cu | _callbackaSERK15scalar_callback), |
+| daq3mpi9broadcastERNSt6stringEi), |     [\[1\]](api/languages/        |
+|     [\[1\]](api/la                | cpp_api.html#_CPPv4N5cudaq15scala |
+| nguages/cpp_api.html#_CPPv4N5cuda | r_callbackaSERR15scalar_callback) |
+| q3mpi9broadcastERNSt6vectorIdEEi) | -   [cudaq:                       |
+| -   [cudaq::mpi::finalize (C++    | :scalar_callback::scalar_callback |
+|     f                             |     (C++                          |
+| unction)](api/languages/cpp_api.h |     function)](api/languag        |
+| tml#_CPPv4N5cudaq3mpi8finalizeEv) | es/cpp_api.html#_CPPv4I0_NSt11ena |
+| -   [cudaq::mpi::initialize (C++  | ble_if_tINSt16is_invocable_r_vINS |
+|     function                      | t7complexIdEE8CallableRKNSt13unor |
+| )](api/languages/cpp_api.html#_CP | dered_mapINSt6stringENSt7complexI |
+| Pv4N5cudaq3mpi10initializeEiPPc), | dEEEEEEbEEEN5cudaq15scalar_callba |
+|     [                             | ck15scalar_callbackERR8Callable), |
+| \[1\]](api/languages/cpp_api.html |     [\[1\                         |
+| #_CPPv4N5cudaq3mpi10initializeEv) | ]](api/languages/cpp_api.html#_CP |
+| -   [cudaq::mpi::is_initialized   | Pv4N5cudaq15scalar_callback15scal |
+|     (C++                          | ar_callbackERK15scalar_callback), |
+|     function                      |     [\[2                          |
+| )](api/languages/cpp_api.html#_CP | \]](api/languages/cpp_api.html#_C |
+| Pv4N5cudaq3mpi14is_initializedEv) | PPv4N5cudaq15scalar_callback15sca |
+| -   [cudaq::mpi::num_ranks (C++   | lar_callbackERR15scalar_callback) |
+|     fu                            | -   [cudaq::scalar_operator (C++  |
+| nction)](api/languages/cpp_api.ht |     c                             |
+| ml#_CPPv4N5cudaq3mpi9num_ranksEv) | lass)](api/languages/cpp_api.html |
+| -   [cudaq::mpi::rank (C++        | #_CPPv4N5cudaq15scalar_operatorE) |
+|                                   | -                                 |
+|    function)](api/languages/cpp_a | [cudaq::scalar_operator::evaluate |
+| pi.html#_CPPv4N5cudaq3mpi4rankEv) |     (C++                          |
+| -   [cudaq::noise_model (C++      |                                   |
+|                                   |    function)](api/languages/cpp_a |
+|    class)](api/languages/cpp_api. | pi.html#_CPPv4NK5cudaq15scalar_op |
+| html#_CPPv4N5cudaq11noise_modelE) | erator8evaluateERKNSt13unordered_ |
+| -   [cudaq::n                     | mapINSt6stringENSt7complexIdEEEE) |
+| oise_model::add_all_qubit_channel | -   [cudaq::scalar_ope            |
+|     (C++                          | rator::get_parameter_descriptions |
+|     function)](api                |     (C++                          |
+| /languages/cpp_api.html#_CPPv4IDp |     f                             |
+| EN5cudaq11noise_model21add_all_qu | unction)](api/languages/cpp_api.h |
+| bit_channelEvRK13kraus_channeli), | tml#_CPPv4NK5cudaq15scalar_operat |
+|     [\[1\]](api/langua            | or26get_parameter_descriptionsEv) |
+| ges/cpp_api.html#_CPPv4N5cudaq11n | -   [cu                           |
+| oise_model21add_all_qubit_channel | daq::scalar_operator::is_constant |
 | ERKNSt6stringERK13kraus_channeli) |     (C++                          |
-| -                                 |     function                      |
-|  [cudaq::noise_model::add_channel | )](api/languages/cpp_api.html#_CP |
-|     (C++                          | Pv4N5cudaq15scalar_operatormlENSt |
-|     funct                         | 7complexIdEERK15scalar_operator), |
-| ion)](api/languages/cpp_api.html# |     [\[1\                         |
-| _CPPv4IDpEN5cudaq11noise_model11a | ]](api/languages/cpp_api.html#_CP |
-| dd_channelEvRK15PredicateFuncTy), | Pv4N5cudaq15scalar_operatormlENSt |
-|     [\[1\]](api/languages/cpp_    | 7complexIdEERR15scalar_operator), |
-| api.html#_CPPv4IDpEN5cudaq11noise |     [\[2\]](api/languages/cp      |
-| _model11add_channelEvRKNSt6vector | p_api.html#_CPPv4N5cudaq15scalar_ |
-| INSt6size_tEEERK13kraus_channel), | operatormlEdRK15scalar_operator), |
-|     [\[2\]](ap                    |     [\[3\]](api/languages/cp      |
-| i/languages/cpp_api.html#_CPPv4N5 | p_api.html#_CPPv4N5cudaq15scalar_ |
-| cudaq11noise_model11add_channelER | operatormlEdRR15scalar_operator), |
-| KNSt6stringERK15PredicateFuncTy), |     [\[4\]](api/languages         |
-|                                   | /cpp_api.html#_CPPv4NKR5cudaq15sc |
-| [\[3\]](api/languages/cpp_api.htm | alar_operatormlENSt7complexIdEE), |
-| l#_CPPv4N5cudaq11noise_model11add |     [\[5\]](api/languages/cpp     |
-| _channelERKNSt6stringERKNSt6vecto | _api.html#_CPPv4NKR5cudaq15scalar |
-| rINSt6size_tEEERK13kraus_channel) | _operatormlERK15scalar_operator), |
-| -   [cudaq::noise_model::empty    |     [\[6\]]                       |
+| -                                 |     function)](api/lang           |
+|  [cudaq::noise_model::add_channel | uages/cpp_api.html#_CPPv4NK5cudaq |
+|     (C++                          | 15scalar_operator11is_constantEv) |
+|     funct                         | -   [c                            |
+| ion)](api/languages/cpp_api.html# | udaq::scalar_operator::operator\* |
+| _CPPv4IDpEN5cudaq11noise_model11a |     (C++                          |
+| dd_channelEvRK15PredicateFuncTy), |     function                      |
+|     [\[1\]](api/languages/cpp_    | )](api/languages/cpp_api.html#_CP |
+| api.html#_CPPv4IDpEN5cudaq11noise | Pv4N5cudaq15scalar_operatormlENSt |
+| _model11add_channelEvRKNSt6vector | 7complexIdEERK15scalar_operator), |
+| INSt6size_tEEERK13kraus_channel), |     [\[1\                         |
+|     [\[2\]](ap                    | ]](api/languages/cpp_api.html#_CP |
+| i/languages/cpp_api.html#_CPPv4N5 | Pv4N5cudaq15scalar_operatormlENSt |
+| cudaq11noise_model11add_channelER | 7complexIdEERR15scalar_operator), |
+| KNSt6stringERK15PredicateFuncTy), |     [\[2\]](api/languages/cp      |
+|                                   | p_api.html#_CPPv4N5cudaq15scalar_ |
+| [\[3\]](api/languages/cpp_api.htm | operatormlEdRK15scalar_operator), |
+| l#_CPPv4N5cudaq11noise_model11add |     [\[3\]](api/languages/cp      |
+| _channelERKNSt6stringERKNSt6vecto | p_api.html#_CPPv4N5cudaq15scalar_ |
+| rINSt6size_tEEERK13kraus_channel) | operatormlEdRR15scalar_operator), |
+| -   [cudaq::noise_model::empty    |     [\[4\]](api/languages         |
+|     (C++                          | /cpp_api.html#_CPPv4NKR5cudaq15sc |
+|     function                      | alar_operatormlENSt7complexIdEE), |
+| )](api/languages/cpp_api.html#_CP |     [\[5\]](api/languages/cpp     |
+| Pv4NK5cudaq11noise_model5emptyEv) | _api.html#_CPPv4NKR5cudaq15scalar |
+| -                                 | _operatormlERK15scalar_operator), |
+| [cudaq::noise_model::get_channels |     [\[6\]]                       |
 |     (C++                          | (api/languages/cpp_api.html#_CPPv |
-|     function                      | 4NKR5cudaq15scalar_operatormlEd), |
-| )](api/languages/cpp_api.html#_CP |     [\[7\]](api/language          |
-| Pv4NK5cudaq11noise_model5emptyEv) | s/cpp_api.html#_CPPv4NO5cudaq15sc |
-| -                                 | alar_operatormlENSt7complexIdEE), |
-| [cudaq::noise_model::get_channels |     [\[8\]](api/languages/cp      |
-|     (C++                          | p_api.html#_CPPv4NO5cudaq15scalar |
-|     function)](api/l              | _operatormlERK15scalar_operator), |
-| anguages/cpp_api.html#_CPPv4I0ENK |     [\[9\                         |
-| 5cudaq11noise_model12get_channels | ]](api/languages/cpp_api.html#_CP |
-| ENSt6vectorI13kraus_channelEERKNS | Pv4NO5cudaq15scalar_operatormlEd) |
-| t6vectorINSt6size_tEEERKNSt6vecto | -   [cu                           |
-| rINSt6size_tEEERKNSt6vectorIdEE), | daq::scalar_operator::operator\*= |
-|     [\[1\]](api/languages/cpp_a   |     (C++                          |
-| pi.html#_CPPv4NK5cudaq11noise_mod |     function)](api/languag        |
-| el12get_channelsERKNSt6stringERKN | es/cpp_api.html#_CPPv4N5cudaq15sc |
-| St6vectorINSt6size_tEEERKNSt6vect | alar_operatormLENSt7complexIdEE), |
-| orINSt6size_tEEERKNSt6vectorIdEE) |     [\[1\]](api/languages/c       |
-| -                                 | pp_api.html#_CPPv4N5cudaq15scalar |
-|  [cudaq::noise_model::noise_model | _operatormLERK15scalar_operator), |
+|     function)](api/l              | 4NKR5cudaq15scalar_operatormlEd), |
+| anguages/cpp_api.html#_CPPv4I0ENK |     [\[7\]](api/language          |
+| 5cudaq11noise_model12get_channels | s/cpp_api.html#_CPPv4NO5cudaq15sc |
+| ENSt6vectorI13kraus_channelEERKNS | alar_operatormlENSt7complexIdEE), |
+| t6vectorINSt6size_tEEERKNSt6vecto |     [\[8\]](api/languages/cp      |
+| rINSt6size_tEEERKNSt6vectorIdEE), | p_api.html#_CPPv4NO5cudaq15scalar |
+|     [\[1\]](api/languages/cpp_a   | _operatormlERK15scalar_operator), |
+| pi.html#_CPPv4NK5cudaq11noise_mod |     [\[9\                         |
+| el12get_channelsERKNSt6stringERKN | ]](api/languages/cpp_api.html#_CP |
+| St6vectorINSt6size_tEEERKNSt6vect | Pv4NO5cudaq15scalar_operatormlEd) |
+| orINSt6size_tEEERKNSt6vectorIdEE) | -   [cu                           |
+| -                                 | daq::scalar_operator::operator\*= |
+|  [cudaq::noise_model::noise_model |     (C++                          |
+|     (C++                          |     function)](api/languag        |
+|     function)](api                | es/cpp_api.html#_CPPv4N5cudaq15sc |
+| /languages/cpp_api.html#_CPPv4N5c | alar_operatormLENSt7complexIdEE), |
+| udaq11noise_model11noise_modelEv) |     [\[1\]](api/languages/c       |
+| -   [cu                           | pp_api.html#_CPPv4N5cudaq15scalar |
+| daq::noise_model::PredicateFuncTy | _operatormLERK15scalar_operator), |
 |     (C++                          |     [\[2                          |
-|     function)](api                | \]](api/languages/cpp_api.html#_C |
-| /languages/cpp_api.html#_CPPv4N5c | PPv4N5cudaq15scalar_operatormLEd) |
-| udaq11noise_model11noise_modelEv) | -   [                             |
-| -   [cu                           | cudaq::scalar_operator::operator+ |
-| daq::noise_model::PredicateFuncTy |     (C++                          |
+|     type)](api/la                 | \]](api/languages/cpp_api.html#_C |
+| nguages/cpp_api.html#_CPPv4N5cuda | PPv4N5cudaq15scalar_operatormLEd) |
+| q11noise_model15PredicateFuncTyE) | -   [                             |
+| -   [cud                          | cudaq::scalar_operator::operator+ |
+| aq::noise_model::register_channel |     (C++                          |
 |     (C++                          |     function                      |
-|     type)](api/la                 | )](api/languages/cpp_api.html#_CP |
-| nguages/cpp_api.html#_CPPv4N5cuda | Pv4N5cudaq15scalar_operatorplENSt |
-| q11noise_model15PredicateFuncTyE) | 7complexIdEERK15scalar_operator), |
-| -   [cud                          |     [\[1\                         |
-| aq::noise_model::register_channel | ]](api/languages/cpp_api.html#_CP |
+|     function)](api/languages      | )](api/languages/cpp_api.html#_CP |
+| /cpp_api.html#_CPPv4I00EN5cudaq11 | Pv4N5cudaq15scalar_operatorplENSt |
+| noise_model16register_channelEvv) | 7complexIdEERK15scalar_operator), |
+| -   [cudaq::                      |     [\[1\                         |
+| noise_model::requires_constructor | ]](api/languages/cpp_api.html#_CP |
 |     (C++                          | Pv4N5cudaq15scalar_operatorplENSt |
-|     function)](api/languages      | 7complexIdEERR15scalar_operator), |
-| /cpp_api.html#_CPPv4I00EN5cudaq11 |     [\[2\]](api/languages/cp      |
-| noise_model16register_channelEvv) | p_api.html#_CPPv4N5cudaq15scalar_ |
-| -   [cudaq::                      | operatorplEdRK15scalar_operator), |
-| noise_model::requires_constructor |     [\[3\]](api/languages/cp      |
-|     (C++                          | p_api.html#_CPPv4N5cudaq15scalar_ |
-|     type)](api/languages/cp       | operatorplEdRR15scalar_operator), |
-| p_api.html#_CPPv4I0DpEN5cudaq11no |     [\[4\]](api/languages         |
-| ise_model20requires_constructorE) | /cpp_api.html#_CPPv4NKR5cudaq15sc |
-| -   [cudaq::noise_model_type (C++ | alar_operatorplENSt7complexIdEE), |
-|     e                             |     [\[5\]](api/languages/cpp     |
-| num)](api/languages/cpp_api.html# | _api.html#_CPPv4NKR5cudaq15scalar |
-| _CPPv4N5cudaq16noise_model_typeE) | _operatorplERK15scalar_operator), |
-| -   [cudaq::no                    |     [\[6\]]                       |
-| ise_model_type::amplitude_damping | (api/languages/cpp_api.html#_CPPv |
-|     (C++                          | 4NKR5cudaq15scalar_operatorplEd), |
-|     enumerator)](api/languages    |     [\[7\]]                       |
-| /cpp_api.html#_CPPv4N5cudaq16nois | (api/languages/cpp_api.html#_CPPv |
-| e_model_type17amplitude_dampingE) | 4NKR5cudaq15scalar_operatorplEv), |
-| -   [cudaq::noise_mode            |     [\[8\]](api/language          |
-| l_type::amplitude_damping_channel | s/cpp_api.html#_CPPv4NO5cudaq15sc |
+|     type)](api/languages/cp       | 7complexIdEERR15scalar_operator), |
+| p_api.html#_CPPv4I0DpEN5cudaq11no |     [\[2\]](api/languages/cp      |
+| ise_model20requires_constructorE) | p_api.html#_CPPv4N5cudaq15scalar_ |
+| -   [cudaq::noise_model_type (C++ | operatorplEdRK15scalar_operator), |
+|     e                             |     [\[3\]](api/languages/cp      |
+| num)](api/languages/cpp_api.html# | p_api.html#_CPPv4N5cudaq15scalar_ |
+| _CPPv4N5cudaq16noise_model_typeE) | operatorplEdRR15scalar_operator), |
+| -   [cudaq::no                    |     [\[4\]](api/languages         |
+| ise_model_type::amplitude_damping | /cpp_api.html#_CPPv4NKR5cudaq15sc |
 |     (C++                          | alar_operatorplENSt7complexIdEE), |
-|     e                             |     [\[9\]](api/languages/cp      |
-| numerator)](api/languages/cpp_api | p_api.html#_CPPv4NO5cudaq15scalar |
-| .html#_CPPv4N5cudaq16noise_model_ | _operatorplERK15scalar_operator), |
-| type25amplitude_damping_channelE) |     [\[10\]                       |
-| -   [cudaq::n                     | ](api/languages/cpp_api.html#_CPP |
-| oise_model_type::bit_flip_channel | v4NO5cudaq15scalar_operatorplEd), |
+|     enumerator)](api/languages    |     [\[5\]](api/languages/cpp     |
+| /cpp_api.html#_CPPv4N5cudaq16nois | _api.html#_CPPv4NKR5cudaq15scalar |
+| e_model_type17amplitude_dampingE) | _operatorplERK15scalar_operator), |
+| -   [cudaq::noise_mode            |     [\[6\]]                       |
+| l_type::amplitude_damping_channel | (api/languages/cpp_api.html#_CPPv |
+|     (C++                          | 4NKR5cudaq15scalar_operatorplEd), |
+|     e                             |     [\[7\]]                       |
+| numerator)](api/languages/cpp_api | (api/languages/cpp_api.html#_CPPv |
+| .html#_CPPv4N5cudaq16noise_model_ | 4NKR5cudaq15scalar_operatorplEv), |
+| type25amplitude_damping_channelE) |     [\[8\]](api/language          |
+| -   [cudaq::n                     | s/cpp_api.html#_CPPv4NO5cudaq15sc |
+| oise_model_type::bit_flip_channel | alar_operatorplENSt7complexIdEE), |
+|     (C++                          |     [\[9\]](api/languages/cp      |
+|     enumerator)](api/language     | p_api.html#_CPPv4NO5cudaq15scalar |
+| s/cpp_api.html#_CPPv4N5cudaq16noi | _operatorplERK15scalar_operator), |
+| se_model_type16bit_flip_channelE) |     [\[10\]                       |
+| -   [cudaq::                      | ](api/languages/cpp_api.html#_CPP |
+| noise_model_type::depolarization1 | v4NO5cudaq15scalar_operatorplEd), |
 |     (C++                          |     [\[11\                        |
-|     enumerator)](api/language     | ]](api/languages/cpp_api.html#_CP |
-| s/cpp_api.html#_CPPv4N5cudaq16noi | Pv4NO5cudaq15scalar_operatorplEv) |
-| se_model_type16bit_flip_channelE) | -   [c                            |
+|     enumerator)](api/languag      | ]](api/languages/cpp_api.html#_CP |
+| es/cpp_api.html#_CPPv4N5cudaq16no | Pv4NO5cudaq15scalar_operatorplEv) |
+| ise_model_type15depolarization1E) | -   [c                            |
 | -   [cudaq::                      | udaq::scalar_operator::operator+= |
-| noise_model_type::depolarization1 |     (C++                          |
+| noise_model_type::depolarization2 |     (C++                          |
 |     (C++                          |     function)](api/languag        |
 |     enumerator)](api/languag      | es/cpp_api.html#_CPPv4N5cudaq15sc |
 | es/cpp_api.html#_CPPv4N5cudaq16no | alar_operatorpLENSt7complexIdEE), |
-| ise_model_type15depolarization1E) |     [\[1\]](api/languages/c       |
-| -   [cudaq::                      | pp_api.html#_CPPv4N5cudaq15scalar |
-| noise_model_type::depolarization2 | _operatorpLERK15scalar_operator), |
+| ise_model_type15depolarization2E) |     [\[1\]](api/languages/c       |
+| -   [cudaq::noise_m               | pp_api.html#_CPPv4N5cudaq15scalar |
+| odel_type::depolarization_channel | _operatorpLERK15scalar_operator), |
 |     (C++                          |     [\[2                          |
-|     enumerator)](api/languag      | \]](api/languages/cpp_api.html#_C |
-| es/cpp_api.html#_CPPv4N5cudaq16no | PPv4N5cudaq15scalar_operatorpLEd) |
-| ise_model_type15depolarization2E) | -   [                             |
-| -   [cudaq::noise_m               | cudaq::scalar_operator::operator- |
-| odel_type::depolarization_channel |     (C++                          |
-|     (C++                          |     function                      |
-|                                   | )](api/languages/cpp_api.html#_CP |
-|   enumerator)](api/languages/cpp_ | Pv4N5cudaq15scalar_operatormiENSt |
-| api.html#_CPPv4N5cudaq16noise_mod | 7complexIdEERK15scalar_operator), |
-| el_type22depolarization_channelE) |     [\[1\                         |
+|                                   | \]](api/languages/cpp_api.html#_C |
+|   enumerator)](api/languages/cpp_ | PPv4N5cudaq15scalar_operatorpLEd) |
+| api.html#_CPPv4N5cudaq16noise_mod | -   [                             |
+| el_type22depolarization_channelE) | cudaq::scalar_operator::operator- |
+| -                                 |     (C++                          |
+|  [cudaq::noise_model_type::pauli1 |     function                      |
+|     (C++                          | )](api/languages/cpp_api.html#_CP |
+|     enumerator)](a                | Pv4N5cudaq15scalar_operatormiENSt |
+| pi/languages/cpp_api.html#_CPPv4N | 7complexIdEERK15scalar_operator), |
+| 5cudaq16noise_model_type6pauli1E) |     [\[1\                         |
 | -                                 | ]](api/languages/cpp_api.html#_CP |
-|  [cudaq::noise_model_type::pauli1 | Pv4N5cudaq15scalar_operatormiENSt |
+|  [cudaq::noise_model_type::pauli2 | Pv4N5cudaq15scalar_operatormiENSt |
 |     (C++                          | 7complexIdEERR15scalar_operator), |
 |     enumerator)](a                |     [\[2\]](api/languages/cp      |
 | pi/languages/cpp_api.html#_CPPv4N | p_api.html#_CPPv4N5cudaq15scalar_ |
-| 5cudaq16noise_model_type6pauli1E) | operatormiEdRK15scalar_operator), |
-| -                                 |     [\[3\]](api/languages/cp      |
-|  [cudaq::noise_model_type::pauli2 | p_api.html#_CPPv4N5cudaq15scalar_ |
+| 5cudaq16noise_model_type6pauli2E) | operatormiEdRK15scalar_operator), |
+| -   [cudaq                        |     [\[3\]](api/languages/cp      |
+| ::noise_model_type::phase_damping | p_api.html#_CPPv4N5cudaq15scalar_ |
 |     (C++                          | operatormiEdRR15scalar_operator), |
-|     enumerator)](a                |     [\[4\]](api/languages         |
-| pi/languages/cpp_api.html#_CPPv4N | /cpp_api.html#_CPPv4NKR5cudaq15sc |
-| 5cudaq16noise_model_type6pauli2E) | alar_operatormiENSt7complexIdEE), |
-| -   [cudaq                        |     [\[5\]](api/languages/cpp     |
-| ::noise_model_type::phase_damping | _api.html#_CPPv4NKR5cudaq15scalar |
+|     enumerator)](api/langu        |     [\[4\]](api/languages         |
+| ages/cpp_api.html#_CPPv4N5cudaq16 | /cpp_api.html#_CPPv4NKR5cudaq15sc |
+| noise_model_type13phase_dampingE) | alar_operatormiENSt7complexIdEE), |
+| -   [cudaq::noi                   |     [\[5\]](api/languages/cpp     |
+| se_model_type::phase_flip_channel | _api.html#_CPPv4NKR5cudaq15scalar |
 |     (C++                          | _operatormiERK15scalar_operator), |
-|     enumerator)](api/langu        |     [\[6\]]                       |
-| ages/cpp_api.html#_CPPv4N5cudaq16 | (api/languages/cpp_api.html#_CPPv |
-| noise_model_type13phase_dampingE) | 4NKR5cudaq15scalar_operatormiEd), |
-| -   [cudaq::noi                   |     [\[7\]]                       |
-| se_model_type::phase_flip_channel | (api/languages/cpp_api.html#_CPPv |
+|     enumerator)](api/languages/   |     [\[6\]]                       |
+| cpp_api.html#_CPPv4N5cudaq16noise | (api/languages/cpp_api.html#_CPPv |
+| _model_type18phase_flip_channelE) | 4NKR5cudaq15scalar_operatormiEd), |
+| -                                 |     [\[7\]]                       |
+| [cudaq::noise_model_type::unknown | (api/languages/cpp_api.html#_CPPv |
 |     (C++                          | 4NKR5cudaq15scalar_operatormiEv), |
-|     enumerator)](api/languages/   |     [\[8\]](api/language          |
-| cpp_api.html#_CPPv4N5cudaq16noise | s/cpp_api.html#_CPPv4NO5cudaq15sc |
-| _model_type18phase_flip_channelE) | alar_operatormiENSt7complexIdEE), |
+|     enumerator)](ap               |     [\[8\]](api/language          |
+| i/languages/cpp_api.html#_CPPv4N5 | s/cpp_api.html#_CPPv4NO5cudaq15sc |
+| cudaq16noise_model_type7unknownE) | alar_operatormiENSt7complexIdEE), |
 | -                                 |     [\[9\]](api/languages/cp      |
-| [cudaq::noise_model_type::unknown | p_api.html#_CPPv4NO5cudaq15scalar |
+| [cudaq::noise_model_type::x_error | p_api.html#_CPPv4NO5cudaq15scalar |
 |     (C++                          | _operatormiERK15scalar_operator), |
 |     enumerator)](ap               |     [\[10\]                       |
 | i/languages/cpp_api.html#_CPPv4N5 | ](api/languages/cpp_api.html#_CPP |
-| cudaq16noise_model_type7unknownE) | v4NO5cudaq15scalar_operatormiEd), |
+| cudaq16noise_model_type7x_errorE) | v4NO5cudaq15scalar_operatormiEd), |
 | -                                 |     [\[11\                        |
-| [cudaq::noise_model_type::x_error | ]](api/languages/cpp_api.html#_CP |
+| [cudaq::noise_model_type::y_error | ]](api/languages/cpp_api.html#_CP |
 |     (C++                          | Pv4NO5cudaq15scalar_operatormiEv) |
 |     enumerator)](ap               | -   [c                            |
 | i/languages/cpp_api.html#_CPPv4N5 | udaq::scalar_operator::operator-= |
-| cudaq16noise_model_type7x_errorE) |     (C++                          |
+| cudaq16noise_model_type7y_errorE) |     (C++                          |
 | -                                 |     function)](api/languag        |
-| [cudaq::noise_model_type::y_error | es/cpp_api.html#_CPPv4N5cudaq15sc |
+| [cudaq::noise_model_type::z_error | es/cpp_api.html#_CPPv4N5cudaq15sc |
 |     (C++                          | alar_operatormIENSt7complexIdEE), |
 |     enumerator)](ap               |     [\[1\]](api/languages/c       |
 | i/languages/cpp_api.html#_CPPv4N5 | pp_api.html#_CPPv4N5cudaq15scalar |
-| cudaq16noise_model_type7y_errorE) | _operatormIERK15scalar_operator), |
-| -                                 |     [\[2                          |
-| [cudaq::noise_model_type::z_error | \]](api/languages/cpp_api.html#_C |
-|     (C++                          | PPv4N5cudaq15scalar_operatormIEd) |
-|     enumerator)](ap               | -   [                             |
-| i/languages/cpp_api.html#_CPPv4N5 | cudaq::scalar_operator::operator/ |
-| cudaq16noise_model_type7z_errorE) |     (C++                          |
-| -   [cudaq::num_available_gpus    |     function                      |
-|     (C++                          | )](api/languages/cpp_api.html#_CP |
-|     function                      | Pv4N5cudaq15scalar_operatordvENSt |
-| )](api/languages/cpp_api.html#_CP | 7complexIdEERK15scalar_operator), |
-| Pv4N5cudaq18num_available_gpusEv) |     [\[1\                         |
-| -   [cudaq::observe (C++          | ]](api/languages/cpp_api.html#_CP |
-|     function)]                    | Pv4N5cudaq15scalar_operatordvENSt |
-| (api/languages/cpp_api.html#_CPPv | 7complexIdEERR15scalar_operator), |
-| 4I00DpEN5cudaq7observeENSt6vector |     [\[2\]](api/languages/cp      |
-| I14observe_resultEERR13QuantumKer | p_api.html#_CPPv4N5cudaq15scalar_ |
-| nelRK15SpinOpContainerDpRR4Args), | operatordvEdRK15scalar_operator), |
-|     [\[1\]](api/languages/cpp_ap  |     [\[3\]](api/languages/cp      |
-| i.html#_CPPv4I0DpEN5cudaq7observe | p_api.html#_CPPv4N5cudaq15scalar_ |
-| E14observe_resultNSt6size_tERR13Q | operatordvEdRR15scalar_operator), |
-| uantumKernelRK7spin_opDpRR4Args), |     [\[4\]](api/languages         |
-|     [\[                           | /cpp_api.html#_CPPv4NKR5cudaq15sc |
-| 2\]](api/languages/cpp_api.html#_ | alar_operatordvENSt7complexIdEE), |
-| CPPv4I0DpEN5cudaq7observeE14obser |     [\[5\]](api/languages/cpp     |
-| ve_resultRK15observe_optionsRR13Q | _api.html#_CPPv4NKR5cudaq15scalar |
-| uantumKernelRK7spin_opDpRR4Args), | _operatordvERK15scalar_operator), |
-|     [\[3\]](api/lang              |     [\[6\]]                       |
-| uages/cpp_api.html#_CPPv4I0DpEN5c | (api/languages/cpp_api.html#_CPPv |
-| udaq7observeE14observe_resultRR13 | 4NKR5cudaq15scalar_operatordvEd), |
-| QuantumKernelRK7spin_opDpRR4Args) |     [\[7\]](api/language          |
-| -   [cudaq::observe_options (C++  | s/cpp_api.html#_CPPv4NO5cudaq15sc |
-|     st                            | alar_operatordvENSt7complexIdEE), |
-| ruct)](api/languages/cpp_api.html |     [\[8\]](api/languages/cp      |
-| #_CPPv4N5cudaq15observe_optionsE) | p_api.html#_CPPv4NO5cudaq15scalar |
-| -   [cudaq::observe_result (C++   | _operatordvERK15scalar_operator), |
-|                                   |     [\[9\                         |
-| class)](api/languages/cpp_api.htm | ]](api/languages/cpp_api.html#_CP |
-| l#_CPPv4N5cudaq14observe_resultE) | Pv4NO5cudaq15scalar_operatordvEd) |
-| -                                 | -   [c                            |
-|    [cudaq::observe_result::counts | udaq::scalar_operator::operator/= |
-|     (C++                          |     (C++                          |
-|     function)](api/languages/c    |     function)](api/languag        |
-| pp_api.html#_CPPv4N5cudaq14observ | es/cpp_api.html#_CPPv4N5cudaq15sc |
-| e_result6countsERK12spin_op_term) | alar_operatordVENSt7complexIdEE), |
-| -   [cudaq::observe_result::dump  |     [\[1\]](api/languages/c       |
+| cudaq16noise_model_type7z_errorE) | _operatormIERK15scalar_operator), |
+| -   [cudaq::num_available_gpus    |     [\[2                          |
+|     (C++                          | \]](api/languages/cpp_api.html#_C |
+|     function                      | PPv4N5cudaq15scalar_operatormIEd) |
+| )](api/languages/cpp_api.html#_CP | -   [                             |
+| Pv4N5cudaq18num_available_gpusEv) | cudaq::scalar_operator::operator/ |
+| -   [cudaq::observe (C++          |     (C++                          |
+|     function)]                    |     function                      |
+| (api/languages/cpp_api.html#_CPPv | )](api/languages/cpp_api.html#_CP |
+| 4I00DpEN5cudaq7observeENSt6vector | Pv4N5cudaq15scalar_operatordvENSt |
+| I14observe_resultEERR13QuantumKer | 7complexIdEERK15scalar_operator), |
+| nelRK15SpinOpContainerDpRR4Args), |     [\[1\                         |
+|     [\[1\]](api/languages/cpp_ap  | ]](api/languages/cpp_api.html#_CP |
+| i.html#_CPPv4I0DpEN5cudaq7observe | Pv4N5cudaq15scalar_operatordvENSt |
+| E14observe_resultNSt6size_tERR13Q | 7complexIdEERR15scalar_operator), |
+| uantumKernelRK7spin_opDpRR4Args), |     [\[2\]](api/languages/cp      |
+|     [\[                           | p_api.html#_CPPv4N5cudaq15scalar_ |
+| 2\]](api/languages/cpp_api.html#_ | operatordvEdRK15scalar_operator), |
+| CPPv4I0DpEN5cudaq7observeE14obser |     [\[3\]](api/languages/cp      |
+| ve_resultRK15observe_optionsRR13Q | p_api.html#_CPPv4N5cudaq15scalar_ |
+| uantumKernelRK7spin_opDpRR4Args), | operatordvEdRR15scalar_operator), |
+|     [\[3\]](api/lang              |     [\[4\]](api/languages         |
+| uages/cpp_api.html#_CPPv4I0DpEN5c | /cpp_api.html#_CPPv4NKR5cudaq15sc |
+| udaq7observeE14observe_resultRR13 | alar_operatordvENSt7complexIdEE), |
+| QuantumKernelRK7spin_opDpRR4Args) |     [\[5\]](api/languages/cpp     |
+| -   [cudaq::observe_options (C++  | _api.html#_CPPv4NKR5cudaq15scalar |
+|     st                            | _operatordvERK15scalar_operator), |
+| ruct)](api/languages/cpp_api.html |     [\[6\]]                       |
+| #_CPPv4N5cudaq15observe_optionsE) | (api/languages/cpp_api.html#_CPPv |
+| -   [cudaq::observe_result (C++   | 4NKR5cudaq15scalar_operatordvEd), |
+|                                   |     [\[7\]](api/language          |
+| class)](api/languages/cpp_api.htm | s/cpp_api.html#_CPPv4NO5cudaq15sc |
+| l#_CPPv4N5cudaq14observe_resultE) | alar_operatordvENSt7complexIdEE), |
+| -                                 |     [\[8\]](api/languages/cp      |
+|    [cudaq::observe_result::counts | p_api.html#_CPPv4NO5cudaq15scalar |
+|     (C++                          | _operatordvERK15scalar_operator), |
+|     function)](api/languages/c    |     [\[9\                         |
+| pp_api.html#_CPPv4N5cudaq14observ | ]](api/languages/cpp_api.html#_CP |
+| e_result6countsERK12spin_op_term) | Pv4NO5cudaq15scalar_operatordvEd) |
+| -   [cudaq::observe_result::dump  | -   [c                            |
+|     (C++                          | udaq::scalar_operator::operator/= |
+|     function)                     |     (C++                          |
+| ](api/languages/cpp_api.html#_CPP |     function)](api/languag        |
+| v4N5cudaq14observe_result4dumpEv) | es/cpp_api.html#_CPPv4N5cudaq15sc |
+| -   [c                            | alar_operatordVENSt7complexIdEE), |
+| udaq::observe_result::expectation |     [\[1\]](api/languages/c       |
 |     (C++                          | pp_api.html#_CPPv4N5cudaq15scalar |
-|     function)                     | _operatordVERK15scalar_operator), |
-| ](api/languages/cpp_api.html#_CPP |     [\[2                          |
-| v4N5cudaq14observe_result4dumpEv) | \]](api/languages/cpp_api.html#_C |
-| -   [c                            | PPv4N5cudaq15scalar_operatordVEd) |
-| udaq::observe_result::expectation | -   [                             |
-|     (C++                          | cudaq::scalar_operator::operator= |
-|                                   |     (C++                          |
-| function)](api/languages/cpp_api. |     function)](api/languages/c    |
-| html#_CPPv4N5cudaq14observe_resul | pp_api.html#_CPPv4N5cudaq15scalar |
-| t11expectationERK12spin_op_term), | _operatoraSERK15scalar_operator), |
-|     [\[1\]](api/la                |     [\[1\]](api/languages/        |
-| nguages/cpp_api.html#_CPPv4N5cuda | cpp_api.html#_CPPv4N5cudaq15scala |
-| q14observe_result11expectationEv) | r_operatoraSERR15scalar_operator) |
+|                                   | _operatordVERK15scalar_operator), |
+| function)](api/languages/cpp_api. |     [\[2                          |
+| html#_CPPv4N5cudaq14observe_resul | \]](api/languages/cpp_api.html#_C |
+| t11expectationERK12spin_op_term), | PPv4N5cudaq15scalar_operatordVEd) |
+|     [\[1\]](api/la                | -   [                             |
+| nguages/cpp_api.html#_CPPv4N5cuda | cudaq::scalar_operator::operator= |
+| q14observe_result11expectationEv) |     (C++                          |
+| -   [cuda                         |     function)](api/languages/c    |
+| q::observe_result::id_coefficient | pp_api.html#_CPPv4N5cudaq15scalar |
+|     (C++                          | _operatoraSERK15scalar_operator), |
+|     function)](api/langu          |     [\[1\]](api/languages/        |
+| ages/cpp_api.html#_CPPv4N5cudaq14 | cpp_api.html#_CPPv4N5cudaq15scala |
+| observe_result14id_coefficientEv) | r_operatoraSERR15scalar_operator) |
 | -   [cuda                         | -   [c                            |
-| q::observe_result::id_coefficient | udaq::scalar_operator::operator== |
+| q::observe_result::observe_result | udaq::scalar_operator::operator== |
 |     (C++                          |     (C++                          |
-|     function)](api/langu          |     function)](api/languages/c    |
-| ages/cpp_api.html#_CPPv4N5cudaq14 | pp_api.html#_CPPv4NK5cudaq15scala |
-| observe_result14id_coefficientEv) | r_operatoreqERK15scalar_operator) |
-| -   [cuda                         | -   [cudaq:                       |
-| q::observe_result::observe_result | :scalar_operator::scalar_operator |
-|     (C++                          |     (C++                          |
-|                                   |     func                          |
-|   function)](api/languages/cpp_ap | tion)](api/languages/cpp_api.html |
-| i.html#_CPPv4N5cudaq14observe_res | #_CPPv4N5cudaq15scalar_operator15 |
-| ult14observe_resultEdRK7spin_op), | scalar_operatorENSt7complexIdEE), |
-|     [\[1\]](a                     |     [\[1\]](api/langu             |
-| pi/languages/cpp_api.html#_CPPv4N | ages/cpp_api.html#_CPPv4N5cudaq15 |
-| 5cudaq14observe_result14observe_r | scalar_operator15scalar_operatorE |
-| esultEdRK7spin_op13sample_result) | RK15scalar_callbackRRNSt13unorder |
+|                                   |     function)](api/languages/c    |
+|   function)](api/languages/cpp_ap | pp_api.html#_CPPv4NK5cudaq15scala |
+| i.html#_CPPv4N5cudaq14observe_res | r_operatoreqERK15scalar_operator) |
+| ult14observe_resultEdRK7spin_op), | -   [cudaq:                       |
+|     [\[1\]](a                     | :scalar_operator::scalar_operator |
+| pi/languages/cpp_api.html#_CPPv4N |     (C++                          |
+| 5cudaq14observe_result14observe_r |     func                          |
+| esultEdRK7spin_op13sample_result) | tion)](api/languages/cpp_api.html |
+| -                                 | #_CPPv4N5cudaq15scalar_operator15 |
+|  [cudaq::observe_result::operator | scalar_operatorENSt7complexIdEE), |
+|     double (C++                   |     [\[1\]](api/langu             |
+|     functio                       | ages/cpp_api.html#_CPPv4N5cudaq15 |
+| n)](api/languages/cpp_api.html#_C | scalar_operator15scalar_operatorE |
+| PPv4N5cudaq14observe_resultcvdEv) | RK15scalar_callbackRRNSt13unorder |
 | -                                 | ed_mapINSt6stringENSt6stringEEE), |
-|  [cudaq::observe_result::operator |     [\[2\                         |
-|     double (C++                   | ]](api/languages/cpp_api.html#_CP |
-|     functio                       | Pv4N5cudaq15scalar_operator15scal |
-| n)](api/languages/cpp_api.html#_C | ar_operatorERK15scalar_operator), |
-| PPv4N5cudaq14observe_resultcvdEv) |     [\[3\]](api/langu             |
-| -                                 | ages/cpp_api.html#_CPPv4N5cudaq15 |
-|  [cudaq::observe_result::raw_data | scalar_operator15scalar_operatorE |
-|     (C++                          | RR15scalar_callbackRRNSt13unorder |
-|     function)](ap                 | ed_mapINSt6stringENSt6stringEEE), |
-| i/languages/cpp_api.html#_CPPv4N5 |     [\[4\                         |
-| cudaq14observe_result8raw_dataEv) | ]](api/languages/cpp_api.html#_CP |
-| -   [cudaq::operator_handler (C++ | Pv4N5cudaq15scalar_operator15scal |
-|     cl                            | ar_operatorERR15scalar_operator), |
-| ass)](api/languages/cpp_api.html# |     [\[5\]](api/language          |
-| _CPPv4N5cudaq16operator_handlerE) | s/cpp_api.html#_CPPv4N5cudaq15sca |
-| -   [cudaq::optimizable_function  | lar_operator15scalar_operatorEd), |
-|     (C++                          |     [\[6\]](api/languag           |
-|     class)                        | es/cpp_api.html#_CPPv4N5cudaq15sc |
-| ](api/languages/cpp_api.html#_CPP | alar_operator15scalar_operatorEv) |
-| v4N5cudaq20optimizable_functionE) | -   [                             |
-| -   [cudaq::optimization_result   | cudaq::scalar_operator::to_matrix |
-|     (C++                          |     (C++                          |
-|     type                          |                                   |
-| )](api/languages/cpp_api.html#_CP |   function)](api/languages/cpp_ap |
-| Pv4N5cudaq19optimization_resultE) | i.html#_CPPv4NK5cudaq15scalar_ope |
-| -   [cudaq::optimizer (C++        | rator9to_matrixERKNSt13unordered_ |
-|     class)](api/languages/cpp_a   | mapINSt6stringENSt7complexIdEEEE) |
-| pi.html#_CPPv4N5cudaq9optimizerE) | -   [                             |
-| -   [cudaq::optimizer::optimize   | cudaq::scalar_operator::to_string |
-|     (C++                          |     (C++                          |
-|                                   |     function)](api/l              |
-|  function)](api/languages/cpp_api | anguages/cpp_api.html#_CPPv4NK5cu |
-| .html#_CPPv4N5cudaq9optimizer8opt | daq15scalar_operator9to_stringEv) |
-| imizeEKiRR20optimizable_function) | -   [cudaq::s                     |
-| -   [cu                           | calar_operator::\~scalar_operator |
+|  [cudaq::observe_result::raw_data |     [\[2\                         |
+|     (C++                          | ]](api/languages/cpp_api.html#_CP |
+|     function)](ap                 | Pv4N5cudaq15scalar_operator15scal |
+| i/languages/cpp_api.html#_CPPv4N5 | ar_operatorERK15scalar_operator), |
+| cudaq14observe_result8raw_dataEv) |     [\[3\]](api/langu             |
+| -   [cudaq::operator_handler (C++ | ages/cpp_api.html#_CPPv4N5cudaq15 |
+|     cl                            | scalar_operator15scalar_operatorE |
+| ass)](api/languages/cpp_api.html# | RR15scalar_callbackRRNSt13unorder |
+| _CPPv4N5cudaq16operator_handlerE) | ed_mapINSt6stringENSt6stringEEE), |
+| -   [cudaq::optimizable_function  |     [\[4\                         |
+|     (C++                          | ]](api/languages/cpp_api.html#_CP |
+|     class)                        | Pv4N5cudaq15scalar_operator15scal |
+| ](api/languages/cpp_api.html#_CPP | ar_operatorERR15scalar_operator), |
+| v4N5cudaq20optimizable_functionE) |     [\[5\]](api/language          |
+| -   [cudaq::optimization_result   | s/cpp_api.html#_CPPv4N5cudaq15sca |
+|     (C++                          | lar_operator15scalar_operatorEd), |
+|     type                          |     [\[6\]](api/languag           |
+| )](api/languages/cpp_api.html#_CP | es/cpp_api.html#_CPPv4N5cudaq15sc |
+| Pv4N5cudaq19optimization_resultE) | alar_operator15scalar_operatorEv) |
+| -   [cudaq::optimizer (C++        | -   [                             |
+|     class)](api/languages/cpp_a   | cudaq::scalar_operator::to_matrix |
+| pi.html#_CPPv4N5cudaq9optimizerE) |     (C++                          |
+| -   [cudaq::optimizer::optimize   |                                   |
+|     (C++                          |   function)](api/languages/cpp_ap |
+|                                   | i.html#_CPPv4NK5cudaq15scalar_ope |
+|  function)](api/languages/cpp_api | rator9to_matrixERKNSt13unordered_ |
+| .html#_CPPv4N5cudaq9optimizer8opt | mapINSt6stringENSt7complexIdEEEE) |
+| imizeEKiRR20optimizable_function) | -   [                             |
+| -   [cu                           | cudaq::scalar_operator::to_string |
 | daq::optimizer::requiresGradients |     (C++                          |
-|     (C++                          |     functio                       |
-|     function)](api/la             | n)](api/languages/cpp_api.html#_C |
-| nguages/cpp_api.html#_CPPv4N5cuda | PPv4N5cudaq15scalar_operatorD0Ev) |
-| q9optimizer17requiresGradientsEv) | -   [cudaq::set_noise (C++        |
-| -   [cudaq::orca (C++             |     function)](api/langu          |
-|     type)](api/languages/         | ages/cpp_api.html#_CPPv4N5cudaq9s |
-| cpp_api.html#_CPPv4N5cudaq4orcaE) | et_noiseERKN5cudaq11noise_modelE) |
-| -   [cudaq::orca::sample (C++     | -   [cudaq::set_random_seed (C++  |
-|     function)](api/languages/c    |     function)](api/               |
-| pp_api.html#_CPPv4N5cudaq4orca6sa | languages/cpp_api.html#_CPPv4N5cu |
-| mpleERNSt6vectorINSt6size_tEEERNS | daq15set_random_seedENSt6size_tE) |
-| t6vectorINSt6size_tEEERNSt6vector | -   [cudaq::simulation_precision  |
-| IdEERNSt6vectorIdEEiNSt6size_tE), |     (C++                          |
-|     [\[1\]]                       |     enum)                         |
-| (api/languages/cpp_api.html#_CPPv | ](api/languages/cpp_api.html#_CPP |
-| 4N5cudaq4orca6sampleERNSt6vectorI | v4N5cudaq20simulation_precisionE) |
-| NSt6size_tEEERNSt6vectorINSt6size | -   [                             |
-| _tEEERNSt6vectorIdEEiNSt6size_tE) | cudaq::simulation_precision::fp32 |
+|     (C++                          |     function)](api/l              |
+|     function)](api/la             | anguages/cpp_api.html#_CPPv4NK5cu |
+| nguages/cpp_api.html#_CPPv4N5cuda | daq15scalar_operator9to_stringEv) |
+| q9optimizer17requiresGradientsEv) | -   [cudaq::s                     |
+| -   [cudaq::orca (C++             | calar_operator::\~scalar_operator |
+|     type)](api/languages/         |     (C++                          |
+| cpp_api.html#_CPPv4N5cudaq4orcaE) |     functio                       |
+| -   [cudaq::orca::sample (C++     | n)](api/languages/cpp_api.html#_C |
+|     function)](api/languages/c    | PPv4N5cudaq15scalar_operatorD0Ev) |
+| pp_api.html#_CPPv4N5cudaq4orca6sa | -   [cudaq::set_noise (C++        |
+| mpleERNSt6vectorINSt6size_tEEERNS |     function)](api/langu          |
+| t6vectorINSt6size_tEEERNSt6vector | ages/cpp_api.html#_CPPv4N5cudaq9s |
+| IdEERNSt6vectorIdEEiNSt6size_tE), | et_noiseERKN5cudaq11noise_modelE) |
+|     [\[1\]]                       | -   [cudaq::set_random_seed (C++  |
+| (api/languages/cpp_api.html#_CPPv |     function)](api/               |
+| 4N5cudaq4orca6sampleERNSt6vectorI | languages/cpp_api.html#_CPPv4N5cu |
+| NSt6size_tEEERNSt6vectorINSt6size | daq15set_random_seedENSt6size_tE) |
+| _tEEERNSt6vectorIdEEiNSt6size_tE) | -   [cudaq::simulation_precision  |
 | -   [cudaq::orca::sample_async    |     (C++                          |
-|     (C++                          |     enumerator)](api              |
-|                                   | /languages/cpp_api.html#_CPPv4N5c |
-| function)](api/languages/cpp_api. | udaq20simulation_precision4fp32E) |
+|     (C++                          |     enum)                         |
+|                                   | ](api/languages/cpp_api.html#_CPP |
+| function)](api/languages/cpp_api. | v4N5cudaq20simulation_precisionE) |
 | html#_CPPv4N5cudaq4orca12sample_a | -   [                             |
-| syncERNSt6vectorINSt6size_tEEERNS | cudaq::simulation_precision::fp64 |
+| syncERNSt6vectorINSt6size_tEEERNS | cudaq::simulation_precision::fp32 |
 | t6vectorINSt6size_tEEERNSt6vector |     (C++                          |
 | IdEERNSt6vectorIdEEiNSt6size_tE), |     enumerator)](api              |
 |     [\[1\]](api/la                | /languages/cpp_api.html#_CPPv4N5c |
-| nguages/cpp_api.html#_CPPv4N5cuda | udaq20simulation_precision4fp64E) |
-| q4orca12sample_asyncERNSt6vectorI | -   [cudaq::SimulationState (C++  |
-| NSt6size_tEEERNSt6vectorINSt6size |     c                             |
-| _tEEERNSt6vectorIdEEiNSt6size_tE) | lass)](api/languages/cpp_api.html |
-| -   [cudaq::OrcaRemoteRESTQPU     | #_CPPv4N5cudaq15SimulationStateE) |
-|     (C++                          | -   [                             |
-|     cla                           | cudaq::SimulationState::precision |
-| ss)](api/languages/cpp_api.html#_ |     (C++                          |
-| CPPv4N5cudaq17OrcaRemoteRESTQPUE) |     enum)](api                    |
-| -   [cudaq::other_policies (C++   | /languages/cpp_api.html#_CPPv4N5c |
-|     s                             | udaq15SimulationState9precisionE) |
-| truct)](api/languages/cpp_api.htm | -   [cudaq:                       |
-| l#_CPPv4N5cudaq14other_policiesE) | :SimulationState::precision::fp32 |
+| nguages/cpp_api.html#_CPPv4N5cuda | udaq20simulation_precision4fp32E) |
+| q4orca12sample_asyncERNSt6vectorI | -   [                             |
+| NSt6size_tEEERNSt6vectorINSt6size | cudaq::simulation_precision::fp64 |
+| _tEEERNSt6vectorIdEEiNSt6size_tE) |     (C++                          |
+| -   [cudaq::OrcaRemoteRESTQPU     |     enumerator)](api              |
+|     (C++                          | /languages/cpp_api.html#_CPPv4N5c |
+|     cla                           | udaq20simulation_precision4fp64E) |
+| ss)](api/languages/cpp_api.html#_ | -   [cudaq::SimulationState (C++  |
+| CPPv4N5cudaq17OrcaRemoteRESTQPUE) |     c                             |
+| -   [cudaq::other_policies (C++   | lass)](api/languages/cpp_api.html |
+|     s                             | #_CPPv4N5cudaq15SimulationStateE) |
+| truct)](api/languages/cpp_api.htm | -   [                             |
+| l#_CPPv4N5cudaq14other_policiesE) | cudaq::SimulationState::precision |
 | -   [cudaq::PasqalRemoteRESTQPU   |     (C++                          |
-|     (C++                          |     enumerator)](api/lang         |
-|     class                         | uages/cpp_api.html#_CPPv4N5cudaq1 |
-| )](api/languages/cpp_api.html#_CP | 5SimulationState9precision4fp32E) |
+|     (C++                          |     enum)](api                    |
+|     class                         | /languages/cpp_api.html#_CPPv4N5c |
+| )](api/languages/cpp_api.html#_CP | udaq15SimulationState9precisionE) |
 | Pv4N5cudaq19PasqalRemoteRESTQPUE) | -   [cudaq:                       |
-| -   [cudaq::pauli1 (C++           | :SimulationState::precision::fp64 |
+| -   [cudaq::pauli1 (C++           | :SimulationState::precision::fp32 |
 |     class)](api/languages/cp      |     (C++                          |
 | p_api.html#_CPPv4N5cudaq6pauli1E) |     enumerator)](api/lang         |
 | -                                 | uages/cpp_api.html#_CPPv4N5cudaq1 |
-|    [cudaq::pauli1::num_parameters | 5SimulationState9precision4fp64E) |
-|     (C++                          | -                                 |
-|     member)]                      |   [cudaq::SimulationState::Tensor |
+|    [cudaq::pauli1::num_parameters | 5SimulationState9precision4fp32E) |
+|     (C++                          | -   [cudaq:                       |
+|     member)]                      | :SimulationState::precision::fp64 |
 | (api/languages/cpp_api.html#_CPPv |     (C++                          |
-| 4N5cudaq6pauli114num_parametersE) |     struct)](                     |
-| -   [cudaq::pauli1::num_targets   | api/languages/cpp_api.html#_CPPv4 |
-|     (C++                          | N5cudaq15SimulationState6TensorE) |
-|     membe                         | -   [cudaq::spin_handler (C++     |
-| r)](api/languages/cpp_api.html#_C |                                   |
-| PPv4N5cudaq6pauli111num_targetsE) |   class)](api/languages/cpp_api.h |
-| -   [cudaq::pauli1::pauli1 (C++   | tml#_CPPv4N5cudaq12spin_handlerE) |
-|     function)](api/languages/cpp_ | -   [cudaq:                       |
-| api.html#_CPPv4N5cudaq6pauli16pau | :spin_handler::to_diagonal_matrix |
-| li1ERKNSt6vectorIN5cudaq4realEEE) |     (C++                          |
-| -   [cudaq::pauli2 (C++           |     function)](api/la             |
-|     class)](api/languages/cp      | nguages/cpp_api.html#_CPPv4NK5cud |
-| p_api.html#_CPPv4N5cudaq6pauli2E) | aq12spin_handler18to_diagonal_mat |
-| -                                 | rixERNSt13unordered_mapINSt6size_ |
-|    [cudaq::pauli2::num_parameters | tENSt7int64_tEEERKNSt13unordered_ |
+| 4N5cudaq6pauli114num_parametersE) |     enumerator)](api/lang         |
+| -   [cudaq::pauli1::num_targets   | uages/cpp_api.html#_CPPv4N5cudaq1 |
+|     (C++                          | 5SimulationState9precision4fp64E) |
+|     membe                         | -                                 |
+| r)](api/languages/cpp_api.html#_C |   [cudaq::SimulationState::Tensor |
+| PPv4N5cudaq6pauli111num_targetsE) |     (C++                          |
+| -   [cudaq::pauli1::pauli1 (C++   |     struct)](                     |
+|     function)](api/languages/cpp_ | api/languages/cpp_api.html#_CPPv4 |
+| api.html#_CPPv4N5cudaq6pauli16pau | N5cudaq15SimulationState6TensorE) |
+| li1ERKNSt6vectorIN5cudaq4realEEE) | -   [cudaq::spin_handler (C++     |
+| -   [cudaq::pauli2 (C++           |                                   |
+|     class)](api/languages/cp      |   class)](api/languages/cpp_api.h |
+| p_api.html#_CPPv4N5cudaq6pauli2E) | tml#_CPPv4N5cudaq12spin_handlerE) |
+| -                                 | -   [cudaq:                       |
+|    [cudaq::pauli2::num_parameters | :spin_handler::to_diagonal_matrix |
+|     (C++                          |     (C++                          |
+|     member)]                      |     function)](api/la             |
+| (api/languages/cpp_api.html#_CPPv | nguages/cpp_api.html#_CPPv4NK5cud |
+| 4N5cudaq6pauli214num_parametersE) | aq12spin_handler18to_diagonal_mat |
+| -   [cudaq::pauli2::num_targets   | rixERNSt13unordered_mapINSt6size_ |
+|     (C++                          | tENSt7int64_tEEERKNSt13unordered_ |
+|     membe                         | mapINSt6stringENSt7complexIdEEEE) |
+| r)](api/languages/cpp_api.html#_C | -                                 |
+| PPv4N5cudaq6pauli211num_targetsE) |   [cudaq::spin_handler::to_matrix |
+| -   [cudaq::pauli2::pauli2 (C++   |     (C++                          |
+|     function)](api/languages/cpp_ |     function                      |
+| api.html#_CPPv4N5cudaq6pauli26pau | )](api/languages/cpp_api.html#_CP |
+| li2ERKNSt6vectorIN5cudaq4realEEE) | Pv4N5cudaq12spin_handler9to_matri |
+| -   [cudaq::phase_damping (C++    | xERKNSt6stringENSt7complexIdEEb), |
+|                                   |     [\[1                          |
+|  class)](api/languages/cpp_api.ht | \]](api/languages/cpp_api.html#_C |
+| ml#_CPPv4N5cudaq13phase_dampingE) | PPv4NK5cudaq12spin_handler9to_mat |
+| -   [cud                          | rixERNSt13unordered_mapINSt6size_ |
+| aq::phase_damping::num_parameters | tENSt7int64_tEEERKNSt13unordered_ |
 |     (C++                          | mapINSt6stringENSt7complexIdEEEE) |
-|     member)]                      | -                                 |
-| (api/languages/cpp_api.html#_CPPv |   [cudaq::spin_handler::to_matrix |
-| 4N5cudaq6pauli214num_parametersE) |     (C++                          |
-| -   [cudaq::pauli2::num_targets   |     function                      |
-|     (C++                          | )](api/languages/cpp_api.html#_CP |
-|     membe                         | Pv4N5cudaq12spin_handler9to_matri |
-| r)](api/languages/cpp_api.html#_C | xERKNSt6stringENSt7complexIdEEb), |
-| PPv4N5cudaq6pauli211num_targetsE) |     [\[1                          |
-| -   [cudaq::pauli2::pauli2 (C++   | \]](api/languages/cpp_api.html#_C |
-|     function)](api/languages/cpp_ | PPv4NK5cudaq12spin_handler9to_mat |
-| api.html#_CPPv4N5cudaq6pauli26pau | rixERNSt13unordered_mapINSt6size_ |
-| li2ERKNSt6vectorIN5cudaq4realEEE) | tENSt7int64_tEEERKNSt13unordered_ |
-| -   [cudaq::phase_damping (C++    | mapINSt6stringENSt7complexIdEEEE) |
-|                                   | -   [cuda                         |
-|  class)](api/languages/cpp_api.ht | q::spin_handler::to_sparse_matrix |
-| ml#_CPPv4N5cudaq13phase_dampingE) |     (C++                          |
-| -   [cud                          |     function)](api/               |
-| aq::phase_damping::num_parameters | languages/cpp_api.html#_CPPv4N5cu |
+|     member)](api/lan              | -   [cuda                         |
+| guages/cpp_api.html#_CPPv4N5cudaq | q::spin_handler::to_sparse_matrix |
+| 13phase_damping14num_parametersE) |     (C++                          |
+| -   [                             |     function)](api/               |
+| cudaq::phase_damping::num_targets | languages/cpp_api.html#_CPPv4N5cu |
 |     (C++                          | daq12spin_handler16to_sparse_matr |
-|     member)](api/lan              | ixERKNSt6stringENSt7complexIdEEb) |
-| guages/cpp_api.html#_CPPv4N5cudaq | -                                 |
-| 13phase_damping14num_parametersE) |   [cudaq::spin_handler::to_string |
-| -   [                             |     (C++                          |
-| cudaq::phase_damping::num_targets |     function)](ap                 |
-|     (C++                          | i/languages/cpp_api.html#_CPPv4NK |
-|     member)](api/                 | 5cudaq12spin_handler9to_stringEb) |
+|     member)](api/                 | ixERKNSt6stringENSt7complexIdEEb) |
 | languages/cpp_api.html#_CPPv4N5cu | -                                 |
-| daq13phase_damping11num_targetsE) |   [cudaq::spin_handler::unique_id |
+| daq13phase_damping11num_targetsE) |   [cudaq::spin_handler::to_string |
 | -   [cudaq::phase_flip_channel    |     (C++                          |
 |     (C++                          |     function)](ap                 |
 |     clas                          | i/languages/cpp_api.html#_CPPv4NK |
-| s)](api/languages/cpp_api.html#_C | 5cudaq12spin_handler9unique_idEv) |
-| PPv4N5cudaq18phase_flip_channelE) | -   [cudaq::spin_op (C++          |
-| -   [cudaq::p                     |     type)](api/languages/cpp      |
-| hase_flip_channel::num_parameters | _api.html#_CPPv4N5cudaq7spin_opE) |
-|     (C++                          | -   [cudaq::spin_op_term (C++     |
-|     member)](api/language         |                                   |
-| s/cpp_api.html#_CPPv4N5cudaq18pha |    type)](api/languages/cpp_api.h |
-| se_flip_channel14num_parametersE) | tml#_CPPv4N5cudaq12spin_op_termE) |
+| s)](api/languages/cpp_api.html#_C | 5cudaq12spin_handler9to_stringEb) |
+| PPv4N5cudaq18phase_flip_channelE) | -                                 |
+| -   [cudaq::p                     |   [cudaq::spin_handler::unique_id |
+| hase_flip_channel::num_parameters |     (C++                          |
+|     (C++                          |     function)](ap                 |
+|     member)](api/language         | i/languages/cpp_api.html#_CPPv4NK |
+| s/cpp_api.html#_CPPv4N5cudaq18pha | 5cudaq12spin_handler9unique_idEv) |
+| se_flip_channel14num_parametersE) | -   [cudaq::spin_op (C++          |
+|                                   |     type)](api/languages/cpp      |
+|                                   | _api.html#_CPPv4N5cudaq7spin_opE) |
+|                                   | -   [cudaq::spin_op_term (C++     |
+|                                   |                                   |
+|                                   |    type)](api/languages/cpp_api.h |
+|                                   | tml#_CPPv4N5cudaq12spin_op_termE) |
 |                                   | -   [cudaq::state (C++            |
 |                                   |     class)](api/languages/c       |
 |                                   | pp_api.html#_CPPv4N5cudaq5stateE) |

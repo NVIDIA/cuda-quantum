@@ -8737,15 +8737,6 @@ aria-hidden="true"}](python_api.html "CUDA-Q Python API"){.btn
     <!-- -->
     ```
 
-    []{#classcudaq_1_1ExecutionContext_1aff429589472a75c69a48edd06ced97d6 .target}[[std]{.pre}]{.n}[[::]{.pre}]{.p}[[vector]{.pre}]{.n}[[\<]{.pre}]{.p}[[std]{.pre}]{.n}[[::]{.pre}]{.p}[[string]{.pre}]{.n}[[\>]{.pre}]{.p}[ ]{.w}[[[registerNames]{.pre}]{.n}]{.sig-name .descname}[¶](#_CPPv4N5cudaq16ExecutionContext13registerNamesE "Permalink to this definition"){.headerlink}\
-
-    :   For mid-circuit measurements in library mode keep track of the
-        register names.
-
-    ```{=html}
-    <!-- -->
-    ```
-
     []{#classcudaq_1_1ExecutionContext_1af6a11ebbc93aacd5ba2912417c2c1ec8 .target}[[std]{.pre}]{.n}[[::]{.pre}]{.p}[[size_t]{.pre}]{.n}[ ]{.w}[[[qpuId]{.pre}]{.n}]{.sig-name .descname}[ ]{.w}[[=]{.pre}]{.p}[ ]{.w}[[0]{.pre}]{.m}[¶](#_CPPv4N5cudaq16ExecutionContext5qpuIdE "Permalink to this definition"){.headerlink}\
 
     :   The ID of the [[QPU]{.std
@@ -13652,7 +13643,7 @@ them they are erased before execution.
         ...
         std::cout << cudaq::contrib::draw(bell_pair);
         /* Output:
-             ╭───╮     
+             ╭───╮
         q0 : ┤ h ├──●──
              ╰───╯╭─┴─╮
         q1 : ─────┤ x ├
@@ -13670,7 +13661,7 @@ them they are erased before execution.
              ╭───╮╭──────────╮
         q0 : ┤ h ├┤ ry(0.59) ├
              ╰───╯╰──────────╯
-        */      
+        */
     :::
     :::
 
