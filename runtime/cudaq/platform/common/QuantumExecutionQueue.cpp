@@ -88,6 +88,8 @@ void QuantumExecutionQueue::handler(void) {
       l.unlock();
 
       op();
+      // Destroy Python captures outside the lock to avoid a GIL deadlock.
+      op = nullptr;
       l.lock();
     }
   } while (!quit);
