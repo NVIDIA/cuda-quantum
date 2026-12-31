@@ -258,6 +258,19 @@ int main(int argc, char **argv) {
     errs() << "Failed to open output file '" << outputFilename << "'\n";
     return ec.value();
   }
+  // The generated shell config forwards these values to the QPU in a
+  // semicolon-delimited string. Preserve values that need runtime decoding.
+  for (auto &[key, value] : argsMap) {
+    if (value.empty() || value.starts_with("base64_") ||
+        value.find_first_not_of(
+            "abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ"
+            "0123456789_./,:=+-") != std::string::npos) {
+      const auto *arg = entry.config->findArgument(key);
+      if (arg && !arg->PlatformArgKey.empty() &&
+          arg->Type != cudaq::config::ArgumentType::option_flags)
+        value = "base64_" + llvm::encodeBase64(value);
+    }
+  }
   out.os() << cudaq::config::emitNvqppConfig(entry, argsMap);
   if (!entry.configPath.empty())
     out.os() << "TARGET_CONFIG_PATH=\"" << entry.configPath.string() << "\"\n";
