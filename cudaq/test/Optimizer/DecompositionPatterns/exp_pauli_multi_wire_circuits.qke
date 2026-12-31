@@ -1,0 +1,292 @@
+// ========================================================================== //
+// Copyright (c) 2026 NVIDIA Corporation & Affiliates.                        //
+// All rights reserved.                                                       //
+//                                                                            //
+// This source code and the accompanying materials are made available under   //
+// the terms of the Apache License 2.0 which accompanies this distribution.   //
+// ========================================================================== //
+
+// Compare multi-wire and mixed-target decompositions with the existing
+// reference path, including subsequent uses of every wire. Normalize the
+// decomposed circuits with memtoreg before CircuitCheck, whose SSA result
+// mapping assumes every quantum operand produces a result.
+// RUN: split-file %s %t
+// RUN: cudaq-opt -pass-pipeline='builtin.module(decomposition{enable-patterns=ExpPauliDecomposition})' %t/input.qke > %t.actual
+// RUN: FileCheck %s --implicit-check-not=quake.exp_pauli < %t.actual
+// RUN: cudaq-opt -memtoreg %t.actual > %t.actual.wires
+// RUN: FileCheck %s --check-prefix=WIRES --implicit-check-not='!quake.ref' < %t.actual.wires
+// RUN: cudaq-opt -pass-pipeline='builtin.module(decomposition{enable-patterns=ExpPauliDecomposition})' %t/reference.qke > %t.reference
+// RUN: CircuitCheck --input=%t.actual.wires %t.reference
+
+// WIRES: module {
+
+//--- input.qke
+
+func.func @wire_xyz() attributes {"cudaq-entrypoint"} {
+  %q0 = quake.alloca !quake.ref
+  %w0 = quake.unwrap %q0 : (!quake.ref) -> !quake.wire
+  %q1 = quake.alloca !quake.ref
+  %w1 = quake.unwrap %q1 : (!quake.ref) -> !quake.wire
+  %q2 = quake.alloca !quake.ref
+  %w2 = quake.unwrap %q2 : (!quake.ref) -> !quake.wire
+  %theta = arith.constant 0.125 : f64
+  %r:3 = quake.exp_pauli (%theta) %w0, %w1, %w2 to "XYZ"
+      : (f64, !quake.wire, !quake.wire, !quake.wire) -> (!quake.wire, !quake.wire, !quake.wire)
+  %next0 = quake.h %r#0 : (!quake.wire) -> !quake.wire
+  quake.wrap %next0 to %q0 : !quake.wire, !quake.ref
+  %next1 = quake.x %r#1 : (!quake.wire) -> !quake.wire
+  quake.wrap %next1 to %q1 : !quake.wire, !quake.ref
+  %next2 = quake.h %r#2 : (!quake.wire) -> !quake.wire
+  quake.wrap %next2 to %q2 : !quake.wire, !quake.ref
+  quake.dealloc %q0 : !quake.ref
+  quake.dealloc %q1 : !quake.ref
+  quake.dealloc %q2 : !quake.ref
+  return
+}
+
+// CHECK-LABEL: func.func @wire_xyz()
+// CHECK: return
+
+func.func @wire_xyz_adjoint() attributes {"cudaq-entrypoint"} {
+  %q0 = quake.alloca !quake.ref
+  %w0 = quake.unwrap %q0 : (!quake.ref) -> !quake.wire
+  %q1 = quake.alloca !quake.ref
+  %w1 = quake.unwrap %q1 : (!quake.ref) -> !quake.wire
+  %q2 = quake.alloca !quake.ref
+  %w2 = quake.unwrap %q2 : (!quake.ref) -> !quake.wire
+  %theta = arith.constant -0.25 : f32
+  %r:3 = quake.exp_pauli<adj> (%theta) %w0, %w1, %w2 to "XYZ"
+      : (f32, !quake.wire, !quake.wire, !quake.wire) -> (!quake.wire, !quake.wire, !quake.wire)
+  %next0 = quake.h %r#0 : (!quake.wire) -> !quake.wire
+  quake.wrap %next0 to %q0 : !quake.wire, !quake.ref
+  %next1 = quake.x %r#1 : (!quake.wire) -> !quake.wire
+  quake.wrap %next1 to %q1 : !quake.wire, !quake.ref
+  %next2 = quake.h %r#2 : (!quake.wire) -> !quake.wire
+  quake.wrap %next2 to %q2 : !quake.wire, !quake.ref
+  quake.dealloc %q0 : !quake.ref
+  quake.dealloc %q1 : !quake.ref
+  quake.dealloc %q2 : !quake.ref
+  return
+}
+
+// CHECK-LABEL: func.func @wire_xyz_adjoint()
+// CHECK: return
+
+func.func @wire_ixiy() attributes {"cudaq-entrypoint"} {
+  %q0 = quake.alloca !quake.ref
+  %w0 = quake.unwrap %q0 : (!quake.ref) -> !quake.wire
+  %q1 = quake.alloca !quake.ref
+  %w1 = quake.unwrap %q1 : (!quake.ref) -> !quake.wire
+  %q2 = quake.alloca !quake.ref
+  %w2 = quake.unwrap %q2 : (!quake.ref) -> !quake.wire
+  %q3 = quake.alloca !quake.ref
+  %w3 = quake.unwrap %q3 : (!quake.ref) -> !quake.wire
+  %theta = arith.constant 0.375 : f32
+  %r:4 = quake.exp_pauli (%theta) %w0, %w1, %w2, %w3 to "IXIY"
+      : (f32, !quake.wire, !quake.wire, !quake.wire, !quake.wire) -> (!quake.wire, !quake.wire, !quake.wire, !quake.wire)
+  %next0 = quake.h %r#0 : (!quake.wire) -> !quake.wire
+  quake.wrap %next0 to %q0 : !quake.wire, !quake.ref
+  %next1 = quake.x %r#1 : (!quake.wire) -> !quake.wire
+  quake.wrap %next1 to %q1 : !quake.wire, !quake.ref
+  %next2 = quake.h %r#2 : (!quake.wire) -> !quake.wire
+  quake.wrap %next2 to %q2 : !quake.wire, !quake.ref
+  %next3 = quake.x %r#3 : (!quake.wire) -> !quake.wire
+  quake.wrap %next3 to %q3 : !quake.wire, !quake.ref
+  quake.dealloc %q0 : !quake.ref
+  quake.dealloc %q1 : !quake.ref
+  quake.dealloc %q2 : !quake.ref
+  quake.dealloc %q3 : !quake.ref
+  return
+}
+
+// CHECK-LABEL: func.func @wire_ixiy()
+// CHECK: return
+
+func.func @mixed_ref_wire() attributes {"cudaq-entrypoint"} {
+  %q0 = quake.alloca !quake.ref
+  %q1 = quake.alloca !quake.ref
+  %w1 = quake.unwrap %q1 : (!quake.ref) -> !quake.wire
+  %theta = arith.constant -0.25 : f64
+  %r = quake.exp_pauli (%theta) %q0, %w1 to "XY"
+      : (f64, !quake.ref, !quake.wire) -> !quake.wire
+  %next1 = quake.x %r : (!quake.wire) -> !quake.wire
+  quake.wrap %next1 to %q1 : !quake.wire, !quake.ref
+  quake.dealloc %q0 : !quake.ref
+  quake.dealloc %q1 : !quake.ref
+  return
+}
+
+// CHECK-LABEL: func.func @mixed_ref_wire()
+// CHECK: return
+
+func.func @mixed_wire_ref_adjoint() attributes {"cudaq-entrypoint"} {
+  %q0 = quake.alloca !quake.ref
+  %w0 = quake.unwrap %q0 : (!quake.ref) -> !quake.wire
+  %q1 = quake.alloca !quake.ref
+  %theta = arith.constant 0.125 : f32
+  %r = quake.exp_pauli<adj> (%theta) %w0, %q1 to "YX"
+      : (f32, !quake.wire, !quake.ref) -> !quake.wire
+  %next0 = quake.h %r : (!quake.wire) -> !quake.wire
+  quake.wrap %next0 to %q0 : !quake.wire, !quake.ref
+  quake.dealloc %q0 : !quake.ref
+  quake.dealloc %q1 : !quake.ref
+  return
+}
+
+// CHECK-LABEL: func.func @mixed_wire_ref_adjoint()
+// CHECK: return
+
+func.func @mixed_ref_wire_ref_wire() attributes {"cudaq-entrypoint"} {
+  %q0 = quake.alloca !quake.ref
+  %q1 = quake.alloca !quake.ref
+  %w1 = quake.unwrap %q1 : (!quake.ref) -> !quake.wire
+  %q2 = quake.alloca !quake.ref
+  %q3 = quake.alloca !quake.ref
+  %w3 = quake.unwrap %q3 : (!quake.ref) -> !quake.wire
+  %theta = arith.constant 0.375 : f64
+  %r:2 = quake.exp_pauli (%theta) %q0, %w1, %q2, %w3 to "XYZI"
+      : (f64, !quake.ref, !quake.wire, !quake.ref, !quake.wire) -> (!quake.wire, !quake.wire)
+  %next1 = quake.x %r#0 : (!quake.wire) -> !quake.wire
+  quake.wrap %next1 to %q1 : !quake.wire, !quake.ref
+  %next3 = quake.x %r#1 : (!quake.wire) -> !quake.wire
+  quake.wrap %next3 to %q3 : !quake.wire, !quake.ref
+  quake.dealloc %q0 : !quake.ref
+  quake.dealloc %q1 : !quake.ref
+  quake.dealloc %q2 : !quake.ref
+  quake.dealloc %q3 : !quake.ref
+  return
+}
+
+// CHECK-LABEL: func.func @mixed_ref_wire_ref_wire()
+// CHECK: return
+
+func.func @mixed_wire_ref_wire() attributes {"cudaq-entrypoint"} {
+  %q0 = quake.alloca !quake.ref
+  %w0 = quake.unwrap %q0 : (!quake.ref) -> !quake.wire
+  %q1 = quake.alloca !quake.ref
+  %q2 = quake.alloca !quake.ref
+  %w2 = quake.unwrap %q2 : (!quake.ref) -> !quake.wire
+  %theta = arith.constant -0.125 : f64
+  %r:2 = quake.exp_pauli<adj> (%theta) %w0, %q1, %w2 to "YIX"
+      : (f64, !quake.wire, !quake.ref, !quake.wire) -> (!quake.wire, !quake.wire)
+  %next0 = quake.h %r#0 : (!quake.wire) -> !quake.wire
+  quake.wrap %next0 to %q0 : !quake.wire, !quake.ref
+  %next2 = quake.h %r#1 : (!quake.wire) -> !quake.wire
+  quake.wrap %next2 to %q2 : !quake.wire, !quake.ref
+  quake.dealloc %q0 : !quake.ref
+  quake.dealloc %q1 : !quake.ref
+  quake.dealloc %q2 : !quake.ref
+  return
+}
+
+// CHECK-LABEL: func.func @mixed_wire_ref_wire()
+// CHECK: return
+
+//--- reference.qke
+
+func.func @wire_xyz() attributes {"cudaq-entrypoint"} {
+  %q0 = quake.alloca !quake.ref
+  %q1 = quake.alloca !quake.ref
+  %q2 = quake.alloca !quake.ref
+  %theta = arith.constant 0.125 : f64
+  quake.exp_pauli (%theta) %q0, %q1, %q2 to "XYZ"
+      : (f64, !quake.ref, !quake.ref, !quake.ref) -> ()
+  quake.h %q0 : (!quake.ref) -> ()
+  quake.x %q1 : (!quake.ref) -> ()
+  quake.h %q2 : (!quake.ref) -> ()
+  quake.dealloc %q0 : !quake.ref
+  quake.dealloc %q1 : !quake.ref
+  quake.dealloc %q2 : !quake.ref
+  return
+}
+
+func.func @wire_xyz_adjoint() attributes {"cudaq-entrypoint"} {
+  %q0 = quake.alloca !quake.ref
+  %q1 = quake.alloca !quake.ref
+  %q2 = quake.alloca !quake.ref
+  %theta = arith.constant -0.25 : f32
+  quake.exp_pauli<adj> (%theta) %q0, %q1, %q2 to "XYZ"
+      : (f32, !quake.ref, !quake.ref, !quake.ref) -> ()
+  quake.h %q0 : (!quake.ref) -> ()
+  quake.x %q1 : (!quake.ref) -> ()
+  quake.h %q2 : (!quake.ref) -> ()
+  quake.dealloc %q0 : !quake.ref
+  quake.dealloc %q1 : !quake.ref
+  quake.dealloc %q2 : !quake.ref
+  return
+}
+
+func.func @wire_ixiy() attributes {"cudaq-entrypoint"} {
+  %q0 = quake.alloca !quake.ref
+  %q1 = quake.alloca !quake.ref
+  %q2 = quake.alloca !quake.ref
+  %q3 = quake.alloca !quake.ref
+  %theta = arith.constant 0.375 : f32
+  quake.exp_pauli (%theta) %q0, %q1, %q2, %q3 to "IXIY"
+      : (f32, !quake.ref, !quake.ref, !quake.ref, !quake.ref) -> ()
+  quake.h %q0 : (!quake.ref) -> ()
+  quake.x %q1 : (!quake.ref) -> ()
+  quake.h %q2 : (!quake.ref) -> ()
+  quake.x %q3 : (!quake.ref) -> ()
+  quake.dealloc %q0 : !quake.ref
+  quake.dealloc %q1 : !quake.ref
+  quake.dealloc %q2 : !quake.ref
+  quake.dealloc %q3 : !quake.ref
+  return
+}
+
+func.func @mixed_ref_wire() attributes {"cudaq-entrypoint"} {
+  %q0 = quake.alloca !quake.ref
+  %q1 = quake.alloca !quake.ref
+  %theta = arith.constant -0.25 : f64
+  quake.exp_pauli (%theta) %q0, %q1 to "XY"
+      : (f64, !quake.ref, !quake.ref) -> ()
+  quake.x %q1 : (!quake.ref) -> ()
+  quake.dealloc %q0 : !quake.ref
+  quake.dealloc %q1 : !quake.ref
+  return
+}
+
+func.func @mixed_wire_ref_adjoint() attributes {"cudaq-entrypoint"} {
+  %q0 = quake.alloca !quake.ref
+  %q1 = quake.alloca !quake.ref
+  %theta = arith.constant 0.125 : f32
+  quake.exp_pauli<adj> (%theta) %q0, %q1 to "YX"
+      : (f32, !quake.ref, !quake.ref) -> ()
+  quake.h %q0 : (!quake.ref) -> ()
+  quake.dealloc %q0 : !quake.ref
+  quake.dealloc %q1 : !quake.ref
+  return
+}
+
+func.func @mixed_ref_wire_ref_wire() attributes {"cudaq-entrypoint"} {
+  %q0 = quake.alloca !quake.ref
+  %q1 = quake.alloca !quake.ref
+  %q2 = quake.alloca !quake.ref
+  %q3 = quake.alloca !quake.ref
+  %theta = arith.constant 0.375 : f64
+  quake.exp_pauli (%theta) %q0, %q1, %q2, %q3 to "XYZI"
+      : (f64, !quake.ref, !quake.ref, !quake.ref, !quake.ref) -> ()
+  quake.x %q1 : (!quake.ref) -> ()
+  quake.x %q3 : (!quake.ref) -> ()
+  quake.dealloc %q0 : !quake.ref
+  quake.dealloc %q1 : !quake.ref
+  quake.dealloc %q2 : !quake.ref
+  quake.dealloc %q3 : !quake.ref
+  return
+}
+
+func.func @mixed_wire_ref_wire() attributes {"cudaq-entrypoint"} {
+  %q0 = quake.alloca !quake.ref
+  %q1 = quake.alloca !quake.ref
+  %q2 = quake.alloca !quake.ref
+  %theta = arith.constant -0.125 : f64
+  quake.exp_pauli<adj> (%theta) %q0, %q1, %q2 to "YIX"
+      : (f64, !quake.ref, !quake.ref, !quake.ref) -> ()
+  quake.h %q0 : (!quake.ref) -> ()
+  quake.h %q2 : (!quake.ref) -> ()
+  quake.dealloc %q0 : !quake.ref
+  quake.dealloc %q1 : !quake.ref
+  quake.dealloc %q2 : !quake.ref
+  return
+}

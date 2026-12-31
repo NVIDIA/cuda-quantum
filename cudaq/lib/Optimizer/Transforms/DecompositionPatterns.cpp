@@ -482,22 +482,12 @@ struct ExpPauliDecomposition
       return success();
     }
 
-    // The existing basis/parity/Rz construction is exact for reference-form,
-    // uncontrolled targets. Retain controlled and multi-target wire forms
-    // before creating any replacement IR.
+    // The basis/parity/Rz construction supports uncontrolled reference and
+    // wire targets. Retain controlled forms before creating replacement IR.
     if (!expPauliOp.getControls().empty())
       return rewriter.notifyMatchFailure(
           expPauliOp,
           "does not yet support controlled non-identity ExpPauli lowering");
-    const bool singleWireTarget =
-        targets.size() == 1 &&
-        isa<cudaq::quake::WireType>(targets.front().getType());
-    if (!singleWireTarget && llvm::any_of(targets, [](Value target) {
-          return isa<cudaq::quake::WireType>(target.getType());
-        }))
-      return rewriter.notifyMatchFailure(
-          expPauliOp,
-          "does not yet support wire non-identity ExpPauli lowering");
 
     // This basis construction materializes floating constants through the
     // existing F32/F64 factory path. Retain other AnyFloat forms rather than
