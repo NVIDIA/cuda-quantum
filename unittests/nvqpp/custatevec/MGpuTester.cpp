@@ -165,26 +165,33 @@ CUDAQ_TEST(MGPUTester, checkObserve) {
 }
 
 struct test_resizing {
-  void operator()() __qpu__ {
+  std::vector<bool> operator()() __qpu__ {
     // Start with 26 qubits and grow to 28 below.
     cudaq::qvector q(26);
     cudaq::x(q);
     auto result = mz(q);
+    std::vector<bool> bits(result.begin(), result.end());
     const bool allTrue = std::all_of(result.begin(), result.end(),
                                      [](const bool v) { return v; });
     if (allTrue) {
       // Allocate two more qubits mid-circuit.
       cudaq::qvector q2(2);
-      mz(q2);
+      auto result2 = mz(q2);
+      bits.insert(bits.end(), result2.begin(), result2.end());
     }
+    return bits;
   }
 };
 
 CUDAQ_TEST(MGPUTester, checkResizing) {
-  auto counts = cudaq::sample(10, test_resizing{});
-  EXPECT_EQ(1, counts.size());
-  EXPECT_TRUE(counts.begin()->first == "1111111111111111111111111100");
-  counts.dump();
+  constexpr std::size_t shots = 10;
+  auto results = cudaq::run(shots, test_resizing{});
+  ASSERT_EQ(results.size(), shots);
+  std::vector<bool> expected(28, true);
+  expected[26] = false;
+  expected[27] = false;
+  for (const auto &bits : results)
+    EXPECT_EQ(bits, expected);
 }
 
 CUDAQ_TEST(MGPUTester, checkNoise) {
