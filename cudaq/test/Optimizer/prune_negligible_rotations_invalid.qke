@@ -1,0 +1,20 @@
+// ========================================================================== //
+// Copyright (c) 2026 NVIDIA Corporation & Affiliates.                        //
+// All rights reserved.                                                       //
+//                                                                            //
+// This source code and the accompanying materials are made available under   //
+// the terms of the Apache License 2.0 which accompanies this distribution.   //
+// ========================================================================== //
+
+// RUN: not cudaq-opt --prune-negligible-rotations='threshold=nan' %s 2>&1 | FileCheck %s
+// RUN: not cudaq-opt --prune-negligible-rotations='threshold=inf' %s 2>&1 | FileCheck %s
+// RUN: not cudaq-opt --prune-negligible-rotations='threshold=-1' %s 2>&1 | FileCheck %s
+
+// A comparison with NaN is unordered. An invalid threshold must be
+// diagnosed before a pass can erase even an ordinary quarter turn.
+// CHECK: error: prune-negligible-rotations: threshold must be finite and non-negative, got
+func.func @quarter_turn(%q: !quake.ref) {
+  %a = arith.constant 1.5707963267948966 : f64
+  quake.ry (%a) %q : (f64, !quake.ref) -> ()
+  return
+}

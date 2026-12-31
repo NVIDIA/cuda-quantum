@@ -1831,7 +1831,7 @@ def PruneNegligibleRotations
   let options = [
     Option<"threshold", "threshold", "double", /*default=*/"1e-12",
       "Erase (treat as identity) rotations whose |theta| is below this "
-      "threshold. Set to 0 to disable.">,
+      "finite, non-negative threshold in radians. Set to 0 to disable.">,
   ];
   let dependentDialects = ["quake::QuakeDialect"];
 }
