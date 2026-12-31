@@ -80,8 +80,8 @@ void expect(const char *what, F &&f) {
   try {
     f();
     printf("  %s: ok\n", what);
-  } catch (const std::exception &) {
-    printf("  %s: rejected\n", what);
+  } catch (const std::exception &e) {
+    printf("  %s: rejected with \"%s\"\n", what, e.what());
   }
 }
 
@@ -154,34 +154,52 @@ int main() {
 
 // CHECK-LABEL: sample
 // CHECK-NEXT: two kernels: rejected
+// CHECK-SAME: An algorithm must launch exactly one kernel
 // CHECK-NEXT: nested algorithm: rejected
+// CHECK-SAME: Nested kernel launch
 // CHECK-NEXT: kernel calling kernels: ok
 // CHECK-NEXT: sequential: ok
+
 // CHECK-LABEL: observe
 // CHECK-NEXT: two kernels: rejected
+// CHECK-SAME: An algorithm must launch exactly one kernel
 // CHECK-NEXT: nested algorithm: rejected
+// CHECK-SAME: Nested kernel launch
 // CHECK-NEXT: kernel calling kernels: ok
 // CHECK-NEXT: sequential: ok
-// CHECK-LABEL: run
+
+// CHECK-LABEL: {{^run$}}
 // CHECK-NEXT: two kernels: rejected
+// CHECK-SAME: An algorithm must launch exactly one kernel
 // CHECK-NEXT: nested algorithm: rejected
+// CHECK-SAME: Nested kernel launch
 // CHECK-NEXT: kernel calling kernels: ok
 // CHECK-NEXT: sequential: ok
+
 // CHECK-LABEL: estimate
 // CHECK-NEXT: two kernels: rejected
+// CHECK-SAME: An algorithm must launch exactly one kernel
 // CHECK-NEXT: nested algorithm: rejected
+// CHECK-SAME: Nested kernel launch
 // CHECK-NEXT: kernel calling kernels: ok
 // CHECK-NEXT: sequential: ok
+
 // CHECK-LABEL: dem
 // CHECK-NEXT: two kernels: rejected
+// CHECK-SAME: An algorithm must launch exactly one kernel
 // CHECK-NEXT: nested algorithm: rejected
+// CHECK-SAME: Nested kernel launch
 // CHECK-NEXT: kernel calling kernels: ok
 // CHECK-NEXT: sequential: ok
+
 // CHECK-LABEL: draw
 // CHECK-NEXT: two kernels: rejected
+// CHECK-SAME: An algorithm must launch exactly one kernel
 // CHECK-NEXT: nested algorithm: rejected
+// CHECK-SAME: Nested kernel launch
 // CHECK-NEXT: kernel calling kernels: ok
 // CHECK-NEXT: sequential: ok
+
 // CHECK-LABEL: choice
 // CHECK-NEXT: launches a kernel: rejected
 // CHECK: An algorithm must launch exactly one kernel
