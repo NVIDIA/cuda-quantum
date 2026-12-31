@@ -132,6 +132,28 @@ CUDAQ_TEST(ShotAllocationTest, UniformRemainderIsSpread) {
   EXPECT_LT(inSecondHalf, 320);
 }
 
+// An explicit seed of 0 is a seed like any other.
+CUDAQ_TEST(ShotAllocationTest, ZeroSeedIsReproducible) {
+  using Type = ptsbe::ShotAllocationStrategy::Type;
+  for (auto type : {Type::PROPORTIONAL, Type::UNIFORM, Type::LOW_WEIGHT_BIAS,
+                    Type::HIGH_WEIGHT_BIAS}) {
+    const auto allocate = [&] {
+      std::vector<KrausTrajectory> trajectories;
+      for (std::size_t i = 0; i < 16; ++i)
+        trajectories.push_back(makeTrajectory(i, 1.0 / 16));
+      ptsbe::allocateShots(trajectories, 1001,
+                           ptsbe::ShotAllocationStrategy(type, 2.0, 0));
+      std::vector<std::size_t> shots;
+      for (const auto &traj : trajectories)
+        shots.push_back(traj.num_shots);
+      return shots;
+    };
+    const auto first = allocate();
+    for (int i = 0; i < 4; ++i)
+      EXPECT_EQ(allocate(), first);
+  }
+}
+
 CUDAQ_TEST(ShotAllocationTest, LowWeightBiasBasic) {
   std::vector<KrausTrajectory> trajectories = {
       makeTrajectory(0, 0.4, 0, 4), // No errors, mult=4

@@ -42,7 +42,8 @@ constexpr std::uint64_t splitMix64(std::uint64_t x) {
 /// the allocation does not draw the same numbers as the trajectory sampling.
 std::uint64_t resolveSeed(const std::optional<std::uint64_t> &seed) {
   const auto value = seed.value_or(cudaq::get_random_seed());
-  if (value == 0)
+  // A global seed of 0 means that none was set.
+  if (!seed.has_value() && value == 0)
     return std::random_device{}();
   return splitMix64(value ^ kAllocationSeedOffset);
 }
