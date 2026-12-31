@@ -26,12 +26,16 @@ __qpu__ void reflect_about_uniform(cudaq::qvector<> &qs) {
       [&]() { z<cudaq::ctrl>(ctrlQubits, lastQubit); });
 }
 
+// For a single marked state, choose the iteration nearest the first peak.
+static int grover_iterations(int n_qubits) {
+  const double theta = std::asin(std::exp2(-0.5 * n_qubits));
+  return static_cast<int>(M_PI / (4.0 * theta));
+}
+
 struct run_grover {
   template <typename CallableKernel>
   __qpu__ auto operator()(const int n_qubits, CallableKernel &&oracle,
-                          const long target_state) {
-    int n_iterations = round(0.25 * M_PI * sqrt(2 ^ n_qubits));
-
+                          const long target_state, int n_iterations) {
     cudaq::qvector qs(n_qubits);
     h(qs);
     for (int i = 0; i < n_iterations; i++) {
@@ -61,7 +65,8 @@ struct oracle {
 
 int main(int argc, char *argv[]) {
   auto secret = 1 < argc ? strtol(argv[1], NULL, 2) : 0b1011;
-  auto counts = cudaq::sample(run_grover{}, 4, oracle{}, secret);
+  auto counts =
+      cudaq::sample(run_grover{}, 4, oracle{}, secret, grover_iterations(4));
   printf("Found string %s\n", counts.most_probable().c_str());
   return 0;
 }
@@ -93,29 +98,20 @@ int main(int argc, char *argv[]) {
 // CHECK:           return
 // CHECK:         }
 
-// CHECK-LABEL:   func.func @__nvqpp__mlirgen__instance_run_groveroracle._ZN10run_groverclI6oracleEEDaiOT_l(
-// CHECK-SAME:      %[[VAL_0:.*]]: i32, %[[VAL_1:.*]]: !cc.struct<"oracle" {} [8,1]>, %[[VAL_2:.*]]: i64) attributes {"cudaq-entrypoint", "cudaq-kernel"} {
-// CHECK:           %[[VAL_3:.*]] = arith.constant 0.78539816339744828 : f64
+// CHECK-LABEL:   func.func @__nvqpp__mlirgen__instance_run_groveroracle._ZN10run_groverclI6oracleEEDaiOT_li(
+// CHECK-SAME:      %[[VAL_0:.*]]: i32, %[[VAL_1:.*]]: !cc.struct<"oracle" {} [8,1]>, %[[VAL_2:.*]]: i64, %[[ITER:.*]]: i32) attributes {"cudaq-entrypoint", "cudaq-kernel"} {
 // CHECK:           %[[VAL_4:.*]] = arith.constant 1 : i32
 // CHECK:           %[[VAL_5:.*]] = arith.constant 0 : i32
 // CHECK:           %[[VAL_6:.*]] = arith.constant 1 : i64
 // CHECK:           %[[VAL_7:.*]] = arith.constant 0 : i64
-// CHECK:           %[[VAL_8:.*]] = arith.constant 2 : i32
 // CHECK:           %[[VAL_9:.*]] = cc.alloca i32
 // CHECK:           cc.store %[[VAL_0]], %[[VAL_9]] : !cc.ptr<i32>
 // CHECK:           %[[VAL_10:.*]] = cc.alloca !cc.struct<"oracle" {} [8,1]>
 // CHECK:           cc.store %[[VAL_1]], %[[VAL_10]] : !cc.ptr<!cc.struct<"oracle" {} [8,1]>>
 // CHECK:           %[[VAL_11:.*]] = cc.alloca i64
 // CHECK:           cc.store %[[VAL_2]], %[[VAL_11]] : !cc.ptr<i64>
-// CHECK:           %[[VAL_12:.*]] = cc.load %[[VAL_9]] : !cc.ptr<i32>
-// CHECK:           %[[VAL_13:.*]] = arith.xori %[[VAL_12]], %[[VAL_8]] : i32
-// CHECK:           %[[VAL_38:.*]] = cc.cast signed %[[VAL_13]] : (i32) -> f64
-// CHECK:           %[[VAL_14:.*]] = math.sqrt %[[VAL_38]] : f64
-// CHECK:           %[[VAL_15:.*]] = arith.mulf %[[VAL_14]], %[[VAL_3]] : f64
-// CHECK:           %[[VAL_16:.*]] = math.round %[[VAL_15]] : f64
-// CHECK:           %[[VAL_17:.*]] = cc.cast signed %[[VAL_16]] : (f64) -> i32
 // CHECK:           %[[VAL_18:.*]] = cc.alloca i32
-// CHECK:           cc.store %[[VAL_17]], %[[VAL_18]] : !cc.ptr<i32>
+// CHECK:           cc.store %[[ITER]], %[[VAL_18]] : !cc.ptr<i32>
 // CHECK:           %[[VAL_19:.*]] = cc.load %[[VAL_9]] : !cc.ptr<i32>
 // CHECK:           %[[VAL_20:.*]] = cc.cast signed %[[VAL_19]] : (i32) -> i64
 // CHECK:           %[[VAL_21:.*]] = quake.alloca !quake.veq<?>{{\[}}%[[VAL_20]] : i64]
