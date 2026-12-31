@@ -7,17 +7,30 @@
  ******************************************************************************/
 
 #include "InvocationContext.h"
-#include <memory>
+#include "cudaq/runtime/logger/logger.h"
+#include <exception>
 #include <optional>
 #include <stdexcept>
 #include <utility>
+#include <variant>
 
-namespace cudaq::detail {
-/// The invocation context handed from an algorithm to the next kernel launch on
-/// this thread.
-thread_local std::unique_ptr<InvocationContext> pendingInvocationContext =
-    nullptr;
-} // namespace cudaq::detail
+namespace {
+// Lifecycle of kernel launch:
+// 1. Idle: no kernel has been launched;
+// 2. Pending: a kernel is ready for execution by the runtime;
+// 3. claimed: a kernel being executed in the runtime.
+
+struct Idle {};
+struct Pending {
+  /// Context to hand over from caller to callee (runtime)
+  cudaq::InvocationContext context;
+};
+struct Claimed {};
+
+/// The current state of kernel execution. Carries the invocation context during
+/// the hand-over of kernel execution from an algorithm to the runtime.
+thread_local std::variant<Idle, Pending, Claimed> handover;
+} // namespace
 
 //======= push/pop ==========
 
@@ -27,26 +40,33 @@ cudaq::pushInvocationContext(InvocationContext ctx) {
 }
 
 std::optional<cudaq::InvocationContext> cudaq::popInvocationContext() noexcept {
-  std::unique_ptr<InvocationContext> claimed =
-      std::move(detail::pendingInvocationContext);
-  if (!claimed)
+  auto *pending = std::get_if<Pending>(&handover);
+  if (!pending)
     return std::nullopt;
-  return std::optional<InvocationContext>(std::move(*claimed));
+  std::optional<InvocationContext> claimed(std::move(pending->context));
+  handover = Claimed{};
+  return claimed;
+}
+
+bool cudaq::isInvocationContextClaimed() noexcept {
+  return std::holds_alternative<Claimed>(handover);
 }
 
 //======= LiveInvocationContext ==========
 
 cudaq::detail::LiveInvocationContext::LiveInvocationContext(
     InvocationContext ctx) {
-  if (pendingInvocationContext)
-    throw std::logic_error(
-        "Nested kernel launch: an invocation context is already pending on "
-        "this thread. Algorithms cannot be called before the kernel of an "
-        "enclosing algorithm has been launched.");
-  pendingInvocationContext =
-      std::make_unique<InvocationContext>(std::move(ctx));
+  if (!std::holds_alternative<Idle>(handover))
+    throw std::runtime_error(
+        "Nested kernel launch: an algorithm cannot be called while another "
+        "algorithm is launching its kernel on the same thread.");
+  handover = Pending{std::move(ctx)};
 }
 
 cudaq::detail::LiveInvocationContext::~LiveInvocationContext() {
-  pendingInvocationContext.reset();
+  // An exception already explains why there was no kernel launch.
+  if (std::holds_alternative<Pending>(handover) &&
+      std::uncaught_exceptions() == 0)
+    CUDAQ_WARN("Unclaimed context: no kernel was launched by the algorithm");
+  handover = Idle{};
 }

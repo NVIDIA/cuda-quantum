@@ -21,7 +21,8 @@ namespace cudaq {
 /// or, if there is none, the default invocation context of the active
 /// platform.
 ///
-/// Call it exactly once per kernel launch.
+/// Call it exactly once per kernel launch. Throws if the algorithm that is
+/// running on this thread has launched its kernel already.
 [[nodiscard]] InvocationContext claimInvocationContext();
 
 /// Launch the compiled \p module with \p args on \p endpoint, as configured

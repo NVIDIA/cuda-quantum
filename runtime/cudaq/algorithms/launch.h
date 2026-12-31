@@ -9,7 +9,6 @@
 
 #pragma once
 
-#include "common/AnalysisScope.h"
 #include "common/BaseRemoteRESTQPU.h"
 #include "common/CompileOptions.h"
 #include "common/CompiledModule.h"
@@ -33,6 +32,10 @@ namespace detail {
 ///
 /// The kernel's launch entry point claims the invocation context handed over
 /// here. It compiles the kernel if needed and runs it on QPU \p qpu_id.
+///
+/// \p f must launch exactly one kernel. That kernel may call other kernels, but
+/// launching a second kernel or calling another algorithm from \p f throws.
+///
 /// In library mode, \p f runs the kernel directly on the simulator.
 template <typename Policy, typename Callable, typename... Args>
 auto launch(const Policy &policy, std::size_t qpu_id,
@@ -71,12 +74,6 @@ auto launch(const Policy &policy, std::size_t qpu_id,
   else
     CUDAQ_INFO("Launching kernel in sync mode with policy {}", policy.name);
 
-  if constexpr (!std::is_same_v<Policy, dem_policy>) {
-    if (cudaq::detail::AnalysisScope::is_active()) {
-      throw std::runtime_error(
-          "Invalid kernel launch within an active AnalysisScope");
-    }
-  }
   // `f` calls the kernel, whose launch entry point claims `invocation`.
   auto live = cudaq::pushInvocationContext(std::move(invocation));
   std::invoke(std::forward<Callable>(f), std::forward<Args>(args)...);

@@ -55,10 +55,13 @@ struct InvocationContext {
 
 namespace detail {
 
-/// A RAII handle on the pending invocation context.
+/// A RAII handle on the current invocation context.
 ///
-/// The invocation context is set on construction and cleared again on
-/// destruction, if it was not claimed by then.
+/// On construction, the given invocation context is set and remains pending
+/// until the runtime claims it. It can only be claimed once. For as long as
+/// this object is alive, no other context can be set (or claimed). On
+/// destruction, any unclaimed context is cleared and the context slot is freed
+/// for future invocation contexts.
 class [[nodiscard]] LiveInvocationContext {
 public:
   explicit LiveInvocationContext(InvocationContext ctx);
@@ -73,19 +76,23 @@ public:
 ///
 /// The kernel launch claims it with `cudaq::popInvocationContext`.
 ///
-/// Throws if an invocation context is already pending. Only one may be pending
-/// at any time.
+/// Returns a RAII object that must live until the algorithm's launch is over.
+/// It clears the context if it was not claimed by then.
 ///
-/// Returns a RAII object that clears the context if it was not claimed by the
-/// time the object goes out of scope.
+/// Launches can never be nested: any invocation context can only be claimed
+/// once and there can never be two `LiveInvocationContext` instances alive
+/// simultaneously on one thread. Throws otherwise.
 [[nodiscard]] detail::LiveInvocationContext
 pushInvocationContext(InvocationContext ctx);
 
 /// Claim the pending invocation context, if any.
 ///
-/// This is non-`nullopt` if and only if the algorithm calling the kernel
-/// pushed a context before the kernel launch. Use
-/// `cudaq::claimInvocationContext` to fall back to the platform's default.
+/// Prefer using `cudaq::claimInvocationContext` over this, as it enforces the
+/// proper lifetime cycle of the context and gracefully falls back to default
+/// values when suitable.
 [[nodiscard]] std::optional<InvocationContext> popInvocationContext() noexcept;
+
+/// Whether the current invocation context was already claimed.
+[[nodiscard]] bool isInvocationContextClaimed() noexcept;
 
 } // namespace cudaq

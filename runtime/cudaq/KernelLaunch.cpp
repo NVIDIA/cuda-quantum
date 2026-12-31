@@ -9,12 +9,18 @@
 #include "cudaq/KernelLaunch.h"
 #include "cudaq/platform.h"
 #include "cudaq/runtime/logger/logger.h"
+#include <stdexcept>
 #include <type_traits>
 #include <variant>
 
 cudaq::InvocationContext cudaq::claimInvocationContext() {
   if (auto ctx = popInvocationContext())
     return *std::move(ctx);
+  if (isInvocationContextClaimed())
+    throw std::runtime_error(
+        "An algorithm must launch exactly one kernel, but a second kernel was "
+        "launched while the algorithm was running. To chain several kernels, "
+        "call them from a single outer kernel.");
   return getQuantumPlatformInternal()->defaultInvocationContext();
 }
 
