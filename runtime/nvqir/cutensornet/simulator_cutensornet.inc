@@ -359,29 +359,10 @@ void SimulatorTensorNetBase<ScalarType>::resetQubit(
     return;
   }
 
-  // Otherwise, perform projection
-  // Reset == project back to 0
-  const std::vector<std::complex<ScalarType>> projected0Mat{
-      {static_cast<ScalarType>(1.0) / std::sqrt(prob0), 0.0},
-      {0.0, 0.0},
-      {0.0, 0.0},
-      {0.0, 0.0}};
-  const std::string projKey = std::string("Project") + "_" +
-                              std::to_string(false) + "_Prob" +
-                              std::to_string(prob0);
-  const auto iter = m_gateDeviceMemCache.find(projKey);
-  if (iter == m_gateDeviceMemCache.end()) {
-    void *d_gateProj{nullptr};
-    HANDLE_CUDA_ERROR(
-        cudaMalloc(&d_gateProj, 4 * sizeof(std::complex<ScalarType>)));
-    HANDLE_CUDA_ERROR(cudaMemcpy(d_gateProj, projected0Mat.data(),
-                                 4 * sizeof(std::complex<ScalarType>),
-                                 cudaMemcpyHostToDevice));
-    m_gateDeviceMemCache[projKey] = d_gateProj;
-  }
-
-  m_state->applyQubitProjector(m_gateDeviceMemCache[projKey],
-                               {static_cast<std::int32_t>(qubitIdx)});
+  // Otherwise, sample the outcome to avoid post-selecting entangled qubits,
+  // then flip back to |0> if |1> was measured.
+  if (this->measureQubit(qubitIdx))
+    this->x(qubitIdx);
 }
 
 /// @brief Device synchronization
