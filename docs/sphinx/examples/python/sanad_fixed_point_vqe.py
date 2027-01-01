@@ -118,6 +118,7 @@ def predictive_sweep(o, x, f):
     """Two shifted observations per coordinate, with a measured sweep endpoint.
 
     Exact under the documented single-frequency, noiseless expectation model.
+    For p parameters, a complete sweep uses 2*p+1 observations.
     Only actual observations may update the best reported result.
     """
     x = x.copy()
