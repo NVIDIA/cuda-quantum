@@ -12,6 +12,7 @@
 #include "cudaq/Optimizer/CodeGen/IQMJsonEmitter.h"
 #include "cudaq/Optimizer/Dialect/Quake/QuakeOps.h"
 #include "llvm/ADT/STLExtras.h"
+#include "llvm/ADT/SmallVector.h"
 #include "llvm/ADT/TypeSwitch.h"
 #include "llvm/Support/FormatAdapters.h"
 #include <cstdint>
@@ -90,6 +91,20 @@ static LogicalResult emitOperation(nlohmann::json &json,
   return success();
 }
 
+static void propagateWireNames(cudaq::Emitter &emitter, ValueRange controls,
+                               ValueRange targets, ValueRange wires) {
+  SmallVector<Value> wireOperands;
+  for (Value operand : controls)
+    if (isa<cudaq::quake::WireType>(operand.getType()))
+      wireOperands.push_back(operand);
+  for (Value operand : targets)
+    if (isa<cudaq::quake::WireType>(operand.getType()))
+      wireOperands.push_back(operand);
+  assert(wireOperands.size() == wires.size() &&
+         "Wire arity does not match coarity");
+  emitter.mapValuesName(wireOperands, wires);
+}
+
 static LogicalResult emitOperation(nlohmann::json &json,
                                    cudaq::Emitter &emitter,
                                    cudaq::quake::OperatorInterface optor) {
@@ -111,13 +126,6 @@ static LogicalResult emitOperation(nlohmann::json &json,
     json["args"] = nlohmann::json::object();
     for (auto control : optor.getControls())
       qubits.push_back(emitter.getOrAssignName(control).str());
-
-    // Propagate the name of this qubit into the operation output values.
-    emitter.getOrAssignName(
-        optor.getControls()[0],
-        emitter.getOrAssignName(optor.getControls()[0]).str());
-    emitter.getOrAssignName(optor.getTarget(0),
-                            emitter.getOrAssignName(optor.getTarget(0)).str());
   } else {
     json["name"] = "prx";
 
@@ -134,10 +142,6 @@ static LogicalResult emitOperation(nlohmann::json &json,
     };
     json["args"]["angle_t"] = convertToFullTurns(*parameter0);
     json["args"]["phase_t"] = convertToFullTurns(*parameter1);
-
-    // Propagate the name of this qubit into the operation output values.
-    emitter.getOrAssignName(optor.getTarget(0),
-                            emitter.getOrAssignName(optor.getTarget(0)).str());
   }
 
   if (optor.getTargets().size() != 1)
@@ -146,6 +150,9 @@ static LogicalResult emitOperation(nlohmann::json &json,
   qubits.push_back(emitter.getOrAssignName(optor.getTargets().front()).str());
 
   json["qubits"] = qubits;
+
+  propagateWireNames(emitter, optor.getControls(), optor.getTargets(),
+                     optor.getWires());
 
   return success();
 }
@@ -157,6 +164,8 @@ static LogicalResult emitOperation(nlohmann::json &json,
   std::vector<std::string> qubits;
   for (auto target : op.getTargets())
     qubits.push_back(emitter.getOrAssignName(target).str());
+
+  propagateWireNames(emitter, /*controls=*/{}, op.getTargets(), op.getWires());
 
   json["qubits"] = qubits;
   json["args"] = nlohmann::json::object();
