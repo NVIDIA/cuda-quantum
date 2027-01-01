@@ -161,6 +161,9 @@ function f_option_handling {
 	-fquantum-opt-level=*)
 		QUANTUM_OPT_LEVEL="${1#*=}"
 		;;
+	-ftranslate-opt-level=*)
+		TRANSLATE_OPT_LEVEL="${1#*=}"
+		;;
 	-fno-lambda-lifting)
 		ENABLE_LAMBDA_LIFTING=false
 		;;
@@ -963,6 +966,14 @@ if [ -n "${QUANTUM_OPT_LEVEL}" ]; then
         *) error_exit "invalid -fquantum-opt-level=${QUANTUM_OPT_LEVEL}; expected an integer between 0 and 3" ;;
     esac
     CUDAQ_QUAKE_ARGS="${CUDAQ_QUAKE_ARGS} --quantum-opt-level=${QUANTUM_OPT_LEVEL}"
+fi
+
+if [ -n "${TRANSLATE_OPT_LEVEL}" ]; then
+    case "${TRANSLATE_OPT_LEVEL}" in
+        0|1|2|3) ;;
+        *) error_exit "invalid -ftranslate-opt-level=${TRANSLATE_OPT_LEVEL}; expected an integer between 0 and 3" ;;
+    esac
+    CUDAQ_TRANSLATE_ARGS="${CUDAQ_TRANSLATE_ARGS} --opt-level=${TRANSLATE_OPT_LEVEL}"
 fi
 
 # Configure the NVQIR link line if this is in refactored mode
