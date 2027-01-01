@@ -161,6 +161,15 @@ function f_option_handling {
 	-fquantum-opt-level=*)
 		QUANTUM_OPT_LEVEL="${1#*=}"
 		;;
+	-fllc-opt-level=*)
+		LLC_OPT_LEVEL="${1#*=}"
+		case "${LLC_OPT_LEVEL}" in
+		0|1|2|3) ;;
+		*)
+			error_exit "invalid -fllc-opt-level=${LLC_OPT_LEVEL}; expected an integer between 0 and 3"
+			;;
+		esac
+		;;
 	-fno-lambda-lifting)
 		ENABLE_LAMBDA_LIFTING=false
 		;;
@@ -475,7 +484,7 @@ fi
 # from the target used when building CUDA-Q, causing linker warnings about
 # version mismatches between the executable and dylibs.
 CUDAQ_MACOS_DEPLOYMENT_TARGET="${MACOSX_DEPLOYMENT_TARGET:-@CMAKE_OSX_DEPLOYMENT_TARGET@}"
-LLC_FLAGS=-O2
+LLC_FLAGS=-O${LLC_OPT_LEVEL:-2}
 MACOS_VERSION_FLAG=""
 if ${CUDAQ_IS_APPLE} && [ -n "${CUDAQ_MACOS_DEPLOYMENT_TARGET}" ]; then
 	MACOS_VERSION_FLAG="-mmacosx-version-min=${CUDAQ_MACOS_DEPLOYMENT_TARGET}"
