@@ -15,6 +15,7 @@ set(CUDAQ_RUNTIME_TEST_SOURCES
   integration/draw_tester.cpp
   integration/ghz_nisq_tester.cpp
   integration/gradient_tester.cpp
+  integration/sanad_tester.cpp
   integration/grover_test.cpp
   integration/qpe_ftqc.cpp
   integration/qpe_nisq.cpp

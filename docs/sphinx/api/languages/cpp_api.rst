@@ -329,6 +329,9 @@ Algorithms
 .. doxygenclass:: cudaq::optimizer
     :members:
 
+.. doxygenclass:: cudaq::optimizers::sanad
+    :members:
+
 .. doxygenclass:: cudaq::optimizable_function
     :members:
 

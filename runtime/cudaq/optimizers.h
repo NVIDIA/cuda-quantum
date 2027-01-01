@@ -10,3 +10,4 @@
 
 #include "algorithms/optimizers/ensmallen/ensmallen.h"
 #include "algorithms/optimizers/nlopt/nlopt.h"
+#include "algorithms/optimizers/sanad/sanad.h"

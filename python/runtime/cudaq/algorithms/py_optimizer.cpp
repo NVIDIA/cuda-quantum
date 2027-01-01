@@ -20,6 +20,7 @@
 #include "cudaq/algorithms/optimizer.h"
 #include "cudaq/algorithms/optimizers/ensmallen/ensmallen.h"
 #include "cudaq/algorithms/optimizers/nlopt/nlopt.h"
+#include "cudaq/algorithms/optimizers/sanad/sanad.h"
 
 namespace cudaq {
 
@@ -131,11 +132,11 @@ nanobind::class_<OptimizerT, optimizer> addPyOptimizer(nanobind::module_ &mod,
   return nanobind::class_<OptimizerT, optimizer>(mod, name.c_str())
       .def(nanobind::init<>())
       .def_rw("max_iterations", &OptimizerT::max_eval, R"doc(
-          int: Maximum number of optimizer iterations (default: unlimited).
+          int: Maximum number of optimizer iterations (default: optimizer-specific).
 
           Sets an upper bound on the number of function evaluations or iterations 
-          the optimizer will perform. If not set, the optimizer may run until 
-          convergence or until another stopping criterion is met.
+          the optimizer will perform. SANAD defaults to 600 objective calls.
+          Other optimizers use their own stopping criteria.
           )doc")
       .def_prop_rw(
           "initial_parameters",
@@ -294,8 +295,8 @@ Returns:
 
 Raises:
     ValueError: If either ``lower_bounds`` or ``upper_bounds`` is set on
-        ``LBFGS``, ``GradientDescent``, ``Adam``, ``SGD``, or ``SPSA``. The optimizer
-        checks bounds before evaluating the objective.
+        ``LBFGS``, ``GradientDescent``, ``Adam``, ``SGD``, ``SPSA``, or ``SANAD``.
+        The optimizer checks bounds before evaluating the objective.
 
 Example:
     .. code-block:: python
@@ -325,6 +326,30 @@ void bindOptimizers(nanobind::module_ &mod) {
   // so it's accessible directly in the cudaq namespace.
   auto optimizers_submodule = mod.def_submodule("optimizers");
   nanobind::class_<optimizer>(optimizers_submodule, "optimizer");
+
+  addPyOptimizer<optimizers::sanad>(optimizers_submodule, "SANAD")
+      .def(nanobind::init<>(), R"doc(
+SANAD Quantum V1.5 safeguarded coordinate fixed-point optimizer.
+
+Gradient-free optimization for exact, noiseless single-frequency periodic
+objectives, such as an independent angle in one Pauli rotation. The optimizer
+checks measured sweep endpoints and accepts extrapolation only on improvement.
+The default budget is 600 objective evaluations, including all probes.
+Bounds are not supported. No global or finite-shot convergence is guaranteed.
+
+Example:
+    .. code-block:: python
+
+        import cudaq
+        import math
+
+        optimizer = cudaq.optimizers.SANAD()
+        optimizer.max_iterations = 100
+        value, parameters = optimizer.optimize(1, lambda x: math.cos(x[0]))
+)doc")
+      .def_rw("f_tol", &optimizers::sanad::f_tol,
+              "Relative measured sweep improvement tolerance (default: "
+              "1e-12).");
 
   addPyOptimizer<optimizers::cobyla>(optimizers_submodule, "COBYLA")
       .def(nanobind::init<>(), R"doc(

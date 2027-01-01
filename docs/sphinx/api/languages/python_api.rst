@@ -400,6 +400,13 @@ Optimizers
     :members:
     :exclude-members: optimize, requires_gradients
 
+.. autoclass:: cudaq.optimizers::SANAD
+    :members:
+    :exclude-members: optimize, requires_gradients
+
+SANAD is intended for noiseless single-frequency periodic objectives. Its
+measured endpoint guards are not a proof of global convergence.
+
 .. |:spellcheck-enable:| replace:: \
 
 Gradients
