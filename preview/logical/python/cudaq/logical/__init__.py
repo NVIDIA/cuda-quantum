@@ -36,9 +36,9 @@ def _require_cudaq_core() -> None:
 _require_cudaq_core()
 
 from . import (  # noqa: E402
-    analysis, algebra, architecture, architectures, codes, compiler, devices,
-    errors, estimate, experiments, gadgets, ops, programs, protocols, qec,
-    stages, targets, types,
+    analysis, algebra, architecture, architectures, codes, compiler, decoding,
+    devices, errors, estimate, experiments, gadgets, ops, programs, protocols,
+    qec, stages, targets, types,
 )
 from .compiler import compile, materialize  # noqa: E402
 from .programs import (
@@ -164,6 +164,7 @@ __all__ = [
     "architectures",
     "compiler",
     "analysis",
+    "decoding",
     "targets",
     "errors",
     "codes",

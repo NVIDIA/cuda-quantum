@@ -21,7 +21,7 @@ requiring the standalone compiler sequence.
 4. `03_custom_noise.py` is an optional custom-noise experiment on the same
    ideal-MPP realization. Its `FaultSet` factory selects noisy rounds and
    data qubits and specifies categorical Pauli channels or independent Pauli
-   errors. See [Derive an error model from gadgets](../../docs/source/use-cases/gadget-edems.md).
+   errors. See [Derive a detector error model from gadgets](../../docs/source/use-cases/gadget-edems.md).
 5. `04_surface_memory_reference.py` is the advanced physical-memory example.
    It derives and saves individual gadget EDEMs, reuses the extraction model,
    adds explicit data depolarization, and compares the composed DEM with

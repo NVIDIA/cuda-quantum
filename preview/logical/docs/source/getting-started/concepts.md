@@ -145,7 +145,7 @@ gadget, its declared contract, and explicit faults or a standard noise policy.
 Library gadgets provide default contracts; custom gadgets can declare a
 default or pass `contract=`. EDEMs retain encoded boundaries for composition;
 a closed chain can be projected to a DEM. See
-[Derive an error model from gadgets](../use-cases/gadget-edems.md).
+[Derive a detector error model from gadgets](../use-cases/gadget-edems.md).
 
 A **QEC architecture** assembles an encoding and its available implementations.
 `QECArchitecture.link_roots` supplies the Bell program's preparation, gate,

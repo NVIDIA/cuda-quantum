@@ -99,7 +99,7 @@ and timing assumptions remain inputs to resource estimates; they do not select
 the circuit's noise policy.
 
 Native gadget EDEM derivation and serial composition are also available; see
-[Derive an error model from gadgets](../use-cases/gadget-edems.md).
+[Derive a detector error model from gadgets](../use-cases/gadget-edems.md).
 
 **Stages stop at P3.** P3 represents physical carriers, routing, native events,
 and schedules. Quake translation connects supported physical graphs to CUDA-Q's

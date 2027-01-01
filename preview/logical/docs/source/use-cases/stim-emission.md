@@ -408,7 +408,7 @@ measurement records, see
 
 - To derive an error model directly from the gadgets and sample it in CUDA-Q
   QEC, continue with
-  [Derive an error model from gadgets](gadget-edems.md).
+  [Derive a detector error model from gadgets](gadget-edems.md).
 - To write and verify contracts for your own gadgets, read
   [Detector contracts and Clifford projection](../reference/detector-contracts.md).
 - To map common Stim workflows onto CUDA-Q Logical, see

@@ -182,8 +182,9 @@ class FaultSet:
                 for a in "ixyz" for b in "ixyz" if a + b != "ii"
             }, (left, right))
 
-    def to_json(self) -> str:
-        payload = {
+    def data(self) -> dict:
+        """Source records in fault-indicator order, with their original law."""
+        return {
             "schema": "cudaq.logical.edem-faults/v1",
             "faults": [{
                 "id": fault.id,
@@ -202,7 +203,9 @@ class FaultSet:
             ],
             "probabilities": [fault.probability for fault in self.faults],
         }
-        return json.dumps(payload, separators=(",", ":"), ensure_ascii=False)
+
+    def to_json(self) -> str:
+        return json.dumps(self.data(), separators=(",", ":"), ensure_ascii=False)
 
 
 def _check_probability(value: float) -> None:

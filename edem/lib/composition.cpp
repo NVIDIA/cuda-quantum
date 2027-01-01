@@ -13,6 +13,7 @@
 #include "vocabulary.h"
 #include "cudaq/edem/format.h"
 #include <cstdint>
+#include <math.h>
 
 using namespace cudaq_gf2_private;
 using namespace cudaq_edem_private;
@@ -155,6 +156,15 @@ evaluate_column(const cudaq_edem_view *values,
   }
   return CUDAQ_EDEM_OK;
 }
+
+constexpr std::uint32_t unopened = UINT32_MAX;
+
+// What one bundle of the source becomes in the result of open_inputs.
+struct bundle_role {
+  cudaq_edem_endpoint endpoint{}; // of its first wire
+  std::uint32_t opened = 0;       // an input code bundle turned fault port
+  std::uint32_t width = 0;        // all its wires together
+};
 } // namespace
 
 cudaq_edem_status cudaq_edem_get_shape(const cudaq_edem_view *value,
@@ -518,5 +528,272 @@ cudaq_edem_status cudaq_edem_compose_chain(const cudaq_edem_view *values,
                                      success_ports_sizes.data(),
                                      block_count,
                                      blocks.data()};
+  return cudaq_edem_construct(&description, memory, owner, result);
+}
+
+cudaq_edem_status cudaq_edem_open_inputs(const cudaq_edem_view *value,
+                                         const cudaq_edem_opening *openings,
+                                         std::uint32_t count,
+                                         const cudaq_gf2_memory *memory,
+                                         cudaq_gf2_owned_buffer *owner,
+                                         cudaq_edem_view *result) {
+  if (!array_ok(openings, count) || !owner || !result || !empty_owner(*owner) ||
+      !valid_allocator(scratch_allocator(memory)) ||
+      !valid_allocator(result_allocator(memory)))
+    return CUDAQ_EDEM_INVALID_ARGUMENT;
+  cudaq_edem_shape shape;
+  cudaq_gf2_map_shape map;
+  std::uint32_t code_count;
+  EDEM_TRY(cudaq_edem_get_shape(value, &shape));
+  EDEM_TRY(cudaq_edem_get_code_count(value, &code_count));
+  EDEM_TRY(cudaq_gf2_map_get_shape(&value->map, &map));
+  if (count > shape.input_code_count ||
+      count > UINT32_MAX - shape.fault_ports_count)
+    return CUDAQ_EDEM_INVALID_ARGUMENT;
+  for (std::uint32_t j = 0; j < count; ++j)
+    if (openings[j].input_code >= shape.input_code_count ||
+        openings[j].reserved || !isfinite(openings[j].prior) ||
+        openings[j].prior < 0 || openings[j].prior > 1)
+      return CUDAQ_EDEM_INVALID_ARGUMENT;
+
+  // First pass over the bundles and blocks: sizes of the description.
+  const std::uint32_t faults = shape.fault_ports_count + count,
+                      free_outputs = shape.detector_ports_count +
+                                     shape.observable_ports_count +
+                                     shape.success_ports_count;
+  std::uint64_t groups = 0, indicators = 0, merged = 0, merged_columns = 0,
+                merged_nonzeros = 0;
+  std::uint32_t widest = 0;
+  for (std::uint32_t i = 0; i < map.input_bundle_count; ++i) {
+    cudaq_gf2_bundle bundle;
+    EDEM_TRY(
+        cudaq_gf2_map_get_bundle(&value->map, CUDAQ_EDEM_INPUT, i, &bundle));
+    if (bundle.type < code_count)
+      continue;
+    std::uint32_t size, law_count;
+    EDEM_TRY(cudaq_edem_get_fault(value, i, &size, &law_count));
+    groups += law_count;
+  }
+  std::uint64_t bytes = 0, role_bytes = 0;
+  if (!reserve_scratch<std::uint32_t>(role_bytes, shape.input_code_count) ||
+      !reserve_scratch<bundle_role>(role_bytes, map.input_bundle_count) ||
+      !reserve_scratch<bundle_role>(role_bytes, map.output_bundle_count))
+    return CUDAQ_EDEM_INSUFFICIENT_CAPACITY;
+  allocation role_storage(scratch_allocator(memory));
+  EDEM_TRY(role_storage.reserve(role_bytes, CUDAQ_EDEM_PACKED_ALIGNMENT));
+  arena roles{static_cast<std::byte *>(role_storage.data()), role_bytes};
+  auto slot = roles.take<std::uint32_t>(shape.input_code_count);
+  auto inputs = roles.take<bundle_role>(map.input_bundle_count);
+  auto outputs = roles.take<bundle_role>(map.output_bundle_count);
+  std::fill(slot.begin(), slot.end(), unopened);
+  for (std::uint32_t j = 0; j < count; ++j) {
+    if (slot[openings[j].input_code] != unopened)
+      return CUDAQ_EDEM_INVALID_ARGUMENT;
+    slot[openings[j].input_code] = j;
+  }
+  // Fault ports keep their ordinals; opened bundles follow them; the other
+  // input code bundles close ranks.
+  std::uint32_t fault = 0, code = 0, kept = 0;
+  for (std::uint32_t i = 0; i < map.input_bundle_count; ++i) {
+    cudaq_gf2_bundle bundle;
+    EDEM_TRY(
+        cudaq_gf2_map_get_bundle(&value->map, CUDAQ_EDEM_INPUT, i, &bundle));
+    if (bundle.type >= code_count) {
+      inputs[i] = {{CUDAQ_EDEM_FAULT, fault++}, 0, bundle.widths[0]};
+      continue;
+    }
+    std::uint64_t width = 0;
+    for (std::uint32_t w = 0; w < code_wire_count; ++w)
+      width += bundle.widths[w];
+    if (width > UINT32_MAX)
+      return CUDAQ_EDEM_INSUFFICIENT_CAPACITY;
+    const std::uint32_t j = slot[code++];
+    if (j == unopened) {
+      inputs[i] = {{CUDAQ_EDEM_VIRTUAL, kept++}, 0, 0};
+      continue;
+    }
+    inputs[i] = {{CUDAQ_EDEM_FAULT, shape.fault_ports_count + j},
+                 1,
+                 static_cast<std::uint32_t>(width)};
+    indicators += width;
+    groups += width != 0;
+    widest = std::max(widest, inputs[i].width);
+  }
+  std::uint32_t ordinals[4] = {};
+  for (std::uint32_t i = 0; i < map.output_bundle_count; ++i) {
+    cudaq_gf2_bundle bundle;
+    EDEM_TRY(
+        cudaq_gf2_map_get_bundle(&value->map, CUDAQ_EDEM_OUTPUT, i, &bundle));
+    const bool free_bundle = bundle.type >= code_count;
+    const cudaq_edem_port_kind kind =
+        free_bundle ? free_kinds[bundle.type - code_count] : CUDAQ_EDEM_VIRTUAL;
+    const std::uint32_t which = kind == CUDAQ_EDEM_DETECTOR     ? 0
+                                : kind == CUDAQ_EDEM_OBSERVABLE ? 1
+                                : kind == CUDAQ_EDEM_SUCCESS    ? 2
+                                                                : 3;
+    outputs[i] = {{kind, ordinals[which]++}, 0, bundle.widths[0]};
+  }
+  // The blocks from one opened bundle into one output wire become one block.
+  // Packed blocks are sorted by output wire, then input wire, so they are
+  // adjacent.
+  std::uint64_t block_count = 0;
+  for (std::uint64_t i = 0, end; i < map.block_count; i = end) {
+    cudaq_gf2_map_matrix_block first, block;
+    EDEM_TRY(cudaq_gf2_map_get_matrix_block(&value->map, i, &first));
+    end = i + 1;
+    ++block_count;
+    if (!inputs[first.input.bundle].opened)
+      continue;
+    ++merged;
+    merged_columns += std::uint64_t{inputs[first.input.bundle].width} + 1;
+    merged_nonzeros += first.matrix.nonzeros;
+    for (; end < map.block_count; ++end) {
+      EDEM_TRY(cudaq_gf2_map_get_matrix_block(&value->map, end, &block));
+      if (block.output.bundle != first.output.bundle ||
+          block.output.wire != first.output.wire ||
+          block.input.bundle != first.input.bundle)
+        break;
+      merged_nonzeros += block.matrix.nonzeros;
+    }
+  }
+  if (!reserve_scratch<cudaq_edem_code_presentation>(bytes, code_count) ||
+      !reserve_scratch<std::uint32_t>(bytes, shape.input_code_count - count) ||
+      !reserve_scratch<std::uint32_t>(bytes, shape.output_code_count) ||
+      !reserve_scratch<cudaq_edem_fault_distribution>(bytes, faults) ||
+      !reserve_scratch<cudaq_edem_fault_group>(bytes, groups) ||
+      !reserve_scratch<std::uint32_t>(bytes, widest) ||
+      !reserve_scratch<double>(bytes, indicators) ||
+      !reserve_scratch<std::uint32_t>(bytes, free_outputs) ||
+      !reserve_scratch<cudaq_edem_matrix_block>(bytes, block_count) ||
+      !reserve_scratch<std::uint64_t>(bytes, merged_columns) ||
+      !reserve_scratch<std::uint32_t>(bytes, merged_nonzeros))
+    return CUDAQ_EDEM_INSUFFICIENT_CAPACITY;
+  allocation workspace(scratch_allocator(memory));
+  EDEM_TRY(workspace.reserve(bytes, CUDAQ_EDEM_PACKED_ALIGNMENT));
+  arena a{static_cast<std::byte *>(workspace.data()), bytes};
+  auto codes = a.take<cudaq_edem_code_presentation>(code_count);
+  auto input_codes = a.take<std::uint32_t>(shape.input_code_count - count);
+  auto output_codes = a.take<std::uint32_t>(shape.output_code_count);
+  auto distributions = a.take<cudaq_edem_fault_distribution>(faults);
+  auto laws = a.take<cudaq_edem_fault_group>(groups);
+  auto ids = a.take<std::uint32_t>(widest);
+  auto priors = a.take<double>(indicators);
+  auto sizes = a.take<std::uint32_t>(free_outputs);
+  auto blocks = a.take<cudaq_edem_matrix_block>(block_count);
+  auto offsets = a.take<std::uint64_t>(merged_columns);
+  auto rows = a.take<std::uint32_t>(merged_nonzeros);
+
+  for (std::uint32_t i = 0; i < code_count; ++i)
+    EDEM_TRY(cudaq_edem_get_code(value, i, &codes[i]));
+  // The indicators of every new port are 0, 1, ...: a prefix of one list.
+  for (std::uint32_t i = 0; i < widest; ++i)
+    ids[i] = i;
+  groups = indicators = 0;
+  for (std::uint32_t i = 0; i < map.input_bundle_count; ++i) {
+    cudaq_gf2_bundle bundle;
+    EDEM_TRY(
+        cudaq_gf2_map_get_bundle(&value->map, CUDAQ_EDEM_INPUT, i, &bundle));
+    const auto &role = inputs[i];
+    if (role.endpoint.kind == CUDAQ_EDEM_VIRTUAL) {
+      input_codes[role.endpoint.index] = bundle.type;
+      continue;
+    }
+    auto &distribution = distributions[role.endpoint.index];
+    if (!role.opened) {
+      std::uint32_t size, law_count;
+      EDEM_TRY(cudaq_edem_get_fault(value, i, &size, &law_count));
+      distribution = {size, law_count,
+                      law_count ? laws.data() + groups : nullptr};
+      for (std::uint32_t g = 0; g < law_count; ++g)
+        EDEM_TRY(cudaq_edem_get_group(value, i, g, &laws[groups++]));
+      continue;
+    }
+    distribution = {role.width, role.width != 0, nullptr};
+    if (!role.width)
+      continue;
+    std::fill_n(priors.begin() + indicators, role.width,
+                openings[role.endpoint.index - shape.fault_ports_count].prior);
+    laws[groups] = {CUDAQ_EDEM_INDEPENDENT, role.width, ids.data(),
+                    priors.data() + indicators};
+    distribution.groups = laws.data() + groups++;
+    indicators += role.width;
+  }
+  std::uint32_t free_index = 0, code_index = 0;
+  for (std::uint32_t kind :
+       {CUDAQ_EDEM_DETECTOR, CUDAQ_EDEM_OBSERVABLE, CUDAQ_EDEM_SUCCESS})
+    for (std::uint32_t i = 0; i < map.output_bundle_count; ++i)
+      if (outputs[i].endpoint.kind == kind)
+        sizes[free_index++] = outputs[i].width;
+  for (std::uint32_t i = 0; i < map.output_bundle_count; ++i) {
+    if (outputs[i].endpoint.kind != CUDAQ_EDEM_VIRTUAL)
+      continue;
+    cudaq_gf2_bundle bundle;
+    EDEM_TRY(
+        cudaq_gf2_map_get_bundle(&value->map, CUDAQ_EDEM_OUTPUT, i, &bundle));
+    output_codes[code_index++] = bundle.type;
+  }
+
+  block_count = merged_columns = merged_nonzeros = 0;
+  for (std::uint64_t i = 0, end; i < map.block_count; i = end) {
+    cudaq_gf2_map_matrix_block block;
+    EDEM_TRY(cudaq_gf2_map_get_matrix_block(&value->map, i, &block));
+    end = i + 1;
+    const auto &from = inputs[block.input.bundle];
+    const auto &to = outputs[block.output.bundle];
+    auto &placed = blocks[block_count++];
+    placed.output = {to.endpoint.kind + block.output.wire, to.endpoint.index};
+    if (!from.opened) {
+      placed.input = {from.endpoint.kind + block.input.wire,
+                      from.endpoint.index};
+      placed.matrix = block.matrix;
+      continue;
+    }
+    // Columns of V, then S, then L; a wire without a block is zero.
+    cudaq_gf2_bundle bundle;
+    EDEM_TRY(cudaq_gf2_map_get_bundle(&value->map, CUDAQ_EDEM_INPUT,
+                                      block.input.bundle, &bundle));
+    const cudaq_gf2_wire output = block.output;
+    const std::uint32_t source = block.input.bundle, height = block.matrix.rows;
+    auto *column_offsets = offsets.data() + merged_columns;
+    auto *row_indices = rows.data() + merged_nonzeros;
+    std::uint64_t nonzeros = 0, column = 0;
+    end = i;
+    for (std::uint32_t w = 0; w < code_wire_count; ++w) {
+      bool present = false;
+      if (end < map.block_count) {
+        EDEM_TRY(cudaq_gf2_map_get_matrix_block(&value->map, end, &block));
+        present = block.output.bundle == output.bundle &&
+                  block.output.wire == output.wire &&
+                  block.input.bundle == source && block.input.wire == w;
+      }
+      for (std::uint32_t c = 0; c < bundle.widths[w]; ++c)
+        column_offsets[column++] =
+            nonzeros + (present ? block.matrix.column_offsets[c] : 0);
+      if (!present)
+        continue;
+      std::copy_n(block.matrix.row_indices, block.matrix.nonzeros,
+                  row_indices + nonzeros);
+      nonzeros += block.matrix.nonzeros;
+      ++end;
+    }
+    column_offsets[column] = nonzeros;
+    placed.input = from.endpoint;
+    placed.matrix = {height, from.width, nonzeros, column_offsets, row_indices};
+    merged_columns += column + 1;
+    merged_nonzeros += nonzeros;
+  }
+  const cudaq_edem_description description{
+      {shape.input_code_count - count, shape.output_code_count, faults,
+       shape.detector_ports_count, shape.observable_ports_count,
+       shape.success_ports_count},
+      {code_count, codes.data()},
+      input_codes.data(),
+      output_codes.data(),
+      distributions.data(),
+      sizes.data(),
+      sizes.data() + shape.detector_ports_count,
+      sizes.data() + shape.detector_ports_count + shape.observable_ports_count,
+      block_count,
+      blocks.data()};
   return cudaq_edem_construct(&description, memory, owner, result);
 }

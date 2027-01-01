@@ -48,6 +48,8 @@ from .projection import (
 )
 from .clifford import CliffordInstruction, CliffordProjection, project_clifford
 from .noise import Depolarize1Placement, StandardDepolarizingNoise
+from .chain import (ResolvedChain, ResolvedOccurrence, ResolvedProgram,
+                    resolve_chain, resolve_program)
 from .stim import emit_stim
 from .topology_view import (
     CarrierGraphView,
@@ -128,6 +130,11 @@ __all__ = [
     "StandardDepolarizingNoise",
     "Depolarize1Placement",
     "emit_stim",
+    "ResolvedChain",
+    "ResolvedOccurrence",
+    "ResolvedProgram",
+    "resolve_chain",
+    "resolve_program",
     "lower",
     "passes",
     "pipelines",

@@ -20,6 +20,9 @@
 
 /* Enumerated types are fixed-width so the format and ABI do not depend on the
  * compiler's enum size. Section IDs also include extension IDs. */
+/* Kinds from CUDAQ_GF2_EXTENSION_KIND_MIN on belong to extensions; GF2 reads
+ * linear maps only. */
+#define CUDAQ_GF2_EXTENSION_KIND_MIN UINT32_C(0x00010000)
 typedef uint32_t cudaq_gf2_kind;
 enum { CUDAQ_GF2_KIND_LINEAR_MAP = 1 };
 typedef uint32_t cudaq_gf2_section_flags;
