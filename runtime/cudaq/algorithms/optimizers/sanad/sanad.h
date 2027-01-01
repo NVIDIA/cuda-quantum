@@ -1,5 +1,5 @@
 /*******************************************************************************
- * Copyright (c) 2026-2027 SANAD Technologies.                                   *
+ * Copyright (c) 2026-2027 SANAD Technologies.                                 *
  *                                                                             *
  * This source code and the accompanying materials are made available under    *
  * the terms of the Apache License 2.0 which accompanies this distribution.    *
@@ -29,10 +29,11 @@ namespace cudaq::optimizers {
 /// Each coordinate must have the form a + b*cos(t) + c*sin(t) with other
 /// coordinates fixed, as for an independent angle in one Pauli rotation.
 /// Endpoint checks detect some violations of this assumption, but do not
-/// certify it. No global optimality or finite-shot convergence is guaranteed.
+/// certify it. Neither a global minimum nor convergence with finite shots is
+/// guaranteed.
 /// Every objective evaluation, including probes, counts toward max_eval.
 /// The returned value and parameters always come from an actual evaluation.
-/// The fixed-point viewpoint is inspired by Sami Atif Shukri, Fixed Point
+/// The fixed-point viewpoint is inspired by Sami A. Shukri, Fixed Point
 /// Theory of Nonexpansive Mappings in Hyperbolic Spaces (2016).
 class sanad : public optimizer {
   static constexpr double pi = 3.14159265358979323846;
@@ -62,8 +63,8 @@ public:
 
   optimization_result optimize(const int dim,
                                optimizable_function &&function) override {
-    if (dim <= 0 || max_eval.value_or(600) <= 0 ||
-        !std::isfinite(f_tol) || f_tol < 0.0)
+    if (dim <= 0 || max_eval.value_or(600) <= 0 || !std::isfinite(f_tol) ||
+        f_tol < 0.0)
       throw std::invalid_argument("SANAD requires positive dimension and "
                                   "budget and finite nonnegative tolerance");
     if (lower_bounds || upper_bounds)
@@ -71,9 +72,8 @@ public:
     if (initial_parameters &&
         initial_parameters->size() != static_cast<std::size_t>(dim))
       throw std::invalid_argument("SANAD initial parameter dimension mismatch");
-    std::vector<double> x = initial_parameters
-                                ? *initial_parameters
-                                : std::vector<double>(dim, 0.0);
+    std::vector<double> x = initial_parameters ? *initial_parameters
+                                               : std::vector<double>(dim, 0.0);
     auto finite = [](double v) { return std::isfinite(v); };
     if (!std::all_of(x.begin(), x.end(), finite))
       throw std::invalid_argument("SANAD requires finite initial parameters");
@@ -122,8 +122,7 @@ public:
       return false;
     };
     auto verify = [](double measured, double predicted) {
-      if (std::abs(measured - predicted) >
-          1e-8 * (1.0 + std::abs(measured)))
+      if (std::abs(measured - predicted) > 1e-8 * (1.0 + std::abs(measured)))
         throw std::invalid_argument(
             "SANAD one-frequency/noiseless coordinate assumption violated");
     };

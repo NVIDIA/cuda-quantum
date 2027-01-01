@@ -1,5 +1,10 @@
-# Copyright (c) 2026-2027 SANAD Technologies.
-# SPDX-License-Identifier: Apache-2.0
+# ============================================================================ #
+# Copyright (c) 2026-2027 SANAD Technologies.                                  #
+# SPDX-License-Identifier: Apache-2.0                                          #
+#                                                                              #
+# This source code and the accompanying materials are made available under     #
+# the terms of the Apache License 2.0 which accompanies this distribution.     #
+# ============================================================================ #
 
 import math
 
@@ -122,7 +127,8 @@ def test_sanad_exact_observe(backend):
         observed = []
 
         def energy(theta):
-            expectation = cudaq.observe(ansatz, hamiltonian, theta).expectation()
+            expectation = cudaq.observe(ansatz, hamiltonian,
+                                        theta).expectation()
             observed.append((expectation, list(theta)))
             return expectation
 

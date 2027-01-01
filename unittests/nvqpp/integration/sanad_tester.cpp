@@ -1,5 +1,5 @@
 /*******************************************************************************
- * Copyright (c) 2026-2027 SANAD Technologies.                                   *
+ * Copyright (c) 2026-2027 SANAD Technologies.                                 *
  *                                                                             *
  * This source code and the accompanying materials are made available under    *
  * the terms of the Apache License 2.0 which accompanies this distribution.    *
@@ -52,14 +52,16 @@ CUDAQ_TEST(SanadTester, validatesInputsAndAssumption) {
   EXPECT_THROW(solver.optimize(1, objective), std::invalid_argument);
   EXPECT_EQ(calls, 0);
   solver.initial_parameters = std::vector<double>{0.3};
-  EXPECT_THROW(solver.optimize(1, [](const std::vector<double> &x) {
-                 return std::cos(2.0 * x[0]);
-               }),
-               std::invalid_argument);
-  EXPECT_THROW(solver.optimize(1, [](const std::vector<double> &) {
-                 return std::numeric_limits<double>::quiet_NaN();
-               }),
-               std::invalid_argument);
+  EXPECT_THROW(
+      solver.optimize(
+          1, [](const std::vector<double> &x) { return std::cos(2.0 * x[0]); }),
+      std::invalid_argument);
+  EXPECT_THROW(
+      solver.optimize(1,
+                      [](const std::vector<double> &) {
+                        return std::numeric_limits<double>::quiet_NaN();
+                      }),
+      std::invalid_argument);
   auto [value, params] = solver.optimize(1, objective);
   EXPECT_NEAR(value, -1.0, 1e-12);
   EXPECT_EQ(calls, 4);
@@ -67,7 +69,8 @@ CUDAQ_TEST(SanadTester, validatesInputsAndAssumption) {
 
 // Rotation gates are not supported on stabilizer backends. The exact model
 // check requires double-precision expectations.
-#if defined(CUDAQ_SIMULATION_SCALAR_FP64) && !defined(CUDAQ_BACKEND_STIM) &&     !defined(CUDAQ_BACKEND_DM) && !defined(CUDAQ_BACKEND_TENSORNET)
+#if defined(CUDAQ_SIMULATION_SCALAR_FP64) && !defined(CUDAQ_BACKEND_STIM) &&   \
+    !defined(CUDAQ_BACKEND_DM) && !defined(CUDAQ_BACKEND_TENSORNET)
 struct sanad_ry_ansatz {
   void operator()(double theta) __qpu__ {
     cudaq::qubit q;
@@ -79,12 +82,11 @@ CUDAQ_TEST(SanadTester, exactObserveCallback) {
   cudaq::optimizers::sanad solver;
   solver.initial_parameters = std::vector<double>{0.3};
   int calls = 0;
-  auto [value, params] =
-      solver.optimize(1, [&](const std::vector<double> &x) {
-        ++calls;
-        return cudaq::observe(sanad_ry_ansatz{}, cudaq::spin_op::z(0), x[0])
-            .expectation();
-      });
+  auto [value, params] = solver.optimize(1, [&](const std::vector<double> &x) {
+    ++calls;
+    return cudaq::observe(sanad_ry_ansatz{}, cudaq::spin_op::z(0), x[0])
+        .expectation();
+  });
   EXPECT_NEAR(value, -1.0, 1e-12);
   EXPECT_EQ(calls, 4);
 }

@@ -109,7 +109,8 @@ public:
   /// bounded optimization. Supply one value per parameter in each bound vector.
   /// Ensmallen optimizers (`lbfgs`, `gradient_descent`, `adam`, `sgd`, and
   /// `spsa`) throw `std::invalid_argument` before evaluating the objective if
-  /// either `lower_bounds` or `upper_bounds` is set. SANAD likewise rejects bounds.
+  /// either `lower_bounds` or `upper_bounds` is set. SANAD likewise rejects
+  /// bounds.
   virtual optimization_result optimize(const int dim,
                                        optimizable_function &&opt_function) = 0;
 };
