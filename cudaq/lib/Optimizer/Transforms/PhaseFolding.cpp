@@ -7,6 +7,7 @@
  ******************************************************************************/
 
 #include "PassDetails.h"
+#include "PhaseAnalysis.h"
 #include "PhaseUtilities.h"
 #include "cudaq/Optimizer/Builder/CompilerNames.h"
 #include "cudaq/Optimizer/Builder/Factory.h"
@@ -30,89 +31,9 @@ namespace cudaq::opt {
 
 using namespace mlir;
 
-// AXIS-SPECIFIC: Defines which operations break a circuit into subcircuits
-#define CIRCUIT_BREAKERS(MACRO)                                                \
-  MACRO(YOp), MACRO(HOp), MACRO(R1Op), MACRO(RxOp), MACRO(PhasedRxOp),         \
-      MACRO(RyOp), MACRO(U2Op), MACRO(U3Op)
-#define Z_AXIS_ROTATIONS(MACRO) MACRO(RzOp), MACRO(SOp), MACRO(TOp), MACRO(ZOp)
-#define RAW(X) cudaq::quake::X
-#define RAW_CIRCUIT_BREAKERS CIRCUIT_BREAKERS(RAW)
-#define RAW_Z_AXIS_ROTATIONS Z_AXIS_ROTATIONS(RAW)
-
 namespace {
 
-// ============================================================================
-// Phase algebra
-// ============================================================================
-
-struct PhaseVariable {
-  size_t idx;
-  PhaseVariable(size_t index) : idx(index) {}
-  bool operator==(PhaseVariable other) { return idx == other.idx; }
-};
-
-using PhaseKey = std::pair<SmallVector<unsigned, 4>, bool>;
-
-struct PhaseKeyInfo {
-  static PhaseKey getEmptyKey() { return {{unsigned(-1)}, false}; }
-  static PhaseKey getTombstoneKey() { return {{unsigned(-1)}, true}; }
-  static unsigned getHashValue(const PhaseKey &k) {
-    auto h = llvm::hash_value(k.second);
-    for (auto idx : k.first)
-      h = llvm::hash_combine(h, idx);
-    return (unsigned)h;
-  }
-  static bool isEqual(const PhaseKey &a, const PhaseKey &b) { return a == b; }
-};
-
-/// A `Phase` is an exclusive sum of `PhaseVariable`s plus an inversion flag.
-/// Two rotations on qubits with equal Phases can be merged into one rotation.
-class Phase {
-  SetVector<PhaseVariable *> vars;
-  bool isInverted;
-
-public:
-  Phase() : isInverted(false) {}
-  Phase(PhaseVariable *var) : isInverted(false) { vars.insert(var); }
-
-  bool operator==(Phase other) {
-    for (auto var : vars)
-      if (!other.vars.contains(var))
-        return false;
-    for (auto var : other.vars)
-      if (!vars.contains(var))
-        return false;
-    return isInverted == other.isInverted;
-  }
-
-  static Phase sum(const Phase &p1, const Phase &p2) {
-    Phase p;
-    for (auto var : p1.vars)
-      p.vars.insert(var);
-    for (auto var : p2.vars)
-      if (p.vars.contains(var))
-        p.vars.remove(var);
-      else
-        p.vars.insert(var);
-    p.isInverted = (p1.isInverted != p2.isInverted);
-    return p;
-  }
-
-  static Phase invert(const Phase &p1) {
-    Phase p;
-    p.vars.insert(p1.vars.begin(), p1.vars.end());
-    p.isInverted = !p1.isInverted;
-    return p;
-  }
-
-  PhaseKey toKey() const {
-    SmallVector<unsigned, 4> indices;
-    for (auto *var : vars)
-      indices.push_back(var->idx);
-    sort(indices);
-    return {indices, isInverted};
-  }
-};
+using namespace cudaq::opt;
 
 /// Compatible rotations and the original operation where their replacement
 /// can be materialized after analysis.
@@ -389,19 +310,6 @@ static OpResult getNextResult(Value v) {
                        skip);
 }
 
-// AXIS-SPECIFIC: could allow controlled y and z here
-static bool isControlledOp(Operation *op) {
-  if (!isa<cudaq::quake::XOp>(op))
-    return false;
-  auto opi = dyn_cast<cudaq::quake::OperatorInterface>(op);
-  if (!opi || opi.getControls().size() != 1)
-    return false;
-  for (auto operand : cudaq::quake::getQuantumOperands(op))
-    if (!isa<cudaq::quake::WireType>(operand.getType()))
-      return false;
-  return true;
-}
-
 static Block *getPhaseFoldingBlock(Operation *op) {
   auto *block = op->getBlock();
   auto *parent = block->getParentOp();
@@ -415,41 +323,6 @@ static Block *getPhaseFoldingBlock(Operation *op) {
     parent = block->getParentOp();
   }
   return block;
-}
-
-static bool isSubCircuitTerminationPoint(Operation *op) {
-  if (!op)
-    return true;
-  if (!isQuakeOperation(op))
-    return true;
-  if (isa<RAW_CIRCUIT_BREAKERS>(op))
-    return true;
-  if (isa<cudaq::quake::NullWireOp>(op))
-    return true;
-  auto opi = dyn_cast<cudaq::quake::OperatorInterface>(op);
-  if (!opi)
-    return true;
-  if (auto negations = opi.getNegatedControls())
-    if (llvm::is_contained(*negations, true) && !isControlledOp(op))
-      return true;
-  // Allow only an uncontrolled or singly controlled `quake.x`, and only
-  // uncontrolled Z-axis rotations. A `quake.x` with more controls leaves its
-  // target in a state that is not a parity of the inputs, so it ends the
-  // subcircuit.
-  // TODO: Fold through a Toffoli by keeping its controls' phases and giving its
-  // target a fresh phase variable. The walk would then have to follow all three
-  // of its wires.
-  if (opi.getControls().size() > 1 ||
-      (!opi.getControls().empty() && !isa<cudaq::quake::XOp>(op)))
-    return true;
-  if (isa<RAW_Z_AXIS_ROTATIONS>(op) && !opi.getControls().empty())
-    return true;
-  // TODO: support other qubit types (ref, veq) in phase folding
-  for (auto operand : cudaq::quake::getQuantumOperands(op))
-    if (cudaq::quake::isQuantumType(operand.getType()) &&
-        !isa<cudaq::quake::WireType>(operand.getType()))
-      return true;
-  return false;
 }
 
 class Subcircuit {
@@ -469,7 +342,7 @@ protected:
   bool isTerminationPoint(Operation *op) {
     if (!op)
       return true;
-    if (isSubCircuitTerminationPoint(op))
+    if (isPhaseAnalysisBlocker(op))
       return true;
     return getPhaseFoldingBlock(op) != start;
   }
@@ -642,7 +515,7 @@ public:
       return 0.0f;
     size_t rotCount = 0;
     for (auto *op : ops)
-      if (isa<RAW_Z_AXIS_ROTATIONS>(op))
+      if (isZAxisRotation(op))
         rotCount++;
     return (float)rotCount / (float)ops.size();
   }
@@ -735,49 +608,29 @@ class PhaseFoldingPass
 
   FoldPlan planWirePhaseFolding(wire::Subcircuit *subcircuit,
                                 DominanceInfo &domInfo) {
-    DenseMap<Value, Phase> wirePhase;
-    auto getWirePhase = [&](Value v) -> Phase {
-      // A scope result and its continue operand name the same wire but are
-      // distinct SSA keys. Normalize them before consulting the phase map.
-      return wirePhase[subcircuit->resolveScopeResult(v)];
-    };
+    WirePhases wirePhases;
     SmallVector<std::unique_ptr<PhaseVariable>> vars;
     PhaseStorage store(domInfo);
     size_t i = 0;
 
     for (auto w : subcircuit->getInitialWires()) {
       auto &var = vars.emplace_back(std::make_unique<PhaseVariable>(i++));
-      wirePhase[w] = Phase(var.get());
+      wirePhases.set(w, Phase(var.get()));
     }
 
     for (auto *op : subcircuit->getOrderedOps()) {
-      if (wire::isControlledOp(op)) {
-        auto opi = dyn_cast<cudaq::quake::OperatorInterface>(op);
-        Phase ctrlPhase = getWirePhase(opi.getControls().front());
-        Phase tgtPhase = getWirePhase(opi.getTarget(0));
-        wirePhase[op->getResult(0)] = ctrlPhase;
-        if (auto negations = opi.getNegatedControls())
-          if (negations->front())
-            ctrlPhase = Phase::invert(ctrlPhase);
-        wirePhase[op->getResult(1)] = Phase::sum(ctrlPhase, tgtPhase);
-      } else if (isa<cudaq::quake::XOp>(op)) {
-        // AXIS-SPECIFIC: Would want to handle y and z gates here too
-        auto opi = dyn_cast<cudaq::quake::OperatorInterface>(op);
-        wirePhase[op->getResult(0)] =
-            Phase::invert(getWirePhase(opi.getTarget(0)));
-      } else if (isa<RAW_Z_AXIS_ROTATIONS>(op)) {
-        auto opi = cast<cudaq::quake::OperatorInterface>(op);
-        Phase p = getWirePhase(opi.getTarget(0));
-        store.addRotation(opi, p);
-        wirePhase[op->getResult(0)] = p;
-      } else if (auto phase = dyn_cast<cudaq::quake::PhaseOp>(op)) {
-        wirePhase[phase->getResult(0)] = getWirePhase(phase.getTarget());
-      } else if (auto swap = dyn_cast<cudaq::quake::SwapOp>(op)) {
-        Phase p0 = getWirePhase(swap.getTarget(0));
-        Phase p1 = getWirePhase(swap.getTarget(1));
-        wirePhase[op->getResult(0)] = p1;
-        wirePhase[op->getResult(1)] = p0;
+      // A scope result names the same wire as the continue operand it
+      // forwards, so give it that wire's phase.
+      for (auto operand : cudaq::quake::getQuantumOperands(op)) {
+        auto wire = subcircuit->resolveScopeResult(operand);
+        if (wire != operand)
+          wirePhases.set(operand, wirePhases.get(wire));
       }
+      if (isZAxisRotation(op)) {
+        auto opi = cast<cudaq::quake::OperatorInterface>(op);
+        store.addRotation(opi, wirePhases.get(opi.getTarget(0)));
+      }
+      wirePhases.step(op);
     }
     return store.takePlan();
   }
@@ -794,7 +647,7 @@ public:
 
     SmallVector<cudaq::quake::XOp> cnots;
     func.walk([&](cudaq::quake::XOp xop) {
-      if (wire::isControlledOp(xop))
+      if (isWireCNOT(xop))
         cnots.push_back(xop);
     });
 

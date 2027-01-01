@@ -1,0 +1,44 @@
+// ========================================================================== //
+// Copyright (c) 2026 NVIDIA Corporation & Affiliates.                        //
+// All rights reserved.                                                       //
+//                                                                            //
+// This source code and the accompanying materials are made available under   //
+// the terms of the Apache License 2.0 which accompanies this distribution.   //
+// ========================================================================== //
+
+// RUN: cudaq-opt --phase-folding="min-length=0 min-rz-weight=0" %s | FileCheck %s
+
+// Phase folding does not model a custom unitary or `exp_pauli`, so each ends
+// the subcircuit. The rotations on its two outputs must not be merged.
+
+func.func private @gen(!cc.sequence<f64>) -> !cc.sequence<complex<f64>>
+
+func.func @custom_unitary(%theta: f64, %w0: !quake.wire, %w1: !quake.wire) -> (!quake.wire, !quake.wire) {
+  %0:2 = quake.x [%w0] %w1 : (!quake.wire, !quake.wire) -> (!quake.wire, !quake.wire)
+  %1:2 = quake.custom_unitary_call @gen %0#0, %0#1 : (!quake.wire, !quake.wire) -> (!quake.wire, !quake.wire)
+  %2 = quake.rz (%theta) %1#0 : (f64, !quake.wire) -> !quake.wire
+  %3 = quake.rz (%theta) %1#1 : (f64, !quake.wire) -> !quake.wire
+  return %2, %3 : !quake.wire, !quake.wire
+}
+
+// CHECK-LABEL:   func.func @custom_unitary(
+// CHECK-SAME:      %[[THETA:.*]]: f64,
+// CHECK:           %[[U:.*]]:2 = quake.custom_unitary_call @gen
+// CHECK:           %[[RZ0:.*]] = quake.rz (%[[THETA]]) %[[U]]#0
+// CHECK:           %[[RZ1:.*]] = quake.rz (%[[THETA]]) %[[U]]#1
+// CHECK:           return %[[RZ0]], %[[RZ1]]
+
+func.func @exp_pauli(%theta: f64, %word: !cc.ptr<!cc.array<i8 x 2>>, %w0: !quake.wire, %w1: !quake.wire) -> (!quake.wire, !quake.wire) {
+  %0:2 = quake.x [%w0] %w1 : (!quake.wire, !quake.wire) -> (!quake.wire, !quake.wire)
+  %1:2 = quake.exp_pauli (%theta) %0#0, %0#1 to %word : (f64, !quake.wire, !quake.wire, !cc.ptr<!cc.array<i8 x 2>>) -> (!quake.wire, !quake.wire)
+  %2 = quake.rz (%theta) %1#0 : (f64, !quake.wire) -> !quake.wire
+  %3 = quake.rz (%theta) %1#1 : (f64, !quake.wire) -> !quake.wire
+  return %2, %3 : !quake.wire, !quake.wire
+}
+
+// CHECK-LABEL:   func.func @exp_pauli(
+// CHECK-SAME:      %[[THETA:.*]]: f64,
+// CHECK:           %[[E:.*]]:2 = quake.exp_pauli (%[[THETA]]) %{{.*}}, %{{.*}} to
+// CHECK:           %[[RZ0:.*]] = quake.rz (%[[THETA]]) %[[E]]#0
+// CHECK:           %[[RZ1:.*]] = quake.rz (%[[THETA]]) %[[E]]#1
+// CHECK:           return %[[RZ0]], %[[RZ1]]

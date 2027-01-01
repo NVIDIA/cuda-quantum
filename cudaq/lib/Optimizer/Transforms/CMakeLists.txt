@@ -50,6 +50,7 @@ add_cudaq_library(OptTransforms
   GenDeviceCodeLoader.cpp
   GetConcreteMatrix.cpp
   GlobalizeArrayValues.cpp
+  HoistPhaseInvariantOps.cpp
   InjectImplicitOutput.cpp
   LambdaLifting.cpp
   LiftArrayAlloc.cpp
