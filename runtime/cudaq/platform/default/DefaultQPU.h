@@ -71,6 +71,10 @@ public:
                              const CompiledModule &module,
                              KernelArgs args) override;
 
+  extract_state_policy::result_type
+  launchKernel(const extract_state_policy &policy, const CompiledModule &module,
+               KernelArgs args) override;
+
   ptsbe::sample_policy::result_type
   launchKernel(const ptsbe::sample_policy &policy, const CompiledModule &module,
                KernelArgs args) override;

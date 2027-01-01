@@ -96,6 +96,11 @@ void ExecutionManager::configureExecutionContext(const tracer_policy &policy) {
   nvqir::getCircuitSimulatorInternal()->configureExecutionContext(policy);
 }
 
+void ExecutionManager::configureExecutionContext(
+    const extract_state_policy &policy) {
+  nvqir::getCircuitSimulatorInternal()->configureExecutionContext(policy);
+}
+
 void ExecutionManager::configureExecutionContext(const orca::sample_policy &) {
   throw std::runtime_error(
       "Orca sampling is not supported by this execution manager.");

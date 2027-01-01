@@ -124,6 +124,7 @@ public:
   void configureExecutionContext(const ptsbe::sample_policy &policy);
   void configureExecutionContext(const estimate_policy &policy);
   void configureExecutionContext(const tracer_policy &policy);
+  void configureExecutionContext(const extract_state_policy &policy);
   void configureExecutionContext(const orca::sample_policy &policy);
   void configureExecutionContext(ExecutionContext &ctx);
 
@@ -173,6 +174,12 @@ public:
   /// `detail::takeTracerResult`.
   virtual tracer_result finalizeExecutionContext(const tracer_policy &policy) {
     return detail::takeTracerResult();
+  }
+
+  virtual extract_state_policy::result_type
+  finalizeExecutionContext(const extract_state_policy &policy) {
+    throw std::runtime_error(
+        "State extraction is not supported by this execution manager.");
   }
 
   /// Set up the execution manager for a new execution.

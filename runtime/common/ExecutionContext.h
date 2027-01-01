@@ -60,9 +60,6 @@ public:
   /// @brief Noise model to apply to the current execution.
   const noise_model *noiseModel = nullptr;
 
-  /// @brief Pointer to simulation-specific simulation data.
-  std::unique_ptr<SimulationState> simulationState;
-
   /// @brief When run under the tracer context, persist the traced quantum
   /// resources here.
   Trace kernelTrace;

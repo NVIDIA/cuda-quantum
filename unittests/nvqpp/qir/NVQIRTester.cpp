@@ -1159,27 +1159,22 @@ CUDAQ_TEST(NVQIRTester, checkQubitAllocationFromStateVec) {
 CUDAQ_TEST(NVQIRTester, checkQubitAllocationFromRetrievedStateSimple) {
   // Library code...
   __quantum__rt__initialize(0, nullptr);
-  cudaq::ExecutionContext ctx("extract-state");
 
   // Quantum Kernel Code at the QIR level
-  cudaq::get_platform().with_execution_context(ctx, []() {
-    auto qubits = __quantum__rt__qubit_allocate_array(2);
-    Qubit *q1 = *reinterpret_cast<Qubit **>(
-        __quantum__rt__array_get_element_ptr_1d(qubits, 0));
-    Qubit *q2 = *reinterpret_cast<Qubit **>(
-        __quantum__rt__array_get_element_ptr_1d(qubits, 1));
+  std::unique_ptr<cudaq::SimulationState> state =
+      nvqir::launch(cudaq::extract_state_policy{}, {}, []() {
+        auto qubits = __quantum__rt__qubit_allocate_array(2);
+        Qubit *q1 = *reinterpret_cast<Qubit **>(
+            __quantum__rt__array_get_element_ptr_1d(qubits, 0));
+        Qubit *q2 = *reinterpret_cast<Qubit **>(
+            __quantum__rt__array_get_element_ptr_1d(qubits, 1));
 
-    __quantum__qis__h(q1);
-    __quantum__qis__cnot(q1, q2);
-    __quantum__rt__qubit_release_array(qubits);
-  });
+        __quantum__qis__h(q1);
+        __quantum__qis__cnot(q1, q2);
+        __quantum__rt__qubit_release_array(qubits);
+      });
   // Back to library code
 
-  // Get the state from the context since we're about change the context.
-  // Note: this is similar to passing the ctx.simulationState to the `state`
-  // result in a `get_state`.
-  std::unique_ptr<cudaq::SimulationState> state =
-      std::move(ctx.simulationState);
   // Let's do some sampling
   const int shots = 1000;
   cudaq::sample_policy policy;
@@ -1210,27 +1205,22 @@ CUDAQ_TEST(NVQIRTester, checkQubitAllocationFromRetrievedStateSimple) {
 CUDAQ_TEST(NVQIRTester, checkQubitAllocationFromRetrievedStateExpand) {
   // Library code...
   __quantum__rt__initialize(0, nullptr);
-  cudaq::ExecutionContext ctx("extract-state");
 
   // Quantum Kernel Code at the QIR level
-  cudaq::get_platform().with_execution_context(ctx, []() {
-    auto qubits = __quantum__rt__qubit_allocate_array(2);
-    Qubit *q1 = *reinterpret_cast<Qubit **>(
-        __quantum__rt__array_get_element_ptr_1d(qubits, 0));
-    Qubit *q2 = *reinterpret_cast<Qubit **>(
-        __quantum__rt__array_get_element_ptr_1d(qubits, 1));
+  std::unique_ptr<cudaq::SimulationState> state =
+      nvqir::launch(cudaq::extract_state_policy{}, {}, []() {
+        auto qubits = __quantum__rt__qubit_allocate_array(2);
+        Qubit *q1 = *reinterpret_cast<Qubit **>(
+            __quantum__rt__array_get_element_ptr_1d(qubits, 0));
+        Qubit *q2 = *reinterpret_cast<Qubit **>(
+            __quantum__rt__array_get_element_ptr_1d(qubits, 1));
 
-    __quantum__qis__h(q1);
-    __quantum__qis__cnot(q1, q2);
-    __quantum__rt__qubit_release_array(qubits);
-  });
+        __quantum__qis__h(q1);
+        __quantum__qis__cnot(q1, q2);
+        __quantum__rt__qubit_release_array(qubits);
+      });
   // Back to library code
 
-  // Get the state from the context since we're about change the context.
-  // Note: this is similar to passing the ctx.simulationState to the `state`
-  // result in a `get_state`.
-  std::unique_ptr<cudaq::SimulationState> state =
-      std::move(ctx.simulationState);
   // Let's do some sampling
   const int shots = 1000;
   cudaq::sample_policy policy;

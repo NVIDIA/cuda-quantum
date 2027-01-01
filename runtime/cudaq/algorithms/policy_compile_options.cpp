@@ -30,6 +30,12 @@ CompileOptions get_compile_options_impl(const tracer_policy &) {
   return opts;
 }
 
+CompileOptions get_compile_options_impl(const extract_state_policy &) {
+  // State extraction runs the kernel locally and does not submit it to a
+  // backend.
+  return get_compile_options_impl(other_policies{});
+}
+
 CompileOptions get_compile_options_impl(const sample_policy &policy) {
   CompileOptions opts;
   opts.storeReorderIdx = true;

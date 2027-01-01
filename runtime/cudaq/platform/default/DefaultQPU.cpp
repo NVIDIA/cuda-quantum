@@ -57,10 +57,6 @@ cudaq::DefaultQPU::launchKernel(const other_policies &policy,
                                 cudaq::KernelArgs args) {
   ScopedTraceWithContext(cudaq::TIMING_LAUNCH, "DefaultQPU::launchKernel");
 
-  // Propagate data to context for context-based launches (get_state).
-  if (auto *ctx = getExecutionContext())
-    ctx->hasConditionalsOnMeasureResults =
-        compiled.getMetadata().hasConditionalsOnMeasureResults;
   if (auto rawFn = compiled.getFunctionPtr())
     return executeFunctionPtrBinary(*rawFn, args);
   return executeJitBinary(compiled, args);
@@ -148,6 +144,14 @@ cudaq::DefaultQPU::launchKernel(const cudaq::estimate_policy &policy,
 
 cudaq::tracer_result
 cudaq::DefaultQPU::launchKernel(const cudaq::tracer_policy &policy,
+                                const cudaq::CompiledModule &module,
+                                cudaq::KernelArgs args) {
+  CUDAQ_INFO("DefaultQPU::launchKernel {}", policy.name);
+  return nvqir::launch(policy, module, args, qpu_id);
+}
+
+cudaq::extract_state_policy::result_type
+cudaq::DefaultQPU::launchKernel(const cudaq::extract_state_policy &policy,
                                 const cudaq::CompiledModule &module,
                                 cudaq::KernelArgs args) {
   CUDAQ_INFO("DefaultQPU::launchKernel {}", policy.name);

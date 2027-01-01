@@ -230,28 +230,31 @@ protected:
     return detail::takeTracerResult();
   }
 
+  extract_state_policy::result_type
+  finalizeExecutionContext(const extract_state_policy &) override {
+    std::vector<std::size_t> ids;
+    finalizeExecutionContextImpl(ids);
+
+    CUDAQ_INFO("Extracting state");
+    // If here, then we care about the result qudit, so compute it.
+    for (auto &q : sampleQudits) {
+      const auto measurement_tuple = qpp::measure(
+          state, qpp::cmat::Identity(q.levels, q.levels), {q.id},
+          /*qudit dimension=*/q.levels, /*destructive measmt=*/false);
+      const auto measurement_result = std::get<qpp::RES>(measurement_tuple);
+      const auto &post_meas_states = std::get<qpp::ST>(measurement_tuple);
+      const auto &collapsed_state = post_meas_states[measurement_result];
+      state = Eigen::Map<const qpp::ket>(collapsed_state.data(),
+                                         collapsed_state.size());
+    }
+
+    return std::make_unique<cudaq::PhotonicsState>(std::move(state), levels);
+  }
+
   void finalizeExecutionContext(const other_policies &policy,
                                 ExecutionContext &ctx) override {
     std::vector<std::size_t> ids;
     finalizeExecutionContextImpl(ids);
-
-    if (ctx.name == "extract-state") {
-      CUDAQ_INFO("Extracting state");
-      // If here, then we care about the result qudit, so compute it.
-      for (auto &q : sampleQudits) {
-        const auto measurement_tuple = qpp::measure(
-            state, qpp::cmat::Identity(q.levels, q.levels), {q.id},
-            /*qudit dimension=*/q.levels, /*destructive measmt=*/false);
-        const auto measurement_result = std::get<qpp::RES>(measurement_tuple);
-        const auto &post_meas_states = std::get<qpp::ST>(measurement_tuple);
-        const auto &collapsed_state = post_meas_states[measurement_result];
-        state = Eigen::Map<const qpp::ket>(collapsed_state.data(),
-                                           collapsed_state.size());
-      }
-
-      ctx.simulationState =
-          std::make_unique<cudaq::PhotonicsState>(std::move(state), levels);
-    }
   }
 
   /// @brief Clean up state after execution ends
