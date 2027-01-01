@@ -401,13 +401,32 @@ set_random_seed = cudaq_runtime.set_random_seed
 mpi = cudaq_runtime.mpi
 num_available_gpus = cudaq_runtime.num_available_gpus
 
+# Strong references to the noise models registered through the deprecated
+# `cudaq.set_noise` API. `cudaq_runtime.set_noise` stores a borrowed pointer to
+# the noise model in the QPU (`QPU::setNoiseModel`), so without these
+# references a model that goes out of scope is freed while the runtime still
+# points at it - the next kernel execution then reads freed memory, which shows
+# up as a segmentation fault or, worse, as silently noiseless sampling.
+# See https://github.com/NVIDIA/cuda-quantum/issues/5946.
+_noise_model_refs = []
+
 
 def set_noise(model):
     warnings.warn(
         "set_noise is deprecated; please use launch arguments or launch options.",
         DeprecationWarning,
         stacklevel=2)
-    return cudaq_runtime.set_noise(model)
+    # Register first: if the runtime rejects the model the previously retained
+    # references must stay intact, otherwise the still-registered model could
+    # be collected while the runtime is using it.
+    result = cudaq_runtime.set_noise(model)
+    # Every model registered since the last `unset_noise` is kept alive, not
+    # only the most recent one: work already queued on a QPU may still be
+    # holding the earlier model. Re-registering the same object does not add a
+    # second reference. The list is cleared by `unset_noise`.
+    if not any(retained is model for retained in _noise_model_refs):
+        _noise_model_refs.append(model)
+    return result
 
 
 def unset_noise():
@@ -415,7 +434,11 @@ def unset_noise():
         "unset_noise is deprecated; please use launch arguments or launch options.",
         DeprecationWarning,
         stacklevel=2)
-    return cudaq_runtime.unset_noise()
+    # Unregister first so that a failure does not release models the runtime
+    # may still reference.
+    result = cudaq_runtime.unset_noise()
+    _noise_model_refs.clear()
+    return result
 
 
 register_set_target_callback = cudaq_runtime.register_set_target_callback
