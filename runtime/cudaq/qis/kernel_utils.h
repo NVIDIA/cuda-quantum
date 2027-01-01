@@ -47,6 +47,9 @@ std::string getKernelName(QuantumKernel &&kernel) {
     static_cast<cudaq::detail::kernel_builder_base &>(kernel).jitCode();
     return kernel.name();
   } else {
+#ifdef CUDAQ_LIBRARY_MODE
+    return detail::demangle_kernel(typeid(kernel).name());
+#else
     // R (S::operator())(Args..) or R(*)(Args...) kernels are registered
     // and made linkable in GenDeviceCodeLoader pass.
     auto qKernel =
@@ -56,6 +59,7 @@ std::string getKernelName(QuantumKernel &&kernel) {
     if (!name)
       return detail::demangle_kernel(typeid(kernel).name());
     return name;
+#endif
   }
 }
 
