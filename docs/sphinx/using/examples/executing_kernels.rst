@@ -224,37 +224,59 @@ The `get_state` function gives us access to the quantum statevector of the compu
         :start-after: [Begin `GetStateOutput`]
         :end-before: [End `GetStateOutput`]
 
-The statevector returned by `get_state` indexes basis states by interpreting each
-qubit's amplitude bit with qubit 0 as the least significant bit (LSB), qubit 1 as
-the next, and so on, up to the highest-numbered qubit as the most significant bit
-(MSB). Writing the binary representation with qubit 0 on the left, a 2-qubit
-system has the following translation between the statevector index and the
-corresponding computational basis state :math:`|q_0 q_1\rangle`. The red bit is
-qubit 0, the LSB contributing :math:`2^0` to the index, and the blue bit is
-qubit 1, the MSB in this 2-qubit example contributing :math:`2^1`:
+Logical qubit order and state-vector storage
+~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+
+For qubit state-vector simulators, the logical basis string is written as
+:math:`|q_0 q_1 \ldots q_{n-1}\rangle`, with qubit 0 on the left. When sampling
+all qubits in allocation order, the measurement keys and
+``state.amplitude(bit_string)`` use this same convention.
+Integer access through ``state[i]`` interprets the logical bit string as a
+base-2 integer, with qubit 0 as the most significant bit:
 
 .. math::
 
-    \begin{matrix}
-    \text{Index} & \text{Basis state } |q_0 q_1\rangle \\
-    0 = \textcolor{red}{0}*2^0 + \textcolor{blue}{0}*2^1 & |\textcolor{red}{0}\textcolor{blue}{0}\rangle \\
-    1 = \textcolor{red}{1}*2^0 + \textcolor{blue}{0}*2^1 & |\textcolor{red}{1}\textcolor{blue}{0}\rangle \\
-    2 = \textcolor{red}{0}*2^0 + \textcolor{blue}{1}*2^1 & |\textcolor{red}{0}\textcolor{blue}{1}\rangle \\
-    3 = \textcolor{red}{1}*2^0 + \textcolor{blue}{1}*2^1 & |\textcolor{red}{1}\textcolor{blue}{1}\rangle
-    \end{matrix}
+    i = \sum_{j=0}^{n-1} q_j 2^{n-1-j}.
+
+For two qubits, the logical indices are:
+
+.. math::
+
+    \begin{array}{c|c}
+    \text{Basis state} & i \\
+    |00\rangle & 0 \\
+    |01\rangle & 1 \\
+    |10\rangle & 2 \\
+    |11\rangle & 3
+    \end{array}
+
+The following example prepares :math:`|10\rangle` and accesses its amplitude
+in both ways. A separate sampling kernel explicitly measures both qubits;
+the state-retrieval kernel has no measurements.
+
+.. literalinclude:: ../../examples/python/executing_kernels.py
+        :language: python
+        :start-after: [Begin `GetStateQubitOrder`]
+        :end-before: [End `GetStateQubitOrder`]
+
+The expected noiseless result is 100 counts of ``"10"``, with amplitude
+``1+0j`` at both ``state.amplitude("10")`` and ``state[2]``, and
+amplitude ``0j`` at ``state[1]``.
 
 .. note::
 
-    CUDA-Q uses the same qubit-to-bit mapping throughout: qubit 0 is the
-    left-most character of any bitstring (for example, in the keys of a
-    :class:`SampleResult`, or in the Pauli word returned by
-    ``SpinOperatorTerm.get_pauli_word()``) and contributes :math:`2^0` to
-    the statevector index. For example, ``spin.z(0) * spin.i(1) * spin.i(2)``
-    has Pauli word ``"ZII"``, with the left-most ``Z`` acting on qubit 0.
-    Writing the statevector index as a plain binary number places qubit 0
-    on the right, however, because it is the least significant bit: index
-    ``1`` in a 3-qubit system is ``001`` in binary but corresponds to the
-    basis state :math:`|q_0 q_1 q_2\rangle = |100\rangle`.
+    The simulator's state-vector storage order is distinct from this logical
+    indexing convention. Printing a state, calling ``state.dump()``, or
+    obtaining an array using ``numpy.array(state)`` can expose the backend's
+    storage order. For example, an LSB-first buffer can store the amplitude
+    of :math:`|10\rangle` at offset 1 rather than logical index 2. Do not
+    infer the logical qubit order from a raw buffer without checking the
+    backend's representation. Use ``state.amplitude(bit_string)`` to
+    query a specific logical basis state.
+
+    Pauli words also label qubits from left to right. For example,
+    ``spin.z(0) * spin.i(1) * spin.i(2)`` has Pauli word ``"ZII"``, with
+    the left-most ``Z`` acting on qubit 0.
 
 Get State Asynchronous
 ~~~~~~~~~~~~~~~~~~~~~~~

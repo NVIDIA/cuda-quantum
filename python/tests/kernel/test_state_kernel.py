@@ -23,6 +23,41 @@ def run_and_clear_registries():
     cudaq.__clearKernelRegistries()
 
 
+@pytest.mark.parametrize(
+    "target", ["qpp-cpu", pytest.param("nvidia", marks=skipIfNoGQPU)])
+@pytest.mark.parametrize("flipped_qubit, expected", [(0, "10"), (1, "01")])
+def test_state_logical_qubit_order(target, flipped_qubit, expected):
+    """Sampling and both amplitude accessors agree on asymmetric states."""
+    cudaq.set_target(target)
+    try:
+
+        @cudaq.kernel
+        def prepare(flip: int):
+            q = cudaq.qvector(2)
+            x(q[flip])
+
+        @cudaq.kernel
+        def measure(flip: int):
+            q = cudaq.qvector(2)
+            x(q[flip])
+            mz(q)
+
+        shots = 100
+        counts = cudaq.sample(measure, flipped_qubit, shots_count=shots)
+        assert len(counts) == 1
+        assert counts[expected] == shots
+
+        state = cudaq.get_state(prepare, flipped_qubit)
+        assert len(state) == 4
+
+        for index, bits in enumerate(("00", "01", "10", "11")):
+            amplitude = 1.0 if bits == expected else 0.0
+            assert np.isclose(state.amplitude(bits), amplitude, atol=1e-6)
+            assert np.isclose(state[index], amplitude, atol=1e-6)
+    finally:
+        cudaq.reset_target()
+
+
 @skipIfNoGQPU
 def test_state_vector_simple():
     """
