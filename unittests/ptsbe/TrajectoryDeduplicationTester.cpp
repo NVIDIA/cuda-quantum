@@ -40,6 +40,40 @@ TEST(TrajectoryDeduplicationTest, HashDifferentContentDifferent) {
   EXPECT_NE(ptsbe::hashTrajectoryContent(a), ptsbe::hashTrajectoryContent(b));
 }
 
+static KrausSelection residualSelection(std::size_t location) {
+  KrausSelection sel(location, {0}, "h", 0, /*is_error=*/true);
+  sel.is_residual = true;
+  return sel;
+}
+
+TEST(TrajectoryDeduplicationTest, ResidualAndBaseTokenKeptApart) {
+  KrausTrajectory base = createTrajectoryWithSelections(
+      0, {KrausSelection(0, {0}, "h", 0, /*is_error=*/true)}, 0.5);
+  KrausTrajectory residual =
+      createTrajectoryWithSelections(1, {residualSelection(0)}, 0.5);
+
+  EXPECT_NE(ptsbe::hashTrajectoryContent(base),
+            ptsbe::hashTrajectoryContent(residual));
+  std::vector<KrausTrajectory> input = {base, residual};
+  EXPECT_EQ(ptsbe::deduplicateTrajectories(input).size(), 2);
+}
+
+TEST(TrajectoryDeduplicationTest, EqualResidualTrajectoriesMerge) {
+  KrausTrajectory a =
+      createTrajectoryWithSelections(0, {residualSelection(0)}, 0.2);
+  KrausTrajectory b =
+      createTrajectoryWithSelections(1, {residualSelection(0)}, 0.2);
+  a.multiplicity = 2;
+  b.multiplicity = 3;
+
+  EXPECT_EQ(ptsbe::hashTrajectoryContent(a), ptsbe::hashTrajectoryContent(b));
+  std::vector<KrausTrajectory> input = {a, b};
+  auto result = ptsbe::deduplicateTrajectories(input);
+  ASSERT_EQ(result.size(), 1);
+  EXPECT_EQ(result[0].multiplicity, 5);
+  EXPECT_TRUE(result[0].kraus_selections[0].is_residual);
+}
+
 TEST(TrajectoryDeduplicationTest, EmptyInput) {
   std::vector<KrausTrajectory> empty;
   auto result = ptsbe::deduplicateTrajectories(empty);
@@ -144,4 +178,42 @@ TEST(TrajectoryDeduplicationTest, SameContentDifferentIdAndShots) {
   EXPECT_EQ(result[0].multiplicity, 2);
   EXPECT_EQ(result[0].trajectory_id, 0);
   EXPECT_EQ(result[0].num_shots, 300);
+}
+
+TEST(TrajectoryDeduplicationTest, EstimatedProbabilityIsSummed) {
+  KrausTrajectory t1 = createTrajectory(0, 0.5, 1);
+  t1.estimated_probability = 0.25;
+  KrausTrajectory t2 = createTrajectory(1, 0.5, 1);
+  t2.estimated_probability = 0.5;
+  std::vector<KrausTrajectory> input = {t1, t2};
+  auto result = ptsbe::deduplicateTrajectories(input);
+  ASSERT_EQ(result.size(), 1);
+  EXPECT_DOUBLE_EQ(result[0].estimated_probability, 0.75);
+}
+
+/// Same selections with different mid-circuit outcomes are different.
+TEST(TrajectoryDeduplicationTest, MeasurementOutcomesAreContent) {
+  KrausTrajectory zero = createTrajectory(0, 0.5, 1);
+  zero.measurement_outcomes = {false, true};
+  zero.branch_probabilities = {0.5, 0.25};
+  KrausTrajectory one = createTrajectory(1, 0.5, 1);
+  one.measurement_outcomes = {true, true};
+  one.branch_probabilities = {0.5, 0.75};
+  KrausTrajectory again = createTrajectory(2, 0.5, 1);
+  again.measurement_outcomes = {false, true};
+  again.branch_probabilities = {0.5, 0.25};
+
+  EXPECT_NE(ptsbe::hashTrajectoryContent(zero),
+            ptsbe::hashTrajectoryContent(one));
+  EXPECT_EQ(ptsbe::hashTrajectoryContent(zero),
+            ptsbe::hashTrajectoryContent(again));
+
+  std::vector<KrausTrajectory> input = {zero, one, again};
+  auto result = ptsbe::deduplicateTrajectories(input);
+  ASSERT_EQ(result.size(), 2);
+  EXPECT_EQ(result[0].multiplicity, 2);
+  EXPECT_EQ(result[0].measurement_outcomes, (std::vector<bool>{false, true}));
+  EXPECT_EQ(result[0].branch_probabilities, (std::vector<double>{0.5, 0.25}));
+  EXPECT_EQ(result[1].multiplicity, 1);
+  EXPECT_EQ(result[1].measurement_outcomes, (std::vector<bool>{true, true}));
 }

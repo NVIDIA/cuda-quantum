@@ -282,6 +282,8 @@ protected:
   void applyNoise(const kraus_channel &channel,
                   const std::vector<QuditInfo> &targets) override {
     if (isInTracerMode()) {
+      // Record the queued gates first, so the noise keeps its place.
+      synchronize();
       auto *ctx = cudaq::getExecutionContext();
       if (ctx) {
         std::intptr_t key = static_cast<std::intptr_t>(
@@ -336,12 +338,6 @@ public:
   virtual ~DefaultExecutionManager() = default;
 
   void resetQudit(const cudaq::QuditInfo &q) override {
-    if (isInTracerMode()) {
-      auto *ctx = cudaq::getExecutionContext();
-      if (ctx)
-        ctx->kernelTrace.appendMeasurement("reset", {q});
-      return;
-    }
     flushRequestedAllocations();
     simulator()->resetQubit(q.id);
   }

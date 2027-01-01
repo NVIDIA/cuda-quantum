@@ -9,6 +9,7 @@
 #pragma once
 
 #include "common/QuditInfo.h"
+#include <algorithm>
 #include <cstdint>
 #include <optional>
 #include <string>
@@ -23,6 +24,7 @@ enum class TraceInstructionType {
   Gate,
   Noise,
   Measurement,
+  Reset,
 };
 
 /// @brief A trace is a circuit representation of the executed computation, as
@@ -31,9 +33,9 @@ enum class TraceInstructionType {
 /// flow, the trace of a kernel with control flow represents a single execution
 /// path, and thus two calls to the same kernel might produce traces.
 ///
-/// Instructions are typed (Gate or Noise). Noise instructions represent
-/// apply_noise; the channel is resolved via noise_model::get_channel(
-/// noise_channel_key, `params`).
+/// Instructions are typed (Gate, Noise, Measurement or Reset). Noise
+/// instructions represent apply_noise; the channel is resolved via
+/// noise_model::get_channel(noise_channel_key, `params`).
 class Trace {
 public:
   struct Instruction {
@@ -79,7 +81,26 @@ public:
   appendMeasurement(std::string_view name, std::vector<QuditInfo> targets,
                     std::optional<std::string> register_name = std::nullopt);
 
+  /// @brief Append a reset of one qudit to the trace.
+  void appendReset(const QuditInfo &target);
+
   auto getNumQudits() const { return numQudits; }
+
+  /// @brief Record an allocated qudit, which no instruction may use.
+  void recordAllocation(std::size_t id) {
+    numAllocatedQudits = std::max(numAllocatedQudits, id + 1);
+  }
+
+  /// @brief Record that qudits were allocated from an initial state.
+  void recordInitialState() { initialState = true; }
+
+  /// @brief Whether any qudit was allocated from an initial state.
+  bool hasInitialState() const { return initialState; }
+
+  /// @brief Number of qudits, counting allocated ones no instruction uses.
+  auto getNumAllocatedQudits() const {
+    return std::max(numQudits, numAllocatedQudits);
+  }
 
   auto getNumInstructions() const { return instructions.size(); }
 
@@ -89,6 +110,8 @@ public:
 
 private:
   std::size_t numQudits = 0;
+  std::size_t numAllocatedQudits = 0;
+  bool initialState = false;
   std::vector<Instruction> instructions;
 };
 

@@ -10,9 +10,11 @@
 
 #include "KrausTrajectory.h"
 #include "common/NoiseModel.h"
+#include <cassert>
 #include <cstddef>
 #include <memory>
 #include <span>
+#include <stdexcept>
 #include <string>
 #include <vector>
 
@@ -21,8 +23,8 @@ namespace cudaq::ptsbe::detail {
 /// @brief Noise point information extracted from circuit analysis
 ///
 /// Represents a single location in the circuit where noise can be applied.
-/// Stores the validated kraus_channel which contains the Kraus operators and
-/// their probabilities for that noise channel.
+/// Stores the validated kraus_channel along with its sampling probabilities
+/// and any residual measurement operators.
 struct NoisePoint {
   /// @brief Index into a noise location in the PTSBE instruction sequence.
   /// Valid for both gate and measurement noise.
@@ -34,16 +36,41 @@ struct NoisePoint {
   /// @brief Gate operation name ("h", `"cx"`)
   std::string op_name;
 
-  /// @brief Validated noise channel containing Kraus operators and
-  /// probabilities
+  /// @brief Validated noise channel containing the selected Kraus operators
   cudaq::kraus_channel channel;
+
+  /// @brief Lower-bound probability of each Kraus operator. Used only when the
+  /// channel is not a unitary mixture.
+  /// Each entry is the squared smallest singular value of its Kraus operator,
+  /// renormalized if a negligible residual was dropped.
+  std::vector<double> lower_bound_probabilities;
+
+  /// @brief Probability of the residual token (0 for a unitary mixture).
+  double residual_probability = 0.0;
+
+  /// @brief Residual measurement operators in Kraus operator order
+  /// On the residual branch, the expectation value of operator i gives the
+  /// probability of outcome i. Null when residual_probability is zero.
+  std::shared_ptr<const std::vector<cudaq::kraus_op>> residual_operators;
+
+  /// @brief Probabilities the strategies draw from, one per Kraus operator.
+  const std::vector<double> &tokenProbabilities() const {
+    return channel.is_unitary_mixture() ? channel.probabilities
+                                        : lower_bound_probabilities;
+  }
+
+  /// @brief Whether this location also has a residual token.
+  bool hasResidual() const {
+    assert(!channel.is_unitary_mixture() || residual_probability == 0.0);
+    return !channel.is_unitary_mixture() && residual_probability > 0.0;
+  }
 };
 
 /// @brief Compute total trajectory space with overflow protection
 ///
 /// Calculates the `combinatoric` product of operator counts across all noise
 /// points. For N noise points with k_i operators each: total = k_1 × k_2 × ...
-/// × k_N
+/// × k_N. A residual token counts as one more operator.
 ///
 /// @param noise_points Noise information from circuit analysis
 /// @return Total number of unique trajectories, capped at 2^40 (~1 trillion
@@ -54,7 +81,7 @@ computeTotalTrajectories(std::span<const NoisePoint> noise_points) {
   std::size_t total = 1;
 
   for (const auto &np : noise_points) {
-    std::size_t count = np.channel.size();
+    std::size_t count = np.channel.size() + (np.hasResidual() ? 1 : 0);
     if (count == 0)
       continue;
     if (total > MAX_SAFE / count)
@@ -63,6 +90,20 @@ computeTotalTrajectories(std::span<const NoisePoint> noise_points) {
   }
 
   return total;
+}
+
+/// @brief Throw if any noise point is not a unitary mixture. For strategies
+/// that only support unitary mixture channels.
+inline void requireUnitaryMixture(std::span<const NoisePoint> noise_points,
+                                  const char *strategy_name) {
+  for (const auto &np : noise_points)
+    if (!np.channel.empty() && !np.channel.is_unitary_mixture())
+      throw std::invalid_argument(
+          std::string(strategy_name) +
+          " sampling strategy does not support the noise channel after '" +
+          np.op_name + "' at circuit location " +
+          std::to_string(np.circuit_location) +
+          ": it is not a unitary mixture. Use the Probabilistic strategy.");
 }
 
 } // namespace cudaq::ptsbe::detail

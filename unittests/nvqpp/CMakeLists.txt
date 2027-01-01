@@ -39,6 +39,11 @@ set(CUDAQ_RUNTIME_TEST_SOURCES
   common/CompiledModuleTester.cpp
   ptsbe/PTSBESampleTester.cpp
   ptsbe/PTSBEMultiBackendTester.cpp
+  ptsbe/NonUnitaryGateTester.cpp
+  ptsbe/WalkerSimulatorTester.cpp
+  ptsbe/WalkerUnsupportedTester.cpp
+  ptsbe/WalkerSnapshotsTester.cpp
+  ptsbe/TrajectoryWalkerTester.cpp
   integration/gate_library_tester.cpp
   integration/analysis_scope_tester.cpp
 )

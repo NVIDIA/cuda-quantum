@@ -1233,6 +1233,7 @@ public:
     // Make sure if someone gives us state data, that the precision
     // is correct for this simulation.
     if (state != nullptr) {
+      recordInitialStateInTrace();
       if constexpr (std::is_same_v<ScalarType, float>) {
         if (precision == cudaq::simulation_precision::fp64)
           throw std::runtime_error(
@@ -1258,6 +1259,7 @@ public:
     if (!state)
       return allocateQubits(count);
 
+    recordInitialStateInTrace();
     if (!cudaq::isInTracerMode() && count != state->getNumQubits())
       throw std::invalid_argument("Dimension mismatch: the input state doesn't "
                                   "match the number of qubits");
@@ -1798,12 +1800,24 @@ public:
   }
 
 private:
+  /// @brief In tracer mode, note in the trace that qubits get an initial state.
+  void recordInitialStateInTrace() {
+    if (cudaq::isInTracerMode())
+      if (auto *ctx = cudaq::getExecutionContext())
+        ctx->kernelTrace.recordInitialState();
+  }
+
   template <std::invocable<std::size_t> Callable>
   std::vector<std::size_t> allocateQubitsInternal(std::size_t count,
                                                   Callable &&allocateQubits) {
     std::vector<std::size_t> qubits;
     for (std::size_t i = 0; i < count; i++)
       qubits.emplace_back(tracker.getNextIndex());
+
+    if (cudaq::isInTracerMode())
+      if (auto *ctx = cudaq::getExecutionContext())
+        for (auto q : qubits)
+          ctx->kernelTrace.recordAllocation(q);
 
     // We only need to allocate new qubits if the number of qubits
     // requested is greater than the number of qubits already allocated.

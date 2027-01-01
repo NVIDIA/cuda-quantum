@@ -8,6 +8,7 @@
 
 #include "PTSBESample.h"
 #include "PTSBESamplerImpl.h"
+#include "TrajectoryWalker.h"
 #include "common/Environment.h"
 #include "common/ExecutionContext.h"
 #include "cudaq/ptsbe/policy.h"
@@ -60,6 +61,27 @@ std::size_t PTSBatch::totalShots() const {
 
 namespace cudaq::ptsbe::detail {
 
+namespace {
+/// The `Interface` of `simulator`, or nullptr if it has none.
+template <typename Interface>
+Interface *findInterface(nvqir::CircuitSimulator &simulator) {
+  return dynamic_cast<Interface *>(&simulator);
+}
+} // namespace
+
+WalkerSimulator &getWalkerSimulator(nvqir::CircuitSimulator &simulator) {
+  if (auto *walker = findInterface<WalkerSimulator>(simulator))
+    return *walker;
+  throw std::runtime_error(
+      "PTSBE does not support mid-circuit measurement, reset or general noise "
+      "on the '" +
+      simulator.name() + "' simulator.");
+}
+
+WalkerSnapshots *getWalkerSnapshots(nvqir::CircuitSimulator &simulator) {
+  return findInterface<WalkerSnapshots>(simulator);
+}
+
 std::vector<std::size_t>
 splitQubitBatches(std::size_t numQubits,
                   const std::vector<std::size_t> &batchSizes,
@@ -103,9 +125,7 @@ convertTrace(std::span<const TraceInstruction> ptsbeTrace) {
   std::vector<GateTask<ScalarType>> tasks;
   tasks.reserve(ptsbeTrace.size());
   for (const auto &inst : ptsbeTrace) {
-    if (inst.type == TraceInstructionType::Noise)
-      continue;
-    if (inst.type == TraceInstructionType::Measurement)
+    if (inst.type != TraceInstructionType::Gate)
       continue;
     tasks.push_back(convertToSimulatorTask<ScalarType>(inst));
   }
@@ -282,7 +302,21 @@ std::vector<cudaq::sample_result> dispatchPTSBE(SimulatorType &sim,
 
 } // namespace
 
+bool needsTrajectoryWalker(std::span<const TraceInstruction> trace) {
+  for (const auto &inst : trace) {
+    if (inst.type == TraceInstructionType::Reset)
+      return true;
+    if (inst.type == TraceInstructionType::Noise && inst.channel &&
+        !inst.channel->empty() && !inst.channel->is_unitary_mixture())
+      return true;
+  }
+  return !findMidCircuitMeasurements(trace).empty();
+}
+
 std::vector<cudaq::sample_result> samplePTSBE(const PTSBatch &batch) {
+  if (needsTrajectoryWalker(batch.trace))
+    return samplePTSBEWithWalker(batch);
+
   auto *baseSim = nvqir::getCircuitSimulatorInternal();
 
   baseSim->allocateQubits(numQubits(batch.trace));

@@ -21,7 +21,10 @@ namespace cudaq::ptsbe {
 
 /// @brief Discriminator for instruction types within the PTSBE execution data.
 ///
-/// Currently supports Gate, Noise, and Measurement for static circuits.
+/// `ptsbe::sample` executes Gate, Noise, Reset and Measurement entries
+/// (requiring `explicit_measurements` for mid-circuit measurements; Reset,
+/// mid-circuit Measurement and noise that is not a unitary mixture need the
+/// `nvidia` or `qpp-cpu` target).
 ///
 // NOTE: For mid-circuit measurement (MCM) and dynamic circuit support,
 // execution internally branches at each MCM point. The user-facing
@@ -32,18 +35,24 @@ namespace cudaq::ptsbe {
 // field since exact observe computes <psi|H|psi> from the state vector
 // without producing measurement counts.
 enum class TraceInstructionType {
-  Gate,       /// Quantum gate operation (H, X, CNOT, RX, etc.)
-  Noise,      /// Noise channel location (depolarizing, amplitude_damping, etc.)
-  Measurement /// Terminal measurement operation
+  /// Quantum gate operation (H, X, CNOT, RX, etc.)
+  Gate,
+  /// Noise channel location (depolarizing, amplitude_damping, etc.)
+  Noise,
+  /// Measurement operation
+  Measurement,
+  /// Reset of one qubit to |0>
+  Reset
 };
 
 /// @brief Single operation in the PTSBE execution trace.
 ///
-/// Stores gate, noise channel, or measurement info with plain qubit indices.
+/// Stores gate, noise channel, measurement, or reset info with plain qubit
+/// indices.
 /// This is the user-facing trace type exposed to Python via nanobind.
 ///
 struct TraceInstruction {
-  /// @brief Instruction category (Gate, Noise, or Measurement)
+  /// @brief Instruction category (Gate, Noise, Measurement, or Reset)
   TraceInstructionType type;
 
   /// @brief Operation name (e.g., `h`, `depolarizing`, `mz`)
@@ -52,7 +61,9 @@ struct TraceInstruction {
   /// @brief Target qubit indices
   std::vector<std::size_t> targets;
 
-  /// @brief Control qubit indices (empty for non-controlled operations)
+  /// @brief Control qubit indices (empty for non-controlled operations). The
+  /// noise of a controlled gate lists the gate's controls here and also at the
+  /// end of `targets`.
   std::vector<std::size_t> controls;
 
   /// @brief Parameters (gate angles or noise channel parameters)
@@ -60,6 +71,9 @@ struct TraceInstruction {
 
   /// @brief Noise channel (populated only for Noise instructions)
   std::optional<cudaq::kraus_channel> channel;
+
+  /// @brief True for noise added with `apply_noise` in the kernel
+  bool from_apply_noise = false;
 
   /// @brief Default constructor
   TraceInstruction() = default;
@@ -69,10 +83,11 @@ struct TraceInstruction {
                    std::vector<std::size_t> targets,
                    std::vector<std::size_t> controls,
                    std::vector<double> params,
-                   std::optional<cudaq::kraus_channel> channel = std::nullopt)
+                   std::optional<cudaq::kraus_channel> channel = std::nullopt,
+                   bool from_apply_noise = false)
       : type(type), name(std::move(name)), targets(std::move(targets)),
         controls(std::move(controls)), params(std::move(params)),
-        channel(std::move(channel)) {}
+        channel(std::move(channel)), from_apply_noise(from_apply_noise) {}
 };
 
 /// @brief Alias for the PTSBE instruction sequence.

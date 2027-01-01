@@ -23,4 +23,10 @@ concept ValidArgumentsPassed = std::is_invocable_v<QuantumKernel, Args...>;
 template <typename ReturnType>
 concept HasVoidReturnType = std::is_void_v<ReturnType>;
 
+/// @brief A kernel passed to sample takes the arguments and returns void.
+template <typename QuantumKernel, typename... Args>
+concept SampleCallValid =
+    ValidArgumentsPassed<QuantumKernel, Args...> &&
+    HasVoidReturnType<std::invoke_result_t<QuantumKernel, Args...>>;
+
 } // namespace cudaq

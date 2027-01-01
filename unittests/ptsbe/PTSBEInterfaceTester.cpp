@@ -190,6 +190,13 @@ CUDAQ_TEST(PTSBEInterfaceTest, SplitQubitBatchesInvalid) {
   EXPECT_THROW(splitQubitBatches(10, {4}, 0), std::invalid_argument);
 }
 
+/// Test: new options come last, so positional initializers keep their meaning
+CUDAQ_TEST(PTSBEInterfaceTest, OptionsKeepPositionalOrder) {
+  const ptsbe::PTSBEOptions options{false, false, 1};
+  EXPECT_EQ(options.max_trajectories, 1);
+  EXPECT_FALSE(options.explicit_measurements);
+}
+
 /// Test: the batch options are checked without a kernel or a target
 CUDAQ_TEST(PTSBEInterfaceTest, ValidateQubitBatchOptions) {
   const auto validate = [](std::vector<std::size_t> sizes,

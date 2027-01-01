@@ -185,6 +185,19 @@ CUDAQ_TEST(DrawTester, openControls) {
   }
 }
 
+CUDAQ_TEST(DrawTester, unitaryRejectsReset) {
+  cudaq::Trace trace;
+  trace.appendInstruction("x", {}, {}, {{2, 0}});
+  trace.appendReset({2, 0});
+  try {
+    (void)cudaq::contrib::unitary_from_trace(trace);
+    FAIL() << "Expected an exception for reset";
+  } catch (const std::runtime_error &e) {
+    EXPECT_EQ(std::string(e.what()), "get_unitary does not support `reset`: "
+                                     "the kernel must contain only gates.");
+  }
+}
+
 CUDAQ_TEST(DrawTester, unitaryWithOpenControls) {
   cudaq::Trace openX;
   openX.appendInstruction("x", {}, {{2, 0}}, {{2, 1}}, {0});

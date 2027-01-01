@@ -104,8 +104,11 @@ public:
 
   std::size_t allocateQudit(std::size_t quditLevels) override {
     auto new_id = getNextIndex();
-    if (isInTracerMode())
+    if (isInTracerMode()) {
+      if (auto *ctx = cudaq::getExecutionContext())
+        ctx->kernelTrace.recordAllocation(new_id);
       return new_id;
+    }
     allocateQudit({quditLevels, new_id});
     return new_id;
   }
@@ -268,8 +271,12 @@ public:
   }
 
   void reset(const QuditInfo &target) override {
-    if (isInTracerMode())
+    if (isInTracerMode()) {
+      // Record the queued gates first, so the reset keeps its place.
+      synchronize();
+      cudaq::getExecutionContext()->kernelTrace.appendReset(target);
       return;
+    }
     // We hit a reset, need to exec / clear instruction queue
     synchronize();
     resetQudit(target);

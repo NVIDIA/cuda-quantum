@@ -80,6 +80,23 @@ auto branchingKernel = []() __qpu__ {
     x(q[1]);
 };
 
+auto resetKernel = []() __qpu__ {
+  cudaq::qvector q(2);
+  h(q[0]);
+  reset(q[0]);
+  x(q[1]);
+  reset(q[1]);
+  mz(q);
+};
+
+auto measureTwiceKernel = []() __qpu__ {
+  cudaq::qubit q;
+  h(q);
+  mz(q);
+  h(q);
+  mz(q);
+};
+
 } // namespace ptsbe_sample_tester
 
 using namespace ptsbe_sample_tester;
@@ -87,6 +104,48 @@ using namespace ptsbe_sample_tester;
 // ============================================================================
 // TRACE CAPTURE TESTS
 // ============================================================================
+
+// The warning is emitted once per process, so this test must run before any
+// other test that calls `execution_data()`: on macOS all tests of this
+// executable run in one process.
+CUDAQ_TEST(PTSBESampleTest, ExecutionDataWarningEmittedOnceOnlyWhenAccessed) {
+  cudaq::noise_model noise;
+  noise.add_all_qubit_channel("h", cudaq::depolarization_channel(0.01));
+
+  sample_options noDataOptions;
+  noDataOptions.shots = 1;
+  noDataOptions.noise = noise;
+
+  testing::internal::CaptureStdout();
+  auto noDataResult = sample(noDataOptions, bellKernel);
+  EXPECT_FALSE(noDataResult.has_execution_data());
+  auto noWarning = testing::internal::GetCapturedStdout();
+  constexpr std::string_view warningToken = "PTSBE execution data API is "
+                                            "experimental";
+  EXPECT_EQ(noWarning.find(warningToken), std::string::npos);
+
+  sample_options withDataOptions;
+  withDataOptions.shots = 1;
+  withDataOptions.noise = noise;
+  withDataOptions.ptsbe.return_execution_data = true;
+
+  testing::internal::CaptureStdout();
+  auto withDataResult1 = sample(withDataOptions, bellKernel);
+  ASSERT_TRUE(withDataResult1.has_execution_data());
+  EXPECT_NO_THROW((void)withDataResult1.execution_data());
+  EXPECT_NO_THROW((void)withDataResult1.execution_data());
+
+  auto withDataResult2 = sample(withDataOptions, bellKernel);
+  ASSERT_TRUE(withDataResult2.has_execution_data());
+  EXPECT_NO_THROW((void)withDataResult2.execution_data());
+  auto warningOutput = testing::internal::GetCapturedStdout();
+
+  const auto first = warningOutput.find(warningToken);
+  ASSERT_NE(first, std::string::npos) << "Expected warning was not emitted.";
+  const auto second =
+      warningOutput.find(warningToken, first + warningToken.size());
+  EXPECT_EQ(second, std::string::npos) << "Warning emitted more than once.";
+}
 
 CUDAQ_TEST(PTSBESampleTest, TracePTSBatchCapturesBellCircuit) {
   auto batch = detail::tracePTSBatch(bellKernel);
@@ -155,18 +214,251 @@ CUDAQ_TEST(PTSBESampleTest, ValidateKernelNoThrowForValidTrace) {
   EXPECT_NO_THROW(detail::validatePTSBEKernel("testKernel", traced));
 }
 
-CUDAQ_TEST(PTSBESampleTest, WarnNamedRegisters) {
-  // __global__ only: no warning
-  cudaq::Trace globalTrace;
-  globalTrace.appendMeasurement("mz", {{2, 0}}, "__global__");
-  bool warned = detail::warnNamedRegisters("testKernel", globalTrace);
-  EXPECT_FALSE(warned);
+CUDAQ_TEST(PTSBESampleTest, ValidateTraceAcceptsFinalMeasurements) {
+  const std::vector<TraceInstruction> trace{
+      {TraceInstructionType::Gate, "h", {0}, {}, {}},
+      {TraceInstructionType::Measurement, "mz", {0}, {}, {}},
+      {TraceInstructionType::Measurement, "mz", {1}, {}, {}}};
+  EXPECT_NO_THROW(detail::validatePTSBETrace("testKernel", trace));
+}
 
-  // Named register: sets flag
+CUDAQ_TEST(PTSBESampleTest, ValidateTraceAllowsReset) {
+  const std::vector<TraceInstruction> trace{
+      {TraceInstructionType::Gate, "h", {1}, {}, {}},
+      {TraceInstructionType::Reset, "reset", {1}, {}, {}},
+      {TraceInstructionType::Measurement, "mz", {1}, {}, {}}};
+  EXPECT_NO_THROW(detail::validatePTSBETrace("testKernel", trace, false));
+  EXPECT_NO_THROW(detail::validatePTSBETrace("testKernel", trace, true));
+}
+
+CUDAQ_TEST(PTSBESampleTest, ValidateTraceMidCircuitNeedsExplicitMeasurements) {
+  const std::vector<TraceInstruction> trace{
+      {TraceInstructionType::Measurement, "mz", {0}, {}, {}},
+      {TraceInstructionType::Gate, "h", {0}, {}, {}},
+      {TraceInstructionType::Measurement, "mz", {0}, {}, {}}};
+  try {
+    detail::validatePTSBETrace("testKernel", trace, false);
+    FAIL() << "Expected an exception for a mid-circuit measurement without "
+              "explicit_measurements";
+  } catch (const std::runtime_error &e) {
+    EXPECT_NE(std::string(e.what()).find("explicit_measurements"),
+              std::string::npos)
+        << e.what();
+    EXPECT_NE(
+        std::string(e.what()).find("Kernel 'testKernel' measures qubit 0"),
+        std::string::npos)
+        << e.what();
+  }
+  EXPECT_NO_THROW(detail::validatePTSBETrace("testKernel", trace, true));
+}
+
+/// Expect `call` to throw a std::runtime_error whose message contains `text`.
+template <typename Call>
+void expectRuntimeError(Call &&call, const std::string &text) {
+  try {
+    call();
+    FAIL() << "Expected an exception containing: " << text;
+  } catch (const std::runtime_error &e) {
+    EXPECT_NE(std::string(e.what()).find(text), std::string::npos) << e.what();
+  }
+}
+
+// Only kernels that return void are accepted.
+template <typename Kernel>
+concept PTSBESampleCallable =
+    requires(const cudaq::noise_model &noise, Kernel kernel) {
+      cudaq::ptsbe::sample(noise, 10, kernel);
+      cudaq::ptsbe::sample_async(noise, 10, kernel);
+    };
+static_assert(PTSBESampleCallable<void (*)()>);
+static_assert(!PTSBESampleCallable<bool (*)()>);
+
+CUDAQ_TEST(PTSBESampleTest, SampleSupportsReset) {
+  cudaq::noise_model noise;
+  noise.add_all_qubit_channel("h", cudaq::depolarization_channel(0.01));
+  const auto result = sample(noise, 50, resetKernel);
+  EXPECT_EQ(result.get_total_shots(), 50);
+  EXPECT_EQ(result.count("00"), 50);
+}
+
+CUDAQ_TEST(PTSBESampleTest, SampleMidCircuitNeedsExplicitMeasurements) {
+  cudaq::noise_model noise;
+  noise.add_all_qubit_channel("h", cudaq::depolarization_channel(0.01));
+  expectRuntimeError([&] { sample(noise, 10, measureTwiceKernel); },
+                     "explicit_measurements");
+
+  sample_options options{.shots = 40, .noise = noise};
+  options.ptsbe.explicit_measurements = true;
+  const auto result = sample(options, measureTwiceKernel);
+  EXPECT_EQ(result.get_total_shots(), 40);
+  EXPECT_EQ(result.sequential_data().size(), 40);
+  for (const auto &bits : result.sequential_data())
+    EXPECT_EQ(bits.size(), 2);
+}
+
+/// `explicit_measurements` gives the bits in measurement order, as in
+/// `cudaq::sample`.
+CUDAQ_TEST(PTSBESampleTest, ExplicitMeasurementsMatchSample) {
+  auto kernel = []() __qpu__ {
+    cudaq::qvector q(3);
+    x(q[0]);
+    mz(q[2]);
+    mz(q[0]);
+    mz(q[1]);
+  };
+  const auto expected = cudaq::sample(
+      cudaq::sample_options{.shots = 20, .explicit_measurements = true},
+      kernel);
+
+  sample_options options{.shots = 20};
+  options.ptsbe.explicit_measurements = true;
+  const auto result = sample(options, kernel);
+  EXPECT_EQ(result.to_map(), expected.to_map());
+  EXPECT_EQ(result.count("010"), 20);
+  EXPECT_EQ(result.sequential_data(), expected.sequential_data());
+
+  // Without the option the bits are by qubit index.
+  const auto sorted = sample(sample_options{.shots = 20}, kernel);
+  EXPECT_EQ(sorted.to_map(), cudaq::sample(20, kernel).to_map());
+  EXPECT_EQ(sorted.count("100"), 20);
+}
+
+CUDAQ_TEST(PTSBESampleTest, ExplicitMeasurementsNeedMeasurement) {
+  auto kernel = []() __qpu__ {
+    cudaq::qvector q(2);
+    h(q[0]);
+  };
+  sample_options options{.shots = 10};
+  options.ptsbe.explicit_measurements = true;
+  expectRuntimeError([&] { sample(options, kernel); },
+                     "not supported on a kernel without any measurement");
+}
+
+/// With `explicit_measurements`, a qubit measured twice is listed twice.
+CUDAQ_TEST(PTSBESampleTest, ExplicitMeasureQubitsKeepDuplicates) {
+  using Type = TraceInstructionType;
+  const std::vector<TraceInstruction> trace{
+      {Type::Measurement, "mz", {1}, {}, {}},
+      {Type::Gate, "h", {1}, {}, {}},
+      {Type::Measurement, "mz", {0}, {}, {}},
+      {Type::Measurement, "mz", {1}, {}, {}}};
+  EXPECT_EQ(detail::extractMeasureQubits(trace),
+            (std::vector<std::size_t>{0, 1}));
+  EXPECT_EQ(detail::extractMeasureQubits(trace, true),
+            (std::vector<std::size_t>{1, 0, 1}));
+}
+
+CUDAQ_TEST(PTSBESampleTest, SampleAsyncRejectsReset) {
+  cudaq::noise_model noise;
+  noise.add_all_qubit_channel("h", cudaq::depolarization_channel(0.01));
+  auto future = sample_async(noise, 10, resetKernel);
+  expectRuntimeError([&] { future.get(); },
+                     "`sample_async` does not support `reset`");
+}
+
+CUDAQ_TEST(PTSBESampleTest, SampleAsyncRejectsMidCircuitMeasurement) {
+  cudaq::noise_model noise;
+  noise.add_all_qubit_channel("h", cudaq::depolarization_channel(0.01));
+  auto future = sample_async(noise, 10, measureTwiceKernel);
+  expectRuntimeError(
+      [&] { future.get(); },
+      "`sample_async` does not support mid-circuit measurements");
+}
+
+CUDAQ_TEST(PTSBESampleTest, SampleAsyncRejectsGeneralNoise) {
+  cudaq::noise_model noise;
+  noise.add_all_qubit_channel("h", cudaq::amplitude_damping_channel(0.1));
+  auto future = sample_async(noise, 10, bellKernel);
+  expectRuntimeError(
+      [&] { future.get(); },
+      "`sample_async` does not support noise channels that are not unitary");
+}
+
+/// `sample_async` has its own check for reset and mid-circuit measurement.
+CUDAQ_TEST(PTSBESampleTest, AsyncTraceCheck) {
+  using Type = TraceInstructionType;
+  const std::vector<TraceInstruction> withReset{
+      {Type::Gate, "x", {0}, {}, {}},
+      {Type::Reset, "reset", {0}, {}, {}},
+      {Type::Measurement, "mz", {0}, {}, {}}};
+  expectRuntimeError([&] { detail::validatePTSBEAsyncTrace("k", withReset); },
+                     "`sample_async` does not support `reset`");
+
+  const std::vector<TraceInstruction> measuredTwice{
+      {Type::Measurement, "mz", {0}, {}, {}},
+      {Type::Gate, "h", {0}, {}, {}},
+      {Type::Measurement, "mz", {0}, {}, {}}};
+  expectRuntimeError(
+      [&] { detail::validatePTSBEAsyncTrace("k", measuredTwice); },
+      "`sample_async` does not support mid-circuit measurements");
+
+  const std::vector<TraceInstruction> plain{
+      {Type::Gate, "h", {0}, {}, {}}, {Type::Measurement, "mz", {0}, {}, {}}};
+  EXPECT_NO_THROW(detail::validatePTSBEAsyncTrace("k", plain));
+}
+
+/// `sample_async` rejects a channel that is not a unitary mixture.
+CUDAQ_TEST(PTSBESampleTest, AsyncNoiseCheckRejectsResidualNoise) {
+  using Type = TraceInstructionType;
+  auto mixture = cudaq::depolarization_channel(0.1);
+  mixture.generateUnitaryParameters();
+  const std::vector<TraceInstruction> unitary{
+      {Type::Gate, "h", {0}, {}, {}},
+      {Type::Noise, "depolarization", {0}, {}, {}, mixture},
+      {Type::Measurement, "mz", {0}, {}, {}}};
+  EXPECT_NO_THROW(detail::validatePTSBEAsyncNoise("k", unitary));
+
+  auto damping = cudaq::amplitude_damping_channel(0.2);
+  damping.generateUnitaryParameters();
+  ASSERT_FALSE(damping.is_unitary_mixture());
+  const std::vector<TraceInstruction> residual{
+      {Type::Gate, "h", {0}, {}, {}},
+      {Type::Noise, "amplitude_damping", {0}, {}, {}, damping},
+      {Type::Measurement, "mz", {0}, {}, {}}};
+  expectRuntimeError([&] { detail::validatePTSBEAsyncNoise("k", residual); },
+                     "`sample_async` does not support noise channels");
+}
+
+CUDAQ_TEST(PTSBESampleTest, NamedRegistersRejected) {
+  // No name or `__global__`: accepted
+  cudaq::Trace globalTrace;
+  globalTrace.appendMeasurement("mz", {{2, 0}});
+  globalTrace.appendMeasurement("mz", {{2, 1}}, "__global__");
+  EXPECT_NO_THROW(detail::validateNamedRegisters("testKernel", globalTrace));
+
+  // Named register: rejected
   cudaq::Trace namedTrace;
   namedTrace.appendMeasurement("mz", {{2, 0}}, "my_register");
-  warned = detail::warnNamedRegisters("testKernel", namedTrace);
-  EXPECT_TRUE(warned);
+  try {
+    detail::validateNamedRegisters("testKernel", namedTrace);
+    FAIL() << "Expected an exception for a named register";
+  } catch (const std::runtime_error &e) {
+    EXPECT_NE(std::string(e.what()).find(
+                  "PTSBE does not support named measurement results. Kernel "
+                  "'testKernel' stores a measurement in 'my_register'"),
+              std::string::npos)
+        << e.what();
+  }
+}
+
+CUDAQ_TEST(PTSBESampleTest, SampleRejectsNamedRegister) {
+  auto kernel = []() __qpu__ {
+    cudaq::qvector q(2);
+    h(q[0]);
+    // Library mode has no named `mz`, so name the register directly.
+    cudaq::getExecutionManager()->measure({2, q[0].id()}, "first");
+    mz(q[1]);
+  };
+  cudaq::noise_model noise;
+  noise.add_all_qubit_channel("h", cudaq::depolarization_channel(0.01));
+  try {
+    sample(noise, 10, kernel);
+    FAIL() << "Expected an exception for a named register";
+  } catch (const std::runtime_error &e) {
+    EXPECT_NE(std::string(e.what()).find("stores a measurement in 'first'"),
+              std::string::npos)
+        << e.what();
+  }
 }
 
 // ============================================================================
@@ -193,7 +485,7 @@ CUDAQ_TEST(PTSBESampleTest, PTSBatchTrajectoriesEmptyForPOC) {
 
 // Kernel allocates 4 qubits but only measures q[0] and q[2].
 // extractMeasureQubits derives the list from Measurement entries,
-// so only the actually-measured qubits appear, in kernel order.
+// so only the actually-measured qubits appear, by qubit index.
 CUDAQ_TEST(PTSBESampleTest, PTSBatchSeparatedMeasureQubits) {
   auto batch = detail::tracePTSBatch(separatedMeasureKernel);
   EXPECT_EQ(batch.measureQubits.size(), 2);
@@ -245,6 +537,47 @@ CUDAQ_TEST(PTSBESampleTest, SampleImplicitMeasureAllQubits) {
   auto result = sample(noise, 50, xOp{});
   EXPECT_EQ(result.get_total_shots(), 50);
   EXPECT_GT(result.size(), 0u);
+}
+
+// The implicit measurement covers allocated qubits that no gate acts on.
+CUDAQ_TEST(PTSBESampleTest, SampleImplicitMeasureIdleQubits) {
+  auto kernel = []() __qpu__ {
+    cudaq::qvector q(3);
+    x(q[0]);
+  };
+
+  // No noise site: the noise-free result.
+  auto noiseFree = sample(cudaq::noise_model{}, 50, kernel);
+  EXPECT_EQ(noiseFree.count("100"), 50);
+
+  cudaq::noise_model noise;
+  noise.add_all_qubit_channel("x", cudaq::bit_flip_channel(0.1));
+  auto noisy = sample(noise, 50, kernel);
+  EXPECT_EQ(noisy.count("100") + noisy.count("000"), 50);
+}
+
+// The shot allocation is independent of the trajectory sampling.
+CUDAQ_TEST(PTSBESampleTest, UniformAllocationIsUnbiasedOverSeeds) {
+  auto kernel = []() __qpu__ {
+    cudaq::qubit q;
+    x(q);
+    mz(q);
+  };
+  cudaq::noise_model noise;
+  noise.add_all_qubit_channel("x", cudaq::bit_flip_channel(0.5));
+
+  // Three shots for two trajectories: one of them gets the extra shot.
+  std::size_t ones = 0;
+  for (std::size_t seed = 1; seed <= 100; ++seed) {
+    cudaq::set_random_seed(seed);
+    sample_options opts{.shots = 3, .noise = noise};
+    opts.ptsbe.shot_allocation =
+        ShotAllocationStrategy(ShotAllocationStrategy::Type::UNIFORM);
+    ones += sample(opts, kernel).count("1");
+  }
+  // About 150 of the 300 shots are expected to give 1.
+  EXPECT_GT(ones, 120);
+  EXPECT_LT(ones, 180);
 }
 
 // Test that a batch with valid trace but no trajectories returns empty results
@@ -303,6 +636,72 @@ CUDAQ_TEST(PTSBESampleTest, PTSBESampleWithShotAllocationOption) {
 
   auto result = sample(options, bellKernel);
   (void)result;
+}
+
+CUDAQ_TEST(PTSBESampleTest, EstimatedProbabilityIsShareOfWeight) {
+  std::vector<cudaq::KrausTrajectory> trajectories(3);
+  trajectories[0].weight = 6;
+  trajectories[1].weight = 3;
+  trajectories[2].weight = 1;
+  detail::setEstimatedProbabilities(trajectories);
+  EXPECT_DOUBLE_EQ(trajectories[0].estimated_probability, 0.6);
+  EXPECT_DOUBLE_EQ(trajectories[1].estimated_probability, 0.3);
+  EXPECT_DOUBLE_EQ(trajectories[2].estimated_probability, 0.1);
+}
+
+/// Reweighting UNIFORM counts gives back the circuit's statistics.
+CUDAQ_TEST(PTSBESampleTest, UniformAllocationReweightsToCircuitStatistics) {
+  auto kernel = []() __qpu__ {
+    cudaq::qubit q;
+    x(q);
+    mz(q);
+  };
+  cudaq::noise_model noise;
+  noise.add_all_qubit_channel("x", cudaq::bit_flip_channel(0.2));
+
+  sample_options options{.shots = 100, .noise = noise};
+  options.ptsbe.return_execution_data = true;
+  options.ptsbe.strategy = std::make_shared<ExhaustiveSamplingStrategy>();
+  options.ptsbe.shot_allocation =
+      ShotAllocationStrategy(ShotAllocationStrategy::Type::UNIFORM);
+  const auto result = sample(options, kernel);
+
+  // The counts are 50/50, not the circuit's 80/20.
+  EXPECT_EQ(result.count("1"), 50);
+
+  const auto &trajectories = result.execution_data().trajectories;
+  ASSERT_EQ(trajectories.size(), 2);
+  double total = 0.0, one = 0.0;
+  for (const auto &trajectory : trajectories) {
+    EXPECT_EQ(trajectory.num_shots, 50);
+    EXPECT_NEAR(trajectory.estimated_probability, trajectory.probability,
+                1e-12);
+    total += trajectory.estimated_probability;
+    const auto ones = trajectory.measurement_counts.find("1");
+    if (ones != trajectory.measurement_counts.end())
+      one += trajectory.estimated_probability * ones->second /
+             trajectory.num_shots;
+  }
+  EXPECT_NEAR(total, 1.0, 1e-12);
+  EXPECT_NEAR(one, 0.8, 1e-12);
+}
+
+CUDAQ_TEST(PTSBESampleTest, EstimatedProbabilityFromDraws) {
+  cudaq::noise_model noise;
+  noise.add_all_qubit_channel("h", cudaq::depolarization_channel(0.2));
+
+  sample_options options{.shots = 200, .noise = noise};
+  options.ptsbe.return_execution_data = true;
+  const auto result = sample(options, bellKernel);
+
+  // Trajectories without shots are not listed, so compare ratios.
+  const auto &trajectories = result.execution_data().trajectories;
+  ASSERT_FALSE(trajectories.empty());
+  const auto &first = trajectories.front();
+  EXPECT_GT(first.estimated_probability, 0.0);
+  for (const auto &trajectory : trajectories)
+    EXPECT_NEAR(trajectory.estimated_probability * first.multiplicity,
+                first.estimated_probability * trajectory.multiplicity, 1e-12);
 }
 
 // Test that tracePTSBatch correctly captures GHZ circuit structure
@@ -391,45 +790,6 @@ CUDAQ_TEST(PTSBESampleTest, E2E_GenerateTrajectoriesAllocateShotsRunSample) {
 // ============================================================================
 // EXECUTION DATA INTEGRATION TESTS
 // ============================================================================
-
-CUDAQ_TEST(PTSBESampleTest, ExecutionDataWarningEmittedOnceOnlyWhenAccessed) {
-  cudaq::noise_model noise;
-  noise.add_all_qubit_channel("h", cudaq::depolarization_channel(0.01));
-
-  sample_options noDataOptions;
-  noDataOptions.shots = 1;
-  noDataOptions.noise = noise;
-
-  testing::internal::CaptureStdout();
-  auto noDataResult = sample(noDataOptions, bellKernel);
-  EXPECT_FALSE(noDataResult.has_execution_data());
-  auto noWarning = testing::internal::GetCapturedStdout();
-  constexpr std::string_view warningToken = "PTSBE execution data API is "
-                                            "experimental";
-  EXPECT_EQ(noWarning.find(warningToken), std::string::npos);
-
-  sample_options withDataOptions;
-  withDataOptions.shots = 1;
-  withDataOptions.noise = noise;
-  withDataOptions.ptsbe.return_execution_data = true;
-
-  testing::internal::CaptureStdout();
-  auto withDataResult1 = sample(withDataOptions, bellKernel);
-  ASSERT_TRUE(withDataResult1.has_execution_data());
-  EXPECT_NO_THROW((void)withDataResult1.execution_data());
-  EXPECT_NO_THROW((void)withDataResult1.execution_data());
-
-  auto withDataResult2 = sample(withDataOptions, bellKernel);
-  ASSERT_TRUE(withDataResult2.has_execution_data());
-  EXPECT_NO_THROW((void)withDataResult2.execution_data());
-  auto warningOutput = testing::internal::GetCapturedStdout();
-
-  const auto first = warningOutput.find(warningToken);
-  ASSERT_NE(first, std::string::npos) << "Expected warning was not emitted.";
-  const auto second =
-      warningOutput.find(warningToken, first + warningToken.size());
-  EXPECT_EQ(second, std::string::npos) << "Warning emitted more than once.";
-}
 
 CUDAQ_TEST(PTSBESampleTest, SampleWithExecutionDataPopulatesData) {
   cudaq::noise_model noise;
@@ -682,9 +1042,31 @@ CUDAQ_TEST(PTSBESampleTest, NoiseCheckSimple) {
   EXPECT_EQ(result.get_total_shots(), 500);
   EXPECT_EQ(result.size(), 2);
 
+  // No noise location: the noise-free result.
   cudaq::noise_model emptyNoise;
   result = sample(emptyNoise, 500, xOp{});
-  EXPECT_EQ(result.size(), 0);
+  EXPECT_EQ(result.size(), 1);
+  EXPECT_EQ(result.count("1"), 500);
+}
+
+// A kernel with no noise location gives the noise-free counts.
+CUDAQ_TEST(PTSBESampleTest, NoNoiseLocationsGivesNoiseFreeResult) {
+  cudaq::set_random_seed(13);
+
+  cudaq::noise_model emptyNoise;
+  auto result = sample(emptyNoise, 1000, bellKernel);
+  EXPECT_EQ(result.get_total_shots(), 1000);
+  EXPECT_EQ(result.size(), 2);
+  EXPECT_EQ(result.count("00") + result.count("11"), 1000);
+  EXPECT_GT(result.count("00"), 400);
+  EXPECT_GT(result.count("11"), 400);
+
+  // A noise model that matches no gate of the kernel.
+  cudaq::noise_model noMatch;
+  noMatch.add_all_qubit_channel("z", cudaq::bit_flip_channel(0.5));
+  result = sample(noMatch, 1000, bellKernel);
+  EXPECT_EQ(result.get_total_shots(), 1000);
+  EXPECT_EQ(result.count("00") + result.count("11"), 1000);
 }
 
 // ============================================================================
@@ -797,6 +1179,35 @@ CUDAQ_TEST(PTSBESampleTest, InlineApplyNoise) {
 
   auto noiseCount = data.count_instructions(TraceInstructionType::Noise);
   EXPECT_GE(noiseCount, 1u);
+}
+
+// `apply_noise` acts after the gates before it: a phase flip between two
+// Hadamard gates flips the qubit.
+CUDAQ_TEST(PTSBESampleTest, InlineApplyNoiseKeepsItsPlace) {
+  auto kernel = []() __qpu__ {
+    cudaq::qubit q;
+    h(q);
+    cudaq::apply_noise<cudaq::phase_flip_channel>(1.0, q);
+    h(q);
+    mz(q);
+  };
+
+  auto result = sample(sample_options{.shots = 50}, kernel);
+  EXPECT_EQ(result.count("1"), 50);
+}
+
+// Qubits allocated from an initial state are rejected.
+CUDAQ_TEST(PTSBESampleTest, RejectsInitialState) {
+  auto kernel = []() __qpu__ {
+    cudaq::qvector q(std::vector<cudaq::complex>{0.0, 1.0});
+    mz(q);
+  };
+  try {
+    sample(sample_options{.shots = 10}, kernel);
+    FAIL() << "Expected an error for the initial state.";
+  } catch (const std::runtime_error &e) {
+    EXPECT_NE(std::string(e.what()).find("initial state"), std::string::npos);
+  }
 }
 
 // ============================================================================

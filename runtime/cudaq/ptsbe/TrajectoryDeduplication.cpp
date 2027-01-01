@@ -25,6 +25,7 @@ std::size_t hashKrausSelection(const cudaq::KrausSelection &sel) {
   detail::hashCombine(h, sel.op_name);
   detail::hashCombine(h, sel.kraus_operator_index);
   detail::hashCombine(h, sel.is_error);
+  detail::hashCombine(h, sel.is_residual);
   return h;
 }
 
@@ -33,6 +34,8 @@ struct ContentHash {
     std::size_t h = 0;
     for (const auto &sel : t.kraus_selections)
       detail::hashCombine(h, hashKrausSelection(sel));
+    detail::hashCombine(h,
+                        std::hash<std::vector<bool>>{}(t.measurement_outcomes));
     return h;
   }
 };
@@ -40,7 +43,8 @@ struct ContentHash {
 struct ContentEqual {
   bool operator()(const cudaq::KrausTrajectory &a,
                   const cudaq::KrausTrajectory &b) const {
-    return a.kraus_selections == b.kraus_selections;
+    return a.kraus_selections == b.kraus_selections &&
+           a.measurement_outcomes == b.measurement_outcomes;
   }
 };
 
@@ -66,6 +70,8 @@ deduplicateTrajectories(std::span<const cudaq::KrausTrajectory> trajectories) {
     if (it != content_to_index.end()) {
       result[it->second].multiplicity += trajectory.multiplicity;
       result[it->second].weight += trajectory.weight;
+      result[it->second].estimated_probability +=
+          trajectory.estimated_probability;
       result[it->second].num_shots += trajectory.num_shots;
     } else {
       cudaq::KrausTrajectory rep = trajectory;

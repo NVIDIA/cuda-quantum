@@ -10,6 +10,8 @@
 #include "cudaq/algorithms/broadcast.h"
 #include <algorithm>
 #include <cmath>
+#include <cstdint>
+#include <iterator>
 #include <numeric>
 #include <random>
 #include <span>
@@ -19,12 +21,31 @@ namespace cudaq::ptsbe {
 
 namespace {
 
-/// @brief Resolve an optional seed to a concrete value.
+// Offset that keeps the allocation seed apart from the other PTSBE seeds.
+constexpr std::uint64_t kAllocationSeedOffset = 0x2545f4914f6cdd1dULL;
+
+// Constants of the SplitMix64 generator.
+constexpr std::uint64_t kSplitMixIncrement = 0x9e3779b97f4a7c15ULL;
+constexpr std::uint64_t kSplitMixMultiplier1 = 0xbf58476d1ce4e5b9ULL;
+constexpr std::uint64_t kSplitMixMultiplier2 = 0x94d049bb133111ebULL;
+
+/// @brief One SplitMix64 step. Integer arithmetic only, so the result is the
+/// same on every platform.
+constexpr std::uint64_t splitMix64(std::uint64_t x) {
+  x += kSplitMixIncrement;
+  x = (x ^ (x >> 30)) * kSplitMixMultiplier1;
+  x = (x ^ (x >> 27)) * kSplitMixMultiplier2;
+  return x ^ (x >> 31);
+}
+
+/// @brief Resolve an optional seed to a concrete value. The seed is mixed, so
+/// the allocation does not draw the same numbers as the trajectory sampling.
 std::uint64_t resolveSeed(const std::optional<std::uint64_t> &seed) {
-  if (seed.has_value())
-    return seed.value();
-  auto global = cudaq::get_random_seed();
-  return global != 0 ? global : std::random_device{}();
+  const auto value = seed.value_or(cudaq::get_random_seed());
+  // A global seed of 0 means that none was set.
+  if (!seed.has_value() && value == 0)
+    return std::random_device{}();
+  return splitMix64(value ^ kAllocationSeedOffset);
 }
 
 /// @brief Multinomial shot allocation: draw total_shots samples from
@@ -42,7 +63,8 @@ void multinomialAllocate(std::span<cudaq::KrausTrajectory> trajectories,
 }
 
 void allocateUniform(std::span<cudaq::KrausTrajectory> trajectories,
-                     std::size_t total_shots);
+                     std::size_t total_shots,
+                     const std::optional<std::uint64_t> &seed);
 void allocateLowWeightBias(std::span<cudaq::KrausTrajectory> trajectories,
                            std::size_t total_shots, double bias_strength,
                            const std::optional<std::uint64_t> &seed);
@@ -69,14 +91,27 @@ void allocateProportional(std::span<cudaq::KrausTrajectory> trajectories,
 }
 
 void allocateUniform(std::span<cudaq::KrausTrajectory> trajectories,
-                     std::size_t total_shots) {
+                     std::size_t total_shots,
+                     const std::optional<std::uint64_t> &seed) {
   // Equal shots per trajectory
   std::size_t shots_per_traj = total_shots / trajectories.size();
   std::size_t remainder = total_shots % trajectories.size();
 
-  for (std::size_t i = 0; i < trajectories.size(); ++i) {
-    // Base allocation to all, plus 1 extra to first 'remainder' trajectories
-    trajectories[i].num_shots = shots_per_traj + (i < remainder ? 1 : 0);
+  for (auto &traj : trajectories)
+    traj.num_shots = shots_per_traj;
+  if (remainder == 0)
+    return;
+
+  // The leftover shots go to trajectories chosen at random: each trajectory
+  // is taken with probability (shots left) / (trajectories left).
+  std::mt19937_64 rng(resolveSeed(seed));
+  for (std::size_t i = 0; i < trajectories.size() && remainder > 0; ++i) {
+    const std::size_t left = trajectories.size() - i;
+    if (std::uniform_int_distribution<std::size_t>(0, left - 1)(rng) <
+        remainder) {
+      trajectories[i].num_shots++;
+      --remainder;
+    }
   }
 }
 
@@ -155,7 +190,7 @@ void allocateShots(std::span<cudaq::KrausTrajectory> trajectories,
     return;
 
   case ShotAllocationStrategy::Type::UNIFORM:
-    allocateUniform(trajectories, total_shots);
+    allocateUniform(trajectories, total_shots, strategy.seed);
     return;
 
   case ShotAllocationStrategy::Type::LOW_WEIGHT_BIAS:

@@ -178,6 +178,17 @@ def test_ptsbe_sample_non_proportional_needs_batches(depol_noise, bell_kernel):
                            qubit_batch_sizes=0)
 
 
+def test_ptsbe_sample_rejects_initial_state():
+
+    @cudaq.kernel
+    def kernel():
+        q = cudaq.qvector([0.0, 1.0])
+        mz(q)
+
+    with pytest.raises(RuntimeError, match="initial state"):
+        cudaq.ptsbe.sample(kernel, noise_model=cudaq.NoiseModel())
+
+
 def test_ptsbe_sample_non_proportional_not_supported(depol_noise, bell_kernel):
     # Only the `tensornet` target has the non-proportional mode.
     with pytest.raises(RuntimeError, match="not supported on this target"):
@@ -207,5 +218,73 @@ def test_ptsbe_sample_wrong_arity_single_argument_raises(
 
 
 def test_mcm_kernel_rejected(depol_noise, mcm_kernel):
-    with pytest.raises(RuntimeError, match="conditional feedback|measurement"):
+    message = "PTSBE does not support operations that depend on a measurement"
+    with pytest.raises(RuntimeError, match=message):
         cudaq.ptsbe.sample(mcm_kernel, noise_model=depol_noise)
+    with pytest.raises(RuntimeError, match=message):
+        cudaq.ptsbe.sample_async(mcm_kernel, noise_model=depol_noise)
+
+
+def test_kernel_with_return_value_rejected(depol_noise):
+
+    @cudaq.kernel
+    def returns_bit() -> bool:
+        q = cudaq.qubit()
+        h(q)
+        return mz(q)
+
+    with pytest.raises(RuntimeError, match="PTSBE has no `run`"):
+        cudaq.ptsbe.sample(returns_bit, noise_model=depol_noise)
+
+
+def test_named_measurement_result_rejected(depol_noise):
+
+    @cudaq.kernel
+    def named():
+        q = cudaq.qvector(2)
+        x(q[0])
+        r = mz(q[0])
+        mz(q[1])
+
+    message = "Kernel 'named' stores a measurement in 'r'"
+    with pytest.raises(RuntimeError, match=message):
+        cudaq.ptsbe.sample(named, noise_model=depol_noise)
+    future = cudaq.ptsbe.sample_async(named, noise_model=depol_noise)
+    with pytest.raises(RuntimeError, match=message):
+        future.get()
+
+
+def test_mid_circuit_measurement_requires_explicit_measurements(
+        depol_noise, measure_twice_kernel):
+    with pytest.raises(RuntimeError, match="explicit_measurements"):
+        cudaq.ptsbe.sample(measure_twice_kernel, noise_model=depol_noise)
+
+
+def test_sample_async_reset_rejected(depol_noise, reset_kernel):
+    future = cudaq.ptsbe.sample_async(reset_kernel, noise_model=depol_noise)
+    with pytest.raises(RuntimeError,
+                       match="`sample_async` does not support `reset`"):
+        future.get()
+
+
+def test_sample_async_mid_circuit_measurement_rejected(depol_noise,
+                                                       measure_twice_kernel):
+    future = cudaq.ptsbe.sample_async(measure_twice_kernel,
+                                      noise_model=depol_noise)
+    with pytest.raises(
+            RuntimeError,
+            match="`sample_async` does not support mid-circuit measurements"):
+        future.get()
+
+
+def test_sample_async_general_noise_rejected(bell_kernel):
+    noise = cudaq.NoiseModel()
+    noise.add_all_qubit_channel("h", cudaq.AmplitudeDampingChannel(0.1))
+    future = cudaq.ptsbe.sample_async(bell_kernel,
+                                      noise_model=noise,
+                                      shots_count=10)
+    with pytest.raises(
+            RuntimeError,
+            match="`sample_async` does not support noise channels that are not "
+            "unitary mixtures"):
+        future.get()

@@ -57,6 +57,7 @@ pySamplePTSBE(const std::string &shortName, MlirModule module,
                   sampling_strategy,
               std::optional<ptsbe::ShotAllocationStrategy> shot_allocation,
               bool return_execution_data, bool include_sequential_data,
+              bool explicit_measurements,
               const ptsbe::QubitBatchOptions &qubit_batch_options,
               nanobind::args runtimeArgs) {
   if (shots_count == 0)
@@ -65,6 +66,7 @@ pySamplePTSBE(const std::string &shortName, MlirModule module,
   ptsbe::PTSBEOptions ptsbe_options;
   ptsbe_options.return_execution_data = return_execution_data;
   ptsbe_options.include_sequential_data = include_sequential_data;
+  ptsbe_options.explicit_measurements = explicit_measurements;
   ptsbe_options.max_trajectories = max_trajectories;
   setQubitBatchOptions(ptsbe_options, qubit_batch_options);
 
@@ -132,12 +134,14 @@ pySampleAsyncPTSBE(const std::string &shortName, MlirModule module,
                        sampling_strategy,
                    std::optional<ptsbe::ShotAllocationStrategy> shot_allocation,
                    bool return_execution_data, bool include_sequential_data,
+                   bool explicit_measurements,
                    const ptsbe::QubitBatchOptions &qubit_batch_options,
                    nanobind::args runtimeArgs) {
 
   ptsbe::PTSBEOptions ptsbe_options;
   ptsbe_options.return_execution_data = return_execution_data;
   ptsbe_options.include_sequential_data = include_sequential_data;
+  ptsbe_options.explicit_measurements = explicit_measurements;
   ptsbe_options.max_trajectories = max_trajectories;
   setQubitBatchOptions(ptsbe_options, qubit_batch_options);
 
@@ -234,13 +238,15 @@ void cudaq::bindSamplePTSBE(nanobind::module_ &mod) {
 
   nanobind::class_<ptsbe::OrderedSamplingStrategy, ptsbe::PTSSamplingStrategy>(
       ptsbe, "OrderedSamplingStrategy",
-      "Sample trajectories sorted by probability in descending order.")
+      "Sample trajectories sorted by probability in descending order. "
+      "Supports unitary mixture channels only.")
       .def(nanobind::init<>(), "Create an ordered strategy.");
 
   nanobind::class_<ptsbe::ExhaustiveSamplingStrategy,
                    ptsbe::PTSSamplingStrategy>(
       ptsbe, "ExhaustiveSamplingStrategy",
-      "Enumerate all possible trajectories in lexicographic order.")
+      "Enumerate all possible trajectories in lexicographic order. "
+      "Supports unitary mixture channels only.")
       .def(nanobind::init<>(), "Create an exhaustive strategy.");
 
   // Trace instruction type enum
@@ -250,6 +256,7 @@ void cudaq::bindSamplePTSBE(nanobind::module_ &mod) {
       .value("Gate", ptsbe::TraceInstructionType::Gate)
       .value("Noise", ptsbe::TraceInstructionType::Noise)
       .value("Measurement", ptsbe::TraceInstructionType::Measurement)
+      .value("Reset", ptsbe::TraceInstructionType::Reset)
       .export_values();
 
   // Trace instruction
@@ -297,6 +304,11 @@ void cudaq::bindSamplePTSBE(nanobind::module_ &mod) {
           [](const KrausSelection &self) { return self.kraus_operator_index; })
       .def_prop_ro("is_error",
                    [](const KrausSelection &self) { return self.is_error; })
+      .def_prop_ro(
+          "is_residual",
+          [](const KrausSelection &self) { return self.is_residual; },
+          "True for the residual part of a channel that is not a unitary "
+          "mixture.")
       .def_prop_ro("qubits",
                    [](const KrausSelection &self) { return self.qubits; })
       .def_prop_ro("op_name",
@@ -314,14 +326,30 @@ void cudaq::bindSamplePTSBE(nanobind::module_ &mod) {
       .def_prop_ro(
           "trajectory_id",
           [](const KrausTrajectory &self) { return self.trajectory_id; })
-      .def_prop_ro("probability",
-                   [](const KrausTrajectory &self) { return self.probability; })
+      .def_prop_ro(
+          "probability",
+          [](const KrausTrajectory &self) { return self.probability; },
+          "Probability of this trajectory. With general noise, the sum over "
+          "the sampled routes to this trajectory, which is a lower bound "
+          "until every route is sampled.")
       .def_prop_ro("num_shots",
                    [](const KrausTrajectory &self) { return self.num_shots; })
       .def_ro("multiplicity", &KrausTrajectory::multiplicity,
-              "Number of times this trajectory was sampled.")
+              "Number of times this trajectory was sampled. With a reset, a "
+              "mid-circuit measurement or general noise, the number of draws "
+              "that ended on this trajectory.")
       .def_ro("weight", &KrausTrajectory::weight,
               "Allocation weight for shot distribution.")
+      .def_ro("estimated_probability", &KrausTrajectory::estimated_probability,
+              "Weight over the total weight of the sampled trajectories.")
+      .def_prop_ro(
+          "measurement_outcomes",
+          [](const KrausTrajectory &self) { return self.measurement_outcomes; },
+          "Outcome of each mid-circuit measurement, in order.")
+      .def_prop_ro(
+          "branch_probabilities",
+          [](const KrausTrajectory &self) { return self.branch_probabilities; },
+          "Probability of each entry of `measurement_outcomes`.")
       .def_prop_ro(
           "kraus_selections",
           [](const KrausTrajectory &self) { return self.kraus_selections; },
@@ -456,6 +484,7 @@ void cudaq::bindSamplePTSBE(nanobind::module_ &mod) {
             nanobind::arg("shot_allocation").none(),
             nanobind::arg("return_execution_data"),
             nanobind::arg("include_sequential_data"),
+            nanobind::arg("explicit_measurements"),
             nanobind::arg("qubit_batch_options"), nanobind::arg("arguments"),
             R"pbdoc(
 Run PTSBE sampling on the provided kernel.
@@ -470,6 +499,7 @@ Args:
   shot_allocation: Shot allocation strategy or None for default (proportional).
   return_execution_data: Whether to include execution data in the result.
   include_sequential_data: Whether to populate per-shot sequential data.
+  explicit_measurements: Whether to list every measurement in order.
   qubit_batch_options: The qubit batch options, as a `_QubitBatchOptions`.
   *arguments: The kernel arguments.
 
@@ -487,6 +517,7 @@ Returns:
             nanobind::arg("shot_allocation").none(),
             nanobind::arg("return_execution_data"),
             nanobind::arg("include_sequential_data"),
+            nanobind::arg("explicit_measurements"),
             nanobind::arg("qubit_batch_options"), nanobind::arg("arguments"),
             "Run PTSBE sampling asynchronously. Returns an "
             "AsyncSampleResultImpl.");

@@ -18,6 +18,7 @@ CUDAQ_TEST(KrausSelectionTest, DefaultConstruction) {
   EXPECT_TRUE(selection.op_name.empty());
   EXPECT_EQ(selection.kraus_operator_index, 0);
   EXPECT_FALSE(selection.is_error);
+  EXPECT_FALSE(selection.is_residual);
 }
 
 CUDAQ_TEST(KrausSelectionTest, ParameterizedConstruction) {
@@ -56,6 +57,22 @@ CUDAQ_TEST(KrausSelectionTest, IsErrorDefaultsFalse) {
 
   KrausSelection sel_error(0, {0}, "h", 3, true);
   EXPECT_TRUE(sel_error.is_error);
+}
+
+CUDAQ_TEST(KrausSelectionTest, IsResidualDefaultsFalse) {
+  KrausSelection sel(0, {0}, "h", 2, true);
+  EXPECT_FALSE(sel.is_residual);
+}
+
+CUDAQ_TEST(KrausSelectionTest, ResidualTokenEquality) {
+  KrausSelection base(0, {0}, "h", 0, true);
+  KrausSelection residual(0, {0}, "h", 0, true);
+  residual.is_residual = true;
+  KrausSelection residual2 = residual;
+
+  EXPECT_FALSE(base == residual);
+  EXPECT_TRUE(residual == residual2);
+  EXPECT_TRUE(residual2.is_residual);
 }
 
 CUDAQ_TEST(KrausSelectionTest, SingleQubitNoise) {

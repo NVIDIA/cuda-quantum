@@ -17,6 +17,7 @@
 #include "cudaq/ptsbe/policy.h"
 #include <cstddef>
 #include <optional>
+#include <span>
 #include <string>
 #include <unordered_map>
 #include <vector>
@@ -33,9 +34,8 @@ struct PTSBatch {
   /// @brief Sampled noise trajectories
   std::vector<cudaq::KrausTrajectory> trajectories;
 
-  /// @brief Qubits to measure (terminal measurements)
-  /// NOTE: This currently only applies to kernels that are terminal measurement
-  /// only which is a limitation of the current PTSBE implementation.
+  /// @brief Qubits to measure at circuit end (used directly by the fast path
+  /// and by the trajectory walker when there are no mid-circuit measurements).
   std::vector<std::size_t> measureQubits;
 
   /// @brief Populate per-shot sequential bitstring data on the result. When
@@ -92,6 +92,17 @@ aggregateResults(const std::vector<cudaq::sample_result> &results);
 /// @throws std::runtime_error if simulator cast fails or contract violated
 std::vector<cudaq::sample_result> samplePTSBE(const PTSBatch &batch);
 
+/// @brief Return true if `trace` needs the trajectory walker (`reset`,
+/// mid-circuit measurement, or a non-unitary-mixture noise channel).
+bool needsTrajectoryWalker(std::span<const TraceInstruction> trace);
+
+/// @brief Run `batch` through the trajectory walker. Replaces
+/// `batch.trajectories` with the resolved trajectories and returns one result
+/// for each. Needs an active ExecutionContext.
+std::vector<cudaq::sample_result>
+runTrajectoryWalker(PTSBatch &batch, std::size_t shots,
+                    const PTSBEOptions &options);
+
 /// @brief Finalize a PTSBE execution for the given policy
 ///
 /// @param policy Policy for the PTSBE execution
@@ -99,6 +110,21 @@ std::vector<cudaq::sample_result> samplePTSBE(const PTSBatch &batch);
 /// @throws std::runtime_error if the policy has no batch and the active
 ///         context is not trace-capturing
 ptsbe::sample_result finalizePTSBE(const cudaq::ptsbe::sample_policy &policy);
+
+/// @brief Run `fn` on the NVQIR simulator under `policy`, with `shots` as the
+/// shot count the simulator sees.
+template <typename Fn>
+inline std::vector<cudaq::sample_result>
+executeWithPTSBEPolicy(const cudaq::ptsbe::sample_policy &policy,
+                       std::size_t shots, Fn &&fn) {
+  // The simulator sizes its sampling batch from the policy's shots.
+  auto launchPolicy = policy;
+  launchPolicy.shots = shots;
+
+  std::vector<cudaq::sample_result> perTrajectoryResults;
+  nvqir::launch(launchPolicy, {}, [&] { perTrajectoryResults = fn(); });
+  return perTrajectoryResults;
+}
 
 /// @brief Execute a batch through the standard policy machinery
 ///
@@ -108,14 +134,8 @@ ptsbe::sample_result finalizePTSBE(const cudaq::ptsbe::sample_policy &policy);
 /// @return Per-trajectory sample results
 inline std::vector<cudaq::sample_result>
 executeBatch(const cudaq::ptsbe::sample_policy &policy, const PTSBatch &batch) {
-  // The simulator sizes its sampling batch from the shots the batch allocated.
-  auto batchPolicy = policy;
-  batchPolicy.shots = batch.totalShots();
-
-  std::vector<cudaq::sample_result> perTrajectoryResults;
-  nvqir::launch(batchPolicy, {},
-                [&] { perTrajectoryResults = samplePTSBE(batch); });
-  return perTrajectoryResults;
+  return executeWithPTSBEPolicy(policy, batch.totalShots(),
+                                [&] { return samplePTSBE(batch); });
 }
 
 /// @brief Execute PTSBE with full life-cycle management (registry-based)

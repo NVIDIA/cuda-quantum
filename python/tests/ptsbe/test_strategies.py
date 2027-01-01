@@ -6,6 +6,7 @@
 # the terms of the Apache License 2.0 which accompanies this distribution.     #
 # ============================================================================ #
 import cudaq
+import pytest
 
 
 def test_shot_allocation_uniform_sums_to_shots(depol_noise, bell_kernel):
@@ -106,6 +107,37 @@ def test_exhaustive_strategy_with_max_trajectories(depol_noise, bell_kernel):
         sampling_strategy=strategy,
     )
     assert sum(result.count(bs) for bs in result) == 100
+
+
+@pytest.mark.parametrize("allocation", [
+    cudaq.ptsbe.ShotAllocationType.PROPORTIONAL,
+    cudaq.ptsbe.ShotAllocationType.UNIFORM,
+    cudaq.ptsbe.ShotAllocationType.HIGH_WEIGHT_BIAS,
+    cudaq.ptsbe.ShotAllocationType.LOW_WEIGHT_BIAS,
+])
+@pytest.mark.parametrize("max_trajectories", [1, 2, None])
+def test_exhaustive_strategy_skips_zero_probability_operators(
+        allocation, max_trajectories):
+
+    @cudaq.kernel
+    def kernel():
+        q = cudaq.qvector(2)
+        x(q[0])
+        x(q[1])
+        mz(q)
+
+    # A bit flip with probability 1 leaves one possible trajectory.
+    noise = cudaq.NoiseModel()
+    noise.add_all_qubit_channel("x", cudaq.BitFlipChannel(1.0))
+    result = cudaq.ptsbe.sample(
+        kernel,
+        noise_model=noise,
+        shots_count=100,
+        max_trajectories=max_trajectories,
+        sampling_strategy=cudaq.ptsbe.ExhaustiveSamplingStrategy(),
+        shot_allocation=cudaq.ptsbe.ShotAllocationStrategy(type=allocation),
+    )
+    assert dict(result.items()) == {"00": 100}
 
 
 def test_strategy_name_returns_string():
