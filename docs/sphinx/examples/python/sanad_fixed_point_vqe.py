@@ -1,15 +1,15 @@
 # Copyright (c) 2026-2027 SANAD Technologies.
 # Licensed under the Apache License 2.0.
 # SPDX-License-Identifier: Apache-2.0
-"""SANAD Quantum V1.5: exact-statevector VQE via safeguarded fixed-point maps.
+"""`SANAD` Quantum V1.5: exact-statevector VQE via safeguarded fixed-point maps.
 
 The objective is the only oracle. Every call, including shifted calls,
 is counted. Each angle must occur once in a Pauli rotation, with exact
 noiseless expectations. The example combines sinusoidal coordinate
-minimization (Rotosolve), verified energy propagation and safeguarded
+minimization (`Rotosolve`), verified energy propagation and safeguarded
 scalar secant extrapolation. The fixed-point perspective is inspired by
-Sami Atif Shukri, Fixed Point Theory of Nonexpansive Mappings in
-Hyperbolic Spaces (2016). No global convergence or finite-shot guarantee
+`Sami Atif Shukri`, `Fixed Point Theory of Nonexpansive Mappings in
+Hyperbolic Spaces` (2016). No global convergence or finite-shot guarantee
 is claimed.
 """
 from dataclasses import dataclass
@@ -99,7 +99,7 @@ def coordinate(o, x, accelerate):
                 fz = o(z)
                 if fz < fb:
                     best, fb = z, fz
-            # Periodic Ishikawa step with alpha=1, beta=1/2:
+            # Periodic `Ishikawa` step with alpha=1, beta=1/2:
             # y=(x+Tx)/2, z=T(y). Compare against Tx before accepting.
             if (iteration +
                     1) % 4 == 0 and o.budget - o.calls >= 1 + 3 * len(x):
@@ -161,7 +161,7 @@ def predictive_fixed_point(o, x, accelerate=True):
             return
         best, fb = tx, ft
         accelerated = False
-        # Aitken/secant estimate of the fixed-point contraction in a local chart.
+        # `Aitken`/secant estimate of the fixed-point contraction in a local chart.
         if accelerate and prev_delta is not None and not prev_was_extrapolated:
             norm2 = float(prev_delta @ prev_delta)
             if norm2 > 1e-16:
@@ -247,6 +247,11 @@ def main():
     else:
         cudaq.set_target("qpp-cpu")
 
+    target = cudaq.get_target()
+    if target.name != args.backend:
+        raise RuntimeError(f"Unexpected backend: {target.name}")
+    print(f"Backend: {target.name}")
+
     @cudaq.kernel
     def ansatz(theta: list[float]):
         q = cudaq.qvector(2)
@@ -280,6 +285,10 @@ def main():
               f"observe calls={result.calls}")
         assert result.calls <= args.budget
         assert result.energy >= reference - 1e-8
+        # Validate the numerical accuracy for the default or larger budget.
+        # Smaller budgets intentionally allow incomplete optimization.
+        if args.budget >= 600:
+            assert abs(result.energy - reference) <= 1e-8
 
 
 if __name__ == "__main__":
