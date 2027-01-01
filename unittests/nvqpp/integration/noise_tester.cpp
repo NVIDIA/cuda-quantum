@@ -429,6 +429,23 @@ CUDAQ_TEST(NoiseTest, checkExceptions) {
       { noise.add_channel<cudaq::types::x>({0, 1}, amplitudeDamping); });
 }
 
+CUDAQ_TEST(NoiseTest, checkAdjointGateNoise) {
+  auto kernel = []() __qpu__ {
+    cudaq::qvector q(4);
+    s(q[0]);
+    t(q[1]);
+    s<cudaq::adj>(q[2]);
+    t<cudaq::adj>(q[3]);
+    mz(q);
+  };
+
+  cudaq::noise_model noise;
+  noise.add_all_qubit_channel("sdg", cudaq::bit_flip_channel(1.));
+  noise.add_all_qubit_channel("tdg", cudaq::bit_flip_channel(1.));
+  auto counts = cudaq::sample({.shots = 10, .noise = noise}, kernel);
+  EXPECT_EQ(counts.count("0011"), 10u);
+}
+
 #endif
 #if defined(CUDAQ_BACKEND_DM) || defined(CUDAQ_BACKEND_STIM) ||                \
     defined(CUDAQ_BACKEND_TENSORNET) || defined(CUDAQ_BACKEND_CUSTATEVEC_FP32)
