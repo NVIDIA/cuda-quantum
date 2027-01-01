@@ -117,20 +117,18 @@ struct CuDensityMatIntegratorHelper {
     for (const auto &param : m_schedule.get_parameters())
       params[param] = m_schedule.get_value_function()(param, 0.0);
 
+    auto &opConverter =
+        dynamics::Context::getCurrentContext()->getOpConverter();
     auto liouvillian =
         m_system.superOp.has_value()
-            ? cudaq::dynamics::Context::getCurrentContext()
-                  ->getOpConverter()
-                  .constructLiouvillian({m_system.superOp.value()},
-                                        m_system.modeExtents, params)
-            : cudaq::dynamics::Context::getCurrentContext()
-                  ->getOpConverter()
-                  .constructLiouvillian({m_system.hamiltonian},
-                                        {m_system.collapseOps},
-                                        m_system.modeExtents, params,
-                                        castSimState.is_density_matrix());
+            ? opConverter.constructLiouvillian({m_system.superOp.value()},
+                                               m_system.modeExtents, params)
+            : opConverter.constructLiouvillian(
+                  {m_system.hamiltonian}, {m_system.collapseOps},
+                  m_system.modeExtents, params,
+                  castSimState.is_density_matrix());
     m_stepper = std::make_unique<CuDensityMatTimeStepper>(
-        castSimState.get_handle(), liouvillian);
+        castSimState.get_handle(), std::move(liouvillian));
   }
 
   /// @brief Cast the stepper created by `ensureStepper`.

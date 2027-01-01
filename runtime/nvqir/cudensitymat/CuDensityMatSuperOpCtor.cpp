@@ -305,7 +305,7 @@ cudaq::dynamics::CuDensityMatOpConverter::computeLindbladTerms(
   return lindbladTerms;
 }
 
-cudensitymatOperator_t
+std::unique_ptr<cudaq::dynamics::CuDensityMatOperator>
 cudaq::dynamics::CuDensityMatOpConverter::constructLiouvillian(
     const std::vector<sum_op<cudaq::matrix_handler>> &hamOperators,
     const std::vector<std::vector<sum_op<cudaq::matrix_handler>>>
@@ -346,10 +346,9 @@ cudaq::dynamics::CuDensityMatOpConverter::constructLiouvillian(
     return convertToCudensitymatOperator(parameters, liouvillians, modeExtents);
   } else {
     CUDAQ_INFO("Construct density matrix Liouvillian");
-    cudensitymatOperator_t liouvillian;
-    HANDLE_CUDM_ERROR(cudensitymatCreateOperator(
-        m_handle, static_cast<std::int32_t>(modeExtents.size()),
-        modeExtents.data(), &liouvillian));
+    FailedBuildGuard failedBuild(*this);
+    auto liouvillianHandle = createOperator(modeExtents);
+    const auto liouvillian = liouvillianHandle.get();
     // Append an operator term to the operator (super-operator)
     // Handle the Hamiltonian
     const std::map<std::string, std::complex<double>> sortedParameters(
@@ -474,11 +473,12 @@ cudaq::dynamics::CuDensityMatOpConverter::constructLiouvillian(
       }
     }
 
-    return liouvillian;
+    return std::make_unique<CuDensityMatOperator>(liouvillianHandle.release(),
+                                                  takePendingResources());
   }
 }
 
-cudensitymatOperator_t
+std::unique_ptr<cudaq::dynamics::CuDensityMatOperator>
 cudaq::dynamics::CuDensityMatOpConverter::constructLiouvillian(
     const std::vector<super_op> &superOps,
     const std::vector<std::int64_t> &modeExtents,
@@ -489,10 +489,9 @@ cudaq::dynamics::CuDensityMatOpConverter::constructLiouvillian(
         "Super-operator cannot be empty. At least one super-operator is "
         "required.");
 
-  cudensitymatOperator_t liouvillian;
-  HANDLE_CUDM_ERROR(cudensitymatCreateOperator(
-      m_handle, static_cast<std::int32_t>(modeExtents.size()),
-      modeExtents.data(), &liouvillian));
+  FailedBuildGuard failedBuild(*this);
+  auto liouvillianHandle = createOperator(modeExtents);
+  const auto liouvillian = liouvillianHandle.get();
   // Append an operator term to the operator (super-operator)
   // Handle the Hamiltonian
   const std::map<std::string, std::complex<double>> sortedParameters(
@@ -645,5 +644,6 @@ cudaq::dynamics::CuDensityMatOpConverter::constructLiouvillian(
     }
   }
 
-  return liouvillian;
+  return std::make_unique<CuDensityMatOperator>(liouvillianHandle.release(),
+                                                takePendingResources());
 }
