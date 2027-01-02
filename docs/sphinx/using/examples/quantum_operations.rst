@@ -157,11 +157,20 @@ the excited :math:`\ket{1}` state.
     { 11:1000 }
     
 
-The CNOT gate in matrix notation is represented as
+.. _cnot-basis-order:
+
+Write each ket as :math:`\ket{q_0 q_1}`, with the control on the left and
+the target on the right. The row and column indices are :math:`2q_0 + q_1`.
+In the basis
+:math:`(\ket{00}, \ket{01}, \ket{10}, \ket{11})`, the CNOT matrix is
 
 .. math::  CNOT \equiv \begin{bmatrix} 1 & 0 & 0 & 0 \\ 0 & 1 & 0 & 0 \\ 0 & 0 & 0 & 1 \\ 0 & 0 & 1 & 0 \end{bmatrix} 
 
-and one can check that :math:`CNOT^\dagger CNOT = \mathbb{I}`.
+Each column gives the output for one input basis state. In the example
+above, the X gate prepares :math:`\ket{10}`. The third column gives
+:math:`\ket{11}`, which explains the measurement result.
+
+One can check that :math:`CNOT^\dagger CNOT = \mathbb{I}`.
 Its effect on the computational basis states is:
 
 .. math::  CNOT\ket{00} = \ket{00} 
@@ -172,7 +181,15 @@ Its effect on the computational basis states is:
 
 .. math::  CNOT\ket{11} = \ket{10} 
 
-For a full list of gates supported in CUDA-Q see :doc:`../../api/default_ops`. 
+On ``qpp-cpu``, converting a two-qubit state from ``cudaq.get_state`` to a
+NumPy array gives amplitudes indexed by :math:`q_0 + 2q_1`.
+Keeping the same ket labels, the array order is
+:math:`(\ket{00}, \ket{10}, \ket{01}, \ket{11})`. For example,
+:math:`\ket{10}` has its nonzero amplitude at index 1 instead of index 2.
+To multiply the matrix above directly by an array in this order, swap
+the second and third rows and then the second and third columns.
+
+For a full list of gates supported in CUDA-Q see :doc:`../../api/default_ops`.
 
 Measurements
 -----------------------------
