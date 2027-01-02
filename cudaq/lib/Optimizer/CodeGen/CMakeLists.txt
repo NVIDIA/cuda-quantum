@@ -32,6 +32,8 @@ add_cudaq_library(OptCodeGen
   Registration.cpp
   RemoveMeasurements.cpp
   EvinceToOutputLog.cpp
+  LQCloudGateSetMapping.cpp
+  TranslateToLQCloudJson.cpp
   TranslateToIQMJson.cpp
   TranslateToOpenQASM.cpp
   WireSetsToNullWires.cpp
