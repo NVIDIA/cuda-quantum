@@ -28,7 +28,10 @@ public:
   void Shuffle() {}
 
   double Evaluate(const arma::mat &x) {
-    std::vector<double> dummyGrad;
+    // Adam and SGD evaluate the final objective without using its gradient,
+    // but the user callback still writes one entry per parameter.
+    std::vector<double> dummyGrad(optFunction.providesGradients() ? x.n_elem
+                                                                  : 0);
     auto xVec = arma::conv_to<std::vector<double>>::from(x);
     return optFunction(xVec, dummyGrad);
   }
@@ -108,7 +111,7 @@ optimization_result adam::optimize(const int dim,
   auto maxEval = max_eval.value_or(std::numeric_limits<std::size_t>::max());
 
   ens::Adam adam(localStepSize, batchSize, localBeta1, localBeta2, localEps,
-                 maxEval, localFtol, false, false, false);
+                 maxEval, localFtol, false, false, /*exactObjective=*/true);
 
   auto results = adam.Optimize(adaptor, initCoords);
   return std::make_tuple(results,
@@ -149,7 +152,8 @@ optimization_result sgd::optimize(const int dim,
 
   ens::VanillaUpdate vanillaUpdate;
   ens::StandardSGD sgd(localStepSize, batchSize, maxEval, localFtol, false,
-                       vanillaUpdate, ens::NoDecay(), false, false);
+                       vanillaUpdate, ens::NoDecay(), false,
+                       /*exactObjective=*/true);
 
   auto results = sgd.Optimize(adaptor, initCoords);
   return std::make_tuple(results,
