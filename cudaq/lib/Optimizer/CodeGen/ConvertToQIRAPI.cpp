@@ -3274,14 +3274,25 @@ static LogicalResult conformProfileEntryPoints(ModuleOp module,
   auto i64Ty = IntegerType::get(ctx, 64);
   auto i8PtrTy = cudaq::cc::PointerType::get(IntegerType::get(ctx, 8));
   for (auto func : entryPoints) {
-    // Call the initialization function first, with a null pointer.
-    OpBuilder builder(ctx);
-    builder.setInsertionPointToStart(&func.front());
-    Location loc = func.getLoc();
-    Value zero = arith::ConstantIntOp::create(builder, loc, 0, 64);
-    Value null = cudaq::cc::CastOp::create(builder, loc, i8PtrTy, zero);
-    func::CallOp::create(builder, loc, TypeRange{}, cudaq::opt::QIRInitialize,
-                         ArrayRef<Value>{null});
+    // Call the initialization function first, with a null pointer, unless the
+    // entry point already calls it.
+    bool callsInitialize = false;
+    func.walk([&](func::CallOp call) {
+      if (call.getCallee() == cudaq::opt::QIRInitialize) {
+        callsInitialize = true;
+        return WalkResult::interrupt();
+      }
+      return WalkResult::advance();
+    });
+    if (!callsInitialize) {
+      OpBuilder builder(ctx);
+      builder.setInsertionPointToStart(&func.front());
+      Location loc = func.getLoc();
+      Value zero = arith::ConstantIntOp::create(builder, loc, 0, 64);
+      Value null = cudaq::cc::CastOp::create(builder, loc, i8PtrTy, zero);
+      func::CallOp::create(builder, loc, TypeRange{},
+                           cudaq::opt::QIRInitialize, ArrayRef<Value>{null});
+    }
 
     // Return the exit code 0 on every path.
     SmallVector<func::ReturnOp> returns;

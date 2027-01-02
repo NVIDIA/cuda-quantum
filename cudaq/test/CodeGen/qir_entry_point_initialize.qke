@@ -1,0 +1,30 @@
+// ========================================================================== //
+// Copyright (c) 2027 NVIDIA Corporation & Affiliates.                        //
+// All rights reserved.                                                       //
+//                                                                            //
+// This source code and the accompanying materials are made available under   //
+// the terms of the Apache License 2.0 which accompanies this distribution.   //
+// ========================================================================== //
+
+// An entry point that already calls `__quantum__rt__initialize` does not get a
+// second call.
+
+// RUN: cudaq-translate --convert-to=qir-base:1.0 %s | FileCheck --implicit-check-not="call void @__quantum__rt__initialize" %s
+// RUN: cudaq-translate --convert-to=qir-adaptive:1.0 %s | FileCheck --implicit-check-not="call void @__quantum__rt__initialize" %s
+
+func.func private @__quantum__rt__initialize(!cc.ptr<i8>)
+
+func.func @__nvqpp__mlirgen__kernel() attributes {"cudaq-entrypoint", "cudaq-kernel"} {
+  %z = arith.constant 0 : i64
+  %p = cc.cast %z : (i64) -> !cc.ptr<i8>
+  func.call @__quantum__rt__initialize(%p) : (!cc.ptr<i8>) -> ()
+  %q = quake.alloca !quake.ref
+  quake.h %q : (!quake.ref) -> ()
+  %m = quake.mz %q : (!quake.ref) -> !quake.measure
+  return
+}
+
+// CHECK-LABEL: define {{(noundef )?}}i64 @__nvqpp__mlirgen__kernel()
+// CHECK:         call void @__quantum__rt__initialize(ptr null)
+// CHECK:         call void @__quantum__qis__h__body
+// CHECK:         ret i64 0

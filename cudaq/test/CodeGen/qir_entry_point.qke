@@ -27,7 +27,7 @@ func.func @__nvqpp__mlirgen__kernel() attributes {"cudaq-entrypoint", "cudaq-ker
   return
 }
 
-// V10-LABEL: define i64 @__nvqpp__mlirgen__kernel()
+// V10-LABEL: define {{(noundef )?}}i64 @__nvqpp__mlirgen__kernel()
 // V10-NOT:   __quantum__qis__
 // V10:       call void @__quantum__rt__initialize(ptr null)
 // V10:       call void @__quantum__qis__h__body
