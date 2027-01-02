@@ -433,7 +433,7 @@ Adjoint and Controlled Operations
         h(ctrl_1)
         # `ctrl_1` is now in a state (|0> + |1>) / √2.
 
-        # Apply the unitary transformation
+        # CNOT in the basis |00>, |01>, |10>, |11> (ctrl_1 first).
         # | 1  0  0  0 |
         # | 0  1  0  0 |
         # | 0  0  0  1 |
@@ -493,7 +493,7 @@ Adjoint and Controlled Operations
         h(ctrl_1);
         // Qubit ctrl_1 is now in a state (|0> + |1>) / √2.
 
-        // Apply the unitary transformation
+        // CNOT in the basis |00>, |01>, |10>, |11> (ctrl_1 first).
         // | 1  0  0  0 |
         // | 0  1  0  0 |
         // | 0  0  0  1 |
@@ -675,9 +675,11 @@ Custom operations are supported on qubits only (`qudit` with `level = 2`).
         }
 
 
-For multi-qubit operations, the matrix is interpreted with MSB qubit ordering,
-i.e. big-endian convention. The following example shows two different custom
-operations, each operating on 2 qubits.
+For a multi-qubit custom operation, the first qubit argument is the most
+significant bit of the matrix index (big-endian order). For example,
+``my_cnot(control, target)`` uses the basis
+:math:`(\ket{00}, \ket{01}, \ket{10}, \ket{11})` with the control on the left.
+See :ref:`how this basis relates to state-vector indices <cnot-basis-order>`.
 
 
 .. tab:: Python
