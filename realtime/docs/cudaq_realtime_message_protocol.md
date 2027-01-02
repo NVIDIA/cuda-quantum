@@ -154,6 +154,9 @@ enum PayloadTypeID : uint8_t {
 };
 ```
 
+The identifiers give the width of a value, not its signedness. An unsigned 32-bit
+argument uses `TYPE_INT32`.
+
 Schema type descriptor (see [cudaq_realtime_host_api.md](cudaq_realtime_host_api.md)
 for full definition):
 
@@ -241,7 +244,7 @@ Offset | Content
 Schema:
 
 - `arg0`: `TYPE_BIT_PACKED`, `size_bytes=16`, `num_elements=128`
-- `arg1`: `TYPE_UINT32`, `size_bytes=4`, `num_elements=1`
+- `arg1`: `TYPE_INT32`, `size_bytes=4`, `num_elements=1`
 
 Wire encoding:
 
