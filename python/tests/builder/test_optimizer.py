@@ -237,6 +237,23 @@ def test_schwefel_gradients(optimizer_cls, dimension):
 
 
 @pytest.mark.parametrize("optimizer_cls", [
+    cudaq.optimizers.Adam,
+    cudaq.optimizers.SGD,
+])
+def test_objective_at_iteration_limit(optimizer_cls):
+    """The reported value must match the parameters after the last update."""
+    optimizer = optimizer_cls()
+    optimizer.max_iterations = 10
+
+    def objective(x):
+        delta = x[0] - 1.0
+        return delta**2 + 3.0, [2.0 * delta]
+
+    value, parameters = optimizer.optimize(1, objective)
+    assert value == pytest.approx(objective(parameters)[0])
+
+
+@pytest.mark.parametrize("optimizer_cls", [
     cudaq.optimizers.LBFGS,
     cudaq.optimizers.GradientDescent,
     cudaq.optimizers.Adam,
