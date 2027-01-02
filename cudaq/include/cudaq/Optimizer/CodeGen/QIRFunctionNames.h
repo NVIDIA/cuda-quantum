@@ -111,6 +111,10 @@ static constexpr const char QIRsetDynamicQubitManagement[] =
 static constexpr const char QIRRecordOutput[] =
     "__quantum__rt__result_record_output";
 
+/// QIR 1.0 Base/Adaptive Profile initialization function, called first by the
+/// entry point.
+static constexpr const char QIRInitialize[] = "__quantum__rt__initialize";
+
 /// Custom NVQIR method to cleanup result maps in between consecutive programs.
 static constexpr const char QIRClearResultMaps[] =
     "__quantum__rt__clear_result_maps";
