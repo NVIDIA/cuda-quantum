@@ -14,13 +14,20 @@
 #include "cudaq/Optimizer/Builder/Factory.h"
 #include "cudaq/Optimizer/Dialect/Quake/QuakeOps.h"
 #include "cudaq/Optimizer/Dialect/Quake/QuakeTypes.h"
+#include "cudaq/Optimizer/Transforms/Passes.h"
 #include "llvm/ADT/StringMap.h"
 #include "llvm/Support/Error.h"
 #include "llvm/Support/TypeName.h"
 #include "mlir/IR/Matchers.h"
 #include "mlir/IR/PatternMatch.h"
 #include "mlir/Rewrite/FrozenRewritePatternSet.h"
+#include "mlir/Transforms/GreedyPatternRewriteDriver.h"
 #include <optional>
+
+namespace cudaq::opt {
+#define GEN_PASS_DEF_DECOMPOSECONTROLLEDROTATIONS
+#include "cudaq/Optimizer/Transforms/Passes.h.inc"
+} // namespace cudaq::opt
 
 /**
  * This file contains the decomposition patterns that match single gates and
@@ -2256,6 +2263,38 @@ struct U3ToRotations : public cudaq::DecompositionPattern<U3ToRotationsType,
 };
 REGISTER_DECOMPOSITION_PATTERN(U3ToRotations, {"u3", "rz", "rx"},
                                {"u3(n)", "rz(n)", "rx(n)"});
+
+struct DecomposeControlledRotations
+    : public cudaq::opt::impl::DecomposeControlledRotationsBase<
+          DecomposeControlledRotations> {
+  void runOnOperation() override {
+    auto func = getOperation();
+    SmallVector<Operation *> rotations;
+    func.walk([&](cudaq::quake::OperatorInterface op) {
+      if (isa<cudaq::quake::R1Op, cudaq::quake::RxOp, cudaq::quake::RyOp,
+              cudaq::quake::RzOp>(op.getOperation()) &&
+          cudaq::getKnownNumControls(op) == 1 && !containsControlTypes(op) &&
+          cudaq::opt::isScalarPhaseAnchor(op.getTargets().front()))
+        rotations.push_back(op.getOperation());
+    });
+    if (rotations.empty())
+      return;
+
+    RewritePatternSet patterns(&getContext());
+    patterns.add<CR1ToCX, CRxToCX, CRyToCX, CRzToCX>(&getContext());
+    // CR1ToCX puts a half-angle rotation on the control. Preserve it before
+    // replacing the resulting single-qubit R1 gates with Rz and a phase.
+    patterns.add<R1ToRz>(&getContext(), 1, ArrayRef<std::size_t>{1});
+
+    // Only visit the controlled rotations and their replacements. A nearby
+    // standalone R1 must keep its original QIR call.
+    GreedyRewriteConfig config;
+    config.setScope(&func.getBody())
+        .setStrictness(GreedyRewriteStrictness::ExistingAndNewOps);
+    if (failed(applyOpPatternsGreedily(rotations, std::move(patterns), config)))
+      signalPassFailure();
+  }
+};
 } // namespace
 
 void cudaq::populateWithAllDecompositionPatterns(RewritePatternSet &patterns) {

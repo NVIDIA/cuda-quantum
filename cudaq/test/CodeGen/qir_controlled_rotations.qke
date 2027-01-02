@@ -1,0 +1,69 @@
+// ========================================================================== //
+// Copyright (c) 2027 NVIDIA Corporation & Affiliates.                        //
+// All rights reserved.                                                       //
+//                                                                            //
+// This source code and the accompanying materials are made available under   //
+// the terms of the Apache License 2.0 which accompanies this distribution.   //
+// ========================================================================== //
+
+// RUN: cudaq-translate --convert-to=qir-base %s | FileCheck %s --check-prefixes=CHECK,V01 --implicit-check-not=generalizedInvokeWithRotationsControlsTargets --implicit-check-not=__quantum__qis__r1
+// RUN: cudaq-translate --convert-to=qir-base:1.0 %s | FileCheck %s --check-prefixes=CHECK,V10 --implicit-check-not=generalizedInvokeWithRotationsControlsTargets --implicit-check-not=__quantum__qis__r1
+// RUN: cudaq-translate --convert-to=qir-adaptive %s | FileCheck %s --check-prefixes=CHECK,V01 --implicit-check-not=generalizedInvokeWithRotationsControlsTargets --implicit-check-not=__quantum__qis__r1
+// RUN: cudaq-translate --convert-to=qir-adaptive:1.0 %s | FileCheck %s --check-prefixes=CHECK,V10 --implicit-check-not=generalizedInvokeWithRotationsControlsTargets --implicit-check-not=__quantum__qis__r1
+// RUN: cudaq-translate --convert-to=qir %s | FileCheck %s --check-prefix=FULL
+
+// The rotation checks apply to both the original void entry points and
+// QIR 1.0 entry points returning an i64 exit code.
+
+// The Bell example in #6010 has unchanged measurement probabilities. Check
+// that the control receives its half-angle and the profile needs no helpers.
+func.func @bell() attributes {"cudaq-entrypoint", "cudaq-kernel"} {
+  %theta = arith.constant 0.5 : f64
+  %q = quake.alloca !quake.veq<2>
+  %a = quake.extract_ref %q[0] : (!quake.veq<2>) -> !quake.ref
+  %b = quake.extract_ref %q[1] : (!quake.veq<2>) -> !quake.ref
+  quake.h %a : (!quake.ref) -> ()
+  quake.x [%a] %b : (!quake.ref, !quake.ref) -> ()
+  quake.r1 (%theta) [%a] %b : (f64, !quake.ref, !quake.ref) -> ()
+  %m = quake.mz %q : (!quake.veq<2>) -> !cc.sequence<!quake.measure>
+  return
+}
+
+// V01-LABEL: define void @bell(
+// V10-LABEL: define {{(void|(noundef )?i64)}} @bell(
+// CHECK: call void @__quantum__qis__h__body(ptr null)
+// CHECK: call void @__quantum__qis__cnot__body(ptr null, ptr nonnull inttoptr (i64 1 to ptr))
+// CHECK: call void @__quantum__qis__rz__body(double 2.500000e-01, ptr null)
+// CHECK: call void @__quantum__qis__cnot__body(ptr null, ptr nonnull inttoptr (i64 1 to ptr))
+// CHECK: call void @__quantum__qis__rz__body(double -2.500000e-01, ptr nonnull inttoptr (i64 1 to ptr))
+// CHECK: call void @__quantum__qis__cnot__body(ptr null, ptr nonnull inttoptr (i64 1 to ptr))
+// CHECK: call void @__quantum__qis__rz__body(double 2.500000e-01, ptr nonnull inttoptr (i64 1 to ptr))
+// CHECK: call void @__quantum__qis__mz__body
+// FULL-LABEL: define void @bell(
+// FULL: @generalizedInvokeWithRotationsControlsTargets({{.*}}@__quantum__qis__r1__ctl
+
+// The phase-sensitive example from @ariesco in #6010. Reversing the qubits
+// and applying the second H gives 11. Omitting the rotation gives 01.
+func.func @phase() attributes {"cudaq-entrypoint", "cudaq-kernel"} {
+  %pi = arith.constant 3.141592653589793 : f64
+  %q = quake.alloca !quake.veq<2>
+  %a = quake.extract_ref %q[0] : (!quake.veq<2>) -> !quake.ref
+  %b = quake.extract_ref %q[1] : (!quake.veq<2>) -> !quake.ref
+  quake.x %b : (!quake.ref) -> ()
+  quake.h %a : (!quake.ref) -> ()
+  quake.r1 (%pi) [%b] %a : (f64, !quake.ref, !quake.ref) -> ()
+  quake.h %a : (!quake.ref) -> ()
+  %m = quake.mz %q : (!quake.veq<2>) -> !cc.sequence<!quake.measure>
+  return
+}
+
+// V01-LABEL: define void @phase(
+// V10-LABEL: define {{(void|(noundef )?i64)}} @phase(
+// CHECK: call void @__quantum__qis__h__body(ptr null)
+// CHECK: call void @__quantum__qis__rz__body(double 0x3FF921FB54442D18, ptr nonnull inttoptr (i64 1 to ptr))
+// CHECK: call void @__quantum__qis__cnot__body(ptr nonnull inttoptr (i64 1 to ptr), ptr null)
+// CHECK: call void @__quantum__qis__rz__body(double 0xBFF921FB54442D18, ptr null)
+// CHECK: call void @__quantum__qis__cnot__body(ptr nonnull inttoptr (i64 1 to ptr), ptr null)
+// CHECK: call void @__quantum__qis__rz__body(double 0x3FF921FB54442D18, ptr null)
+// CHECK: call void @__quantum__qis__h__body(ptr null)
+// CHECK: call void @__quantum__qis__mz__body
