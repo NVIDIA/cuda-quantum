@@ -391,6 +391,88 @@ function show_help {
 -h | --help
 	Print this help.
 HELP
+	if ${SHOW_HELP_ALL}; then
+		cat <<HELP
+
+--help-all
+	Print common and advanced nvq++ driver options.
+
+Target and code generation options
+
+--target-option <options>
+	Pass a comma-separated list of options to the selected target.
+
+--<target>-<key> <value>
+	Set a target-specific parameter, e.g. --ionq-machine qpu.aria-1.
+
+--codegen-assembly-spec <name[:version[:suboptions]]>
+	Select the output format for cudaq-translate (default: qir:0.1).
+
+--application-host=<triple> | -application-host=<triple>
+--realtime-host=<triple> | -realtime-host=<triple>
+	Accept an application or realtime host triple. These settings currently
+	have no effect on code generation.
+
+-fno-set-target-backend
+	Skip automatic selection of the target backend at program startup.
+
+-fkernel-exec-kind=<N>
+	Select the kernel launch code to generate (0 for hybrid, 1 for
+	client-server, 2 for streamlined JIT without return values).
+
+-f[no-]quantum-optimization
+	Use the default quantum optimization level or disable optimization.
+
+-f[no-]expand-measurements
+	Enable/disable expansion of multi-qubit measurements and resets into
+	single-qubit operations.
+
+-f[no-]lower-to-cfg
+	Enable/disable lowering of structured control flow to a control flow graph.
+
+-f[no-]array-conversion
+	Enable/disable array conversion and promotion of constant arrays to globals.
+
+-f[no-]variable-coalesce
+	Enable/disable reuse of storage for variables with disjoint lifetimes.
+
+-f[no-]legacy-adjoint
+	Enable/disable legacy handling of classical code when generating adjoints.
+
+Compilation and linking options
+
+-std=<standard>
+	Select the C++ language standard (default: c++20).
+
+-fPIC | -fpic
+	Generate position-independent code.
+
+-static
+	Request static linking.
+
+-MD | -MMD
+	Generate dependencies including (-MD) or excluding (-MMD) system headers.
+	Use -MF to specify the dependency file for kernel compilation.
+
+-MF <file>
+	Write dependencies to <file>.
+
+-MT <target>
+	Set a target for the dependency rule. May be repeated.
+
+Additional spellings
+
+-disable-mlir-links, -mapping-file <path>, -load=<domain>, --save-temps
+	Aliases for --disable-mlir-links, --mapping-file, --load and -save-temps.
+
+--llvm-version, --execution-manager, -em, -execution-manager, --target, -target,
+--build-target-from-config, --platform, -platform, --load, -load, -o
+	Also accept the value as a separate argument instead of using '='.
+
+--target-option=<options>, --<target>-<key>=<value>
+	Also accept the value after '='.
+HELP
+	fi
 	exit 0
 }
 
@@ -562,6 +644,7 @@ EXPLICIT_TARGET=false
 EMIT_QIR=false
 PREPROCESSOR_DEFINES="-D CUDAQ_DISABLE_YAML_TARGET_CONFIG"
 SHOW_HELP=false
+SHOW_HELP_ALL=false
 LIST_TARGETS=false
 LIST_TARGETS_INCLUDE_UNAVAILABLE=false
 DISABLE_QUBIT_MAPPING=false
@@ -779,6 +862,10 @@ while [ $# -ne 0 ]; do
 		;;
 	-h|--help)
 		SHOW_HELP=true
+		;;
+	--help-all)
+		SHOW_HELP=true
+		SHOW_HELP_ALL=true
 		;;
 	-o)
 		OUTPUTOPTS="-o $2"

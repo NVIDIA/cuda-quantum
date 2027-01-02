@@ -127,6 +127,9 @@ should be observed around 500 times each.
 
       nvq++ program.cpp -o program.x && ./program.x
 
+   Run ``nvq++ --help`` for common compiler options or ``nvq++ --help-all``
+   to include advanced driver options.
+
 If you have an NVIDIA GPU the program uses GPU acceleration by default.
 
 .. note::
