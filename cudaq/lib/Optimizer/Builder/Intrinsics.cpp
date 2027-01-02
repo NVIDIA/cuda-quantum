@@ -698,6 +698,9 @@ static constexpr IntrinsicCode intrinsicTable[] = {
      R"#(
   func.func private @__quantum__rt__float_span_record_output(!cc.ptr<i8>, i64, i32)
 )#"},
+    {cudaq::opt::QIRInitialize, {}, R"#(
+  func.func private @__quantum__rt__initialize(!cc.ptr<i8>)
+)#"},
     {cudaq::opt::QIRIntegerRecordOutput, {}, R"#(
   func.func private @__quantum__rt__int_record_output(i64, !cc.ptr<i8>)
 )#"},

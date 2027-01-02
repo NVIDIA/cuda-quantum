@@ -3244,6 +3244,77 @@ struct QuakeToQIRAPIPrepPass
   }
 };
 
+/// QIR 1.0 requires the entry point of the Base and Adaptive profiles to call
+/// `__quantum__rt__initialize` first and to return an `i64` exit code. Only the
+/// 1.0 variants are changed, so the default output (QIR 0.1) stays as it was.
+/// Entry points that already return a value are left unchanged.
+static LogicalResult conformProfileEntryPoints(ModuleOp module,
+                                               StringRef transport) {
+  SmallVector<StringRef> fields;
+  splitTransportTriple(fields, transport);
+  if (fields.size() < 2 || fields[1] != "1.0")
+    return success();
+  if (fields[0] != "base-profile" && fields[0] != "adaptive-profile" &&
+      fields[0] != "qir-base" && fields[0] != "qir-adaptive")
+    return success();
+
+  SmallVector<func::FuncOp> entryPoints;
+  for (auto func : module.getOps<func::FuncOp>())
+    if (!func.empty() && func->hasAttr(cudaq::entryPointAttrName) &&
+        func.getFunctionType().getNumResults() == 0)
+      entryPoints.push_back(func);
+  if (entryPoints.empty())
+    return success();
+
+  auto irBuilder = cudaq::IRBuilder::atBlockEnd(module.getBody());
+  if (failed(irBuilder.loadIntrinsic(module, cudaq::opt::QIRInitialize)))
+    return failure();
+
+  auto *ctx = module.getContext();
+  auto i64Ty = IntegerType::get(ctx, 64);
+  auto i8PtrTy = cudaq::cc::PointerType::get(IntegerType::get(ctx, 8));
+  for (auto func : entryPoints) {
+    // Call the initialization function first, with a null pointer.
+    OpBuilder builder(ctx);
+    builder.setInsertionPointToStart(&func.front());
+    Location loc = func.getLoc();
+    Value zero = arith::ConstantIntOp::create(builder, loc, 0, 64);
+    Value null = cudaq::cc::CastOp::create(builder, loc, i8PtrTy, zero);
+    func::CallOp::create(builder, loc, TypeRange{}, cudaq::opt::QIRInitialize,
+                         ArrayRef<Value>{null});
+
+    // Return the exit code 0 on every path.
+    SmallVector<func::ReturnOp> returns;
+    func.walk([&](func::ReturnOp ret) { returns.push_back(ret); });
+    for (auto ret : returns) {
+      OpBuilder retBuilder(ret);
+      Value code =
+          arith::ConstantIntOp::create(retBuilder, ret.getLoc(), 0, 64);
+      func::ReturnOp::create(retBuilder, ret.getLoc(), ValueRange{code});
+      ret.erase();
+    }
+    func.setFunctionType(FunctionType::get(
+        ctx, func.getFunctionType().getInputs(), TypeRange{i64Ty}));
+
+    // Calls to the entry point, if any, now ignore its result.
+    if (auto uses = SymbolTable::getSymbolUses(func, module)) {
+      SmallVector<func::CallOp> calls;
+      for (auto use : *uses)
+        if (auto call = dyn_cast<func::CallOp>(use.getUser()))
+          calls.push_back(call);
+      for (auto call : calls) {
+        OpBuilder callBuilder(call);
+        auto newCall =
+            func::CallOp::create(callBuilder, call.getLoc(), TypeRange{i64Ty},
+                                 call.getCallee(), call.getOperands());
+        newCall->setAttrs(call->getAttrs());
+        call.erase();
+      }
+    }
+  }
+  return success();
+}
+
 struct QuakeToQIRAPIFinalPass
     : public cudaq::opt::impl::QuakeToQIRAPIFinalBase<QuakeToQIRAPIFinalPass> {
   using QuakeToQIRAPIFinalBase::QuakeToQIRAPIFinalBase;
@@ -3256,6 +3327,11 @@ struct QuakeToQIRAPIFinalPass
                     AnnotateKernelsWithMeasurementStringsPattern>(ctx);
     if (failed(applyPatternsGreedily(module, std::move(patterns))))
       signalPassFailure();
+    if (failed(conformProfileEntryPoints(module, api))) {
+      module.emitError("could not load the QIR initialization declaration.");
+      signalPassFailure();
+      return;
+    }
     // The profiles are fully known here, so record what the program requires.
     cudaq::opt::setQIRProfileModuleFlags(module, api);
   }
