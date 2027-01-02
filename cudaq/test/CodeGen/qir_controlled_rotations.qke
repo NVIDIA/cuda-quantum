@@ -6,11 +6,14 @@
 // the terms of the Apache License 2.0 which accompanies this distribution.   //
 // ========================================================================== //
 
-// RUN: cudaq-translate --convert-to=qir-base %s | FileCheck %s --implicit-check-not=generalizedInvokeWithRotationsControlsTargets --implicit-check-not=__quantum__qis__r1
-// RUN: cudaq-translate --convert-to=qir-base:1.0 %s | FileCheck %s --implicit-check-not=generalizedInvokeWithRotationsControlsTargets --implicit-check-not=__quantum__qis__r1
-// RUN: cudaq-translate --convert-to=qir-adaptive %s | FileCheck %s --implicit-check-not=generalizedInvokeWithRotationsControlsTargets --implicit-check-not=__quantum__qis__r1
-// RUN: cudaq-translate --convert-to=qir-adaptive:1.0 %s | FileCheck %s --implicit-check-not=generalizedInvokeWithRotationsControlsTargets --implicit-check-not=__quantum__qis__r1
+// RUN: cudaq-translate --convert-to=qir-base %s | FileCheck %s --check-prefixes=CHECK,V01 --implicit-check-not=generalizedInvokeWithRotationsControlsTargets --implicit-check-not=__quantum__qis__r1
+// RUN: cudaq-translate --convert-to=qir-base:1.0 %s | FileCheck %s --check-prefixes=CHECK,V10 --implicit-check-not=generalizedInvokeWithRotationsControlsTargets --implicit-check-not=__quantum__qis__r1
+// RUN: cudaq-translate --convert-to=qir-adaptive %s | FileCheck %s --check-prefixes=CHECK,V01 --implicit-check-not=generalizedInvokeWithRotationsControlsTargets --implicit-check-not=__quantum__qis__r1
+// RUN: cudaq-translate --convert-to=qir-adaptive:1.0 %s | FileCheck %s --check-prefixes=CHECK,V10 --implicit-check-not=generalizedInvokeWithRotationsControlsTargets --implicit-check-not=__quantum__qis__r1
 // RUN: cudaq-translate --convert-to=qir %s | FileCheck %s --check-prefix=FULL
+
+// The rotation checks apply to both the original void entry points and
+// QIR 1.0 entry points returning an i64 exit code.
 
 // The Bell example in #6010 has unchanged measurement probabilities. Check
 // that the control receives its half-angle and the profile needs no helpers.
@@ -26,7 +29,8 @@ func.func @bell() attributes {"cudaq-entrypoint", "cudaq-kernel"} {
   return
 }
 
-// CHECK-LABEL: define void @bell(
+// V01-LABEL: define void @bell(
+// V10-LABEL: define {{(void|(noundef )?i64)}} @bell(
 // CHECK: call void @__quantum__qis__h__body(ptr null)
 // CHECK: call void @__quantum__qis__cnot__body(ptr null, ptr nonnull inttoptr (i64 1 to ptr))
 // CHECK: call void @__quantum__qis__rz__body(double 2.500000e-01, ptr null)
@@ -53,7 +57,8 @@ func.func @phase() attributes {"cudaq-entrypoint", "cudaq-kernel"} {
   return
 }
 
-// CHECK-LABEL: define void @phase(
+// V01-LABEL: define void @phase(
+// V10-LABEL: define {{(void|(noundef )?i64)}} @phase(
 // CHECK: call void @__quantum__qis__h__body(ptr null)
 // CHECK: call void @__quantum__qis__rz__body(double 0x3FF921FB54442D18, ptr nonnull inttoptr (i64 1 to ptr))
 // CHECK: call void @__quantum__qis__cnot__body(ptr nonnull inttoptr (i64 1 to ptr), ptr null)
