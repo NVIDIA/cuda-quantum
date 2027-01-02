@@ -253,6 +253,12 @@ createTargetCodegenPipeline(OpPassManager &pm,
   pm.addNestedPass<func::FuncOp>(
       cudaq::opt::createEraseCompilerGeneratedEvince());
 
+  // Profile consumers cannot invoke the full runtime's controlled rotations.
+  // Decomposition can introduce phase corrections, so run it before lowering
+  // phases.
+  if (tgt == "qir-base" || tgt == "qir-adaptive")
+    pm.addNestedPass<func::FuncOp>(
+        cudaq::opt::createDecomposeControlledRotations());
   cudaq::opt::addPhaseLifecycle(pm);
   // `LowerPhase` can leave negative controls on the R1/Rz it creates, so we
   // need to run this pass again to expand those negations.

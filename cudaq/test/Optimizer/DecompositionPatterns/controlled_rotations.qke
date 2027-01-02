@@ -1,0 +1,43 @@
+// ========================================================================== //
+// Copyright (c) 2027 NVIDIA Corporation & Affiliates.                        //
+// All rights reserved.                                                       //
+//                                                                            //
+// This source code and the accompanying materials are made available under   //
+// the terms of the Apache License 2.0 which accompanies this distribution.   //
+// ========================================================================== //
+
+// RUN: cudaq-opt --decompose-controlled-rotations --canonicalize %s -o %t
+// RUN: CircuitCheck %s --input=%t
+// RUN: FileCheck %s --input-file=%t
+
+// Compare the entire unitary, including phase corrections. In particular,
+// replacing controlled R1 by controlled Rz loses a phase on the control.
+func.func @rotations(%a: !quake.ref, %b: !quake.ref) {
+  %theta = arith.constant 0.75 : f64
+  quake.r1<adj> (%theta) [%a] %b : (f64, !quake.ref, !quake.ref) -> ()
+  quake.rx (%theta) [%b] %a : (f64, !quake.ref, !quake.ref) -> ()
+  quake.ry (%theta) [%a] %b : (f64, !quake.ref, !quake.ref) -> ()
+  quake.rz (%theta) [%b neg [true]] %a : (f64, !quake.ref, !quake.ref) -> ()
+  return
+}
+
+// CHECK-LABEL: func.func @rotations(
+// CHECK-COUNT-8: quake.x [
+// CHECK: return
+
+// The R1 gates next to the controlled rotation are outside the rewrite.
+func.func @scope(%a: !quake.ref, %b: !quake.ref, %c: !quake.ref) {
+  %theta = arith.constant 0.5 : f64
+  quake.r1 (%theta) %a : (f64, !quake.ref) -> ()
+  quake.r1 (%theta) [%a] %b : (f64, !quake.ref, !quake.ref) -> ()
+  quake.r1 (%theta) [%a, %b] %c : (f64, !quake.ref, !quake.ref, !quake.ref) -> ()
+  return
+}
+
+// CHECK-LABEL: func.func @scope(
+// CHECK: quake.r1 ({{.*}}) %{{.*}} : (f64, !quake.ref) -> ()
+// CHECK-NOT: quake.r1
+// CHECK: quake.rz
+// CHECK-NOT: quake.r1
+// CHECK: quake.r1 ({{.*}}) [{{.*}}, {{.*}}] {{.*}} : (f64, !quake.ref, !quake.ref, !quake.ref) -> ()
+// CHECK: return
