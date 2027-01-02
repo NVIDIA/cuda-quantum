@@ -513,3 +513,185 @@ func.func @invalid_mpp_no_word(%q: !quake.ref) {
   %0 = "quake.mpp"(%q) <{operandSegmentSizes = array<i32: 1, 0>}> : (!quake.ref) -> !quake.measure
   return
 }
+
+// -----
+// extract_ref verification errors
+
+func.func @invalid_extract_ref_out_of_bounds(%0: !quake.veq<2>) {
+  // expected-error@+1 {{invalid index}}
+  %1 = quake.extract_ref %0[5] : (!quake.veq<2>) -> !quake.ref
+  return
+}
+
+// -----
+
+func.func @invalid_extract_ref_negative_index(%0: !quake.veq<2>) {
+  // expected-error@+1 {{invalid constant index value}}
+  %1 = quake.extract_ref %0[-1] : (!quake.veq<2>) -> !quake.ref
+  return
+}
+
+// -----
+// relax_size verification errors
+
+func.func @invalid_relax_size_non_veq(%0: !quake.ref) {
+  // expected-error@+1 {{operand #0 must be an sequence of quantum references}}
+  %1 = quake.relax_size %0 : (!quake.ref) -> !quake.veq<?>
+  return
+}
+
+// -----
+// bundle_cable verification errors
+
+func.func @invalid_bundle_cable_wrong_arity() {
+  %1 = quake.null_wire
+  %2 = quake.null_wire
+  // expected-error@+1 {{the cable type size must equal the arity}}
+  %5 = quake.bundle_cable %1, %2 : (!quake.wire, !quake.wire) -> !quake.cable<3>
+  return
+}
+
+// -----
+
+func.func @invalid_bundle_cable_mixed_types() {
+  %1 = quake.null_wire
+  %2 = arith.constant 1 : i32
+  // expected-error@+1 {{operand #1 must be variadic of a linear type}}
+  %5 = quake.bundle_cable %1, %2 : (!quake.wire, i32) -> !quake.cable<2>
+  return
+}
+
+// -----
+// measure (mz) verification errors
+
+func.func @invalid_mz_non_veq(%0: !quake.ref) {
+  // expected-error@+1 {{when measuring exactly one qubit}}
+  %m = quake.mz %0 : (!quake.ref) -> !cc.sequence<!quake.measure>
+  return
+}
+
+// -----
+
+func.func @invalid_mz_wrong_return_type(%v: !quake.veq<?>) {
+  // expected-error@+1 {{result #0 must be}}
+  %m = quake.mz %v : (!quake.veq<?>) -> i32
+  return
+}
+
+// -----
+// custom_unitary_constant additional errors
+
+module {
+  func.func @test_custom_unitary_wrong_num_targets() {
+    %0 = quake.alloca !quake.veq<2>
+    // expected-error@+1 {{Invalid matrix size, required 2^N * 2^N for N-qubit operation}}
+    quake.custom_unitary_constant @one_q_mat %0 : (!quake.veq<2>) -> ()
+    return
+  }
+  cc.global constant private @one_q_mat (dense<[(1.0,0.0), (0.0,0.0), (0.0,0.0), (1.0,0.0)]> : tensor<4xcomplex<f64>>) : !cc.array<complex<f64> x 4>
+}
+
+// -----
+
+module {
+  func.func @test_custom_unitary_too_many_qubits() {
+    %0 = quake.alloca !quake.veq<32>
+    // expected-error@+1 {{Too many qubits}}
+    quake.custom_unitary_constant @one_q_mat %0 : (!quake.veq<32>) -> ()
+    return
+  }
+  cc.global constant private @one_q_mat (dense<[(1.0,0.0), (0.0,0.0), (0.0,0.0), (1.0,0.0)]> : tensor<4xcomplex<f64>>) : !cc.array<complex<f64> x 4>
+}
+
+// -----
+// exp_pauli additional errors
+
+func.func @invalid_exp_pauli_empty_literal(%theta : f64) {
+  %qubits = quake.alloca !quake.veq<2>
+  // expected-error@+1 {{literal Pauli word length must match target qubit count}}
+  quake.exp_pauli (%theta) %qubits to "" : (f64, !quake.veq<2>) -> ()
+  return
+}
+
+// -----
+
+func.func @invalid_exp_pauli_control_with_wrong_literal(%theta: f64,
+                                                       %control: !quake.ref,
+                                                       %target: !quake.veq<2>) {
+  // expected-error@+1 {{literal Pauli word length must match target qubit count}}
+  quake.exp_pauli (%theta) [%control] %target to "X" : (f64, !quake.ref, !quake.veq<2>) -> ()
+  return
+}
+
+// -----
+// X gate with control verification
+
+func.func @invalid_ctrl_x_wrong_control_type(%target: !quake.ref) {
+  %ctrl = arith.constant 1 : i32
+  // expected-error@+1 {{operand #0 must be variadic of quantum type}}
+  quake.x [%ctrl] %target : (i32, !quake.ref) -> ()
+  return
+}
+
+// -----
+
+func.func @invalid_ctrl_x_control_wire_not_qubit(%target: !quake.ref) {
+  %ctrl = quake.null_wire
+  // expected-error@+1 {{arity does not equal coarity of wires}}
+  quake.x [%ctrl] %target : (!quake.wire, !quake.ref) -> ()
+  return
+}
+
+// -----
+// cc.insert_value additional errors
+
+func.func @invalid_insert_value_non_aggregate(%0: i32) {
+  %2 = arith.constant 4 : i32
+  // expected-error@+1 {{operand #0 must be any aggregate type}}
+  %1 = cc.insert_value %0[0], %2 : (i32, i32) -> i32
+  return
+}
+
+// -----
+
+func.func @invalid_insert_value_struct_index_too_large(%0: !cc.struct<{i8, i16}>) {
+  %2 = arith.constant 4 : i32
+  // expected-error@+1 {{struct cannot index out of bounds members}}
+  %1 = cc.insert_value %0[5], %2 : (!cc.struct<{i8, i16}>, i32) -> !cc.struct<{i8, i16}>
+  return
+}
+
+// -----
+
+func.func @invalid_insert_value_array_index_negative(%0: !cc.array<i32 x 8>) {
+  %2 = arith.constant 4 : i32
+  // expected-error@+1 {{array cannot index out of bounds elements}}
+  %1 = cc.insert_value %0[-1], %2 : (!cc.array<i32 x 8>, i32) -> !cc.array<i32 x 8>
+  return
+}
+
+// -----
+// cc.cast verification errors
+
+func.func @invalid_cast_integer_extension_without_sign(%0: i32) -> i64 {
+  // expected-error@+1 {{integer extension must be signed or unsigned}}
+  %1 = cc.cast %0 : (i32) -> i64
+  return %1 : i64
+}
+
+// -----
+
+func.func @invalid_cast_bitcast_width_mismatch(%0: i32) -> f64 {
+  // expected-error@+1 {{bitcast must be same number of bits}}
+  %1 = cc.cast %0 : (i32) -> f64
+  return %1 : f64
+}
+
+// -----
+// quake.apply additional errors
+
+func.func private @takes_veq(!quake.veq<2>)
+
+%1 = arith.constant 4 : i32
+// expected-error@+1 {{argument types must be compatible with callee}}
+quake.apply @takes_veq (%1) : (i32) -> ()
