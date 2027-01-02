@@ -161,4 +161,9 @@ if(CUDA_FOUND)
   # cpu_transport ring transceivers; loaded via CUDAQ_REALTIME_BRIDGE_LIB).
   add_subdirectory(bridge/udp)
   add_subdirectory(bridge/cpu_roce)
+
+  # daqiri bridge provider (against a daqiri install, see install_devdeps.sh).
+  if (CUDAQ_REALTIME_ENABLE_DAQIRI)
+    add_subdirectory(bridge/daqiri)
+  endif()
 endif()

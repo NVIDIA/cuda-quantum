@@ -19,10 +19,15 @@ The RoCE bridges need one package from the
 `libibverbs` for CPU RoCE. Its version must match the `DOCA` version CUDA-Q
 Realtime was built with, 3.4.0.
 
+The daqiri bridge also loads `librdmacm` and `libnuma`, which the same
+commands install. Take `librdmacm` from the `DOCA` repository, so that it
+matches the `libibverbs` that `doca-sdk-gpunetio` brings.
+
 If the `DOCA` 3.4.0 repository is already set up on the machine, for example
-by a `DOCA`-Host installation for its NIC, install the package directly with
-`apt-get install doca-sdk-gpunetio` or `dnf install doca-sdk-gpunetio`.
-Otherwise, use the commands below for your distribution.
+by a `DOCA`-Host installation for its NIC, install the packages directly with
+`apt-get install doca-sdk-gpunetio librdmacm1 libnuma1` or
+`dnf install doca-sdk-gpunetio librdmacm numactl-libs`. Otherwise, use the
+commands below for your distribution.
 
 On Ubuntu (needs `curl`):
 
@@ -38,7 +43,7 @@ curl -fsSL "$DOCA_REPO/public_keys/nvidia-doca-rpm-gpg-public-key.asc" |
 echo "deb [signed-by=/etc/apt/keyrings/doca.asc] $DOCA_REPO/$DOCA_VERSION/$DISTRO/$ARCH/ ./" |
   sudo tee /etc/apt/sources.list.d/doca.list
 sudo apt-get update
-sudo apt-get install -y doca-sdk-gpunetio
+sudo apt-get install -y doca-sdk-gpunetio librdmacm1 libnuma1
 ```
 
 On RHEL and compatible distributions:
@@ -57,9 +62,9 @@ enabled=1
 gpgcheck=1
 gpgkey=$DOCA_REPO/public_keys/nvidia-doca-rpm-gpg-public-key.asc
 EOF
-sudo dnf install -y doca-sdk-gpunetio
+sudo dnf install -y doca-sdk-gpunetio librdmacm numactl-libs
 ```
 
-The GPU RoCE bridge and the `HSB` playback tools also load the CUDA driver
-library, `libcuda.so.1`, which the NVIDIA driver installs. In a container, it
-is available when the container is started with `--gpus`.
+The GPU RoCE and daqiri bridges and the `HSB` playback tools also load the
+CUDA driver library, `libcuda.so.1`, which the NVIDIA driver installs. In a
+container, it is available when the container is started with `--gpus`.

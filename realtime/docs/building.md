@@ -203,3 +203,61 @@ See the [validation architecture](validation_workflow.md) for plugin integration
 Validation applications, playback providers and runners live in
 `realtime/validation/`; their unit tests live in `realtime/unittests/validation/`.
 Local validation tools are built under `realtime/build/validation/`.
+
+## Enable the daqiri Bridge Provider
+
+[daqiri](https://github.com/NVIDIA/daqiri) is a kernel-bypass network library
+for NVIDIA NICs. `CUDAQ_REALTIME_ENABLE_DAQIRI=ON` (default `OFF`) builds the
+daqiri bridge provider, `libcudaq-realtime-bridge-daqiri.so`, and the
+`fpga_proxy` test peer against a daqiri install. `scripts/install_devdeps.sh`
+builds that install alongside the HSB dependency: it fetches the daqiri commit
+pinned in `scripts/deps_common.sh` (`CUDAQ_REALTIME_DAQIRI_REF`) and installs
+daqiri's ibverbs engines as static libraries into `/tmp/daqiri/install`
+(`DAQIRI_INSTALL_DIR`). The provider and `fpga_proxy` link these libraries.
+Building needs `libibverbs-dev`, `librdmacm-dev` and `libnuma-dev`. For UDP
+over a physical link, both tools use raw ibverbs and need rdma-core and an
+NVIDIA ConnectX NIC. `scripts/build_realtime.sh` enables the provider when
+it finds the install. To enable it with CMake:
+
+```bash
+bash realtime/scripts/install_devdeps.sh
+# or daqiri alone:
+#   bash -c '. realtime/scripts/deps_common.sh && cudaq_realtime_build_daqiri'
+cmake -S realtime -B realtime/build -G Ninja -DCMAKE_BUILD_TYPE=Release \
+  -DCUDAQ_REALTIME_ENABLE_DAQIRI=ON -DDAQIRI_INSTALL_DIR=/tmp/daqiri/install
+cmake --build realtime/build
+```
+
+The provider serves one wire, chosen with `--protocol`:
+
+| `--protocol` | Wire | Request / response | Peer |
+| --- | --- | --- | --- |
+| `udp` (default) | UDP over `IPv4`, daqiri raw engine | one datagram per slot stride, each way | any UDP peer, `fpga_proxy --protocol=udp` |
+
+It behaves like the `udp` provider on the wire: requests fill the ring in
+arrival order and each response goes back to its request's source. A NIC flow
+rule takes only datagrams for `--local-ip`/`--port` from the kernel; ARP and
+all other traffic stay with it. It serves the ring and `--unified` shapes of
+the host dispatcher and offers the GPU data plane. The provider's source
+comment lists every argument.
+
+Serve `rpc_increment` with the test server and call it with `fpga_proxy`.
+The proxy uses daqiri to send UDP requests and receive responses. Run it on
+a peer host with an `IPv4` address on its ConnectX interface. For a cable
+connecting two ports on one host, put the ports in separate network
+namespaces so traffic crosses the cable. With the built-in UDP provider
+on the same host, use `--peer-ip=127.0.0.1` and host timing. The proxy
+uses daqiri's socket engine for loopback.
+
+```bash
+B=realtime/build
+# server, UDP on 192.168.0.2:4096
+$B/unittests/test_server/cudaq-realtime-test-server \
+  --transport=$B/lib/libcudaq-realtime-bridge-daqiri.so --dispatch=unified -- \
+  --protocol=udp --local-ip=192.168.0.2 --port=4096 --unified
+# peer, using the NIC TX completion and RX timestamps for RTT
+$B/bin/fpga_proxy --protocol=udp --peer-ip=192.168.0.2 --port=4096 --hw-timestamps
+```
+
+It was tested in loopback on DGX Spark (GB10) with host dispatchers and with
+GPU dispatchers (`--path=device`, `ring` and `unified`).
